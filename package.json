@@ -1,0 +1,16 @@
+{
+  "name": "openkin",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "dev:api": "pnpm --filter @openkin/api dev",
+    "dev:worker": "pnpm --filter @openkin/api dev:worker",
+    "dev:web": "pnpm --filter @openkin/web dev",
+    "db:migrate": "pnpm --filter @openkin/api db:migrate",
+    "db:seed": "pnpm --filter @openkin/api db:seed"
+  }
+}

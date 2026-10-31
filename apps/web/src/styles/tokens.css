@@ -1,0 +1,110 @@
+/* Openkin design tokens (UX design §5). */
+:root {
+  /* Ink: navigation rail, dark panels */
+  --ink: #0b0c0f;
+  --ink-raised: #17191d;
+  --ink-avatar: #22252a;
+  --ink-rule: #1f2227;
+  --ink-border: #3a3f46;
+  --ink-muted: #8c939c;
+  --ink-text: #c9cdd2;
+
+  /* Text */
+  --text: #0e1013;
+  --text-2: #3f444b;
+  --text-3: #53595f; /* 4.9:1 on the bare backdrop, ≥ 6.5:1 on glass */
+  --text-on-ink: #ffffff;
+
+  /* Surfaces and rules */
+  --surface: #ffffff;
+  --canvas: #eceef2;
+  --rule: #e4e4e7;
+  --rule-soft: #ecedef;
+  --control-border: #c9cdd2;
+
+  /* Solid glass (Stage 4 design direction): frosted panels over a quiet backdrop with
+     two faint light fields, never more. 78% white keeps every text pair ≥ 5.3:1. */
+  --backdrop: radial-gradient(1100px 620px at 8% -8%, rgb(42 120 214 / 0.18), transparent 62%),
+    radial-gradient(900px 560px at 100% 4%, rgb(253 61 65 / 0.1), transparent 58%), var(--canvas);
+  --glass: rgb(255 255 255 / 0.78);
+  --glass-strong: rgb(255 255 255 / 0.92);
+  --glass-edge: rgb(255 255 255 / 0.9);
+  --glass-blur: blur(24px) saturate(160%);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 10px 30px rgb(14 16 19 / 0.08), 0 1px 2px rgb(14 16 19 / 0.06);
+  --ink-glass: rgb(11 12 15 / 0.86);
+  --ink-glass-edge: rgb(255 255 255 / 0.08);
+  --ink-glass-shadow: 0 12px 32px rgb(11 12 15 / 0.22);
+  --ink-hover: rgb(255 255 255 / 0.06);
+  --ink-current: rgb(255 255 255 / 0.1);
+  --radius-panel: 16px;
+  --radius-control: 10px;
+  --radius-badge: 6px;
+
+  /* Brand red: chrome, eyebrow dash, active marker, tracking dot. Never a person's activity. */
+  --brand-red: #fd3d41;
+  /* Action red: primary buttons (white text, 5:1) */
+  --action-red: #d42b2b;
+  --action-red-hover: #b52222;
+  --link: #c42424;
+  --link-hover: #8f1a1a;
+  --link-on-ink: #ff8a8a;
+  --danger-text: #a12020;
+
+  /* Data: three lightness steps, never hue alone */
+  --data-1: #23272e;
+  --data-2: #7c838c;
+  --data-3: #c9cdd2;
+  --data-track: #ecedef;
+  --data-none: #d4d7db;
+  /* Series (docs/design/06 §2): blue for one magnitude; its light step for the rest of a whole */
+  --series-1: #2a78d6;
+  --series-1-light: #86b6ef;
+  --series-2: #eb6834;
+  --hatch-paused: repeating-linear-gradient(135deg, #7c838c 0 2px, #e9eaec 2px 5px);
+  --hatch-offline: repeating-linear-gradient(45deg, #bfc3c8 0 2px, #f4f4f5 2px 6px);
+  --hatch-permission: repeating-linear-gradient(0deg, #a5abb2 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, #a5abb2 0 1px, #f7f7f8 1px 4px);
+  --hatch-other: repeating-linear-gradient(45deg, #7c838c 0 2px, #ffffff 2px 5px);
+
+  /* Warning: permission missing, device behind on policy */
+  --warn-text: #6e4105;
+  --warn-text-2: #5c3a0a;
+  --warn-bg: #fff8e8;
+  --warn-border: #f0d29a;
+  --warn-dash: #c77a0a;
+
+  /* Type (set by next/font in the root layout) */
+  --font-ui: var(--font-inter), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: var(--font-inter-tight), var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Shape */
+  --target: 44px;
+  --target-sm: 36px;
+  --gutter: 40px;
+  --rail-width: 256px;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --gutter: 16px;
+  }
+}
+
+/*
+ * Openkin's palette (docs/research/brand.md): a warm lamp orange, overriding the base tokens
+ * above for the whole app. Contrast (WCAG 2.x):
+ * action and link #b4460c 5.49:1 on white and 5.17:1 on #fff7ec; hover #8f370a 7.7:1;
+ * #ffb46b on ink 11.2:1. The lamp #f5a524 is for marks and fills, never text on light.
+ */
+:root {
+  --brand-red: #f5a524;
+  --action-red: #b4460c;
+  --action-red-hover: #8f370a;
+  --link: #b4460c;
+  --link-hover: #7a2f08;
+  --link-on-ink: #ffb46b;
+  --canvas: #fff7ec;
+  --backdrop: radial-gradient(1100px 620px at 8% -8%, rgb(245 165 36 / 0.2), transparent 62%),
+    radial-gradient(900px 560px at 100% 4%, rgb(180 70 12 / 0.08), transparent 58%), var(--canvas);
+}

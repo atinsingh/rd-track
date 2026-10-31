@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import type { Me } from '@openkin/contracts';
+import { buildPath, parseErrorBody, unwrapList } from './api';
+import { accessFor, activeHref, can, familyNav, groupOf, homesFor } from './nav';
+
+describe('api helpers', () => {
+  it('parses the error envelope', () => {
+    const e = parseErrorBody(409, { error: { code: 'expansion_requires_confirmation', message: 'Confirm', request_id: 'r1', details: { affected_users: 3, changes: [] } } });
+    expect(e).toMatchObject({ status: 409, code: 'expansion_requires_confirmation', requestId: 'r1' });
+    expect(e.details).toEqual({ affected_users: 3, changes: [] });
+    expect(parseErrorBody(401, undefined, 'h1')).toMatchObject({ code: 'unauthenticated', requestId: 'h1' });
+    expect(parseErrorBody(502, 'x').code).toBe('http_502');
+  });
+  it('builds query strings and unwraps lists', () => {
+    expect(buildPath('/v1/x', { from: 'a b', to: undefined, n: 2 })).toBe('/v1/x?from=a+b&n=2');
+    expect(unwrapList({ items: [1, 2] })).toEqual([1, 2]);
+    expect(unwrapList([3])).toEqual([3]);
+    expect(unwrapList(undefined)).toEqual([]);
+  });
+});
+
+describe('family navigation', () => {
+  const me: Me = {
+    user: { id: 'u', email: 'e', display_name: 'D', org_role: 'org_admin', timezone: 'UTC', tracking_enabled: false, mfa_enabled: false, locale: null },
+    organization: { id: 'o', name: 'Family', kind: 'family', plan: 'family', license: 'active', locale: null, logo_url: null },
+    mfa_verified: false,
+    managed_team_ids: [],
+    managed_project_ids: [],
+    entitlements: [],
+  };
+  it('lists the family pages, each child, then the parent\u2019s settings', () => {
+    const groups = familyNav([{ id: 'c1', display_name: 'Maya' }]);
+    expect(groups.map((g) => g.key)).toEqual(['family', 'children', 'settings']);
+    const access = accessFor(me);
+    const hrefs = groups.flatMap((g) => g.items.filter((i) => can(access, i.capability)).map((i) => i.href));
+    expect(hrefs).toEqual(['/family', '/family/rules', '/family/connect', '/family/children/c1', '/me/settings', '/admin/data', '/admin/support']);
+    expect(groupOf(groups, '/family/rules')).toBe('family');
+    expect(activeHref(groups, '/family/children/c1')).toBe('/family/children/c1');
+    expect(homesFor(access).map((h) => h.href)).toEqual(['/family']);
+  });
+});

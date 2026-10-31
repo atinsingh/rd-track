@@ -1,0 +1,66 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { deviceReq, enrollDevice, makeOrg, PASSWORD, testEnv, type Org, type TestEnv } from './helpers';
+
+/** G27: language and formats for the organization and for each person. */
+
+let env: TestEnv;
+let org: Org;
+
+beforeAll(async () => {
+  env = await testEnv();
+  org = await makeOrg(env, 'lang');
+});
+afterAll(async () => {
+  await env.close();
+});
+
+describe('language and formats', () => {
+  it('nobody has chosen at first: each browser decides', async () => {
+    const me = (await org.users.emp!.client.get('/v1/me')).body;
+    expect(me.user.locale).toBeNull();
+    expect(me.organization.locale).toBeNull();
+  });
+
+  it('an admin sets the organization default; others can only read it', async () => {
+    const r = await org.admin.put('/v1/admin/branding/locale', { locale: 'fr-CA' });
+    expect(r.status).toBe(200);
+    expect(r.body.locale).toBe('fr-CA');
+    expect((await org.users.emp!.client.get('/v1/me')).body.organization.locale).toBe('fr-CA');
+    expect((await org.users.emp!.client.put('/v1/admin/branding/locale', { locale: 'en-US' })).status).toBe(403);
+    expect((await org.admin.put('/v1/admin/branding/locale', { locale: 'de-DE' })).status).toBe(400);
+    const audit = await org.admin.get('/v1/audit-events?action=organization.locale_changed');
+    expect(audit.body.items[0].metadata).toMatchObject({ locale: 'fr-CA' });
+  });
+
+  it('a person picks their own, and can go back to the default', async () => {
+    const c = org.users.emp!.client;
+    expect((await c.req('PATCH', '/v1/me', { locale: 'en-GB' })).status).toBe(200);
+    expect((await c.get('/v1/me')).body.user.locale).toBe('en-GB');
+    // Changing something else keeps it.
+    await c.req('PATCH', '/v1/me', { display_name: 'Lang Emp' });
+    expect((await c.get('/v1/me')).body.user).toMatchObject({ locale: 'en-GB', display_name: 'Lang Emp' });
+    await c.req('PATCH', '/v1/me', { locale: null });
+    expect((await c.get('/v1/me')).body.user.locale).toBeNull();
+    expect((await c.req('PATCH', '/v1/me', { locale: 'xx' })).status).toBe(400);
+  });
+});
+
+describe('the desktop app', () => {
+  it('learns the person’s language from its heartbeat, or none so the computer decides', async () => {
+    const other = await makeOrg(env, 'langdesk');
+    const d = await enrollDevice(env, other, 'emp');
+    const beat = () =>
+      deviceReq(env, d, 'POST', '/v1/device/heartbeat', {
+        agent_version: '0.2.0',
+        client_time: env.clock.iso(),
+        permissions: { input_monitoring: 'granted', screen_recording: 'granted', accessibility: 'granted' },
+        outbox_depth: 0,
+        applied_policy_revision: 0,
+      });
+    expect((await beat()).body.locale).toBeNull();
+    await other.admin.put('/v1/admin/branding/locale', { locale: 'fr-CA' });
+    expect((await beat()).body.locale).toBe('fr-CA');
+    await other.users.emp!.client.req('PATCH', '/v1/me', { locale: 'en-GB' });
+    expect((await beat()).body.locale).toBe('en-GB');
+  });
+});
