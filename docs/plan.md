@@ -59,18 +59,36 @@ reliability, one-app setup and teen trust, not on reading more.
    - It has fewer categories and no web-history detail, only categories.
    - Location sharing is two-way.
    - The teen can see and request changes to the rules.
-5. **Never collected:** message or call content, keystrokes, screenshots or camera, contacts.
+5. **Activity parents see** (decided 2026-10-31):
+   - **Under 13 (under 14 in Québec):**
+     - websites by site name, with the time on each, and blocked attempts;
+     - the titles of YouTube videos watched;
+     - time in each app, including Facebook, Instagram, TikTok and Snapchat.
+   - **Teens:** time by category (Social, Video, Games, School…) and blocked attempts only. No
+     site list and no video titles. This switches automatically on the teen birthday, and the
+     parent and the teen are told.
+   - **Never:** message, chat or post content, on any platform or at any age. In Canada this
+     could be interception under Criminal Code s.184, and the stores class it as stalkerware.
+   - **The child sees the same list** on their own home screen ("What your parents can see").
+   - **By platform:**
+     - Computer: the browser extension (sites, and YouTube titles from youtube.com pages).
+     - Android: sites through the DNS filter; YouTube titles through the accessibility service,
+       declared to Google Play.
+     - iPhone/iPad: no browsing or YouTube history at all (Apple gives none to any app). Only
+       screen time per app and category, and blocking. The parent app says so plainly.
+   - Full page addresses (not just the site) are deliberately not collected.
+6. **Never collected:** message or call content, keystrokes, screenshots or camera, contacts.
    Track's screenshot module stays off for family organizations, enforced in the policy
    resolver and not just hidden in the UI.
-6. **Tamper means an alert, not a trap.** If a device stops checking in, or the app is removed or
+7. **Tamper means an alert, not a trap.** If a device stops checking in, or the app is removed or
    its permissions revoked, the parent and the child are told. We don't make the app hard to
    uninstall.
-7. **Minimal data.**
+8. **Minimal data.**
    - Location points: 7 days. Usage: 30 days. Alerts: 90 days.
    - Hosted in Canada (ca-central-1).
    - No ads, no analytics SDK in the child apps.
    - A DPIA, plus COPPA 2025 security and retention documentation.
-8. **Abuse path.** Reports of use against an adult (a partner, an employee) go to a support
+9. **Abuse path.** Reports of use against an adult (a partner, an employee) go to a support
    queue. Accounts can be closed. The terms forbid monitoring adults.
 
 ## 4. What carries over from Track
@@ -189,6 +207,8 @@ messages has no equivalent here, by design. Billing is in CAD and USD.
 Made (2026-10-31):
 - **Name:** Openkin (trademark, domain and store checks still to run; see `docs/research/brand.md`).
 - **Location:** in the paid plan only.
+- **Activity detail:** sites and YouTube titles for under-13s, categories only for teens,
+  never message content (§3.5).
 - **Product:** its own app and repository, seeded from RoundDigital Track (`docs/origin.md`).
 
 Still open:
