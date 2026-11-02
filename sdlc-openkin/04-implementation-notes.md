@@ -412,3 +412,26 @@ web 33, Rust `rd-agent-core` 170.
 - Signing still uses the single `POLICY_SIGNING_KEY_PEM`; the key **set** (current + next) is pinned by the fixture and verified by the Rust side (OK-115a); the enrollment response that returns it is OK-111.
 
 **Existing tests changed:** snapshot `route-audiences.json` gains `GET /v1/device/sync` (family: allowed; business: `not_family`).
+
+---
+
+## OK-115a — Rust agent: verify and store the family rules document
+
+**Tests added (written first)** — unit tests in `agent/crates/rd-agent-core/src/family_rules.rs` (the module's types and a `todo!()` store were written so the tests compiled; 14 of 15 failed at run time)
+- AC1 "parses family-rules.v1 without user_id, project_id or settings" (and Track's `PolicyDocument` cannot); "ignores fields a later minor version adds" (`family-rules.v1.3`, an unknown field).
+- AC2, one test per case, each keeping the last good document: "rejects an unknown key id…" (and a pinned id with another key's signature → `InvalidSignature`); "rejects an altered byte"; "rejects another type"; "rejects an unknown major schema" (`v2`, `v10`); "rejects another device"; "rejects a document past not_after".
+- AC3 "accepts a document signed by the pinned next key"; "after a rotation the old key signs nothing new but its documents hold until not_after" (rotation signed by the current key: next → current, current → retired with `retired_at`, a new next pinned); "refuses a rotation not signed by the current key" (or of another type).
+- AC4 "rejects a revision below the floor"; "accepts an equal revision only with identical bytes"; "the floor survives a restart and a lost cache" (`FileFloor`).
+- AC5 "stores a newer document, raises the floor and reports the applied revision"; "restores the cached document after a restart even when stale".
+- AC6 `tests/family_rules_fixture.rs` "verifies the CI-signed fixture from the API" (the fixture OK-113's test writes; no server) and a one-byte change at three positions → `InvalidSignature`. Written after the unit tests were green; shown red by editing the fixture's `device_id` (→ `WrongDevice`). The same file's "verifies the exit-test envelope" reads `OPENKIN_EXIT_ENVELOPE` (the Batch 1 exit step) and does nothing without it.
+
+**Red → green.** Red: 14 failed, 1 passed (the AC1 parse needs no store). Green: `rd-agent-core` **186** unit tests (was 170) + **2** integration tests; `cargo fmt`, `clippy --workspace --all-targets -D warnings` and `cargo test --workspace` green.
+
+**Decisions**
+- New module `family_rules`: `SignedEnvelope`, `KeySet` / `PinnedSigningKey {key_id, public_key, status: current|next|retired, retired_at}`, `FamilyRulesDocument` (serde, unknown fields ignored — additive minors), `verify_family_rules` (signature over the exact bytes first, then `type`, schema major, `device_id`, `not_after`, retired-key rule), `FamilyRulesStore` (`apply`, `rotate`, `restore`, `is_stale`, `applied_policy_revision`, `revision_floor`, `current_envelope`), `RevisionFloorStore` with `MemoryFloor` and `FileFloor` (atomic replace in the service's data directory).
+- A retired key's documents are accepted only if issued **before** `retired_at`, and like any document only until their own `not_after` — this is how "accepted until its `not_after`, rejected after" is read.
+- The rotation message (`type: key-rotation`, `current`, `next {key_id, public_key}`) must be signed by the key currently `current`; the server side of rotation (heartbeat `key_rotation?`) is OK-111/OK-156.
+
+**Deviations / for Batch 2:** the revision rule (equal ⇒ identical bytes) means a device that re-fetches the **same** revision gets new bytes (new `issued_at`) and refuses them; it keeps the old document, which is right for a replay but means it cannot refresh `not_after` without a revision change. OK-115b/OK-156 must decide: the server returns the stored bytes for a `(device, revision)` while they are valid, or a periodic revision bump before `not_after`. Wiring the store into the agent's runtime (sync loop, heartbeat) is OK-115b.
+
+**Existing tests changed:** none.

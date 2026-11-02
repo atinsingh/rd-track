@@ -15,6 +15,7 @@
 //! | [`browser`] | Website domains from the approved browser extension (Pro) |
 //! | [`screenshot`] | Randomised screenshot slots and the capture/upload pipeline |
 //! | [`policy`] | Signed policy verification, typed settings, work hours |
+//! | [`family_rules`] | The signed `family-rules.v1` document: key set, floor, verify and store |
 //! | [`limits`] | Work-limit warnings at 80% / 100% (local only) |
 //! | [`reminders`] | Start / stop / "still tracking?" reminders (local only) |
 //! | [`outbox`] | Encrypted SQLite outbox with a persistent sequence counter |
@@ -33,6 +34,7 @@ pub mod browser;
 pub mod clock;
 pub mod describe;
 pub mod events;
+pub mod family_rules;
 pub mod i18n;
 pub mod identity;
 pub mod limits;
