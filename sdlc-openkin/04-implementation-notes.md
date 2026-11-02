@@ -1413,3 +1413,43 @@ Device requests: more time and unblock a site (FR-34, FR-35, FR-28, FR-39, FR-77
 - The 90-day retention (§4.4) and the `requests.expire` job belong to OK-123 and the retention job.
 
 **Sprint 5 server counts:** API **644 passed + 1 todo (66 files)**, up from 609 (64 files); contracts **142**, up from 130. API, contracts and web typecheck are green; the migration lint and the Batch 1 exit test are green (both run in the suite). No Rust code changed.
+
+# OK-121 (Batch 2, sprint 6)
+
+**Story:** Today screen (FR-31, FR-5, NFR-14, NFR-15, NFR-16, NFR-21, NFR-22; board `ParentToday.dc.html`). Web only; no server, contract or Rust change.
+
+**What changed**
+- `apps/web/src/lib/today.ts` (pure, unit-tested): the time left and what follows it (`"25 min" "left of 3 h"`; a teen's line ends with his categories, `"left of 2 h · Social, Video, Games"`), the meter (`max`, `now`, `usedPct`, `valueText` "25 minutes left of 3 hours"), app lines ("Minecraft 1 h 10"), category names, the status line ("12 · MacBook online", or when the last device was seen), the state line (routine, pause, "Out of time for today", "Almost out" under 15 min, never by colour alone), the request banner rows, the header date (`weekday long, month short, day`: "Saturday, Oct 31" / "samedi 31 oct."), and `onBecameVisible` (one call per hidden → visible).
+- `components/family/TodayView.tsx` + `today.module.css`: one view for the live Today and the cached one (OK-149). Header (large title = family name, the date above it); the banner, a `<section>` named by a visually hidden `<h2>` "Waiting for you", one row per open request with the lamp dot, title, note in quotes and a filled **Answer** link to `/family/requests?request=<id>`; one card per child (avatar initial on the child's colour, name as the card-wide link to the child's day, status line, Teen badge for the category tier, chevron, time left, state, `role="meter"` with `aria-valuemin/max/now/valuetext` and a name, up to three app chips for the detail tier only); the no-devices card ("No devices yet. Add Leo's computer to see today here." + **Connect devices** → `/family/connect`, no meter); the empty-family card; `TodayError` ("That didn't work. Try again in a moment." + **Retry**, `role="alert"`).
+- `app/(app)/family/page.tsx`: `GET /v1/family/today` once on load (replacing the per-child `rd.family.today(id)` calls, each of which fetched the whole Today), `GET /v1/family/children` for the ages, and `onBecameVisible(document, reload)`; offline in-page (`useOnline`), Answer becomes a disabled button.
+- `components/shell/OfflineToday.tsx`: renders `TodayView` with `offline` (Answer disabled; the same cards as online, Maya's apps included).
+- `app/(app)/family/requests/page.tsx` + `RequestsWaiting.tsx`: Requests and alerts, read-only until OK-124: the open requests from Today's DTO, the one Answer named marked `aria-current`, footer "You'll be able to answer here soon." Added to `lib/routes.ts`, so the OK-150a harness covers it.
+- Catalogue: 45 new EN/FR keys (`fam.today.*`, `fam.category.*`, `fam.requests.*`, `dur.long.*`).
+
+**Red → green**
+- Red (commit `43c20f8`): unit `lib/today.test.ts` and `components/family/today.test.tsx` failed to load (no `./today`, `./TodayView`, `./RequestsWaiting`); Playwright `today.spec.ts` against the old page: **30 failed, 3 passed** (a child's name opening their day), 3 skipped.
+- Green (commit `524c6c1`): web unit **328 passed (26 files)**, from 284 (24); `today.spec.ts` **33 passed, 3 skipped** (the 360×780 check is phone-only; the server-request test writes one row in desktop only).
+- Test fixes on the way: the date regex (unit tests run in en-GB); the visibility test now sets Maya's state to `normal` with 7 min left (the seed had her out of time, so the card rightly said "Out of time for today"); the banner route handler tolerates the page navigating away mid-answer.
+- Updated deliberately: `offline.test.tsx` (the offline card now says "50 min left of 2 h" and keeps Maya's apps; Sam's card still has no list item), `pwa.spec.ts` offline test (asserts the meters, Maya's apps, Sam without items, Leo's empty state), `batch2.fixme.spec.ts` (OK-131's fixmes open the child's day from the name link, no more "Open Maya").
+
+**E2E coverage (`tests/e2e/specs/today.spec.ts`, desktop Chromium, iPhone 14, Pixel 7)**: header date per locale; Maya's card (status line, time left, meter attributes, the three apps); Sam's category line and the DOM sweep; Leo's empty state and its link; the name link; French (fr-CA date, durations, categories, "Ado", meter text, 0 i18n warnings, axe); the banner with minutes and note, Answer → Requests and alerts with the request current, axe with the banner shown; **NFR-21** Answer ≥ 44 px and in the bottom 40 % at 360×780; keyboard only (Tab to Answer, focus outline, Enter); a screenshot attached (shared DoD 6); visibility → exactly one GET and the new time left without a reload; 500 → error + Retry → cards; a real `time_requests` row (desktop only, removed after) shown by the server's `open_requests`.
+
+**Decisions**
+- **Answer on phones (AC8 vs the board).** The board puts Answer inline in the top banner; AC8 and NFR-21 put it in the bottom 40 % at 360×780. Below 1024 px the first request's Answer is a full-width filled button docked above the tab bar (`position: fixed`), with a spacer under the last card; at ≥ 1024 px it sits inline in the banner row. The request text stays at the top, as on the board.
+- **Teens on Today.** A teen's unblock target and note are never rendered on Today ("Sam asks to unblock a site"); FR-5 and the OK-150a sweep (a note could name an app). Under-13s show both when the server sends them.
+- **Refresh** on `visibilitychange` only (not also `focus`), so a return is exactly one GET (AC6). Data stays on screen while it reloads.
+- **The meter** fills with the time used (as the board's 86 %) in the child's colour, and its value is the time left (`aria-valuenow` = minutes left, `aria-valuemax` = budget + bonus).
+- **Teen badge** kept on the category card (not on the board, which has no teen); it explains why the card has categories.
+
+**Server gaps (reported, not changed)**
+1. `ChildCardCommon.open_requests` carries `{id, kind, created_at}` only. AC4's copy needs the **minutes** and the **note** ("Maya asks for 15 more minutes" "Finishing my Minecraft build…"), and an unblock request its **target**. The web reads them when present (`TodayRequest` adds optional `minutes`, `note`, `target`) and otherwise says "Maya asks for more time"; adding them to the card (detail tier only for `note`/`target`, or shaped by tier) completes AC4 with no web change.
+2. The card has no **age** (AC1's "12 ·"). The page takes it from `GET /v1/family/children`; offline (only Today is cached) the status line has no age. An `age` on `ChildCardCommon` would remove the second call.
+3. `GET /v1/family/requests` (architecture §5.2) doesn't exist yet; `/family/requests` reads Today's DTO until OK-124.
+
+**Deviations**
+- `/family/requests` is a read-only placeholder (not in OK-121's scope) so the banner's link lands on a real page; OK-124 replaces it.
+- The old Today description line and the "Add a child" header button are gone (not on the board); Add a child stays on the empty-family card and the Family tab.
+- `lib/offline.ts asChildToday` and `ChildBits` `BudgetMeter`/`NowLines` are no longer used by Today (the child page still uses the latter); left for OK-131.
+- Also updated: `a11y.spec.ts` (Today waits for Sam's meter, not the old `img`), `i18n.spec.ts` (Today's French copy is the new cards'; the OK-121 AC8 `test.fixme` on fr-CA durations is now a real test: "… restantes sur … h").
+
+**Verification:** web unit 328/328; web typecheck, lint and `next build` green; full `pnpm e2e` (private DB `openkin_e2e_s6web`, API 4291, web 3291): **357 passed, 0 failed, 33 skipped** — desktop Chromium 121 passed / 9 skipped, iPhone 14 118 / 12, Pixel 7 118 / 12 (the skips are the other stories' `test.fixme`s and project-specific skips). The OK-150a harness passes on `/family` and `/family/requests` in EN and FR on all three profiles, with the teen DOM sweep on `/family`.
