@@ -1088,3 +1088,61 @@ Enrolment with a device key and a pinned signing-key set (FR-18, FR-29, NFR-7; A
 - **Route-audience snapshot:** no diff. The only new route, `POST /v1/x/u/:nonce`, is `public`, and the snapshot covers `user`/`device` routes; the link routes keep their audiences.
 - **Counts:** API **609 passed + 1 todo (64 files)**, up from 550 at `7e34339`; contracts **130** (was 120); web **169**; Rust `rd-agent-core` 222 + 3 + 2 + 4; API, contracts and web typecheck and web lint green; Batch 1 exit test green (in the suite).
 - **Overlap with the removal work:** no edit to `family/removal.ts`; `enroll()` uses `enrolFamilyDevice` (CC-3 default and audit row, only at enrolment). `removal-protection.test.ts` and `removal-counsel-v12.test.ts` change only their link approval (nonce and attestation), their enrolment shape (device key), a reused code (410) and one signed device call.
+
+---
+
+# OK-157 (Batch 2, sprint 5)
+
+Rust agent: link and enrol with the install fingerprint and a device key (FR-18, FR-29, NFR-7, NFR-16; ADR-0003, ADR-0008; architecture §5.1, §5.3, §6.2). The agent side of OK-109a/OK-111; closes CR2-14 (`x-ok-sig`) on the agent side.
+
+**Tests added (written first, except where noted)**
+- `rd-agent-core/src/device_key.rs` (6): AC1 the fingerprint = hex SHA-256(machine id ‖ `openkin-device-v1`), pinned to a node:crypto vector; AC4 the canonical string equals the contracts vector (`packages/contracts/test/device-signature.test.ts`); the RFC 8032 test-1 key gives the public key of `apps/api/test/device-enrolment.test.ts` and the exact signature node:crypto computes; the path+query is taken from the URL as the server sees it; keys round-trip through their seed and never print it; the signer applies the server-clock offset and verifies.
+- `rd-agent-core/src/api.rs` (3): AC1 the link body carries `install_fingerprint`; AC2 the family enrol body (`code`, `os`, `os_version`, `device_public_key`, …) and the key set read back (`current`, `next`), a business approval's response without a key set too; AC4 every authenticated call (device routes, ingestion, a query string) carries `x-ok-sig` that verifies over method, path, body hash and time; public calls are never signed.
+- `rd-agent/src/machine_id.rs` (4, written with the parsers): AC1 per OS with a stubbed source — `IOPlatformUUID` from `ioreg`, `MachineGuid` from `reg query … /reg:64`, `/etc/machine-id` then `/var/lib/dbus/machine-id`; the real source on this machine.
+- `rd-agent/src/setup.rs` (4): AC1 link creation sends the fingerprint; AC2 enrolment generates a key, sends its public half, keeps the seed in the credential store (`0600` file store asserted), the credential and the removal secret too, pins both keys in `device.json` (which holds no secret), `load_signer` returns the same key, `--force` makes a new one; AC3 410 `link_expired` → "This code expired. Start again on this computer.", 403 `link_denied` → refused, nothing stored; a business approval enrols a Track device that still signs.
+- `rd-agent-core/src/i18n.rs` (1): AC5 `link_expired`, `link_denied` render in `fr` and differ from `en`.
+
+**Red → green.** API and setup/i18n tests red first (compile: no `FamilyEnrollRequest`, `install_fingerprint`, `enroll_family`, `with_signer`, `link_expired`, `link_denied`), then green. **TDD slip:** the `device_key` vectors and the `machine_id` parsers were written in the same step as their code; the vectors passed on first run (they come from node:crypto, so they still prove cross-language agreement).
+
+**Decisions**
+- **Key storage (AC2):** the 32-byte seed under `secret_names::DEVICE_KEY` in the existing `CredentialStore`: the OS keychain with feature `keychain` (Keychain, Credential Manager), `0600` files under `secrets/` otherwise (the headless CLI and Linux CI; the tray already uses files on Linux). Never in `device.json`.
+- **Pinned set:** `DeviceIdentity.signing_keys: Option<KeySet>` (additive, serde default); `is_family()` = a key set is pinned.
+- **One link flow:** `rd-agent login` and the tray's "sign in from the browser" always enrol with a device key (`enroll_linked`). A business org's approval returns no key set: the device is a Track device whose calls are signed too (`RuntimeDeps.signer`). `rd-agent enroll --code` (Track codes, the Track e2e) is unchanged.
+- **Signature time:** wall clock + the offset to the server's clock from the last heartbeat's `server_time`, so a child moving the clock can't push every call out of the server's ±300 s window. This unverified time is used for signatures only, never for trusted time.
+- **Messages:** `SignInEnd::Denied`/`Expired` now show the OK-157 texts (they were Track's "cancelled in the browser"/"took too long").
+
+---
+
+# OK-115b (Batch 2, sprint 5)
+
+Rust agent: sync loop, signed requests and Track stop (FR-29, NFR-7, NFR-11, NFR-14; ADR-0008, ADR-0016; architecture §6.3, §6.6, §16.1).
+
+**Tests added (written first)**
+- `rd-agent-core/src/family_agent/tests.rs` (16), scripted server on a fake clock: AC1 start fetches, a long-poll answer above the applied revision is fetched and applied in the same call, 304 fetches nothing; offline the cached document is enforced 7 days, restored after a restart, then stale past `not_after` with its rules kept. AC2 `heartbeat.v1` (`applied_policy_revision`, `revision_floor`, `extension_state`, `account_type`, `client_version`, `protection`) every 60 s, the legacy shape after a 400 `validation_failed`. AC3 every call carries `x-ok-sig`; 401 `device_revoked` stops the loop, sends nothing more, keeps the rules and protection `on`, and reports "Openkin is no longer connected on this computer." in the child's language (FR differs). AC4 the loop calls only `family-rules`, `sync`, `heartbeat`. AC5 a heartbeat above the applied revision fetches; 9 quiet days online are never stale (fetches ≤ 24 h 40 min apart, 9–20 of them); the daily refresh is 24 h ± 30 min and varies with the seed; the child's local midnight (Toronto) fetches; a lost cache recovers by fetching and a later issue of the same revision applies. AC6 a wall clock a year forward or a day back changes neither staleness, the child's day nor protection, and `clock_skew_s` is reported beyond 5 min only. `RemovalGuard`: fed every document, ticked every 5 min, a signed `removal_protection: 'off'` lifts protection while the rules stay; a rolled-back document keeps the last good one; 429 backs off.
+- `rd-agent/tests/family_sync.rs` (2), **integration against a stub HTTP server** (real `ureq`, loopback) that checks every `x-ok-sig` with the device key and holds the long-poll: a rules change applies in < 5 s, the cache and guard files are written, offline keeps revision 42 not stale, a restart offline restores it, no unsigned call; 401 `device_revoked` ends the run with the message, rules and protection kept.
+- AC4 Track: `sync.rs` 403 `not_available` discards the batch (deleted, rejection recorded, no backoff); `runtime/tests.rs` a family identity never starts capture, and `on_track_unavailable` stops the session and refuses new ones.
+- `rd-agent/src/family.rs` (1): account type from `id -Gn` / `whoami /groups`.
+
+**Red → green.** Track-stop tests red (5 compile errors: `TrackUnavailable`, `on_track_unavailable`), the family-agent tests red (no `FamilyAgent`), the integration test red (no `rd_agent::family`); then green, the family-agent tests 15/15 on their first green run. The first e2e run then found that a newly applied revision waited for the next 60 s heartbeat (the 30 s run ended first): a 16th test (`ac2_a_newly_applied_revision_is_heartbeaten_at_once`, red) and the fix — a changed applied revision makes the heartbeat due at once, as arch §5.3 says ("at once on any state change").
+
+**Decisions**
+- **Where:** `rd-agent-core::family_agent::FamilyAgent` (the state machine: `run_due`, `sync_call`/`on_sync`, `refresh_now`, `status`) and `rd-agent::family` (files, the credential store, the loop: timed work on the main thread, the long-poll on a short-lived worker thread so Ctrl-C and heartbeats never wait ≤ 25 s). `rd-agent run` and the tray run it for a family identity; Track's `Runtime` never starts there.
+- **Removal guard (§16.1, `7e34339`):** every envelope goes through `RemovalGuard::on_envelope` (verify on trusted time → trusted time → latch → state) before it is cached; `tick` every 5 min and on a stop. New: `RemovalGuard::restore` (the cached envelope at start-up, re-verified against the keys and the floor) and `anchored()`.
+- **Files** in the data directory: `rules-floor.json`, `family-rules.json` (the envelope), `removal-guard.json`, `family-status.json` (`rd-agent status`); cleared by a new enrolment.
+- **Trusted time (AC6):** only verified documents move it. The unverified `server_time` of a heartbeat corrects the signature time only. The child's day is computed in `child.timezone` on trusted time (`child_local_date()`); budget resets themselves are E2 enforcement and will read it.
+- **Revoked (AC3):** the loop stops, nothing is wiped, the identity is not marked revoked (it keeps enforcing; arch §6.6). `rd-agent run` exits 3.
+- **Track stop (AC4):** a family identity sets `track_unavailable` in `Agent::new` (start/resume refused, a recovered session closed). 403 `not_available` from ingestion discards that batch (`SyncError::TrackUnavailable`); from a screenshot or other route it raises the same `NetEvent::TrackUnavailable`, which stops capture for good.
+- **Heartbeat fallback:** OK-156 is built in parallel; the base server's heartbeat is strict and refuses `heartbeat.v1`, so the agent switches to the legacy shape (with `applied_policy_revision` and `protection`) on 400 `validation_failed`, once per run.
+
+**End to end** (`scripts/e2e-agent.sh`, new family phase; `E2E_FAMILY=0` skips it): `test/e2e/setup-family.ts` makes a family with consent and Maya (`makeFamily`). `rd-agent login` opens the link request; the script signs the parent in and approves through the API (nonce, attestation); the agent enrols with its key. `rd-agent run` fetches the signed rules, the script PUTs Maya's Saturday and measures until the agent applies the new revision. Checks: device key and fingerprint HMAC on the row, `0600` key file, ≤ 5 s apply, guard state `v:1` with trusted time and view, not stale, the heartbeat's revision and protection in `devices`, no 401 during the phase, no Track events. The script also honours `CARGO_TARGET_DIR`, and starts the API and worker with `setsid` so its exit trap stops the `tsx` child processes too (they outlived the script before and held the database). Result: `revision 0 -> 1 in 367 ms; protection=on stale=false guard=ok db_revision=1 db_protection=on key+fingerprint=1 401s=0 track_events=0`, `E2E Track OK`, `E2E Family OK`.
+
+**Counts:** `rd-agent-core` lib 251 (was 222) + integration 3 + 2 + 4; `rd-agent` lib 36 (was 27) + `tests/family_sync.rs` 2; `rd-agent-desktop` 29. `cargo clippy --workspace --all-targets -D warnings` and `cargo fmt --check` clean.
+
+**Contract gaps (for the lead / OK-156)**
+1. `heartbeat.v1` is not on the base: the agent sends OK-156 AC1's fields **plus `clock_skew_s` (OK-115b AC6, only when > 5 min) and `protection` (RC14-3)**. OK-156's strict schema must accept both as optional, or the agent silently drops to the legacy shape (losing `revision_floor` and `account_type`). Assumed: `account_type: 'standard' | 'admin'`; `extension_state` sent as `{}` until the extension reports (E2).
+2. The heartbeat response's `key_rotation` is not handled (credential and key rotation are E4).
+3. `lifecycle-ack` after a verified `ended` is not sent (no story here; the guard already releases protection on it).
+
+**Deviations**
+- The removal secret is stored in the same credential store as the device key (the user's keychain in the tray, a `0600` file in the CLI). §16.1 wants it in a service-only store (DPAPI LocalMachine, the System keychain); that arrives with the desktop service and daemon (OK-220, OK-221).
+- The tray runs the family loop in the background with no family UI (child home is E2); a disconnect shows as the tray's error line.
