@@ -1,6 +1,6 @@
 # ADR-0004: Verifiable parental consent via a Stripe card transaction, with a signed-form fallback and pluggable methods
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Product owner (privacy officer by default), counsel (LQ-1), engineering lead
 
@@ -29,3 +29,10 @@ Option 1. A `consent` module with `consent_records` (method, status, parent, pay
 
 ## Links
 FR-3, FR-10, FR-50, FR-79, NFR-17, NFR-18c, LQ-1, LQ-3, LQ-5; architecture §6.1, §4.3.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **Stripe specifics (R2-15):** Checkout with `payment_method_types=['card']`; consent becomes `verified` only on `payment_status = 'paid'` for a card charge; Stripe email receipts are on and `receipt_sent_at` is recorded (COPPA notice of the transaction); `billing_provider = "stripe"` and the family price in production; family return URLs; dual webhook secrets during rotation; metadata `organization_id` only (contract test).
+- **Consent revocation (R1-16, R2-15):** `consent_records.status` gains `revoked`. A dispute with reason `fraudulent`/`unrecognized`, a rejected signed form, or a refund within the FR-80 window sets `rejected`/`revoked`. Effects: device ingestion and new links return 403 `consent_required`; **already-connected devices keep enforcing the cached signed rules** (a child is not freed by a chargeback) and keep receiving signed rules; **no tamper alerts** are raised for consent-gated devices; the parents are told (template `consent_status`, no child data); the change is audited. A device stops only on a signed `ended` lifecycle state (ADR-0008).
+- **Configuration integrity (R2-5):** `seeded` and `text_plus` are refused by code in production unless counsel's flag is set; `vpc_methods` changes need two operators (`/platform`) and raise an alert.
+- **Ban on re-signup after a misuse suspension (R2-9):** `account_bans` keyed on HMACs of the card fingerprint and payer email, checked at checkout and signup (E3).

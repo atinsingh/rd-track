@@ -1,6 +1,6 @@
 # ADR-0003: Native Kotlin and Swift child apps rather than cross-platform
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Engineering lead, product owner
 
@@ -29,3 +29,7 @@ Option 1. Android in Kotlin, iOS in Swift. Both consume the same versioned contr
 
 ## Links
 FR-58–FR-73, NFR-19, NFR-20, NFR-25, RK-2, RK-3, RK-10; architecture §3.2 C7, C8.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **Contract tests include the Rust agent from E1 (R1-9, REC-3):** JSON Schema exported from the zod `usage.v1`, heartbeat, sync and `family-rules.v1` contracts is validated in CI against **Rust serde fixtures** in `rd-agent-core`, and a payload signed by the API in CI must verify in Rust. Kotlin and Swift join the same suite in R2/R3. The contract policy (schema tags, additive minors, `min_client_version`, API-first deploys) is in architecture §5.1.

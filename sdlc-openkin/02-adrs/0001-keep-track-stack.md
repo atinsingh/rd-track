@@ -1,6 +1,6 @@
 # ADR-0001: Keep the Track-derived stack (Fastify modular monolith, Postgres with RLS, Next.js) for the backend and parent PWA
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Engineering lead, product owner
 
@@ -20,7 +20,7 @@ Openkin was seeded from RoundDigital Track (`docs/origin.md`). The codebase alre
 3. **Split services (ingestion, rules, notifications as microservices).** Pros: independent scaling. Cons: distributed transactions for ingestion + jobs (the problem `docs/adr/0002` avoids); operational cost far above beta load.
 
 ## Decision
-Option 1. New family capabilities are new modules in `apps/api/src/modules` (visibility, facts, protected, categories, usage, requests, alerts, views, consent, sync, entitlements, location, misuse), with migrations 031+ that enable `FORCE ROW LEVEL SECURITY` on every family table. A family-org guard returns 403 `not_business` on every workforce route and on Track's session ingestion for family orgs.
+Option 1. New family capabilities are new modules in `apps/api/src/modules` (visibility, facts, protected, categories, usage, requests, alerts, views, consent, sync, entitlements, location, misuse), with migrations 031+ that enable `FORCE ROW LEVEL SECURITY` on every family table. ~~A family-org guard returns 403 `not_business` on every workforce route~~ (superseded in v1.1: routes declare an audience and family orgs reach an allow-list only, ADR-0014).
 
 ## Consequences
 - Positive: E1 is a rework plus new modules, not a rewrite; RLS, audit, retention, signing and EN/FR come for free.
@@ -29,3 +29,11 @@ Option 1. New family capabilities are new modules in `apps/api/src/modules` (vis
 
 ## Links
 NFR-6, NFR-24, NFR-25, NFR-4, RK-9, RK-12; `docs/adr/0001`, `0002`, `0003`; architecture §3, §7.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **Guard → allow-list (REC-1, R2-11, R1-8):** the deny-list guard is replaced by route audiences (ADR-0014). Every Track device and workforce route is `audience: 'business'`, so a family credential gets 403 `not_available`, including `/v1/sessions*`, `/v1/screenshots/*` and `/v1/device/policy`. The policy resolver also forces screenshots, domains and window titles off for `kind = 'family'` whatever the plan.
+- **Inherited scope fails closed (R2-1):** the inherited `'*'` default is replaced by `NO_SCOPE` (ADR-0014).
+- **Track capture surface (R1-15):** children are created with `tracking_enabled = false` (CHECK, ADR-0013); Track capture columns and tables (`keyboard_count`, `mouse_count`, `screenshots`, `app_usage`, `work_sessions`, `ingest_events`, `webhook_endpoints.url`) are dropped by the beta gate in an expand/contract migration. Option 1 now explicitly includes "remove the Track capture surface", which signup being family-only allows.
+- **Identity (REC-2):** reuse of `users` for children is accepted for R1 with the target model in ADR-0013.
+- **Deployables (counsel §2):** the monolith stays; splitting the device traffic class into its own ECS service (same codebase) is the recorded seam with triggers (architecture §13.4), not microservices.

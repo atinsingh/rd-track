@@ -1,6 +1,6 @@
 # ADR-0002: Parent app as a PWA first, native later
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Product owner, engineering lead, designer
 
@@ -15,7 +15,8 @@ Parents mostly use a phone (brief). The PRD rules out a native parent app in R1 
 
 ## Options considered
 1. **PWA first (Next.js), native parent mode only where the platform forces it.** Pros: ships with E1; one design system; no store review for the parent app. Cons: iOS web push only from a home-screen install (16.4+); no background location for the parent; no access to DeviceActivityReport.
-2. **Native parent apps from R1 (Swift + Kotlin or React Native).** Pros: native push, background location. Cons: two or three more codebases before the value hypothesis is tested; native staffing does not exist.
+2. **Native parent apps from R1 (Swift + Kotlin).** Pros: native push, background location. Cons: two more codebases before the value hypothesis is tested; native staffing does not exist.
+2b. **React Native / Expo parent app (added v1.1, REC-8).** Pros: one TypeScript codebase reusing `packages/contracts` (zod) and the facts catalogue; native push on iOS without a home-screen install; background location; no native staffing beyond a Swift module for DeviceActivityReport (FR-72). Cons: store review and release cadence for the parent app; a second UI codebase next to the web app.
 3. **Wrapped web app (Capacitor) in stores.** Pros: store presence, native push. Cons: store review for a thin wrapper; still no DeviceActivityReport without native Swift.
 
 ## Decision
@@ -28,3 +29,8 @@ Option 1. `apps/web` gains a web manifest, a service worker (cache-first for the
 
 ## Links
 NFR-10, NFR-14, NFR-21, FR-39, FR-40, FR-65, FR-72; ADR-0009; architecture §3.2 C1.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **RN/Expo named as the native option (REC-8):** see option 2b. Decision deferred to the **beta midpoint**, on measured data: the share of iOS parents with a home-screen install and push enabled, and request → answer latency by channel (push, email, in-app). Both metrics ship in E1. Data fetching and facts rendering live in a framework-agnostic `packages/client` so an RN app can reuse them.
+- **Parent location for teen two-way sharing (R1-17):** a foreground snapshot only. The teen sees "Ana shared her location at 17:40" with its age; Places offers "Share my location now"; `parent_location_latest` is deleted 24 h after its timestamp (not 7 days); the parent is told before turning teen sharing on that their position updates only while Openkin is open. **R2 trigger** for a native parent location companion: teen two-way sharing used by > 20 % of location families with a median parent position older than 6 h. PRD v1.3 rewords FR-65/T3 to "the parent's last shared position".

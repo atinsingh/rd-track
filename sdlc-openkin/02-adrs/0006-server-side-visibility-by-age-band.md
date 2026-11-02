@@ -1,6 +1,6 @@
 # ADR-0006: Visibility by age band is enforced server-side, at ingestion, at read and in the database
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Engineering lead, product owner
 
@@ -23,7 +23,7 @@ Option 3.
 - **`visibility` module** owns `tierAt(child, instant)` (teen age from `teenAge(region)`, `ageOn`, and pending downgrades that keep a teen a teen until they apply, FR-4) and the matrix.
 - **Ingestion:** `usage.v1` discards apps, sites, videos and blocked targets for the category tier before any SQL.
 - **Reads:** every surface has a builder returning a discriminated union `{tier:'detail', …} | {tier:'category', …}`; the category variant's TypeScript type has no app, site, title or blocked-target fields, so they cannot be serialised by mistake. Category-tier builders query only `usage_category_days`, `screen_time_days` and `blocked_attempts` counts. Parent and device endpoints call the same builders (FR-45).
-- **Alerts:** the `alerts` module maps app → category via `category_map` before writing a category-tier `limit_reached` row and stores no minutes (FR-37 v1.2).
+- **Alerts:** a category-tier `limit_reached` row stores `{rule_kind, category}`, resolved on the server from a rule reference (the device never sends the app, v1.1), and no minutes (FR-37 v1.2). Every alert read goes through `shapeAlert` (v1.1 amendment).
 - **Database:** a trigger on the detail tables raises `teen_detail_forbidden` for a category-tier child (and `protected_resource`, ADR-0012).
 - **Facts, not strings:** rule summaries and "What my parent can see" are structured facts rendered by each client in its reader's language and age register.
 - **Tests:** API contract tests per surface (no forbidden keys for a seeded teen), DOM tests on every E1 page, a weekly production query (NFR-2).
@@ -35,3 +35,11 @@ Option 3.
 
 ## Links
 FR-4, FR-5, FR-16, FR-31, FR-32, FR-37, FR-41, FR-43, FR-44, FR-45, FR-72, NFR-2, G-5; ADR-0007, ADR-0011, ADR-0012; architecture §6.5.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **Stored artefacts are shaped at read time (R1-2):** alerts, in-app notifications, the weekly summary and exports are rendered through `visibility.shapeAlert`, `shapeNotification`, `shapeSummary` and `shapeExport` with `tierAt(child, now)`, never from stored text and never trusting the tier at write. Family notifications store references and template keys, not rendered text. The weekly summary is never stored. FR-51 exports are built from the per-surface builders (`exports/family.ts`); `tableCsv` refuses family tables; the child's own FR-51b download excludes what the tier forbids.
+- **Teen switch purges stored detail (R1-2, FR-16):** in one transaction per child: detail tables deleted, blocked targets folded into counts, detail-tier alert `data` rewritten to the category form or deleted. Reads are already correct from the boundary, so the job's ≤ 24 h lag exposes nothing.
+- **One tier implementation (R1-18):** `child_profiles.category_tier_from` (first day of the teen month in the child's timezone, maintained on create/edit and by `profile.apply_pending`) is read by `tierAt`, the trigger and `ChildDTO.teen`. The UTC-month flip and the four separate implementations are removed.
+- **Email (R1-1):** family emails are template-only (ADR-0009), so the matrix holds for email by construction.
+- **Privacy query (R1-2):** the weekly NFR-2 query also checks alert `data` keys, family notification text and an export sample for category-tier children.

@@ -1,6 +1,6 @@
 # ADR-0010: Location as a paid, configuration-driven entitlement with latest-position-only storage
 
-- **Status:** proposed
+- **Status:** accepted (v1.1, unchanged except the note below)
 - **Date:** 2026-11-02
 - **Deciders:** Product owner, engineering lead
 
@@ -27,3 +27,7 @@ Option 1. `plan_entitlements(plan, entitlement, value)`; `entitlements.assertEnt
 
 ## Links
 FR-8, FR-47, FR-49, FR-65–FR-67, FR-73, FR-74 (v1.2), FR-80, NFR-18; architecture §4.3, §5.2.
+
+## Note (v1.1, 2026-11-02)
+
+`parent_location_latest` (teen two-way sharing) is deleted 24 h after its timestamp, not 7 days (R1-17, ADR-0002 amendment). P4 columns (`location_latest`, `places`) are envelope-encrypted with a per-family data key when R2 location ships (R2-21).

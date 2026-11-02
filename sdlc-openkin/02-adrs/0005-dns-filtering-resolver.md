@@ -1,6 +1,6 @@
 # ADR-0005: DNS category filtering through CIRA Canadian Shield (Family), with a self-hosted Canadian fallback
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Engineering lead, product owner, counsel (LQ-6), privacy officer
 
@@ -20,7 +20,7 @@ Web rules block adult, gambling, malware and phishing categories plus parent lis
 4. **Self-hosted resolver in ca-central-1 (CoreDNS/Blocky on ECS + NLB, DoH) with an open family blocklist.** Pros: full control, no third party. Cons: we operate a public resolver (availability, abuse); blocklist quality and licensing to manage.
 
 ## Decision
-Option 1 for R1, with option 4 designed and sized as the fallback. The resolver endpoint is `config_flags.resolver_endpoint`, so switching needs no client release. Desktop: the extension resolves top-level navigation hostnames through the family DoH endpoint, treats CIRA's block answer as "blocked", caches verdicts by TTL, and never queries for protected domains (shipped in signed rules). Android: the VpnService forwards DNS to the family endpoint, and protected domains to the non-filtering tier. Parent lists apply on the client before DNS. Categories for activity display come from our own `category_map` (ADR-0011), not from DNS.
+Option 1 for R1, with option 4 designed and sized as the fallback. The resolver endpoint is `config_flags.resolver_endpoint`, so switching needs no client release. Desktop: the extension resolves top-level navigation hostnames through the family DoH endpoint, treats CIRA's block answer as "blocked", caches verdicts by TTL, and never queries DoH for protected domains (shipped in signed rules); the browser resolves those through the OS resolver and Openkin sends and stores nothing about them. Android: the VpnService forwards DNS to the family endpoint, and protected domains to the non-filtering tier. Parent lists apply on the client before DNS. Categories for activity display come from our own `category_map` (ADR-0011), not from DNS.
 
 ## Consequences
 - Positive: Canadian processing; no Openkin identifiers at the resolver; free.
@@ -29,3 +29,11 @@ Option 1 for R1, with option 4 designed and sized as the fallback. The resolver 
 
 ## Links
 FR-26, FR-55, FR-60, FR-69, FR-77, NFR-4, LQ-6, RK-4, A-3; architecture §1, §11.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **Actual category set (R1-13):** CIRA Canadian Shield Family blocks malware, phishing and adult content. It has **no gambling category**. Gambling is blocked by the extension locally from a signed `gambling` list (UT1 blacklists, CC BY-SA 4.0, attribution shown) delivered through the `signed_lists` channel; the rules facts name the source of each category (`resolver` / `openkin_list`), and a test checks the summary wording against this set.
+- **Protected lookups (R1-27):** one statement everywhere: the extension does not query DoH for protected domains; the browser resolves them through the OS resolver; Openkin sends nothing and stores nothing. Recorded in the PIA and ADR-0012.
+- **Fallback built, not sized (R2-19):** the self-hosted resolver is built and load-tested **before the beta**, with no query logging and per-device authentication by an unlinkable rotating token (PIA entry). Clients choose the endpoint from a **signed, built-in list** (`resolver.endpoint_id` in the rules), not a free-form URL from configuration (R2-5). CIRA's written confirmation of permitted use and volume is a beta-gate item.
+- **Degradation (R2-19):** category checks on uncached domains **fail open** after a short timeout; parent lists and the local known-bad cache still apply; facts say "filtering limited"; parents get `resolver_degraded`. v1's fail-closed choice would break browsing for every child during a CIRA incident.
+- **On-device filtering (REC-7, Consider later):** a signed compact blocklist evaluated in the extension (and later VpnService and the desktop network extension), with CIRA as the online fallback, removes a third-party processor of children's lookups and the CIRA terms risk and works offline. **Decision point: before E2 builds the extension's DoH path**, after a spike comparing coverage, size, licensing and over/under-blocking (RK-4). The `signed_lists` channel built now carries it.

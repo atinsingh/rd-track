@@ -1,6 +1,6 @@
 # ADR-0012: Protected resources are enforced at the client, the API and the database
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Product owner, trust-and-safety advisor, engineering lead
 
@@ -27,3 +27,8 @@ Option 3. `protected_resources` (global, per region, EN/FR names, kind, `reviewe
 
 ## Links
 FR-2, FR-26, FR-30, FR-42, FR-44, FR-77, LQ-8, RK-16; ADR-0005, ADR-0006; architecture §5.4.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **Resolver wording (R1-27):** the extension does not query DoH for protected domains; the browser resolves them through the OS resolver; Openkin sends and stores nothing about them (same statement in ADR-0005 and the PIA).
+- **Protected time on desktop (R1-26):** the extension sends the native host a local-only `protected_focus: on/off` (never uploaded) while a protected site has focus; the agent pauses budget counting while it is on (E2 scope).

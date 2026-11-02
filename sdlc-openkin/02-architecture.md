@@ -1,13 +1,31 @@
 # 02 — Openkin system architecture
 
-**Version:** v1 · **Status:** first draft for Phase 2 reviews · **Date:** 2026-11-02
-**PRD:** [01-prd.md](01-prd.md) **v1.2** · **Brief:** [brief.md](brief.md) · **ADRs:** [02-adrs/](02-adrs/) · **Inherited ADRs:** `docs/adr/0001`–`0003` (modular monolith, Postgres job queue, policy resolution)
+**Version:** v1.1 · **Status:** revised after Review 1, Review 2 and Counsel; ready for re-review before Phase 3 · **Date:** 2026-11-02
+**PRD:** [01-prd.md](01-prd.md) **v1.3** · **Brief:** [brief.md](brief.md) · **ADRs:** [02-adrs/](02-adrs/) 0001–0015 · **Inherited ADRs:** `docs/adr/0001`–`0003` (modular monolith, Postgres job queue, policy resolution)
+**Reviews resolved:** [02-arch-review1.md](02-arch-review1.md) (R1-n), [02-arch-review2.md](02-arch-review2.md) (R2-n), [02-arch-counsel.md](02-arch-counsel.md) (REC-n). Every finding's resolution is in **Appendix A**.
 
 **How to read this document**
 - Every component, table and endpoint names the FR or NFR IDs it serves.
-- **[E1]** marks what epic 1 builds or reworks (the parent web app plus the API it needs). **[E2]** is the child computer app, **[E3]** accounts, consent methods, billing and trust operations, **[R2]** Android and location, **[R3]** iOS. **[built]** is in the code today and E1 only keeps its tests green.
-- "Child" = any minor profile. "Detail tier" = under the region's teen age (13, or 14 in `CA-QC`). "Category tier" = teen (teen age to 17). The tier is the single input to visibility (ADR-0006).
-- Grounding: statements about existing code cite the file (e.g. `apps/api/src/modules/family/service.ts`). §13.1 lists where today's code falls short of the PRD and what E1 changes.
+- **[E1]** marks what epic 1 builds or reworks (the parent web app plus the API it needs, and since v1.1 a thin slice through the Rust agent). **[E2]** is the child computer app, **[E3]** accounts, consent methods, billing and trust operations, **[R2]** Android and location, **[R3]** iOS. **[built]** is in the code today and E1 only keeps its tests green. **[beta gate]** must be done before the first real family, whatever epic builds it.
+- "Child" = any minor profile. "Detail tier" = under the jurisdiction's teen age (13, or 14 in `CA-QC`). "Category tier" = teen (teen age to 17). The tier is the single input to visibility (ADR-0006).
+- Grounding: statements about existing code cite the file (e.g. `apps/api/src/modules/family/service.ts:126`). §13.1 lists where today's code falls short of the PRD and what E1 changes.
+
+### What changed in v1.1
+
+| Area | Change | Findings |
+|---|---|---|
+| Email privacy | Family emails are rendered **only** from a generic template key; the email job never reads a notification's title or body. Lands in E1, not E3. | R1-1 |
+| Visibility of stored artefacts | Alerts, in-app notifications, the weekly summary and exports are shaped by the tier **at read time**; the teen switch rewrites or purges stored detail in one transaction; exports are built from the visibility builders, never `SELECT *`. One persisted tier boundary. | R1-2, R1-18 |
+| Tenancy fails closed | No scope = no rows. `'*'` works only for the worker's `rd_system` role, inside a logged `withSystemScope`. Unauthenticated routes get no tenant scope; cross-tenant lookups are six allow-listed `SECURITY DEFINER` functions. Routes declare an **audience**; family orgs reach an allow-list only. | R2-1, REC-1, R1-8, R2-11 |
+| Database logs | No bind parameters or error details in Postgres logs; a stated retention for every log store. | R2-2, R2-13 |
+| Breach detection and response | CloudTrail, GuardDuty, Security Hub, `data_access_log`, an affected-families query, bulk credential and key rotation, Law 25 / PIPEDA / COPPA notification steps, a drill before the beta (§8.4, ADR-0015). | R2-3 |
+| Family tables | Every family table carries `organization_id`, FORCE RLS and composite FKs to `child_profiles`; a CI lint enforces it. | R2-4, REC-2 |
+| Identity | ADR-0013: new tables key to `child_profiles`; children can never hold a password or tracking; target model of person, guardianship and household recorded. | REC-2 |
+| E1 shape | E1 starts with **slice 1** through the existing Rust agent (rules → agent → usage → Today; ask → answer → bonus), with cross-language contract tests. Weekly partitioning deferred. | REC-3, R1-10, R2-12 |
+| Signed rules | Key **set** pinned at enrollment (current + next) before the first beta device; `issued_at`/`not_after`; signed lifecycle state; payload type and schema version. | REC-4, R2-20, R2-6, R1-16, R1-9, R1-20 |
+| Jurisdiction | ISO 3166 codes with `jurisdiction_rules`; `organizations.data_region`. | REC-5 |
+| Tamper timing | Extension state from installation + an explicit uninstall signal + a 60-s liveness window + an out-of-cycle heartbeat; the case (b) alert is written inline. NFR-12 target unchanged; FR-57 amended. | R1-11 |
+| Track residue | Children are created with `tracking_enabled = false` (and a CHECK), Track capture routes are unreachable for family credentials, Track capture columns are dropped by the beta gate; NFR-1 amended. | R1-15 |
 
 ---
 
@@ -76,28 +94,31 @@ flowchart TB
 | Stripe | Billing and primary VPC method | Parent billing data only | FR-50, FR-79, LQ-5, ADR-0004 |
 | Apple Screen Time | iOS enforcement and the parent report | Nothing leaves the device except thresholds and totals | FR-68–FR-72 |
 
+
 ## 2. Quality attributes
 
 The NFRs that shape the design, the target, and the mechanism that meets it.
 
 | Attribute | NFR / FR | Target | Design response |
 |---|---|---|---|
-| Privacy: no content, no URLs | NFR-1, FR-6 | 0 forbidden fields accepted | Strict zod contracts (`z.strictObject`), `domain`-only fields with a regex that rejects `/ ? #`; no column in a family table can hold content or a URL; a CI test posts forbidden fields to every device endpoint (§5.4). |
-| Privacy: teen tier and protected resources | NFR-2, FR-5, FR-77 | 0 teen detail rows; 0 protected rows | Tier evaluated at ingestion time; detail rows dropped before insert; a DB trigger refuses detail inserts for a category-tier child and any protected domain (defence in depth); typed DTOs per tier (ADR-0006). |
-| Retention | NFR-3, FR-8 | Per table, nightly, lag ≤ 24 h, backups ≤ 35 d | Per-table policy in §4.4; weekly partitions on high-volume tables; RDS backups 14 d (`envs/production`: `db_backup_retention_days = 14`). |
-| Residency and processors | NFR-4 (v1.2) | All primary data in ca-central-1; named processors only | AWS ca-central-1 only; CloudFront static assets only; SES in region; push payloads carry no child data; push tokens deleted with the device. |
+| Privacy: no content, no input, no URLs | NFR-1 (v1.3), FR-6 | 0 forbidden fields accepted; no column able to hold a child's content, input counts or a visited URL | Strict zod contracts (`z.strictObject`), `domain`-only fields with a regex that rejects `/ ? #`; children are created with `tracking_enabled = false`, enforced by a CHECK; Track capture routes are not in the family audience (§5.1); a **schema deny-list test** greps `information_schema.columns` for content/input/URL-capable columns reachable by family data; Track capture columns are dropped by the beta gate (§13.1). A CI test posts forbidden fields to every device endpoint. |
+| Privacy: teen tier and protected resources | NFR-2, FR-5, FR-77 | 0 teen detail rows stored or served; 0 protected rows | Tier from one persisted boundary (`child_profiles.category_tier_from`); detail dropped at ingestion; **every read of stored artefacts (alerts, notifications, summary, exports) shaped at read time** by `visibility`; DB trigger refuses detail inserts for a category-tier child and protected domains; teen switch purges or rewrites stored detail in one transaction (ADR-0006). |
+| Email and push carry no child data | FR-39, NFR-4 | 0 child names, notes, sites, apps, categories or family names in any email or push | Family email = a generic template key rendered from the catalogue; the email job never reads `notifications.title/body` (§5.6); push is data-only (ADR-0009); a CI test renders every queued email for the seed and greps for seeded child data. |
+| Retention | NFR-3, FR-8 | Per table, nightly, lag ≤ 24 h; backups ≤ 35 d; logs per §8.5 | Per-table policy in §4.4 (DELETE by indexed `local_date`; partitions only past a volume trigger); erasure ledger replayed after restore; AWS Backup vault ≤ 35 d; audit purge via a `SECURITY DEFINER` function; every log store has a stated retention. |
+| Residency and processors | NFR-4 (v1.3) | All primary data in ca-central-1; named processors only | AWS ca-central-1 only; `organizations.data_region = 'ca'` carried in the request context for a later cell; CloudFront static assets only; SES in region; push payloads carry no child data. |
 | No third-party SDKs | NFR-5 | 0 analytics/crash SDKs | Self-hosted metrics (CloudWatch, in region); CI dependency allow-list; egress test of child apps. |
-| Tenant isolation | NFR-6 | Cross-family read → 404 | Existing `rd_org_visible()` RLS on every family table, `FORCE ROW LEVEL SECURITY`, request-scoped `rd.org_id`; one isolation test per endpoint. |
-| Integrity of rules | NFR-7, FR-29 | Unsigned/old rules rejected; revocation ≤ 60 s | Ed25519 signature with the key pinned at enrollment; monotonic revision; device-credential cache TTL 60 s (ADR-0008). |
-| Security controls | NFR-8 | ASVS L2 auth; MFA; rate limits | Existing session cookie (HttpOnly, first-party via Next rewrite), CSRF header `x-rd-csrf`, TOTP + recovery codes, `@fastify/rate-limit`. |
-| Audit | NFR-9, FR-47 | Every sensitive action audited | Existing `audit_logs`; new `view_log` for "who looked" (1 row per viewer/surface/10 min). |
-| Performance | NFR-10 | API p95 ≤ 300 ms with 10k families; LCP ≤ 2.5 s | Daily pre-aggregated usage tables, indexes on `(child_id, local_date)`; server components with streaming; no client chart libraries on first paint. |
-| Propagation | NFR-11, FR-29, FR-36 | Rule/answer → device p95 ≤ 60 s; request → parent p95 ≤ 10 s | Long-poll `/v1/device/sync` fed by Postgres `LISTEN/NOTIFY`; push nudges on mobile; notification written in the request's transaction. |
-| Tamper | NFR-12, FR-38 | ≤ 35 min (silence), ≤ 5 min (reported) | Worker sweep every minute; heartbeat every 60 s on desktop (FR-57 allows ≤ 5 min; 60 s is needed to make the 5-min reported target, §13.2). |
-| Availability | NFR-13, NFR-14 | 99.5 %/month; RPO ≤ 24 h, RTO ≤ 4 h; offline ≥ 7 d | Multi-AZ RDS with PITR; ECS across 2 AZs; devices enforce cached signed rules; PWA service worker shows stale Today read-only. |
-| Accessibility, i18n, design | NFR-15, NFR-16, NFR-22 | WCAG 2.2 AA, EN/FR parity, board match | Server returns **facts**, clients render text in the reader's language (ADR-0006 §facts); catalogue parity check in CI; axe in Playwright. |
-| Maintainability | NFR-25 | Versioned zod contracts; SQL migrations 031+; legal outcomes as configuration | `packages/contracts` is the only wire definition; `config_flags` table for VPC methods, title flag, teen-ack blocking, platform availability, resolver endpoint. |
-| Observability | NFR-23 | Named metrics; no child data in logs | §9; pino redaction plus a log-scrubbing test. |
+| Tenant isolation | NFR-6 | Cross-family read → 404; no code path sees two families by default | **Fail-closed scope** (no scope matches nothing; `'*'` only for `rd_system` inside `withSystemScope`), `organization_id` + FORCE RLS on every family table, composite FKs, route audiences (allow-list), one isolation test per endpoint and per cross-family job (ADR-0014). |
+| Integrity of rules | NFR-7, FR-29 | Unsigned, old or expired rules rejected; revocation ≤ 60 s; key rotatable without re-enrolment | Ed25519 envelope with a pinned **key set**, `key_id`, payload `type`/`schema`, monotonic revision, `issued_at`/`not_after`, signed lifecycle state; revision floor in service-owned storage; device-credential cache TTL 60 s (ADR-0008). |
+| Security controls | NFR-8 | ASVS L2 auth; MFA; rate limits | Existing session cookie, CSRF header `x-rd-csrf`, TOTP + recovery codes; AWS WAF on the ALB; per-credential limits on device routes in a shared store (§8.1). |
+| Audit | NFR-9, FR-47 | Every sensitive action audited | `audit_logs` (1 y, purged by a definer function); `view_log` for "who looked"; `data_access_log` for operator, export and bulk reads (§8.4). |
+| Breach detection and response | NFR-26 | Detect, scope and notify a serious incident; ≤ 72 h target | CloudTrail (org trail to a locked log-archive account), GuardDuty (RDS, S3, ECS runtime), Security Hub; affected-families query; containment levers; regime notification matrix; incident register; drill before the beta (§8.4, ADR-0015). |
+| Performance | NFR-10 | API p95 ≤ 300 ms with 10k families; LCP ≤ 2.5 s | Daily pre-aggregated usage tables, indexes on `(organization_id, child_id, local_date)`; server components with streaming; no client chart libraries on first paint; 2xx device calls not logged. |
+| Propagation | NFR-11, FR-29, FR-36 | Rule/answer → device p95 ≤ 60 s; request → parent p95 ≤ 10 s | Long-poll `/v1/device/sync` fed by `LISTEN rules_changed` (rules) and `LISTEN child_inbox` (answers, alerts); push nudges on mobile; notification written in the request's transaction. |
+| Tamper | NFR-12, FR-38, FR-57 (v1.3) | ≤ 35 min (silence), ≤ 5 min (reported) | Extension state from **installation** per browser plus an explicit uninstall signal; liveness window 60 s while the browser runs; heartbeat 60 s **plus an out-of-cycle heartbeat on any state change**; case (b) alert written **inline** in the heartbeat handler; silence sweep every minute. Budget: detect ≤ 90 s + deliver ≤ 5 s + write ≤ 5 s (§6.7). |
+| Availability | NFR-13, NFR-14 | 99.5 %/month; RPO ≤ 24 h, RTO ≤ 4 h; offline ≥ 7 d | Multi-AZ RDS with PITR; cross-account AWS Backup vault; quarterly restore drill; ECS across 2 AZs with liveness (`/livez`) separate from readiness; devices enforce cached signed rules until `not_after` (8 d) and then a defined stale state. |
+| Accessibility, i18n, design | NFR-15, NFR-16, NFR-22 | WCAG 2.2 AA, EN/FR parity, board match | Server returns **facts**, clients render text in the reader's language (ADR-0006); catalogue parity check in CI; axe in Playwright. |
+| Maintainability | NFR-25 | Versioned contracts; legal outcomes as configuration | `packages/contracts` is the only wire definition; **contract policy** (§5.1): `schema` tags, additive minors, `min_client_version`, API-first deploys; JSON Schema exported from zod and validated against **Rust** (E1), Kotlin and Swift fixtures; `config_flags` and `jurisdiction_rules` for legal outcomes, written only through `/platform` with two-person approval. |
+| Observability | NFR-23 | Named metrics; no child data in logs; actionable alerts | §9: pino redaction + log-scrubbing test that also greps the **Postgres log**; Postgres logs without parameters; alarms codified in Terraform with severity and runbook, Sev-1 paged. |
 
 ## 3. Containers and components
 
@@ -138,24 +159,27 @@ flowchart LR
   APIC --> STR["Stripe"]
 ```
 
+The `api` service connects as `rd_app` (parent and device routes) and, for `/platform/v1/*` only, through a second pool as `rd_platform`. The `worker` connects as `rd_system`. None of the three is a superuser, has `BYPASSRLS` or owns a table (ADR-0014).
+
 ### 3.2 Container catalogue
 
 | # | Container | Technology | Responsibilities | Owned data | Epic | Trace |
 |---|---|---|---|---|---|---|
-| C1 | **Parent web app / PWA** (`apps/web`) | Next.js 16, React 19, CSS modules, Figtree, service worker, web manifest | The seven E1 screens (Today, a child's day, Rules, Requests and alerts, Activity under-13 and teen, Add a child, Connect devices); the `/connect` approval page; offline read-only Today; bottom tab bar on phones. Renders server-provided **facts and tier-shaped DTOs only**; it never decides what a teen's parent may see. | None (session cookie only; a read-only cache of the last Today in the service worker) | **[E1]** (reworks existing `/family/*` pages; adds PWA) | FR-13, FR-17, FR-21–FR-26, FR-30–FR-32, FR-36, FR-37, FR-43, FR-44, NFR-14, NFR-15, NFR-21, NFR-22 |
-| C2 | **API** (`apps/api`, HTTP entry) | Fastify 5, TypeScript, zod from `packages/contracts`, `pg` | Auth (user, device, platform), consent gate, visibility enforcement, rules, ingestion, requests, alerts, who-looked, device linking with attestation, signed rules, long-poll sync. | All Postgres tables (through RLS) | **[E1]** for modules marked below | FR-2–FR-6, FR-13–FR-47, FR-77–FR-79, NFR-1–NFR-11 |
-| C3 | **Worker** (`apps/api/src/worker.ts`) | Same codebase; Postgres job queue (`docs/adr/0002`) | Request expiry, pending-downgrade apply, retention, notification fan-out (email, push), tamper sweep, teen switch and aged-out jobs, Stripe lifecycle. | `jobs` | **[E1]** (expiry, downgrade apply, retention for new tables, notify fan-out); **[E2]** tamper sweep; **[E3]** teen switch, aged-out, billing | FR-4, FR-8, FR-16, FR-16b, FR-36, FR-38, FR-39, FR-80, NFR-3 |
-| C4 | **PostgreSQL** | RDS PostgreSQL 16, Multi-AZ, KMS-encrypted, RLS (`rd_org_visible`) | System of record; tenant isolation; detail/protected triggers; `LISTEN/NOTIFY` for revisions. | Everything in §4 | **[E1]** migrations 031–036 | NFR-1–NFR-3, NFR-6, NFR-13 |
-| C5 | **Child computer app** (`agent/`) | Rust workspace (`rd-agent-core`, `rd-agent`, `rd-agent-desktop`/Tauri tray), SQLite outbox, OS keyring | First-run, sign-in and weekly notices; tray home ("What Ana can see"); enforcement (budget, routines, lock, always-allowed, protected); heartbeat 60 s; usage aggregation per local day; ask for more; offline 7 d; clock-change detection; native-messaging host for the extension. Verifies signed rules (exists for `/v1/device/policy`; to be pointed at `/v1/device/family-rules`). | Local cache of signed rules, outbox | **[E2]** (E1 adds only the thin check of FR-21) | FR-1, FR-7, FR-53–FR-57, FR-81–FR-83 |
-| C6 | **Browser extension** (`agent/browser-extension`) | MV3, Chrome + Edge (Firefox FR-55b) | Category check via the family resolver (DoH) with a local verdict cache; domain block/allow lists; SafeSearch/Restricted Mode; block page with "Ask to unblock"; **detail tier only:** site minutes and YouTube titles (flag); **category tier:** maps domain → category locally from the signed category map and reports category minutes only; reports its own presence to the native host. | Verdict cache (memory) | **[E2]** | FR-26, FR-26b, FR-35, FR-42, FR-55, FR-77, FR-81 |
+| C1 | **Parent web app / PWA** (`apps/web`) | Next.js 16, React 19, CSS modules, Figtree, service worker, web manifest | The seven E1 screens (Today, a child's day, Rules, Requests and alerts, Activity under-13 and teen, Add a child, Connect devices); the `/connect` approval page; offline read-only Today; bottom tab bar on phones. Renders server-provided **facts and tier-shaped DTOs only**; it never decides what a teen's parent may see. Data fetching and facts rendering live in a framework-agnostic `packages/client` so a later native parent app reuses them (REC-8 seam). | None (session cookie; a read-only cache of the last Today in the service worker) | **[E1]** | FR-13, FR-17, FR-21–FR-26, FR-30–FR-32, FR-36, FR-37, FR-43, FR-44, NFR-14, NFR-15, NFR-21, NFR-22 |
+| C2 | **API** (`apps/api`, HTTP entry) | Fastify 5, TypeScript, zod from `packages/contracts`, `pg` | Auth (user, device, platform), route audiences, consent gate, visibility enforcement, rules, ingestion, requests, alerts, who-looked, device linking with attestation, signed rules, long-poll sync. Keeps **no in-process state in device routes** other than the `sync` revision cache, so the device traffic class can be split out later (REC-6 seam). | All Postgres tables (through RLS) | **[E1]** for modules marked below | FR-2–FR-6, FR-13–FR-47, FR-77–FR-79, NFR-1–NFR-11 |
+| C3 | **Worker** (`apps/api/src/worker.ts`) | Same codebase; Postgres job queue (`docs/adr/0002`); **2 tasks** in production (claims with `SKIP LOCKED`) | Request expiry, pending-downgrade apply, retention, audit purge, notification fan-out (email, push), tamper silence sweep, teen switch and aged-out jobs, Stripe lifecycle, erasure-ledger replay. Cross-family jobs select ids in `withSystemScope`, then process **each family inside `withScope(org)`**. | `jobs` | **[E1]** (expiry, downgrade apply, retention, notify fan-out with generic email); **[E2]** silence sweep; **[E3]** teen switch, aged-out, billing | FR-4, FR-8, FR-16, FR-16b, FR-36, FR-38, FR-39, FR-80, NFR-3 |
+| C4 | **PostgreSQL** | RDS PostgreSQL 16, Multi-AZ, KMS-encrypted, RLS (`rd_org_visible`, fail-closed from 031) | System of record; tenant isolation; detail/protected triggers; `LISTEN/NOTIFY` for revisions and inboxes. Parameter group logs durations and statement text with placeholders only (§8.5). | Everything in §4 | **[E1]** migrations 031–037 | NFR-1–NFR-3, NFR-6, NFR-13 |
+| C5 | **Child computer app** (`agent/`) | Rust workspace (`rd-agent-core`, `rd-agent`, `rd-agent-desktop`/Tauri tray), SQLite outbox, OS keyring / service-owned store | First-run, sign-in and weekly notices; tray home ("What Ana can see"); enforcement (budget, routines, lock, always-allowed, protected); heartbeat 60 s plus out-of-cycle on change; usage aggregation per local day; ask for more; offline until `not_after`; clock-change detection; native-messaging host for the extension. **E1 slice 1** adds a `FamilyRulesDocument` type and verifier (key set, `type`, `schema`, `not_after`), the `family-rules` fetch, the `sync` long-poll, a minimal `usage.v1` producer (total and categories from its existing aggregation) and request/answer display; the family mode never starts Track capture. | Local cache of signed rules, revision floor (service-owned), outbox | **[E1]** slice 1; **[E2]** the rest | FR-1, FR-7, FR-29, FR-53–FR-57, FR-81–FR-83 |
+| C6 | **Browser extension** (`agent/browser-extension`) | MV3, Chrome + Edge (Firefox FR-55b) | Category check via the family resolver (DoH) with a local verdict cache; **gambling blocked locally from the signed `gambling` list** (the resolver has no gambling category, ADR-0005); domain block/allow lists; SafeSearch/Restricted Mode; block page with "Ask to unblock"; **detail tier only:** site minutes and YouTube titles (flag); **category tier:** maps domain → category locally from the signed category map and reports category minutes only; liveness ping every 30 s to the native host; `chrome.runtime.setUninstallURL` registered with a per-install nonce (explicit uninstall signal, §6.6); local-only `protected_focus` on/off to the native host (never uploaded) so protected time is not counted. | Verdict cache (memory) | **[E2]** | FR-26, FR-26b, FR-35, FR-42, FR-55, FR-77, FR-81 |
 | C7 | **Android child app** | Kotlin, foreground service, UsageStatsManager, AccessibilityService (foreground detection + overlay only), VpnService (DNS only), FCM, Fused Location | Same contracts as C5; `isMonitoringTool=child_monitoring`; persistent notification; permission states in heartbeat; sites "visited, no minutes". | Local cache, outbox | **[R2]** | FR-18, FR-19, FR-58–FR-62, FR-64–FR-67 |
 | C8 | **iOS app** (child mode + parent mode) | Swift, FamilyControls (`.child`), ManagedSettings, DeviceActivity monitor + report extensions, Core Location, APNs | Shields and schedules on device; sends threshold events and totals only; parent mode renders DeviceActivityReport per tier. | On device only | **[R3]** | FR-68–FR-73 |
-| C9 | **Family DNS resolver** | CIRA Canadian Shield **Family** (DoH) — chosen; fallback: self-hosted resolver on ECS in ca-central-1 with an open family blocklist | Category blocking (adult, malware, phishing); protected domains go to the non-filtering tier (or the OS resolver) and are never logged by Openkin. Endpoint is configuration. | None in Openkin | **[E2]** config; **[R2]** Android | FR-26, FR-60, FR-77, LQ-6, ADR-0005 |
-| C10 | **Email** | Amazon SES v2 (`infra/terraform/modules/email`), templates in `apps/api/src/email` | Generic notices ("There's a new request in Openkin") with a link; never a child name, note, site, app or category. | `notifications` (in-app copy) | **[E3]** (FR-39); E1 keeps the existing sender | FR-39, FR-41, NFR-4 |
+| C9 | **Family DNS resolver** | CIRA Canadian Shield **Family** (DoH) — chosen; fallback: self-hosted resolver on ECS in ca-central-1, **built and load-tested before the beta** | Blocks the resolver's own set (malware, phishing, adult content). Protected domains are never sent to it: the extension skips the DoH query and the browser resolves them through the OS resolver; Openkin sends and stores nothing about them. Endpoint chosen from a **signed, built-in list** delivered in the rules. | None in Openkin | **[E2]** config; **[R2]** Android; **[beta gate]** fallback | FR-26, FR-60, FR-77, LQ-6, ADR-0005 |
+| C10 | **Email** | Amazon SES v2 (`infra/terraform/modules/email`), templates in `apps/api/src/email/templates.ts` | **Family emails:** a fixed set of generic templates (`new_request`, `needs_attention`, `account_security`, `consent_status`) in EN/FR with a link to a generic page; never a child name, family name, note, site, app or category (§5.6). | `notifications.email_template` | **[E1]** (the guard and templates); E3 adds the remaining account emails | FR-39, FR-41, NFR-4 |
 | C11 | **Push** | Web Push (VAPID, sent by the worker), FCM HTTP v1, APNs token auth | Data-only nudges: `{"t":"sync"}` / `{"t":"inbox"}`; the client then fetches over the API. | `push_subscriptions` | **[E3/C]** web push (FR-40); **[R2]** FCM; **[R3]** APNs | FR-29, FR-40, FR-62, NFR-4, ADR-0009 |
-| C12 | **Stripe** | Hosted Checkout, Customer Portal, Stripe Tax, webhooks (`/v1/webhooks/billing/stripe` exists) | Founding-family subscription; the payment is the VPC record source. | `subscriptions`, `billing_webhook_events`, `consent_records` (ref only) | **[E3]** | FR-50, FR-79, FR-80, ADR-0004 |
-| C13 | **Operator console** (`/platform`, exists) | Next.js + `platform` routes | Misuse queue, consent-form review, device suspension, data rights | `misuse_reports`, consent review fields | **[E3]** | FR-9, FR-51, FR-79 |
-| C14 | **Object storage** | S3 (SSE-KMS), MinIO locally | Signed consent forms, data exports | — | **[E3]** | FR-51, FR-79 |
+| C12 | **Stripe** | Hosted Checkout (`payment_method_types=['card']`), Customer Portal, Stripe Tax, email receipts, webhooks (`/v1/webhooks/billing/stripe` exists) | Founding-family subscription; a **paid card charge** is the VPC record source; disputes and refunds feed consent state (ADR-0004). | `subscriptions`, `billing_webhook_events`, `consent_records` (ref only) | **[E3]** | FR-50, FR-79, FR-80, ADR-0004 |
+| C13 | **Operator console** (`/platform`, exists) | Next.js + `platform` routes on the `rd_platform` pool | Misuse queue, consent-form review, device suspension, data rights, global-table editors (two-person approval), incident register. Family data only inside an active support grant (`withGrantScope`), logged to `data_access_log`. | `misuse_reports`, consent review fields, `incident_register` | **[E3]** (editors and register **[beta gate]**) | FR-9, FR-51, FR-79, NFR-26 |
+| C14 | **Object storage** | S3 (SSE-KMS), MinIO locally; consent forms in a **separate versioned bucket with object lock** (governance, account + 3 y) | Signed consent forms, data exports (7-day expiry) | — | **[E3]** | FR-51, FR-79 |
+| C15 | **Security baseline** (new Terraform module `security-baseline`) | Organisation CloudTrail → log-archive account (S3 object lock, 1 y), GuardDuty (RDS, S3, ECS runtime), Security Hub + AWS Config (FSBP), AWS WAF on the ALB, AWS Backup vault in a separate account | Detection, investigation, edge protection, backup isolation (§8.4). | Logs and backups only | **[beta gate]** | NFR-8, NFR-13, NFR-26 |
 
 ### 3.3 API components (modules in `apps/api/src/modules`)
 
@@ -163,55 +187,62 @@ ADR inherited: modules are folders exporting a service and a route plugin (`docs
 
 | Module | Status | Responsibility | Epic | Trace |
 |---|---|---|---|---|
-| `auth` | built | Sessions, MFA, password reset, device credential auth (`authenticateDevice`) | built; E1 adds a 60-s credential cache | NFR-7, NFR-8 |
-| `family` | built → reworked | Children CRUD, rules documents, resolver, today. E1: child `language` and `timezone`; per-document `version` for optimistic concurrency; downgrade protection; `childDay` replaces `childToday` and goes through `visibility`. | **[E1]** | FR-4, FR-13, FR-14, FR-21–FR-28, FR-32 |
-| **`visibility`** | new | `tierAt(child, instant)`; `shape*()` functions per surface that return the tier's DTO; the ingestion filter; the only place the visibility matrix (PRD §5.9) is encoded. Every parent and device read of child data calls it. | **[E1]** | FR-5, FR-31, FR-32, FR-37, FR-43–FR-45, NFR-2, ADR-0006 |
-| **`facts`** | new | Builds `RuleFactsDTO` (structured rule facts with coverage qualifiers) and `TransparencyDTO` for parent preview, child home and summaries. Rendering to text happens in each client's catalogue. | **[E1]** | FR-2, FR-30, FR-82, NFR-16 |
-| **`protected`** | new | Server-owned protected-resources list per region (EN/FR names); block-list refusal (422); ingestion drop; included in signed rules. | **[E1]** | FR-77, LQ-8, ADR-0012 |
-| **`categories`** | new | Global `category_map` (app id / domain → category), its version, and the signed copy delivered to clients so teen clients categorise on device. | **[E1]** | FR-31, FR-37, FR-43, FR-44, ADR-0011 |
-| `ingestion` | built (Track events) + **`usage`** new | E1 adds `POST /v1/device/usage` (`usage.v1` day snapshots). Track's session-based `/v1/ingestion/event-batches` is refused for family orgs. | **[E1]** | FR-6, FR-42, FR-48 |
-| **`requests`** | new | Child requests (time, unblock site/app, rule change), answers with first-answer-wins, expiry, application of the answer (bonus minutes or always-allowed). | **[E1]** (API, answer, expiry) | FR-28, FR-33, FR-34–FR-36 |
-| **`alerts`** | new | `family_alerts` writer and reader; **maps app → category for category-tier limit alerts before the row is written** (FR-37 v1.2); dedupe; "Back online" closure. | **[E1]** read/write + seeded kinds; **[E2]** tamper producers | FR-37, FR-38 |
-| **`views`** | new | "Who looked" logging (1 row per viewer/surface/child/10 min) and listing for parent and device. | **[E1]** | FR-47, NFR-9 |
-| **`consent`** | new | `consent_records`, `guardian_attestations`; `assertConsent(org)` gate used by link approval and every device endpoint; methods are plug-ins chosen by `config_flags` (card, signed form, text plus). | **[E1]** gate + seeded record; **[E3]** methods | FR-3, FR-10, FR-79, NFR-17, LQ-1, ADR-0004 |
-| `devices` | built → extended | Link requests (`links.ts`), enrollment, heartbeat. E1: `android`/`ios` platforms, device attestation (FR-78), one-device-one-child (409), one-device-one-family via an install fingerprint, account type and extension state in heartbeat, online = seen within 10 min. | **[E1]** | FR-17, FR-18, FR-78, FR-82 |
-| `policy` | built | Track policy resolver and Ed25519 signing (`signEd25519`, key pinned at enrollment); family org forces screenshots off. Reused by family-rules signing. | built | FR-6, FR-29, NFR-7 |
-| **`sync`** | new | `GET /v1/device/sync` long-poll; in-process revision cache fed by `LISTEN rules_changed`. | **[E1]** server; **[E2]** agent use | FR-29, FR-36, NFR-11 |
-| `engine/notify` | built → extended | In-app notifications (exists; children never notified, device notices go to parents). E1: family notification kinds with generic titles; push fan-out job hook. | **[E1]** in-app; **[E3]** email/push | FR-37, FR-39, FR-40 |
-| `audit` | built | `audit_logs` | built | NFR-9 |
-| `retention` | built → extended | Adds the family tables (§4.4). | **[E1]** | FR-8, NFR-3 |
-| `privacy`, `lifecycle`, `exports` | built | Erasure (`erasePerson`), exports, deletion certificates — reused for child removal and data rights. | built; **[E3]** family export shape | FR-14, FR-51 |
-| `billing` | built (Track) | Subscriptions, Stripe client, webhook. E3 adds the founding-family checkout and its consent hand-off. | **[E3]** | FR-49, FR-50, FR-80 |
-| **`entitlements`** | new | `plan_entitlements` table read at request time; `assertEntitled(org, 'location')` → 402. | **[R2]** (table can land in E1) | FR-49, FR-65, FR-74, ADR-0010 |
-| **`location`** | new | Latest position only, places, place events. | **[R2]** | FR-65–FR-67, FR-73, FR-74 |
-| **`misuse`** | new | Public report form and operator queue. | **[E3]** | FR-9 |
-| Track workforce modules (`timesheets`, `scheduling`, `corrections`, `webhooks`, `screenshots`, workforce routes) | residual | A **family-org guard** in the route hook returns 403 `not_business` for every workforce route when `organizations.kind = 'family'`. | **[E1]** guard test | RK-9, RK-12 |
+| `auth` | built → reworked | Sessions, MFA, password reset, device credential auth. E1: lookups go through allow-listed `SECURITY DEFINER` functions (`rd_auth_device`, `rd_auth_session`, `rd_login_lookup`, `rd_email_exists` replacing `existsAnywhere`), 60-s credential cache, credential rotation via heartbeat. | **[E1]** | NFR-6, NFR-7, NFR-8 |
+| `family` | built → reworked | Children CRUD (`createChild` sets `tracking_enabled = false`, `family/service.ts:126`), rules documents with `always_allowed_apps`, resolver resolved **per sub-field** for `web` and `daily_budget.<weekday>` and unioned with `rule_grants`; per-document `version`; downgrade protection; `childDay` replaces `childToday` (the `/today` route is deleted). | **[E1]** | FR-4, FR-13, FR-14, FR-21–FR-28, FR-32 |
+| **`visibility`** | new | `tierAt(child, instant)` reading `child_profiles.category_tier_from` (the only tier implementation; `ChildDTO.teen` and the trigger use the same column); `shape*()` builders per surface, including **`shapeAlert`, `shapeNotification`, `shapeSummary`, `shapeExport`** for stored artefacts; the ingestion filter. Every parent, device, notification and export read of child data calls it. | **[E1]** | FR-5, FR-31, FR-32, FR-37, FR-43–FR-45, FR-51, NFR-2, ADR-0006 |
+| **`facts`** | new | Builds `RuleFactsDTO` (structured facts with coverage qualifiers, including `apps_always`, `web.gambling: 'openkin_list'`) and `TransparencyDTO` for the parent preview, the device endpoint and summaries. | **[E1]** | FR-2, FR-30, FR-82, NFR-16 |
+| **`protected`** | new | Server-owned protected-resources list per jurisdiction (EN/FR names); block-list refusal (422); ingestion drop; included in signed rules. | **[E1]** | FR-77, LQ-8, ADR-0012 |
+| **`categories`** | new | Global `category_map` and signed lists (`category_map`, `gambling`) with versions; curator write path through `/platform`. | **[E1]** | FR-26, FR-31, FR-37, FR-43, FR-44, ADR-0011 |
+| `ingestion` (Track) | built, **not in the family audience** | Track's `/v1/ingestion/event-batches` and sessions are `audience: 'business'`; a family device gets 403 `not_available`, which the agent treats as "discard the batch and stop Track capture". | **[E1]** | FR-6, NFR-1 |
+| **`usage`** | new | `POST /v1/device/usage` (`usage.v1` day snapshots and `limit_events`); trigger exceptions caught per row (§5.4). | **[E1]** | FR-6, FR-42, FR-48 |
+| **`requests`** | new | Child requests, first-answer-wins answers, expiry; approvals write `daily_bonuses` (time) or `rule_grants` (unblock site/app), never the parent's rules document. | **[E1]** | FR-28, FR-33, FR-34–FR-36 |
+| **`alerts`** | new | `family_alerts` writer and reader. Writes **structured, tier-appropriate `data`**; teen per-app limit alerts are resolved from a **rule reference** to `{rule_kind, category}` (no app on the wire, §5.4); reads go through `visibility.shapeAlert`. Dedupe; "Back online" closure; case (b) tamper alerts written inline by the heartbeat handler. | **[E1]**; **[E2]** tamper producers | FR-37, FR-38 |
+| **`views`** | new | "Who looked" logging and listing. | **[E1]** | FR-47, NFR-9 |
+| **`consent`** | new | `consent_records`, `guardian_attestations`; `assertConsent(org)` gate; methods are plug-ins chosen by `config_flags` (`seeded` and `text_plus` refused in production by code unless counsel's flag is set). Revocation semantics in ADR-0004. | **[E1]** gate + seeded record; **[E3]** methods | FR-3, FR-10, FR-79, NFR-17, LQ-1 |
+| `devices` | built → extended | Link requests (`links.ts`), enrollment with a device key pair and a pinned key set, heartbeat. E1: `android`/`ios`, device attestation (FR-78), one-device-one-child (409), one-device-one-family via a server-peppered fingerprint, link-request view/deny only with the signed nonce from `approve_url`, TTL 5 min, network comparison on approval; account type and extension state in heartbeat; online = seen within 10 min. | **[E1]** | FR-17, FR-18, FR-78, FR-82 |
+| `policy` | built → guarded | Track policy resolver and Ed25519 signing. `resolveFor` forces `screenshots.enabled`, `capture_domains` and `capture_window_titles` to false whenever `organizations.kind = 'family'`, whatever the plan; `/v1/device/policy` is not in the family audience. Signing moves to a **signer** (§7.2). | **[E1]** guard; **[beta gate]** signer | FR-6, FR-29, NFR-7 |
+| **`sync`** | new | `GET /v1/device/sync` long-poll; revision cache fed by `LISTEN rules_changed` and `LISTEN child_inbox` (answers no longer bump the rules revision unless they change signed content). | **[E1]** server and agent | FR-29, FR-36, NFR-11 |
+| `engine/notify` | built → reworked | In-app notifications. For family orgs: `notify()` requires an `emailTemplate` and stores **references, not text** (`ref_type`, `ref_id`, generic title key); `listNotifications` renders the bell through `visibility.shapeNotification`; `sendNotificationEmail` uses only the template (§5.6). | **[E1]** | FR-37, FR-39, FR-40, NFR-4 |
+| `audit` | built | `audit_logs`; purge older than 1 y via `rd_audit_purge()` (definer, logs its own row). | **[E1]** purge | NFR-9 |
+| **`dataaccess`** | new | `data_access_log` writer for platform reads, exports, bulk reads and support grants; the affected-families query (§8.4). | **[E1]** table and writer; **[beta gate]** query | NFR-26 |
+| `retention` | built → extended | Adds the family tables, log-free deletes by `local_date`, misuse and consent-object purges, `erasure_ledger` replay. | **[E1]** | FR-8, NFR-3 |
+| `privacy`, `lifecycle`, `exports` | built → **reworked** | `erasePerson` gains a **family branch** (`eraseChild`): deletes every family table by `child_id`, ignores `legal_holds` for `org_role = 'child'`, keeps only consent records, attestations and acknowledgements, writes `erasure_ledger`. A **table registry test** fails CI when a table with a `child_id` column is in neither the erasure list nor the keep-list. Family exports are built by `exports/family.ts` from the visibility builders; `lifecycle/tables.ts tableCsv` refuses family tables. | **[E1]** erasure; **[E3]** export flows | FR-14, FR-16b, FR-51 |
+| `billing` | built (Track) | Subscriptions, Stripe client, webhook. E3: card-only checkout, dispute/refund handling, receipts, family price and return URLs. | **[E3]** | FR-49, FR-50, FR-80 |
+| **`entitlements`** | new | `plan_entitlements`; `assertEntitled(org, 'location')` → 402. | **[R2]** | FR-49, FR-65, FR-74, ADR-0010 |
+| **`location`** | new | Latest position only, places, place events; P4 columns envelope-encrypted (R2). | **[R2]** | FR-65–FR-67, FR-73, FR-74 |
+| **`misuse`** | new | Public report form and operator queue; urgent reports page on-call; reporter data never in family-visible records. | **[E3]** | FR-9 |
+| Track workforce modules (`timesheets`, `scheduling`, `corrections`, `webhooks`, `screenshots`, workforce routes) | residual | `audience: 'business'`; unreachable for family orgs by the audience allow-list (§5.1). Removed in the Track trim (§13.2). | **[E1]** route × audience test | RK-9, RK-12 |
 
 ## 4. Data model
 
 ### 4.1 Overview
 
+Every new family table hangs off **`child_profiles`**, not `users` (ADR-0013), and carries `organization_id` with a composite foreign key, so a row can never pair one family's `organization_id` with another family's child or device.
+
 ```mermaid
 erDiagram
   organizations ||--o{ users : "parents (org_admin) and children (child)"
-  users ||--o| child_profiles : "child"
+  users ||--o| child_profiles : "child identity (ADR-0013)"
+  organizations ||--o{ child_profiles : "(organization_id, user_id) unique"
   organizations ||--o{ family_rules : "family doc + one per child"
-  users ||--o{ devices : "child's devices"
+  child_profiles ||--o{ rule_grants : "approved unblocks"
+  child_profiles ||--o{ devices : "child's devices"
   organizations ||--o{ consent_records : VPC
   users ||--o{ guardian_attestations : parent
   devices ||--o{ device_attestations : "FR-78"
-  users ||--o{ screen_time_days : child
-  users ||--o{ usage_category_days : child
-  users ||--o{ usage_app_days : "child (detail tier)"
-  users ||--o{ activity_sites : "child (detail tier)"
-  users ||--o{ video_views : "child (detail tier)"
-  users ||--o{ blocked_attempts : child
-  users ||--o{ time_requests : child
-  users ||--o{ family_alerts : child
-  users ||--o{ view_log : "child viewed"
-  users ||--o{ pending_profile_changes : child
-  users ||--o| location_latest : "child (R2)"
+  child_profiles ||--o{ screen_time_days : child
+  child_profiles ||--o{ usage_category_days : child
+  child_profiles ||--o{ usage_app_days : "detail tier"
+  child_profiles ||--o{ activity_sites : "detail tier"
+  child_profiles ||--o{ video_views : "detail tier"
+  child_profiles ||--o{ blocked_attempts : child
+  child_profiles ||--o{ time_requests : child
+  child_profiles ||--o{ family_alerts : child
+  child_profiles ||--o{ view_log : "child viewed"
+  child_profiles ||--o{ pending_profile_changes : child
+  child_profiles ||--o| location_latest : "R2"
   organizations ||--o{ places : "R2"
+  jurisdiction_rules ||--o{ child_profiles : "teen age, flags"
   category_map }o--o{ usage_app_days : "categorises"
   protected_resources }o--o{ activity_sites : "never stored"
 ```
@@ -220,147 +251,168 @@ erDiagram
 
 | Table | Family use | Change in E1 (migration) | PII class | Retention | Trace |
 |---|---|---|---|---|---|
-| `organizations` | `kind = 'family'` (030); `policy_revision` is the device-delivery revision | — | P1 (family name) | Account life + 30 d | FR-10 |
-| `users` | Parents `org_admin`; children `org_role = 'child'` (never sign in, reserved `@family.invalid` address); `timezone`, `locale` | Children get their own `locale` and `timezone` set from the form (031) | Parent P1; child P2 | Child: until removal or 18, then ≤ 30 d (anonymised by `erasePerson`) | FR-13, FR-14, FR-16b |
-| `child_profiles` | Birth year/month, region, colour | Add `teen_override_until` is **not** added; downgrade is a separate table | P2 | As `users` | FR-3, FR-4, FR-13 |
-| `family_rules` | Family document (`child_user_id IS NULL`) + per child | Add `version integer NOT NULL DEFAULT 0` for optimistic concurrency (031) | P2 (rules can reveal interests) | Until removal | FR-21, FR-29 |
-| `devices` | Child devices; `credential_status`, `last_seen_at`, `permissions`, `browser_extensions`, `clock_skew_detected` | `os` CHECK gains `android`, `ios`; add `account_type` (`standard`/`admin`/`unknown`), `extension_state jsonb`, `going_offline_at`, `install_fingerprint text` (salted hash; unique among active family devices) (032) | P2 (device name) | Revoked devices deleted with the child, or 90 d after revocation | FR-17, FR-18, FR-57, FR-78, FR-82 |
-| `device_link_requests` | Sign in to connect (no RLS; 10-min TTL; pre-auth) | `os` CHECK extended; add `install_fingerprint`, `attestation_version` (032) | P2 (device name) | 24 h after expiry (exists in `createLinkRequest`) | FR-18, FR-78, E13 |
+| `organizations` | `kind = 'family'` (030); `policy_revision` is the device-delivery revision | Add `data_region text NOT NULL DEFAULT 'ca'` (031), read into the request context (REC-5) | P1 (family name) | Account life + 30 d | FR-10, NFR-4 |
+| `users` | Parents `org_admin`; children `org_role = 'child'` (never sign in, reserved `@family.invalid` address); `timezone`, `locale` | Children get their own `locale` and `timezone` (031). **CHECKs:** `org_role <> 'child' OR (password_hash IS NULL AND tracking_enabled = false)`. Migration sets `tracking_enabled = false` for every existing child; `createChild` inserts `false` (today `true`, `family/service.ts:126`). | Parent P1; child P2 | Child: until removal or 18, then ≤ 30 d | FR-13, FR-14, FR-16b, NFR-1 |
+| `child_profiles` | Birth year/month, colour | `region` (CHECK enum in 030) → **`jurisdiction text`** with ISO 3166-1/-2 format CHECK `^[A-Z]{2}(-[A-Z0-9]{1,3})?$` and FK to `jurisdiction_rules`; add **`category_tier_from date NOT NULL`** (first day of the teen month in the child's timezone, maintained by create/edit and `profile.apply_pending`); `UNIQUE (organization_id, user_id)` as the target of composite FKs (031) | P2 | As `users` | FR-3, FR-4, FR-13 |
+| `family_rules` | Family document (`child_user_id IS NULL`) + per child | Add `version integer NOT NULL DEFAULT 0`; contract gains `always_allowed_apps` (031) | P2 | Until removal | FR-21, FR-25, FR-29 |
+| `devices` | Child devices; `credential_status`, `last_seen_at`, `permissions`, `browser_extensions`, `clock_skew_detected` | `os` CHECK gains `android`, `ios`; add `account_type`, `extension_state jsonb`, `going_offline_at`, `install_fingerprint_hmac` (server-peppered, unique among active family devices), `device_public_key`, `credential_rotated_at`, `revision_floor`, `last_pulse_week`, `uninstall_nonce_hash`; `credential_status` gains `suspended`; `UNIQUE (organization_id, id)` (032) | P2 | Deleted with the child, or 90 d after revocation | FR-17, FR-18, FR-57, FR-78, FR-82 |
+| `device_link_requests` | Sign in to connect (pre-auth; read only through `rd_link_request()`) | `os` CHECK extended; TTL 5 min; add `install_fingerprint_hmac`, `attestation_version`, `approve_nonce_hash`, `requester_net` (/24 or /48 prefix, deleted with the row) (032) | P2 | 24 h after expiry | FR-18, FR-78, E13 |
 | `enrollment_codes`, `policy_receipts` | Enrollment; applied revision receipts | — | P0 | 30 d | FR-29, NFR-11 |
-| `subscriptions`, `billing_webhook_events` | Plan `family`; Stripe ids | (E3) add `founding` plan metadata | P1 (no child data, LQ-5) | Account + 7 y for tax records (counsel) | FR-50, FR-80 |
-| `notifications`, `notification_preferences`, `domain_events` | In-app bell; per-category prefs; event dedupe | New family kinds and categories (`family_requests`, `family_alerts`) | P2 in-app text (child name allowed in-app, never in email) | 90 d | FR-37, FR-39, FR-12 |
-| `audit_logs` | All sensitive actions | — | P1/P2 (ids, field names, never values) | 1 y | NFR-9 |
-| `jobs` | Queue | — | P0 (ids only) | 14 d after completion | — |
+| `subscriptions`, `billing_webhook_events` | Plan `family`; Stripe ids | (E3) `founding` plan metadata | P1 | Account + 7 y for tax records (counsel) | FR-50, FR-80 |
+| `notifications`, `notification_preferences`, `domain_events` | In-app bell; per-category prefs | Add `email_template text` (CHECK in the family template set), `ref_type`, `ref_id`; CHECK: a family-org row has `email_template` set and generic `title`/`body` keys only (034). Family categories (`family_requests`, `family_alerts`) are **not** in `MANDATORY_CATEGORIES` (`packages/contracts/src/engine.ts:50`). | P1 (no child text is stored) | 90 d | FR-37, FR-39, FR-12 |
+| `audit_logs` | All sensitive actions | Purge older than 1 y through `rd_audit_purge()` | P1/P2 (ids, field names) | 1 y | NFR-9 |
+| `jobs` | Queue | — | P0 | 14 d after completion | — |
 | `erasure_requests`, `deletion_certificates`, `data_exports` | Child removal, data rights | — | P1 | Certificates: account + 3 y | FR-14, FR-51 |
-| `app_usage`, `activity_buckets`, `work_sessions`, `ingest_events`, `screenshots`, `data_gaps` | **Not used for family orgs.** Track's model is session-based and carries `keyboard_count`/`mouse_count`; the family agent must not send it. Today `childToday` reads `app_usage`; E1 moves reads to the family tables. | Ingestion of Track events returns 403 `not_business` for family orgs | — | Existing | NFR-1, FR-6, §13.1 |
+| `app_usage`, `activity_buckets` (`keyboard_count`, `mouse_count`), `work_sessions`, `ingest_events`, `screenshots`, `data_gaps`, `app_categories` | **Not used for family orgs**; their routes are `audience: 'business'`. `app_categories` (Track work categories, 007) is not the family `category_map`. | Unreachable from E1. **Dropped by the beta gate** in the Track trim migration (expand/contract, §7.2). | — | Existing until dropped | NFR-1, FR-6, R1-15 |
 
-### 4.3 New tables (migrations 031–036; RLS `tenant_isolation` on every family table)
+### 4.3 New tables (migrations 031–037)
 
-PII classes: **P0** none; **P1** parent personal data; **P2** child identity and settings; **P3** child behavioural detail (apps, sites, titles); **P4** child location. P3 and P4 are the "sensitive" classes: never in logs, emails, push, or Stripe.
+**Rules for every family table (R2-4, ADR-0013, ADR-0014):** `organization_id uuid NOT NULL`; `ENABLE` + `FORCE ROW LEVEL SECURITY` with `tenant_isolation USING (rd_org_visible(organization_id))`; composite FK `(organization_id, child_id) → child_profiles(organization_id, user_id) ON DELETE CASCADE` and, where present, `(organization_id, device_id) → devices(organization_id, id)`. A **migration lint** in CI fails when a table with `child_id`, `device_id` or `organization_id` lacks FORCE RLS or the composite FK and is not on the global allow-list (`category_map`, `signed_lists`, `protected_resources`, `config_flags`, `jurisdiction_rules`, `plan_entitlements`, `pulse_aggregates`, `misuse_reports`, `incident_register`, `erasure_ledger`, `account_bans`). Indexes lead with `(organization_id, child_id, local_date)`.
 
-| Table | Key fields | Tier | PII | Retention | Epic | Trace |
+PII classes: **P0** none; **P1** parent personal data; **P2** child identity and settings; **P3** child behavioural detail (apps, sites, titles); **P4** child location. P3 and P4 never appear in logs, emails, push, or Stripe.
+
+| Table | Key fields (all family tables also carry `organization_id`) | Tier | PII | Retention | Epic | Trace |
 |---|---|---|---|---|---|---|
-| `screen_time_days` | `(child_id, device_id, local_date)` PK, `organization_id`, `minutes`, `bonus_applied`, `updated_at` | both | P2 | 30 d | E1 | FR-22, FR-31, FR-32, FR-70 |
+| `screen_time_days` | `(child_id, device_id, local_date)` PK, `minutes`, `bonus_applied`, `updated_at` | both | P2 | 30 d | E1 | FR-22, FR-31, FR-32, FR-70 |
 | `usage_category_days` | `(child_id, device_id, local_date, category)` PK, `minutes` | both | P2 | 30 d | E1 | FR-5, FR-31, FR-32, FR-44 |
 | `usage_app_days` | `(child_id, device_id, local_date, app_id)` PK, `app_name`, `category`, `minutes` | **detail only** (trigger) | P3 | 30 d | E1 | FR-31, FR-32, FR-43 |
-| `activity_sites` | `(child_id, device_id, local_date, domain)` PK, `category`, `minutes NULL` (Android: no minutes), `visits` ; `domain` CHECK `^[a-z0-9.-]+$` | **detail only** (trigger) | P3 | 30 d | E1 | FR-43, FR-46, FR-60, Q-15 |
-| `video_views` | `id`, `child_id`, `device_id`, `local_date`, `title` (≤ 200 chars), `category`, `minutes`, `started_at` | **detail only**, and region title flag on | P3 | 30 d | E1 (seeded) | FR-43b, LQ-2 |
-| `blocked_attempts` | `(child_id, local_date, kind, target)` PK, `count`; `target` NOT NULL only for detail tier (teen rows store `target = '*'`) | both | P3 (detail) / P2 (teen count) | 30 d | E1 | FR-43, FR-44, §5.9 |
-| `category_map` | `(key_type app/domain, platform, key)` PK, `category` (8 values), `source` (curated/import), `version` — **global, no tenant column, no RLS; read-only to the app role** | — | P0 | Kept | E1 | FR-31, FR-43, FR-44, ADR-0011 |
-| `protected_resources` | `id`, `region`, `domain` or `app_id`, `name_en`, `name_fr`, `kind` (crisis/health/lgbtq), `reviewed_at` — global | — | P0 | Kept; reviewed quarterly | E1 | FR-77, ADR-0012 |
-| `time_requests` | `id`, `organization_id`, `child_id`, `device_id`, `kind` (`more_time`/`unblock_site`/`unblock_app`/`rule_change`), `minutes` (15/30/60), `target` (domain or app id), `proposal jsonb` (rule change, from a fixed set), `note` (≤ 140), `status` (`open`/`talking`/`approved`/`denied`/`expired`), `answer_minutes`, `answer_note`, `answered_by`, `created_at`, `answered_at`, `expires_at`; partial unique index: one `open` `more_time` per child | both | P2 + P3 (note, target) | 90 d | E1 | FR-34–FR-36, E7 |
-| `daily_bonuses` | `(child_id, local_date)` PK, `minutes`, `source` (`request`/`parent`), `by` | both | P2 | 30 d | E1 (via answers) | FR-33, FR-36 |
-| `family_alerts` | `id`, `organization_id`, `child_id`, `device_id`, `kind` (enum, §5.5), `data jsonb` (structured, schema per kind; for category tier contains `category` and never `app`/`domain`/`minutes`), `dedupe_key` unique, `created_at`, `closed_at`, `closed_reason` | both | P2/P3 | 90 d | E1 | FR-37, FR-38, FR-81, FR-82 |
-| `view_log` | `(child_id, viewer_id, surface, bucket_start)` PK (10-min bucket), `organization_id`, `first_at` | both | P1+P2 | 90 d | E1 | FR-47, NFR-9 |
-| `pending_profile_changes` | `id`, `child_id`, `changes jsonb` (birth year/region), `requested_by`, `requested_at`, `acknowledged_at`, `effective_at` (+7 d), `applied_at` | — | P2 | 90 d after applied | E1 | FR-4, E14 |
-| `child_acknowledgements` | `id`, `child_id`, `device_id`, `kind` (`teen_notice`/`downgrade`), `version`, `at` | — | P2 | Account + 3 y | E1 (downgrade) / E3 (teen notice) | FR-4, FR-16c, LQ-4 |
-| `consent_records` | `id`, `organization_id`, `parent_id`, `method` (`card`/`signed_form`/`text_plus`/`seeded`), `status` (`pending`/`verified`/`rejected`), `stripe_payment_intent_id`, `form_object_key`, `reviewed_by`, `notice_version`, `verified_at`, `created_at`; never card data | — | P1 | Account + 3 y (LQ-1) | E1 table + gate; E3 methods | FR-79, NFR-17, NFR-18c |
-| `guardian_attestations` | `id`, `organization_id`, `user_id`, `statement_version`, `context` (`signup`/`invite`), `at` | — | P1 | Account + 3 y | E1 table; E3 flows | FR-3, FR-10, FR-11 |
-| `device_attestations` | `id`, `organization_id`, `device_link_request_id`, `device_id`, `child_id`, `parent_id`, `statement_version`, `at` | — | P1+P2 | Account + 3 y (LQ-7) | E1 | FR-78 |
-| `config_flags` | `(key, region, platform)` PK, `value jsonb` — global configuration: `vpc_methods`, `youtube_titles`, `teen_ack_blocking`, `platform_available`, `resolver_endpoint` | — | P0 | Kept | E1 | FR-17, FR-43b, FR-79, NFR-25, §7.3 |
-| `plan_entitlements` | `(plan, entitlement)` PK, `value jsonb` | — | P0 | Kept | E1 table / R2 use | FR-49, ADR-0010 |
-| `push_subscriptions` | `id`, `organization_id`, `owner_type` (`user`/`device`), `owner_id`, `kind` (`webpush`/`fcm`/`apns`), `endpoint_or_token`, `p256dh`, `auth`, `created_at`; **deleted with the device or on sign-out** | — | P1/P2 (device identifier, NFR-4 v1.2) | Until device removal or 60 d unused | E3/R2 | FR-40, FR-62, NFR-4 |
-| `misuse_reports` | `id`, `received_at`, `reporter_contact` (optional), `text`, `device_hint`, `status`, `handled_by` — no RLS (pre-account); platform-only grants | — | P1 (reporter) | 2 y | E3 | FR-9 |
-| `platform_waitlist` | `(organization_id, platform)` PK, `email_sent_at` | — | P1 | Until sent + 30 d | Later (Should) | FR-17b |
-| `pulse_aggregates` | `(iso_week, region, answer)` PK, `count` — **no child or family id** | — | P0 | Kept | E2 | FR-83 |
-| `location_latest` | `child_id` PK (one row, overwritten: **no trail can exist**), `lat`, `lng`, `accuracy_m`, `at`; plus `parent_location_latest` for teen two-way | — | P4 | Overwritten; deleted 7 d after `at` or at once on lapse/sharing off | R2 | FR-65, FR-67, FR-80 |
-| `places` | `id`, `organization_id`, `name`, `lat`, `lng`, `radius_m` (≤ 10 per family) | — | P4 | Until deleted | R2 | FR-66 |
-| `place_events` → written as `family_alerts` kind `place_arrive`/`place_leave` | — | — | P4 | 90 d | R2 | FR-66 |
+| `activity_sites` | `(child_id, device_id, local_date, domain)` PK, `category`, `minutes NULL`, `visits`; `domain` CHECK `^[a-z0-9.-]+$` | **detail only** (trigger) | P3 | 30 d | E1 | FR-43, FR-46, FR-60 |
+| `video_views` | `id`, `child_id`, `device_id`, `local_date`, `title` (≤ 200), `category`, `minutes`, `started_at` | **detail only**, flag on | P3 | 30 d | E1 (seeded) | FR-43b, LQ-2 |
+| `blocked_attempts` | **`(child_id, device_id, local_date, kind, target)` PK**, `count`; teen rows store `target = '*'`; summed across devices at read | both | P3 (detail) / P2 (teen count) | 30 d | E1 | FR-43, FR-44, FR-42 |
+| `rule_grants` | `id`, `child_id`, `kind` (`domain`/`app`), `target`, `request_id`, `granted_by`, `created_at`, `revoked_at`; the resolver **unions** active grants with the effective `allowed_domains`/`always_allowed_apps`, so an approval never creates a child override of `web` | detail of target | P3 (target) | Until revoked or the child is removed | E1 | FR-25, FR-36 |
+| `category_map` | `(key_type, platform, key)` PK, `category` (8 values), `source` (`store`/`ut1`/`curated`), `version` — **global, no RLS; `rd_app` SELECT only, writes via `rd_platform` (curator)** | — | P0 | Kept | E1 | FR-31, FR-43, FR-44, ADR-0011 |
+| `signed_lists` | `(list, version)` PK, `entries` (compressed), `sha256` — `gambling` list today (UT1, CC BY-SA 4.0, attribution in the app); room for an on-device blocklist (REC-7) | — | P0 | Last 3 versions | E1 table / E2 use | FR-26, ADR-0005, ADR-0011 |
+| `protected_resources` | `id`, `jurisdiction`, `domain` or `app_id`, `name_en`, `name_fr`, `kind`, `reviewed_at` — global; `rd_app` SELECT only; writes via `/platform` with two-person approval | — | P0 | Kept; reviewed quarterly | E1 | FR-77, ADR-0012 |
+| `jurisdiction_rules` | `code` PK (ISO 3166-1/-2, plus `EU` and `ZZ` as fallbacks), `parent_code` (fallback chain `CA-QC → CA`, `FR → EU → ZZ`), `teen_age`, `vpc_methods`, `youtube_titles`, `teen_ack_blocking`, `protected_list`; global; written only through `/platform` with two-person approval | — | P0 | Kept | E1 | FR-4, FR-13, FR-43b, FR-79, REC-5 |
+| `time_requests` | `id`, `child_id`, `device_id`, `kind`, `minutes`, `target`, `proposal jsonb` (fixed set), `note` (≤ 140), `status`, `answer_minutes`, `answer_note`, `answered_by`, `created_at`, `answered_at`, `expires_at`; partial unique index: one `open` `more_time` per child | both | P2 + P3 (note, target) | 90 d | E1 | FR-34–FR-36, E7 |
+| `daily_bonuses` | `(child_id, local_date)` PK, `minutes`, `source`, `by` | both | P2 | 30 d | E1 | FR-33, FR-36 |
+| `family_alerts` | `id`, `child_id`, `device_id`, `kind` (§5.5), `data jsonb` (structured, schema per kind and **per tier**; category tier never holds `app`, `domain`, `browser` or `minutes`), `tier_at_write`, `dedupe_key` unique, `created_at`, `closed_at`, `closed_reason`. **Rendered only through `visibility.shapeAlert`.** | both | P2/P3 | 90 d | E1 | FR-37, FR-38, FR-81, FR-82 |
+| `view_log` | `(child_id, viewer_id, surface, bucket_start)` PK, `first_at` | both | P1+P2 | 90 d | E1 | FR-47, NFR-9 |
+| `pending_profile_changes` | `id`, `child_id`, `changes jsonb`, `requested_by`, `requested_at`, `acknowledged_at`, `effective_at` (+7 d), `applied_at` | — | P2 | 90 d after applied | E1 | FR-4, E14 |
+| `child_acknowledgements` | `id`, `child_id`, `device_id`, `kind`, `version`, `at` | — | P2 | Account + 3 y | E1 / E3 | FR-4, FR-16c, LQ-4 |
+| `child_tombstones` | `id`, `install_fingerprint_hmac`, `tier`, `deleted_at` — written when a category-tier child is removed; a new child bound to that fingerprint within 90 d goes through FR-4 downgrade protection | — | P0 (HMAC only) | 90 d | E1 | FR-4, R2-9 |
+| `consent_records` | `id`, `parent_id`, `method`, `status` (`pending`/`verified`/`rejected`/`revoked`), `stripe_payment_intent_id`, `form_object_key`, `reviewed_by`, `notice_version`, `receipt_sent_at`, `verified_at`, `revoked_reason`, `created_at`; never card data | — | P1 | Account + 3 y | E1 table + gate; E3 methods | FR-79, NFR-17 |
+| `guardian_attestations` | `id`, `user_id`, `statement_version`, `context`, `at` | — | P1 | Account + 3 y | E1 table; E3 flows | FR-3, FR-10, FR-11 |
+| `device_attestations` | `id`, `device_link_request_id`, `device_id`, `child_id`, `parent_id`, `statement_version`, `at` | — | P1+P2 | Account + 3 y | E1 | FR-78 |
+| `config_flags` | `(key, jurisdiction, platform)` PK, `value jsonb`, `changed_by`, `approved_by` — global; `rd_app` SELECT only; changes through `/platform` with TOTP and a **second operator's approval**, an `audit_logs` row and a `config_flag_changes_total` alert | — | P0 | Kept | E1 | FR-17, FR-43b, FR-79, NFR-25 |
+| `plan_entitlements` | `(plan, entitlement)` PK, `value jsonb`; `rd_app` SELECT only | — | P0 | Kept | E1 table / R2 use | FR-49, ADR-0010 |
+| `push_subscriptions` | `id`, `owner_type`, `owner_id`, `kind`, `endpoint_or_token`, `p256dh`, `auth`, `created_at` | — | P1/P2 | Until device removal or 60 d unused | E3/R2 | FR-40, FR-62, NFR-4 |
+| `data_access_log` | `id`, `actor_type` (`operator`/`export`/`job`), `actor_id`, `organization_id`, `child_id NULL`, `surface`, `grant_id`, `row_count`, `at` | — | P1 | 2 y (PIPEDA breach-record horizon) | E1 | NFR-26, R2-3 |
+| `incident_register` | `id`, `opened_at`, `discovered_at`, `kind`, `description`, `affected_count`, `regimes`, `risk_assessment`, `notified_regulators_at`, `notified_persons_at`, `closed_at` — global, `rd_platform` only | — | P0/P1 | ≥ 5 y (Law 25 register regulation; counsel confirms) | E3 **[beta gate]** | NFR-18j, NFR-26 |
+| `erasure_ledger` | `(subject_type, subject_id)` PK, `erased_at` — ids only, global, `rd_system` only; replayed after any restore | — | P0 | 35 d past the last backup that could contain the subject | E1 | FR-14, R2-14 |
+| `account_bans` | `id`, `card_fingerprint_hmac`, `payer_email_hmac`, `reason_code`, `at` — global, `rd_platform` only | — | P0/P1 (HMAC) | 3 y | E3 | FR-9, R2-9 |
+| `misuse_reports` | `id`, `received_at`, `reporter_contact`, `text`, `device_hint`, `status`, `urgent`, `handled_by` — global; `rd_platform` only (no `rd_app` grant) | — | P1 | 2 y, deleted by `retention.run` | E3 | FR-9 |
+| `platform_waitlist` | `(organization_id, platform)` PK, `email_sent_at` | — | P1 | Until sent + 30 d | Later | FR-17b |
+| `pulse_aggregates` | `(iso_week, jurisdiction, answer)` PK, `count` — **no child or family id** | — | P0 | Kept | E2 | FR-83 |
+| `location_latest` | `child_id` PK (one row, overwritten), `lat`, `lng` (envelope-encrypted), `accuracy_m`, `at`; plus `parent_location_latest` (teen two-way) | — | P4 | Child: deleted 7 d after `at`; **parent row: 24 h**; at once on lapse or sharing off | R2 | FR-65, FR-67, FR-80 |
+| `places` | `id`, `name`, `lat`, `lng` (envelope-encrypted), `radius_m` (≤ 10 per family) | — | P4 | Until deleted | R2 | FR-66 |
+| `place_events` → `family_alerts` kinds `place_arrive`/`place_leave` | — | — | P4 | 90 d | R2 | FR-66 |
 
-**Partitioning (E1 migration 034):** `screen_time_days`, `usage_category_days`, `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts` are range-partitioned by `local_date` (weekly). Retention drops whole partitions past 35 days, then deletes the day-granular remainder past 30 days, so the nightly job is cheap (ADR-0007).
+**Partitioning deferred (REC-3, R2-12).** v1 planned weekly partitions in E1. At beta volume (~100k rows) they buy nothing and the worker role cannot create or drop them (`db-role.mjs` refuses ownership). Retention deletes by `local_date` through the leading index. **Trigger to partition:** any usage table > 5 M rows or the start of R2. When introduced: partitions pre-created ≥ 8 weeks ahead by the `migrate` task (owner role) on every deploy, a weekly `partition.maintain` ECS task as the owner role, a `DEFAULT` partition with an alarm on non-zero rows, and `partitions_ahead_weeks` alerting at < 2.
 
-**Defence-in-depth triggers (E1 migration 035):** `BEFORE INSERT OR UPDATE` on `usage_app_days`, `activity_sites`, `video_views` and on `blocked_attempts` when `target <> '*'` calls `family_assert_detail_allowed(child_id, domain)`, which raises `teen_detail_forbidden` if the child is category tier **now** (computed from `child_profiles` + `pending_profile_changes`) and `protected_resource` if the domain matches `protected_resources`. The API filters first; the trigger exists so that a bug, a seed script or a future client cannot store what must not exist (NFR-2, G-5).
+**Defence-in-depth triggers (E1 migration 035):** `BEFORE INSERT OR UPDATE` on `usage_app_days`, `activity_sites`, `video_views`, and on `blocked_attempts` when `target <> '*'`, calls `family_assert_detail_allowed(child_id, domain)`. It raises `teen_detail_forbidden` when `now()::date >= category_tier_from` (the same column `tierAt` reads) and `protected_resource` if the domain matches. The `usage` module catches either error **per row** (savepoint), drops that row, stores the rest, increments `db_trigger_violations_total{reason}` and pages, because a raise means the API filter has a bug (R1-21).
+
+**Re-enrolment budget fold (counsel §2).** A re-linked device gets a new `device_id`. When FR-78 revokes the old credential of a device with the same fingerprint **in the same family**, the server records `devices.replaced_by`; today's budget sums `max()` over the old and new device for that local date instead of adding both, so a re-enrolment never double-counts the shared budget.
 
 ### 4.4 Retention schedule (the `retention.run` job, nightly, lag ≤ 24 h)
 
 | Data | Period | Mechanism | Trace |
 |---|---|---|---|
-| Usage, sites, titles, categories, blocked attempts, bonuses | 30 d | Partition drop + delete | FR-8, NFR-3 |
-| Location (`location_latest`) | Overwritten; row deleted 7 d after its `at` | Delete | FR-8, FR-65 |
+| Usage, sites, titles, categories, blocked attempts, bonuses | 30 d | DELETE by `local_date` per family in `withScope(org)` | FR-8, NFR-3 |
+| Location: child `location_latest` / parent `parent_location_latest` | 7 d / 24 h after `at` | Delete | FR-8, FR-65 |
 | Alerts, requests and notes, notifications, `view_log` | 90 d | Delete | FR-8, FR-37, FR-47 |
-| Audit log | 1 y | Delete | NFR-3 |
-| Consent records, attestations, acknowledgements | Account + 3 y (counsel, LQ-1) | Delete after account closure + 3 y | NFR-3, NFR-17 |
-| Removed or aged-out child | ≤ 30 d (E1 keeps today's inline `erasePerson`, which is immediate) | Erasure | FR-14, FR-16b |
-| Detail at teen switch | At the switch (≤ 24 h lag) | Teen-switch job deletes the child's detail rows | FR-16, NFR-2 |
-| Backups | 14 d RDS automated + PITR (≤ 35 d required) | RDS | NFR-3 |
-| Push tokens | Deleted with the device | FK cascade + job | NFR-4 (v1.2) |
+| Audit log | 1 y | `rd_audit_purge()` (definer; the append-only trigger stays for every other path) | NFR-3 |
+| `data_access_log` | 2 y | Delete | NFR-26 |
+| Consent records, attestations, acknowledgements; consent forms in S3 | Account + 3 y | Delete; S3 object lock expiry then lifecycle delete | NFR-3, NFR-17 |
+| Misuse reports | 2 y | Delete | FR-9 |
+| Removed or aged-out child | Immediate (inline `eraseChild`), certificate ≤ 30 d | Erasure + `erasure_ledger` | FR-14, FR-16b |
+| **Detail at teen switch** | At the switch (≤ 24 h) — **reads are already category-shaped from `category_tier_from`** | `family.teen_switch`, one transaction per child: delete `usage_app_days`, `activity_sites`, `video_views`, blocked `target <> '*'` rows (folded into teen counts); rewrite detail-tier `family_alerts.data` to the category form (`app → category`, drop minutes, domain, browser) or delete kinds with no category form; delete open non-request detail; notifications hold references only, so nothing to rewrite | FR-16, FR-5, NFR-2 |
+| Backups | RDS automated 14 d + PITR; AWS Backup vault ≤ 35 d (cross-account, vault lock); `delete_automated_backups = true`; manual snapshots expire ≤ 35 d; the final snapshot on instance deletion is a documented exception agreed with counsel | RDS + AWS Backup | NFR-3, NFR-13 |
+| Logs | Per §8.5 | CloudWatch retention / S3 lifecycle | NFR-23, NFR-3 |
+| Push tokens | Deleted with the device | FK cascade + job | NFR-4 |
 
 ## 5. Interfaces
 
 ### 5.1 Conventions
 
-- **Base:** `/v1`. JSON. Wire shapes are zod schemas in `packages/contracts` (new file `family-api.ts`; device contracts in `family-device.ts`, versioned `*.v1`). Inbound schemas are `z.strictObject` (unknown fields → 400).
-- **Auth modes** (existing `config.auth` per route): `user` = session cookie + `x-rd-csrf: 1` on writes, MFA per org policy, role `org_admin` of a `family` org (`assertFamily`); `device` = `Authorization: Device <credential>`, credential active, bound to a child in a family org; `public`; `platform` = operator session with TOTP.
-- **Consent gate:** routes marked **[VPC]** call `assertConsent(org)` → 403 `consent_required` when the family has no `verified` consent record (FR-79).
-- **Tenant scope:** every authenticated request sets `rd.org_id` (existing `tenantScope`); cross-family ids → 404 (NFR-6).
-- **Error envelope (exists):** `{"error":{"code","message","request_id","details?"}}`. Messages are English for logs; clients map `code` to catalogue text.
+- **Base:** `/v1`. JSON. Wire shapes are zod schemas in `packages/contracts` (`family-api.ts`; device contracts in `family-device.ts`). Inbound schemas are `z.strictObject` within a schema version (see the contract policy).
+- **Auth modes** (existing `config.auth` per route): `user` = session cookie + `x-rd-csrf: 1` on writes, MFA per org policy, role `org_admin` of a `family` org; `device` = `Authorization: Device <credential>` plus a request signature by the device key (DPoP-style header `x-ok-sig` over method, path, body hash and a timestamp; E1 server, agent in slice 1), credential active, bound to a child; `public`; `platform` = operator session with TOTP.
+- **Audience (new, ADR-0014):** every route also declares `config.audience` ∈ `family | business | shared | platform | public`. `app.ts` refuses to **start** if a route lacks one (an `onRoute` hook), and the auth hook refuses a `family` org on any route whose audience is not `family` or `shared` with 403 `not_available`. This is an **allow-list**: a newly added workforce route is unreachable for families by default. A CI test enumerates every registered route × auth mode × org kind and asserts the status.
+- **Tenant scope (fail-closed, ADR-0014):** each request starts in **`NO_SCOPE`** (`tenantScope.run({org: 'none'})` at `app.ts:58–60`, replacing `SYSTEM_SCOPE`); `rd_org_visible('none')` is false. `user` and `device` auth narrow it to the caller's org. **`public` routes never get a tenant scope**: the pre-auth lookups they need go through six allow-listed `SECURITY DEFINER` functions that return the minimum columns (`rd_auth_device`, `rd_auth_session`, `rd_login_lookup`, `rd_email_exists`, `rd_link_request`, `rd_stripe_org`); a CI test asserts the set of definer functions in `pg_proc` equals the allow-list. `platform` routes stay in `NO_SCOPE` and read family data only inside `withGrantScope(grant, fn)`, which checks an active support grant, scopes to that org and writes `data_access_log`. The scope is set **transaction-locally** (`set_config('rd.org_id', $1, true)` inside the request's transaction, `db/pool.ts:32`), so a pooled connection never carries a scope to the next request and RDS Proxy can multiplex.
+- **Consent gate:** routes marked **[VPC]** call `assertConsent(org)` → 403 `consent_required` unless consent is `verified`.
+- **Contract policy (R1-9):**
+  1. Every device request and every signed payload carries `schema: "<name>.v<n>"`; signed payloads also carry `type` (`family-rules`, `category-map`, `signed-list`, `key-rotation`, `lifecycle`) for domain separation from Track's policy envelope.
+  2. Within a major version, changes are **additive only**. The API accepts the current and previous minor request shapes (strict per shape); new request fields are optional; clients ignore unknown response fields.
+  3. The heartbeat response returns `min_client_version` per platform; an older client shows "Update Openkin" and keeps enforcing.
+  4. The API deploys before clients; CI fails a client release whose contract version the production API does not accept.
+  5. JSON Schema exported from zod is validated in CI against **Rust serde fixtures** (E1 slice 1), and later Kotlin and Swift fixtures; the API signs a payload in CI that the Rust verifier must accept.
+- **Error envelope (exists):** `{"error":{"code","message","request_id","details?"}}`.
 
 | Code | HTTP | Meaning |
 |---|---|---|
 | `validation` | 400 | Schema failure (paths only, never values) |
-| `forbidden_field` | 400 | `url`, `content`, `message`, `keystrokes` or a domain with `/ ? #` (FR-6) |
-| `unauthenticated` | 401 | No or bad session/credential; revoked device |
-| `entitlement_required` | 402 | Plan lacks the feature (location) |
-| `forbidden`, `not_family`, `not_business` | 403 | Role or org kind |
-| `consent_required` | 403 | No verified VPC (FR-79) |
-| `requests_disabled` | 403 | `allow_requests = false` (FR-28) |
-| `teen_only` | 403 | `rule_change` from a detail-tier child (FR-35b) |
+| `forbidden_field` | 400 | `url`, `content`, `message`, `keystrokes`, a domain with `/ ? #`, or an `app_id`/`domain` in a category-tier limit event (FR-6) |
+| `unauthenticated`, `device_revoked` | 401 | No or bad session/credential; revoked device (the device keeps enforcing until a signed `ended`, §6.6) |
+| `entitlement_required` | 402 | Plan lacks the feature |
+| `forbidden`, `not_family`, `not_available` | 403 | Role, org kind, or a route outside the family audience |
+| `consent_required` | 403 | No verified VPC |
+| `requests_disabled`, `teen_only` | 403 | FR-28, FR-35b |
 | `not_found` | 404 | Includes other families' ids |
-| `stale_revision` | 409 | Rules document `version` mismatch (FR-21) |
-| `already_answered` | 409 | Another parent answered first; `details.answered_by_name`, `details.answer` (FR-36, E7) |
-| `request_open`, `family_full`, `device_bound` | 409 | Second open request; sixth child; device bound to another child (FR-34, FR-13, FR-18) |
-| `link_expired`, `request_expired` | 410 | Link code or request past expiry |
-| `adult`, `attestation_required`, `protected_resource`, `child_required` | 422 | FR-3, FR-78, FR-77 |
-| `rate_limited` | 429 | Existing limiter |
+| `stale_revision`, `already_answered`, `request_open`, `family_full`, `device_bound` | 409 | As v1 |
+| `link_expired`, `request_expired` | 410 | |
+| `adult`, `attestation_required`, `protected_resource`, `child_required`, `rule_conflict` | 422 | `rule_conflict`: an app both blocked and always allowed |
+| `rate_limited` | 429 | WAF or per-credential limiter |
 
-### 5.2 Parent endpoints (auth `user`)
+### 5.2 Parent endpoints (auth `user`, audience `family`)
 
 | Method · path | Purpose and shape | Errors | Epic | Trace |
 |---|---|---|---|---|
-| `GET /v1/family` | Family header: name, parents (names), children summary, `consent: {status, methods[]}`, `platforms: {computer, android, ios, chromebook}` availability from `config_flags` | 403 | **E1** | FR-17, FR-31, FR-79 |
-| `GET /v1/family/today` | `TodayDTO`: date per child's tz, `open_requests[]` (banner), `children[]` each a **`ChildCardDTO` union**: `{tier:'detail', top_apps[]}` or `{tier:'category', categories[]}`, plus `time_left`, `budget`, `state` (routine/paused/limit), `devices_line` | 403 | **E1** | FR-31, FR-5 |
-| `GET /v1/family/children` · `POST` · `GET/PATCH/DELETE /:id` | Exists. `childCreate` gains `language`, `timezone`. `PATCH` that would turn a teen into detail tier → **202** `{pending_change: {effective_at}}` (FR-4) | 409 `family_full`, 422 `adult` | **E1** (extend) | FR-3, FR-4, FR-13, FR-14 |
-| `GET /v1/family/children/:id/day?date=` | `ChildDayDTO` union: total vs budget; detail: apps with rule notes; category: categories and rules **without** per-app minutes; devices; links. Logs a `view_log` row (`surface='day'`). Replaces `/today` (kept as an alias for one release). | 404 | **E1** | FR-32, FR-47, FR-5 |
-| `GET /v1/family/children/:id/activity?range=today\|7d` | `ActivityDTO` union. **Detail:** `sites[] {domain, category, minutes\|null, blocked, attempts}`, `apps[] {name, category, minutes}`, `videos[]` only if `youtube_titles` flag on for the child's region, `coverage_notes[]`, `sources[]` (devices). **Category:** `badge {age}`, `total`, `categories[] {category, minutes, pct}`, `blocked_count` (integer only), `tips_link`. Logs `view_log` (`surface='activity'`). | 404 | **E1** | FR-43, FR-43b, FR-44, FR-46, FR-47 |
-| `GET /v1/family/children/:id/views` | Who looked: `[{viewer_name, surface, at}]`, 90 d | 404 | **E1** | FR-47 |
-| `GET /v1/family/rules` · `PUT` | Exists. `PUT` body gains `version`; response gains `facts` (`RuleFactsDTO`). Domains in `blocked_domains` matching a protected resource → 422 `protected_resource` (`details.name`). Bumps `organizations.policy_revision` and `NOTIFY rules_changed`. | 409 `stale_revision`, 422 | **E1** | FR-21, FR-22–FR-28, FR-30, FR-77 |
-| `GET /v1/family/children/:id/rules` · `PUT` | As above for a child document; DTO marks `sources` per field ("Maya differs") | as above | **E1** | FR-21, FR-25, FR-26 |
-| `GET /v1/family/children/:id/transparency` | Exists, reworked to return `TransparencyDTO` **facts** (the same builder as the device endpoint) | 404 | **E1** | FR-2, FR-45 |
-| `GET /v1/family/protected-resources` | List for the family's regions (names, kind) for the Rules line and the child preview | — | **E1** | FR-77 |
-| `GET /v1/family/requests?status=open\|recent&child=` | `RequestDTO[]` (kind, child, minutes/target, note, status, created/expires, answer) | — | **E1** | FR-36 |
-| `POST /v1/family/requests/:id/answer` | `{decision: 'approve'\|'deny'\|'talk', minutes?: 15\|30\|60, note?: ≤140}`. Single `UPDATE … WHERE status IN ('open','talking') RETURNING` (first answer wins). Approve time → `daily_bonuses`; approve unblock → child `allowed_domains` (+ version bump); approve rule change → child document. `NOTIFY rules_changed`. | 409 `already_answered`, 410 `request_expired`, 422 (kind/decision mismatch; protected) | **E1** | FR-36, FR-33, E7 |
-| `GET /v1/family/alerts?child=&before=` | `AlertDTO[]` newest first, rendered from `kind` + `data` (category-tier limit alerts carry `category` only) | — | **E1** | FR-37, FR-37b |
-| `POST /v1/family/children/:id/bonus` | `{minutes: 15}` today only | 404 | E1 stretch | FR-33 |
-| `POST /v1/family/children/:id/pause` · `DELETE` | Sets/clears `pause_until` in the child document | — | E1 stretch | FR-27 |
-| `GET /v1/devices/link-requests/:id` | Exists (public view of a pending link) | 404 | built | FR-18 |
-| `POST /v1/devices/link-requests/:id/approve` **[VPC]** | Exists; body becomes `{child_id, attestation: {confirmed: true, statement_version}}`. Checks consent, attestation, one device → one child (409), install fingerprint already active in **another family** → revoke old credential + alert both families (FR-78). Writes `device_attestations`. | 403 `consent_required`, 409 `device_bound`, 410 `link_expired`, 422 `attestation_required`/`child_required` | **E1** | FR-18, FR-78, FR-79, E13, E15, E16 |
-| `DELETE /v1/family/devices/:id` | Revoke a device credential | 404 | E3 (Should) | FR-20 |
-| `GET /v1/me/notifications` (+ read, unread count) | Exists; the header bell | — | built | FR-37, FR-39 |
-| `GET /v1/family/consent` · `POST /v1/family/consent/checkout` · `POST /v1/family/consent/forms` | State; Stripe Checkout session; upload signed form (S3) | 409 already verified | E3 | FR-50, FR-79 |
-| `PUT /v1/me/push-subscription` · `DELETE` | Web push subscription | — | E3 (Could) | FR-40 |
-| `GET /v1/family/children/:id/location` · `PUT …/location-sharing` · `GET/POST/DELETE /v1/family/places` | Latest point only; sharing toggle; places | **402 `entitlement_required`** | R2 | FR-49, FR-65, FR-66 |
+| `GET /v1/family` | Family header: name, parents (names), children summary, `consent: {status, methods[]}`, `platforms` availability from `config_flags` | 403 | **E1** | FR-17, FR-31, FR-79 |
+| `GET /v1/family/today` | `TodayDTO`: per child a **`ChildCardDTO` union** `{tier:'detail', top_apps[]}` / `{tier:'category', categories[]}`, plus `time_left`, `budget`, `state`, `devices_line`, `open_requests[]` | 403 | **E1** | FR-31, FR-5 |
+| `GET /v1/family/children` · `POST` · `GET/PATCH/DELETE /:id` | `childCreate` gains `language`, `timezone`, `jurisdiction` (ISO). `PATCH` that would turn a teen into detail tier → **202** `{pending_change}` (FR-4); creating a child on a fingerprint with a recent category-tier tombstone does the same. `DELETE` runs `eraseChild`. | 409 `family_full`, 422 `adult` | **E1** | FR-3, FR-4, FR-13, FR-14 |
+| `GET /v1/family/children/:id/day?date=` | `ChildDayDTO` union. Logs `view_log`. **`/v1/family/children/:id/today` is deleted in E1** (no alias). | 404 | **E1** | FR-32, FR-47, FR-5 |
+| `GET /v1/family/children/:id/activity?range=today\|7d` | `ActivityDTO` union as v1; category variant has no app/site/title/target fields. Logs `view_log`. | 404 | **E1** | FR-43, FR-43b, FR-44, FR-46, FR-47 |
+| `GET /v1/family/children/:id/views` | Who looked, 90 d | 404 | **E1** | FR-47 |
+| `GET /v1/family/rules` · `PUT` | `PUT` body gains `version`; schema gains `always_allowed_apps` (≤ 200, default `[]`); an app in both `blocked_apps` and `always_allowed_apps` → 422 `rule_conflict`. Response gains `facts`. Protected domain in `blocked_domains` → 422. Bumps `policy_revision`, `NOTIFY rules_changed`. | 409, 422 | **E1** | FR-21–FR-28, FR-30, FR-77 |
+| `GET /v1/family/children/:id/rules` · `PUT` | As above for a child document; `sources` per **sub-field** for `web` and `daily_budget.<weekday>`; active `rule_grants` listed separately ("Allowed after Maya asked", revocable) | as above | **E1** | FR-21, FR-25, FR-26 |
+| `DELETE /v1/family/children/:id/grants/:grant_id` | Revoke a grant | 404 | **E1** | FR-36 |
+| `GET /v1/family/children/:id/transparency` | `TransparencyDTO` facts (the same builder as the new device endpoint) | 404 | **E1** | FR-2, FR-45 |
+| `GET /v1/family/protected-resources` | List for the family's jurisdictions | — | **E1** | FR-77 |
+| `GET /v1/family/requests?status=&child=` | `RequestDTO[]` | — | **E1** | FR-36 |
+| `POST /v1/family/requests/:id/answer` | `{decision, minutes?, note?}`; single conditional `UPDATE … RETURNING` (first answer wins). Approve time → `daily_bonuses`; approve unblock site/app → `rule_grants` (unioned by the resolver; the parent's documents are untouched); approve a rule change (Should) → only the proposed sub-field of the child document. `NOTIFY child_inbox`; `rules_changed` only when signed content changes. | 409, 410, 422 | **E1** | FR-36, FR-33, E7 |
+| `GET /v1/family/alerts?child=&before=` | `AlertDTO[]`, each built by `visibility.shapeAlert(row, tierAt(child, now))` — never from stored text and never trusting `tier_at_write` | — | **E1** | FR-37, FR-5 |
+| `GET /v1/me/notifications` (+ read, unread count) | For family orgs each item is built by `visibility.shapeNotification` from its `ref` | — | **E1** (rework) | FR-37, FR-39 |
+| `POST /v1/family/children/:id/bonus`, `…/pause` | As v1 | — | E1 stretch | FR-27, FR-33 |
+| `GET /v1/devices/link-requests/:id?n=<nonce>` · `POST …/deny` | View or deny only with the signed nonce from `approve_url` and within the approver's session (today any signed-in user of any org can, `devices/links.ts`) | 404 | **E1** | FR-18, R2-8 |
+| `POST /v1/devices/link-requests/:id/approve` **[VPC]** | Body `{child_id, nonce, attestation:{confirmed, statement_version}}`. Checks consent, attestation, one device → one child, fingerprint in another family (revoke + `device_reenrolled` to both families with `{device_name}` only), tombstones (FR-4). Compares the request's network prefix with the approver's; when they differ the page asks an extra confirmation ("Only approve if this code is on the screen in front of you"). Writes `device_attestations`; notifies the other parent ("New device connected for Maya"). | 403, 409, 410, 422 | **E1** | FR-18, FR-78, FR-79, E13, E15, E16 |
+| `DELETE /v1/family/devices/:id` | Revoke: issues a signed `ended` lifecycle state first (§6.6) | 404 | E3 (Should) | FR-20 |
+| `GET /v1/family/exports` · `POST` | Family export (FR-51) built by `exports/family.ts` from the visibility builders, one JSON section per surface; logged to `data_access_log` | — | E3 | FR-51, FR-5 |
+| Consent, push subscription, location, places | As v1 | — | E3, R2 | FR-40, FR-50, FR-65, FR-66, FR-79 |
 
-### 5.3 Device endpoints (auth `device`, all **[VPC]**)
+### 5.3 Device endpoints (auth `device`, audience `family`, all **[VPC]** unless noted)
+
+Every `/v1/device/*` route has a per-credential limit in a shared Postgres token bucket (heartbeat 2/min, usage 1/min, sync 1 concurrent, requests 10/day, reads 30/min).
 
 | Method · path | Purpose | Errors | Epic | Trace |
 |---|---|---|---|---|
-| `POST /v1/devices/link-requests` · `POST …/:id/token` · `POST /v1/devices/enroll` | Exist (public). E1: `os` adds `android`/`ios`; request carries `install_fingerprint` (HMAC of the OS machine/install id with a per-install salt the client keeps). Enrollment returns `policy_signing_key` (pinned). | 410, 429 | **E1** (extend) | FR-18, FR-78 |
-| `GET /v1/device/family-rules` | Exists. Signed payload gains `protected_domains[]`, `protected_apps[]`, `category_map_version`, `child: {tier, language, timezone, adults: [{name, email}]}`, `facts` (for the tray), `bonus_today`. Same Ed25519 envelope and key. | 401, 403, 404 | **E1** (extend) | FR-1, FR-2, FR-29, FR-77, ADR-0008 |
-| `GET /v1/device/category-map?version=` | Signed category map (304 if current); clients categorise on device, which category-tier browsers require | 304 | **E1** | FR-44, FR-55, ADR-0011 |
-| `GET /v1/device/sync?revision=&inbox=` | Long-poll ≤ 25 s: returns at once if `policy_revision > revision` or the child has new answers/alerts; else `204` at timeout | 401 | **E1** (server) | FR-29, FR-36, NFR-11 |
-| `POST /v1/device/heartbeat` | Exists. Body gains `platform_permissions` (Android/iOS keys), `extension_state: {browser: on\|off\|missing}`, `account_type`, `going_offline: bool`, `unsupported_browsers_seen[]`, `clock_changed: bool`. Response: `server_time`, `policy_revision`, `category_map_version`. | 400, 401 | **E1** contract; **E2** producers | FR-38, FR-57, FR-61, FR-81, FR-82 |
-| `POST /v1/device/usage` | **Ingestion contract `usage.v1`**, §5.4 | 400 `forbidden_field`/`validation`, 403 | **E1** | FR-42, FR-6, FR-70, FR-77 |
-| `POST /v1/device/requests` | `{kind, minutes?, target?, proposal?, note?}`; rate 10/day/child | 403 `requests_disabled`/`teen_only`, 409 `request_open`, 400 | **E1** | FR-34, FR-35, FR-35b |
-| `GET /v1/device/requests` · `/alerts` · `/activity?range=` · `/day` · `/views` · `/transparency` | **The same DTO builders as the parent endpoints** for the device's child (FR-45 parity: deep-equal minus viewer metadata). Device reads do not write `view_log`. | 401 | **E1** | FR-2, FR-45, FR-47 |
-| `POST /v1/device/acknowledgements` | `{kind: 'downgrade'\|'teen_notice', version}` | 404 (nothing pending) | **E1** (downgrade) | FR-4, FR-16c |
-| `POST /v1/device/pulse` | `{answer: yes\|mostly\|no}` → increments `pulse_aggregates` only | 409 once per week | E2 | FR-83 |
-| `PUT /v1/device/push-token` | FCM/APNs token | — | R2/R3 | FR-62, NFR-4 |
-| `POST /v1/device/location` · `POST /v1/device/place-events` | Latest point (overwrites); arrive/leave | 402 | R2 | FR-65, FR-66 |
-| `POST /v1/ingestion/event-batches` | Track's session ingestion | **403 `not_business` for family orgs** | **E1** guard | FR-6, RK-9 |
+| `POST /v1/devices/link-requests` · `POST …/:id/token` · `POST /v1/devices/enroll` (public) | `os` adds `android`/`ios`. The client sends `install_fingerprint = SHA-256(os_machine_id ‖ "openkin-device-v1")` (`IOPlatformUUID` on macOS, `MachineGuid` on Windows); the server stores `HMAC(pepper, fingerprint)` with the pepper in Secrets Manager and never returns it. Enrollment takes the **device public key** and returns `{device_credential, signing_keys: [{key_id, public_key, status: current\|next}]}` — a key **set** pinned from the first beta device (REC-4). | 410, 429 | **E1** | FR-18, FR-78, NFR-7 |
+| `GET /v1/device/family-rules` | Signed envelope `{payload_b64, signature_b64, key_id}`. Payload: `type:'family-rules'`, `schema:'family-rules.v1'`, `revision`, `issued_at`, `not_after` (issued + 8 d), `server_time`, `device_id`, `lifecycle {state: active\|ending\|ended, ends_at?, reason?}`, `rules` (incl. `always_allowed_apps`, grants unioned), `protected_domains[]`, `protected_apps[]`, `category_map_version`, `signed_lists {gambling: version}`, `resolver {endpoint_id}` (from a built-in list), `child {tier, language, timezone, adults: [{name}]}` (**names only, no email**), `facts`, `bonus {local_date, minutes}`. | 401, 403 | **E1** | FR-1, FR-2, FR-29, FR-77, ADR-0008 |
+| `GET /v1/device/category-map?version=` · `GET /v1/device/lists/:name?version=` | Signed category map and signed lists (304 if current) | 304 | **E1** | FR-26, FR-44, FR-55 |
+| `GET /v1/device/sync?revision=&inbox=` | Long-poll ≤ 25 s on `rules_changed` (org) and `child_inbox` (child) | 401 | **E1** (server + agent slice 1) | FR-29, FR-36, NFR-11 |
+| `POST /v1/device/heartbeat` | Body gains `extension_state: {chrome\|edge: installed_enabled\|installed_disabled\|missing, alive: bool}`, `account_type`, `going_offline`, `unsupported_browsers_seen[]`, `clock_changed`, `applied_policy_revision`, `revision_floor`, `trigger: 'interval'\|'state_change'`. Sent every 60 s **and at once on any state change**. Case (b) alerts are written **in this handler**, inline. Response: `server_time`, `policy_revision`, `category_map_version`, `min_client_version`, `rotate_credential?`, `key_rotation?` (signed). Server alerts `rules_stale` when `applied_policy_revision` lags > 10 min while heartbeating, and `rules_replay` when it goes **down**. | 400, 401 | **E1** contract + inline alert; **E2** producers | FR-38, FR-57, FR-81, FR-82 |
+| `POST /v1/x/u/:nonce` (public, audience `public`) | **Extension uninstall signal**: the page opened by `chrome.runtime.setUninstallURL`. Looks up `uninstall_nonce_hash` through a definer function, writes `extension_off` for that device inline, and shows the child "Web rules are off in this browser. Your parent has been told." No cookies, no scope. | 404 | **E1** server; **E2** extension | FR-38, FR-81, NFR-12 |
+| `POST /v1/device/usage` | `usage.v1`, §5.4 | 400, 403 | **E1** | FR-42, FR-6, FR-70, FR-77 |
+| `POST /v1/device/requests` | `{kind, minutes?, target?, proposal?, note?}` | 403, 409, 400 | **E1** | FR-34, FR-35 |
+| `GET /v1/device/requests` · `/alerts` · `/activity` · `/day` · `/views` · `/transparency` | The same builders as the parent endpoints (FR-45). **`/transparency` is new in E1** (today `transparency()` is parent-only). Reads limited to what the tray renders, rate-limited, logged to `data_access_log` when a credential exceeds the tray's normal pattern. | 401 | **E1** | FR-2, FR-45 |
+| `POST /v1/device/acknowledgements` | `{kind, version}` | 404 | **E1** | FR-4, FR-16c |
+| `POST /v1/device/pulse` | Increments `pulse_aggregates`; once per ISO week enforced on the device and by `devices.last_pulse_week` (a device id, never linked to the answer) | 409 | E2 | FR-83 |
+| `POST /v1/device/lifecycle-ack` | Device confirms it received `ended`; then the credential is revoked | — | **E1** | FR-14, FR-16b, FR-80 |
+| `PUT /v1/device/push-token`, location, place events | As v1 | 402 | R2/R3 | FR-62, FR-65, FR-66 |
+| Track device routes (`/v1/ingestion/event-batches`, `/v1/sessions*`, `/v1/screenshots/*`, `/v1/device/projects`, `/work-limits`, `/schedule-today`, `/policy`, `/update`) | `audience: 'business'` → **403 `not_available`** for every family device | — | **E1** test | FR-6, NFR-1, RK-9 |
 
 ### 5.4 Ingestion contract `usage.v1` (FR-42), for every client
 
-Each upload is a **snapshot of whole local days** for one device. Replaying a snapshot replaces the device's rows for that day, so the call is idempotent by device + date + key, and late or repeated uploads are harmless. The desktop app uploads every 5 minutes and on reconnect; Android every 15 minutes; iOS on DeviceActivity threshold events.
+Each upload is a **snapshot of whole local days** for one device; replaying it replaces that device's rows for the day. Desktop uploads every 5 minutes and on reconnect; Android every 15 minutes; iOS on DeviceActivity threshold events.
 
 ```jsonc
 POST /v1/device/usage
@@ -368,41 +420,56 @@ POST /v1/device/usage
   "schema": "usage.v1",
   "sent_at": "2026-11-02T20:05:00Z",
   "days": [{
-    "local_date": "2026-11-02",           // in the child's timezone (signed in the rules)
-    "total_minutes": 155,                 // screen time on this device, protected time excluded
-    "categories": [{ "category": "games", "minutes": 70 }],          // all tiers
+    "local_date": "2026-11-02",
+    "total_minutes": 155,                 // protected time excluded (protected_focus on the desktop)
+    "categories": [{ "category": "games", "minutes": 70 }],
     "apps":   [{ "app_id": "com.mojang.minecraft", "name": "Minecraft", "category": "games", "minutes": 70 }],  // detail tier
-    "sites":  [{ "domain": "roblox.com", "category": "games", "minutes": null, "visits": 2 }],              // detail tier; minutes null on Android
-    "videos": [{ "title": "How to build a redstone door", "category": "gaming", "minutes": 14, "started_at": "2026-11-02T21:10:00Z" }], // detail tier + flag
-    "blocked": [{ "kind": "site", "target": "roblox.com", "count": 2 }],  // teen clients send {"kind":"site","count":2} with no target
-    "ios_thresholds": [{ "event": "budget_75", "at": "…" }]               // iOS only (FR-70)
+    "sites":  [{ "domain": "roblox.com", "category": "games", "minutes": null, "visits": 2 }],              // detail tier
+    "videos": [{ "title": "How to build a redstone door", "category": "gaming", "minutes": 14, "started_at": "…" }], // detail + flag
+    "blocked": [{ "kind": "site", "target": "roblox.com", "count": 2 }],  // teen: {"kind":"site","count":2}
+    "limit_events": [{ "rule": "app_limit", "rule_index": 0, "revision": 42, "at": "…" }],  // all tiers; detail tier may add "app_id"
+    "ios_thresholds": [{ "event": "budget_75", "at": "…" }]
   }]
 }
 → 200 { "accepted_days": 1, "stored": { "apps": 1, "sites": 1, "videos": 1 }, "server_time": "…" }
 ```
 
-Server rules, in order (all inside one transaction, `apps/api/src/modules/usage`):
-1. **Schema:** `z.strictObject` everywhere; `url`, `content`, `message`, `keystrokes`, `window_title` and any unknown key → 400 `forbidden_field`; `domain` must match the registrable-domain regex (no `/ ? #`, lower case); `title` ≤ 200 chars; minutes 0–1440 (FR-6, NFR-1).
-2. **Consent:** no verified consent → 403 (FR-79).
-3. **Time window:** `local_date` more than 8 days in the past or a `started_at` more than 10 min in the future → that day rejected (FR-42, R1-21).
-4. **Tier at ingestion time:** `visibility.tierAt(child, now)` — not the event date. Category tier: `apps`, `sites`, `videos` and blocked `target` are **discarded before any SQL** and only category totals and the blocked count are stored (FR-5, ADR-0006).
-5. **Flags:** `videos` dropped unless `config_flags.youtube_titles` is on for the child's region and platform (FR-43b, LQ-2).
-6. **Protected resources:** any `domain`/`app_id` in `protected_resources` dropped, and its minutes subtracted from nothing (clients already exclude it; the server never counts it) (FR-77).
-7. **Categories:** missing `category` is filled from `category_map`, else `other`.
-8. **Write:** upsert `screen_time_days`, `usage_category_days`, and (detail tier) `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts` for `(child, device, local_date)` with replace semantics. Triggers re-check (§4.3).
-9. **Side effects:** if a budget threshold is crossed, the `alerts` module writes `limit_reached` (category tier: `{category}` only; detail: `{app?, minutes}`), dedupe per child/day/rule.
+Server rules, in order (one transaction; each row write under a savepoint, `apps/api/src/modules/usage`):
+1. **Schema:** strict per accepted schema version; forbidden keys → 400 `forbidden_field`; registrable-domain regex; `title` ≤ 200; minutes 0–1440. A **category-tier** child's `limit_events` containing `app_id` or `domain` → 400 `forbidden_field`.
+2. **Consent:** no verified consent → 403.
+3. **Time window:** `local_date` more than 8 days in the past, **later than the child's local today** (10-min tolerance across midnight), or a `started_at` more than 10 min in the future → that day rejected.
+4. **Tier:** `visibility.tierAt(child, now)` from `category_tier_from`. Category tier: `apps`, `sites`, `videos` and blocked `target` discarded before any SQL.
+5. **Flags:** `videos` dropped unless `jurisdiction_rules`/`config_flags` `youtube_titles` is on.
+6. **Protected resources:** matching `domain`/`app_id` dropped.
+7. **Categories:** missing `category` filled from `category_map`, else `other`.
+8. **Write:** upsert per `(child, device, local_date)` with replace semantics, including `blocked_attempts` keyed by device. A trigger raise drops that row only (savepoint), counts `db_trigger_violations_total` and pages.
+9. **Limits:** each `limit_event` is resolved against the signed rules of its `revision` (kept 8 days in `policy_receipts`/rules history): `app_limit[rule_index]` → app → `category_map` → `family_alerts` `limit_reached` with `{rule_kind, category}` for the category tier, `{rule_kind, app, minutes}` for the detail tier. Budget thresholds are computed on the server from totals. Dedupe per child/day/rule.
 
-The response never echoes dropped values, and logs record counts only (NFR-23).
+The response never echoes dropped values; logs record counts only.
 
 ### 5.5 Events and internal contracts
 
 | Contract | Producer → consumer | Notes | Trace |
 |---|---|---|---|
-| `NOTIFY rules_changed, '<org_id>:<revision>'` | API (rules PUT, answers, pause, downgrade apply) → API `sync` cache | Wakes long-polls; payload has ids only | FR-29, NFR-11 |
-| `NOTIFY child_inbox, '<child_id>'` | API (answers, alerts) → `sync` | Wakes the child's devices | FR-36 |
-| Jobs: `requests.expire` (every minute), `profile.apply_pending` (hourly), `retention.run` (nightly), `notification.email` (exists), `notification.push`, `tamper.sweep` (every minute, E2), `family.teen_switch` (daily, E3), `family.aged_out` (daily, E3), `billing.lifecycle` (exists) | API/scheduler → worker | Payloads are ids only (existing rule in `worker.ts`) | FR-4, FR-16, FR-36, FR-38, NFR-3 |
-| Alert kinds (`family_alerts.kind`) | `alerts` | `request_answered`, `limit_reached`, `device_silent`, `device_back`, `extension_off`, `unsupported_browser`, `admin_account`, `clock_changed`, `age_notice`, `device_reenrolled`, `routine_started`/`ended` (Should), `permission_revoked` (R2), `place_arrive`/`leave` (R2). `data` schema per kind; **category-tier `limit_reached` stores `{rule_kind, category}` — the app is mapped to its category before insert, and no time is stored** (FR-37 v1.2). | FR-37, FR-38, FR-81, FR-82 |
-| `RuleFactsDTO` | `facts` → web, child clients, emails (none), summary | `[{group:'budget', days:{mon:120,…}}, {group:'web', adult:'blocked', coverage:['chrome','edge']}, {group:'protected'}, {group:'qualifier', kind:'admin_account'}]`; each client renders via its catalogue in the reader's language and age register | FR-2, FR-30, NFR-16 |
+| `NOTIFY rules_changed, '<org_id>:<revision>'` | API (rules PUT, approved grants, pause, downgrade apply, lifecycle) → `sync` | ids only | FR-29, NFR-11 |
+| `NOTIFY child_inbox, '<child_id>'` | API (answers, alerts, bonuses) → `sync` | The inbox signal; answers do not move the org-wide revision unless signed content changes (counsel §4.4) | FR-36 |
+| Jobs | API/scheduler → worker | Payloads are ids only. **Tenant jobs** carry `organization_id` and run in `withScope(org)`. **System jobs** are an explicit registry (`SYSTEM_JOBS` in `jobs/runner.ts`): `requests.expire`, `profile.apply_pending`, `retention.run`, `audit.purge`, `tamper.sweep`, `family.teen_switch`, `family.aged_out`, `billing.lifecycle`, `erasure.replay`; each selects org ids inside `withSystemScope(reason)` and processes each family in `withScope(org)`. A job with no org that is not in the registry fails (today `handleJob` falls back to `'*'`, `jobs/runner.ts:21`). | FR-4, FR-16, FR-36, FR-38, NFR-3, NFR-6 |
+| Alert kinds | `alerts` | As v1, plus `rules_stale`, `rules_replay`, `credential_anomaly`, `resolver_degraded`, `consent_changed`. `data` schema per kind **and tier**: category-tier `limit_reached` = `{rule_kind, category}`; category-tier `unsupported_browser` = `{}` ("an unsupported browser"); `device_reenrolled` = `{device_name}` only, never another family's fields. | FR-37, FR-38, FR-81, FR-82 |
+| `RuleFactsDTO` | `facts` → web, child clients, summary | As v1, plus `{group:'apps_always', apps:[…]}` and the web group's coverage `{adult:'resolver', malware:'resolver', phishing:'resolver', gambling:'openkin_list'}` | FR-2, FR-30, NFR-16 |
+
+### 5.6 Family notifications and email (R1-1, R1-2)
+
+Today, `notify()` stores rendered `title` and `body` (`engine/notify.ts:42–89`), queues `notification.email` when the preference is on (`:85`), and `sendNotificationEmail` sends that stored title as the subject and the body as text (`:92–107`, `email/templates.ts:27–45`, `subject: p.title`). E1 changes this before any family notification exists:
+
+| Where | Change |
+|---|---|
+| `packages/contracts/src/engine.ts` | `FAMILY_EMAIL_TEMPLATES = ['new_request', 'needs_attention', 'account_security', 'consent_status']`. Family categories are not added to `MANDATORY_CATEGORIES` (`:50`). |
+| Migration 034 | `notifications.email_template`, `ref_type`, `ref_id`; CHECK: rows of a family org have `email_template IS NOT NULL` and `title`/`body` equal to catalogue keys, not text. |
+| `engine/notify.ts` `notify()` | For `organizations.kind = 'family'`, `NotificationInput` must carry `emailTemplate` and `ref` (request or alert id); it stores keys and the reference, **no child name or text**. |
+| `engine/notify.ts` `sendNotificationEmail()` | Selects `email_template` and the recipient only — **never `title` or `body`**. A family-org row without a template is not sent: it is marked `email_refused`, counted (`email_refused_total`) and alarmed. |
+| `email/templates.ts` | New `familyNotificationEmail({to, template, l, webUrl})`: subject and body from catalogue keys `email.family.<template>.{subject,body}` (EN/FR), sender and footer "Openkin" (**no organisation name**, which is often the child's surname), link to a generic page (`/family/requests` or `/family/alerts`, no child id). `notificationEmail()` stays for non-family orgs only. |
+| `engine/notify.ts` `listNotifications()` | For family orgs, each item is rebuilt at read by `visibility.shapeNotification(row, tierAt(child, now))` from its reference (child name allowed in-app; app/site/minutes only for the detail tier **at read time**). |
+| CI test `apps/api/test/integration/family-email-privacy.test.ts` | Runs the seed, triggers every family notification kind, renders every queued email in EN and FR, and asserts that no seeded child name, family name, note, domain, app, title or category appears in subject, text or HTML. |
 
 ## 6. Key flows
 
@@ -439,7 +506,7 @@ sequenceDiagram
   A->>S: Checkout Session (subscription, CAD, Stripe Tax, metadata: org_id only)
   S-->>P: hosted card page
   P->>S: card details (never touch Openkin)
-  S->>A: webhook checkout.session.completed (signature verified)
+  S->>A: webhook checkout.session.completed (signature verified; payment_status = paid, card)
   A->>DB: billing_webhook_events (idempotent), subscriptions(active)
   A->>DB: consent_records status=verified, payment_intent_id, verified_at; audit consent.verified
   A->>Q: enqueue notification (in-app)
@@ -465,30 +532,30 @@ sequenceDiagram
   participant W as Web /connect
 
   D->>A: POST /v1/devices/link-requests {device_name, os, install_fingerprint}
-  A->>DB: device_link_requests (10-min TTL, secret hash)
-  A-->>D: {request_id, user_code, poll_secret, approve_url}
+  A->>DB: device_link_requests (5-min TTL, secret hash, fingerprint HMAC, network prefix)
+  A-->>D: {request_id, user_code, poll_secret, approve_url (carries a signed nonce)}
   D->>P: opens approve_url, shows user_code
   P->>W: signs in (password + MFA)
-  W->>A: GET /v1/devices/link-requests/:id
-  W-->>P: "Is this code ABCD-EFGH? Which child?" + attestation text
+  W->>A: GET /v1/devices/link-requests/:id?n=nonce
+  W-->>P: "Is this code ABCD-EFGH? Only approve if it is on the screen in front of you." + child picker + attestation text (extra confirmation if the networks differ)
   P->>W: picks Maya, ticks "used by my child, Maya, who is under 18"
-  W->>A: POST …/:id/approve {child_id, attestation:{confirmed, version}}
+  W->>A: POST …/:id/approve {child_id, nonce, attestation:{confirmed, version}}
   A->>DB: assertConsent(org) else 403 consent_required
   A->>DB: one device → one child; fingerprint active in another family?
   alt fingerprint active elsewhere (E16)
-    A->>DB: revoke old credential; family_alerts device_reenrolled in both families
+    A->>DB: revoke old credential; family_alerts device_reenrolled {device_name} in both families
   end
-  A->>DB: approve request, device_attestations, audit device.link_approved
+  A->>DB: approve request, device_attestations, audit device.link_approved; notify the other parent
   A-->>W: approved
   loop every 2 s
     D->>A: POST …/:id/token {poll_secret}
   end
   A-->>D: enrollment_code (once)
-  D->>A: POST /v1/devices/enroll {code, os, os_version}
+  D->>A: POST /v1/devices/enroll {code, os, os_version, device_public_key}
   A->>DB: devices (user_id = Maya, credential hash)
-  A-->>D: {device_credential, policy_signing_key}  (key pinned)
+  A-->>D: {device_credential, signing_keys: [current, next]}  (key set pinned)
   D->>A: GET /v1/device/family-rules
-  A-->>D: signed rules incl. adults' names, protected list
+  A-->>D: signed rules (type family-rules, schema v1, not_after) incl. adults' names, protected list
   D-->>D: full-screen first-run notice naming Ana (FR-1); account-type check (FR-82)
   D->>A: POST /v1/device/heartbeat {account_type, extension_state}
   W->>A: GET /v1/family/children/:id/day (poll on focus)
@@ -524,8 +591,8 @@ sequenceDiagram
   D->>A: GET /v1/device/family-rules
   A->>DB: resolveFamilyRules(family, child) + protected + child facts
   A-->>D: {payload_b64, signature_b64, key_id}
-  D->>D: verify Ed25519 with pinned key; reject if revision ≤ cached or device_id ≠ self
-  D->>D: apply; home screen re-renders facts
+  D->>D: verify Ed25519 with the pinned key set (key_id); check type, schema, device_id, not_after; reject revision < floor; equal revision must be identical bytes
+  D->>D: apply; raise the revision floor (service-owned store); home screen re-renders facts
   D->>A: POST /v1/device/heartbeat {applied_policy_revision: 42}
   A->>DB: devices.applied_policy_revision; policy_receipts (propagation metric)
   Note over D: Android/iOS: an FCM/APNs data-only nudge replaces the long-poll
@@ -548,8 +615,8 @@ sequenceDiagram
   D->>A: POST /v1/device/requests {kind:more_time, minutes:15, note}
   A->>DB: assertConsent; allow_requests? one open per child? ≤ 10 today?
   A->>DB: INSERT time_requests (expires = max(local midnight, now+30 min))
-  A->>DB: notifications (in-app, both parents) in the same tx
-  A->>Q: enqueue notification.email / notification.push (generic, no child data)
+  A->>DB: notifications (in-app, both parents: reference + template key, no text) in the same tx
+  A->>Q: enqueue notification.email (template new_request) / notification.push (data-only)
   A-->>D: 201 → "Asked. Your parent will see it now."
   Q-->>P1: email "There's a new request in Openkin" + optional push nudge
   P1->>A: GET /v1/family/today → banner
@@ -561,7 +628,7 @@ sequenceDiagram
   A->>DB: daily_bonuses += 15 (Maya, local date); audit request.answered
   A->>DB: NOTIFY child_inbox 'maya'; NOTIFY rules_changed
   A-->>P1: 200
-  A-->>D: (sync wakes) → GET /v1/device/requests + family-rules (bonus_today)
+  A-->>D: (sync wakes) → GET /v1/device/requests + family-rules (bonus {local_date, minutes})
   D-->>C: "Your parent said yes: +15 min"
   Note over Q: requests.expire job (every minute): open/talking past expires_at → expired; both sides see "Not answered"
 ```
@@ -595,48 +662,112 @@ sequenceDiagram
   Note over P,A: Maya (detail tier) gets ActivityDTO {tier:'detail', sites, apps, videos?}, still without protected domains
 ```
 
+### 6.6 Device lifecycle states (R1-16, R2-6, R2-10)
+
+A device stops enforcing **only on a verified signed instruction or a long, stated expiry**, never on a bare 401, which a child with a local proxy could forge.
+
+| Situation | What the server does | What the device does |
+|---|---|---|
+| Normal | Signed rules with `lifecycle.state = 'active'`, `not_after = issued_at + 8 d` | Enforces; re-fetches on nudge |
+| Child removed, device removed, aged out (FR-14, FR-20, FR-16b) | Issues `state: 'ended'` **before** revoking; keeps the credential valid for `family-rules` and `lifecycle-ack` only, until the ack or 7 days | Verifies `ended`, stops enforcing and collecting, shows "Openkin is off on this device", allows uninstall, acks |
+| Subscription lapse (FR-80) | `state: 'ending'`, `ends_at = +30 d`, then `ended` | Keeps the last rules, shows the end date, then stops |
+| Consent revoked (dispute, rejected form, refund) | Ingestion and new links refused with 403 `consent_required`; existing devices keep receiving signed rules; **no tamper alerts** for consent-gated devices; parents told (ADR-0004) | Keeps enforcing cached rules; uploads stop |
+| Operator suspends a stalkerware enrolment (FR-9) | `credential_status = 'suspended'` and a signed `ended` with reason `suspended`; urgent misuse reports page on-call | As "ended" on next contact |
+| Device kept offline (by a child or by an abuser) | — | After `not_after`: **stale** — keeps the last restrictions, stops uploading, shows "Openkin can't reach the server; rules from <date> still apply; an adult with this computer's admin password can remove Openkin"; after a further 30 days stale, stops enforcing. Parents get `rules_stale` from the server side. |
+| Bare 401 / network failure | — | Keeps enforcing, shows "Can't reach Openkin" |
+| Global containment (incident, §8.4) | `credential_status = 'suspended'` for an org or all, signed `lifecycle.state = 'paused'` | Keeps last rules, shows "Openkin is paused", uploads stop |
+
+### 6.7 Extension removed or disabled → parent alert ≤ 5 min (R1-11)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant X as Extension (Chrome)
+  participant H as Agent (native host)
+  participant A as API (heartbeat handler)
+  participant DB as Postgres
+  actor P as Parent
+
+  Note over H: Every 30 s: read installation state per browser from profile Preferences / Secure Preferences and ExtensionInstallForcelist
+  X-->>H: liveness ping every 30 s (only meaningful while the browser process runs)
+  alt extension uninstalled
+    X->>A: browser opens setUninstallURL /v1/x/u/<nonce> (explicit signal, no credential)
+    A->>DB: family_alerts extension_off (inline) + NOTIFY child_inbox
+    H->>H: next 30-s scan sees "missing"
+  else extension disabled, or browser running with no ping for 60 s
+    H->>H: state change detected (≤ 60 s)
+  end
+  H->>A: POST /v1/device/heartbeat {trigger: state_change, extension_state}
+  A->>DB: extension_off written inline in the handler (dedupe 24 h)
+  A->>P: in-app notification + email template needs_attention (worker, ≤ 60 s)
+  Note over H,A: Detection ≤ 90 s + delivery ≤ 5 s + write ≤ 5 s + email ≤ 60 s → well inside 5 min. A closed browser is not "off": liveness counts only while its process runs (G-3 false alerts).
+```
+
+The silence case (a) stays a 1-minute worker sweep over `last_seen_at` (30 min threshold). FR-57 in PRD v1.3 reads "heartbeat every ≤ 60 s, plus at once on any state change"; the NFR-12 targets do not change.
+
+### 6.8 Teen switch (FR-16; reads are correct before the job runs)
+
+1. From `category_tier_from`, every read (`tierAt`) already returns the category shape: Today, a child's day, Activity, **alerts, notifications, the weekly summary and exports**, for parent and device. Ingestion is category-only from the same instant.
+2. `family.teen_switch` (daily, E3, runs in `withScope(org)` per family) then, **in one transaction per child**: deletes `usage_app_days`, `activity_sites`, `video_views`; folds `blocked_attempts` with a target into teen counts and deletes the targets; rewrites detail-tier `family_alerts.data` into the category form or deletes kinds without one; writes the T and CA-QC notices; audits.
+3. The weekly privacy query (§9) checks, for every category-tier child: 0 detail rows, 0 `family_alerts.data ?| array['app','domain','minutes','browser']`, 0 family notifications with non-key text, and an export sample with no app strings. Integration test: seed an under-13 limit alert, cross the boundary, assert the alerts DTO, notifications and export carry no app string before and after the job.
+
 ## 7. Deployment
 
 ### 7.1 Environments
 
 | Env | Where | Data | Notes |
 |---|---|---|---|
-| Local | `infra/docker-compose.yml` (Postgres 16, MinIO); `pnpm dev:api`, `dev:worker`, `dev:web` | `pnpm db:seed` — "The Moreno family" **through the ingestion service** (FR-48) | `STORAGE=local`, Stripe test keys optional |
-| CI | GitHub Actions; Postgres service container | Fresh DB per run | typecheck, lint, unit, integration (real Postgres), build, Playwright desktop + mobile, axe, i18n parity, forbidden-field and isolation suites (NFR-24) |
-| Staging | `infra/terraform/envs/staging`, ca-central-1 | Seeded demo families only; Stripe test mode | Same topology at small sizes |
-| Production | `infra/terraform/envs/production`, ca-central-1 | Real families | Gated by the beta gate (PRD §7.3) |
+| Local | `infra/docker-compose.yml` (Postgres 16, MinIO); `pnpm dev:api`, `dev:worker`, `dev:web`; the Rust agent against the local API | `pnpm db:seed` — "The Moreno family" through the ingestion service (FR-48), plus a **real agent run** in slice 1 | `STORAGE=local`, Stripe test keys optional |
+| CI | GitHub Actions; Postgres service container | Fresh DB per run | typecheck, lint, unit, integration (real Postgres, as `rd_app`/`rd_system`/`rd_platform`), build, Playwright desktop + mobile, axe, i18n parity, forbidden-field, isolation, **route × audience**, **migration lint**, **table registry**, **email privacy**, **log scrubbing (app + Postgres log)**, **Rust contract tests** (NFR-24) |
+| Staging | `infra/terraform/envs/staging`, ca-central-1 | Seeded demo families only; Stripe test mode | Same topology at small sizes; restore drills run here first |
+| Production | `infra/terraform/envs/production`, ca-central-1 | Real families | Gated by the beta gate (PRD §7.3) and the **[beta gate]** items here |
 
 ### 7.2 Production topology (ca-central-1)
 
 ```mermaid
 flowchart TB
-  R53["Route 53"] --> CFD["CloudFront (static /_next/static, icons, manifest only)"]
-  R53 --> ALBX["ALB + ACM (public subnets, 2 AZs)"]
+  R53["Route 53"] --> CFD["CloudFront (static assets only)"]
+  R53 --> WAF["AWS WAF (managed rules, IP reputation, rate rules)"] --> ALBX["ALB + ACM (public subnets, 2 AZs)"]
   subgraph Private["Private subnets (2 AZs)"]
     WEBX["ECS web ×2"]
-    APIX["ECS api ×2–6 (CPU autoscaling)"]
-    WRKX["ECS worker ×1–2"]
-    MIG["ECS migrate (one-off task)"]
-    RDSX[("RDS PostgreSQL 16 Multi-AZ<br/>db.m7g.large, KMS, PITR, 14-d backups")]
+    APIX["ECS api ×2–6 (rd_app; rd_platform pool for /platform)"]
+    WRKX["ECS worker ×2 (rd_system)"]
+    SIGN["ECS signer ×1 (no ingress; only it reads the signing keys)"]
+    MIG["ECS migrate (one-off, owner role)"]
+    RDSX[("RDS PostgreSQL 16 Multi-AZ<br/>KMS, PITR 14 d, no-parameter logging")]
   end
   ALBX --> WEBX
   ALBX --> APIX
   APIX --> RDSX
+  APIX --> SIGN
   WRKX --> RDSX
   NAT["NAT gateway"] --> EXT["Stripe · push services · SES endpoint"]
   APIX --> NAT
   WRKX --> NAT
-  KMS["KMS CMK"] -.-> RDSX
-  SMX["Secrets Manager"] -.-> APIX
-  S3X[("S3 SSE-KMS, versioned, lifecycle 35 d on non-current")] 
+  S3X[("S3 SSE-KMS: exports (7 d), logs (30 d)")]
+  S3C[("S3 consent bucket: versioned, object lock")]
   APIX --> S3X
+  APIX --> S3C
+  subgraph Sec["Security baseline (separate accounts)"]
+    CT["CloudTrail org trail → log-archive (object lock 1 y)"]
+    GD["GuardDuty · Security Hub · Config"]
+    BK["AWS Backup vault (vault lock, ≤ 35 d)"]
+  end
+  RDSX -.-> BK
+  S3C -.-> BK
 ```
 
-- **Terraform modules exist** for network, security groups, ALB, ECS (api, worker, web, migrate), RDS, KMS, Secrets Manager, S3, SES, ECR, monitoring, GitHub OIDC. **E1 adds:** CloudFront for static assets only (NFR-4 forbids edge-caching API responses), the `/v1/device/sync` ALB idle timeout ≥ 30 s, and CloudWatch alarms for the new metrics (§9).
-- **Secrets** (Secrets Manager, injected as task env): `POLICY_SIGNING_KEY_PEM` + `POLICY_SIGNING_KEY_ID` (required in production, `config.ts`), database app role (non-superuser so RLS applies), Stripe keys and webhook secret, VAPID key pair, FCM service account (R2), APNs key (R3).
-- **CI/CD:** GitHub Actions with OIDC to AWS; build images to ECR; run the `migrate` task; rolling ECS deploy; migrations are forward-only plain SQL (031+), each tested against the seed.
-- **Child app distribution:** Windows Authenticode/EV and Apple Developer ID notarisation (E2, PRD §7.1); Chrome Web Store and Edge Add-ons; Google Play (R2); App Store with the Family Controls distribution entitlement (R3).
-- **Configuration that encodes legal outcomes** (`config_flags`, NFR-25): VPC methods per region, YouTube title flag per region/platform, teen-ack blocking per region, platform availability, resolver endpoint. Changing them needs no deploy (LQ-1, LQ-2, LQ-4, LQ-6).
+- **Existing Terraform modules** (network, security groups, ALB, ECS, RDS, KMS, Secrets Manager, S3, SES, ECR, monitoring, GitHub OIDC). **E1 adds:** CloudFront for static assets; the ALB idle timeout ≥ 30 s for `sync` (the default is 60 s); `/livez` (process only) for ALB/ECS health and `/healthz` (DB) for readiness and smoke checks, so an RDS failover no longer drains healthy tasks; `worker_count = 2`; the Postgres parameter changes in §8.5; log retentions in §8.5; alarms in §9. **Beta gate adds:** the `security-baseline` module (C15), WAF, the separate consent bucket, AWS Backup cross-account, `delete_automated_backups = true` (today `false`, `modules/database/main.tf:112`), the signer service.
+- **Database roles** (created by `modules/ecs/db-role.mjs`, extended): `rd_app` (API; DML on tenant tables; SELECT only on global tables; no `misuse_reports`, `incident_register`, `erasure_ledger`, `account_bans`), `rd_platform` (`/platform` pool; writes to global tables), `rd_system` (worker; tenant DML; the only role for which `'*'` is visible). Owner role used only by `migrate`.
+- **Signing:** Ed25519 signing moves out of the internet-facing API into a **signer** task with no ingress whose role alone can read the keys (AWS KMS asymmetric signing if Ed25519 is available in ca-central-1, verified before the beta; otherwise keys in Secrets Manager readable only by the signer). The API asks it to sign over a private service endpoint. Two keys live at all times (`current`, `next`), matching the pinned key set (ADR-0008). **[beta gate]**
+- **Secrets** (Secrets Manager): signing keys (signer only), fingerprint pepper, database roles, Stripe keys and **two** webhook secrets during rotation, VAPID key pair, FCM (R2), APNs (R3). Production tfvars set `billing_provider = "stripe"` and the family price before the beta (today `manual`).
+- **CI/CD:**
+  - **Expand → deploy → contract** across two releases for every migration (written into `apps/api/src/db/migrations/README.md`); a CI job runs the **previous** image's integration tests against the new schema, so the ECS circuit breaker's rollback is always safe. Rollback runbook: redeploy the previous task definition; PITR only for data corruption.
+  - **Supply chain:** `pnpm audit --prod`, `cargo deny`, gitleaks, CodeQL and an SBOM (syft) are required checks; deploy blocks on critical ECR scan findings.
+  - **Agent releases:** `agent.yml` **fails** a release tag when the code-signing or updater secrets are missing (today it builds unsigned); the updater key is kept offline or in a KMS-backed signer.
+  - The privacy suites listed in §7.1 are **required** checks on `main`.
+- **Child app distribution:** as v1 (Authenticode/EV, Developer ID notarisation, Chrome Web Store, Edge Add-ons, Google Play, App Store with the Family Controls entitlement). The Rust agent and the extension use **bundled roots** (rustls `webpki-roots`), so a child-installed root CA cannot intercept them.
+- **Configuration that encodes legal outcomes** (`config_flags`, `jurisdiction_rules`): changes need no deploy but go through `/platform` with two-person approval and an alert (R2-5).
 
 ## 8. Security and privacy
 
@@ -644,142 +775,230 @@ flowchart TB
 
 | Principal | Authn | Authz | Trace |
 |---|---|---|---|
-| Parent | Email + password (existing hashing), TOTP MFA + recovery codes, HttpOnly session cookie, CSRF header | `org_admin` of a `family` org (`assertFamily`); RLS by `rd.org_id`; both parents equal; billing owner flag for billing only | NFR-8, FR-11 |
-| Child device | Opaque device credential (hash stored), issued only through a parent-approved link; key-pinned rule verification | Bound to one child; only that child's data; consent gate; credential cache ≤ 60 s so revocation applies within 60 s | FR-18, FR-79, NFR-7 |
-| Operator | Separate `/platform` session with TOTP every sign-in; support access grants (existing, time-boxed, audited) | Platform scope; family data only via a grant | FR-9, FR-51 |
-| Public | — | Link-request create/poll, enroll (rate limited 20/min), misuse report (rate limited + CAPTCHA-free proof-of-work to avoid a third-party SDK) | FR-9, NFR-5 |
+| Parent | Email + password, TOTP MFA + recovery codes, HttpOnly session cookie, CSRF header | `org_admin` of a `family` org; audience `family`/`shared` only; RLS by `rd.org_id`; both parents equal | NFR-8, FR-11 |
+| Child device | Opaque device credential (hash stored), issued only through a parent-approved link; **bound to a device key pair** (signed requests); **rotated every ≤ 30 days** via the heartbeat; key-set-pinned rule verification | Bound to one child; audience `family`; consent gate; credential cache ≤ 60 s; reads limited to tray surfaces; concurrent use from two networks → `credential_anomaly` alert | FR-18, FR-79, NFR-7 |
+| Operator | Separate `/platform` session with TOTP every sign-in | `rd_platform` pool in `NO_SCOPE`; family data only inside `withGrantScope` (an active, time-boxed, audited support grant), logged to `data_access_log`; global-table writes need a second operator's approval | FR-9, FR-51, NFR-26 |
+| Worker | IAM task role; `rd_system` DB role | Tenant jobs in `withScope(org)`; system jobs only from the `SYSTEM_JOBS` registry, entering `'*'` through `withSystemScope(reason)` (logged with reason, job and row counts; metric `system_scope_entries_total{reason}`) to select ids only | NFR-6 |
+| Public | — | **No tenant scope.** Link-request create/poll, enroll, uninstall signal, Stripe webhook, misuse report: only the allow-listed definer lookups. AWS WAF rate rules on `/v1/auth/*`, `/v1/devices/link-requests`, `/v1/misuse`; misuse form uses proof-of-work (no third-party CAPTCHA) | FR-9, NFR-5, NFR-8 |
 
 ### 8.2 STRIDE threat model
 
 | # | STRIDE | Threat | Mitigation | Residual / owner | Trace |
 |---|---|---|---|---|---|
-| S1 | Spoofing | **An adult enrols a partner's or another adult's computer as a "child"** (stalkerware use). | Minors-only profiles (422 at 18); guardian attestation; VPC card payment tied to a named payer; device attestation record per approval; full-screen first-run, sign-in and weekly notices **naming the account holders**; "What Ana can see" home; misuse form without an account from the tray and notice; operator can suspend credentials at once; no stealth flag anywhere in contracts (schema test). | Cannot be prevented technically; made visible, attributable and reportable. T&S advisor review (D-10). | FR-1, FR-3, FR-9, FR-78, FR-79, RK-15 |
-| S2 | Spoofing | A teen (or anyone) fakes parental consent (e.g. a parent's card). | Card-holder VPC is the FTC method; consent record links the payment intent; signed-form review; refund/cancel visible to the account email. | Accepted (regulatory standard). | FR-79, LQ-1 |
-| S3 | Spoofing | Stolen device credential used to read a child's data or forge usage. | Credential is per device and per child; data scope is that child; TLS; revocation ≤ 60 s; new-device alert to parents. | — | NFR-7 |
-| S4 | Spoofing | Phishing of parent accounts; account takeover then device enrolment. | MFA, rate limits, session list with "sign out others" (exists), email on new sign-in (E3). | — | NFR-8 |
-| T1 | Tampering | **Child tampers with the agent**: kills it, uninstalls it, edits the cache, changes the clock, uses an unsupported or portable browser, removes the extension, uses an admin account. | Signed rules with pinned key and monotonic revision; local cache integrity; monotonic clock + server time, clock change reported; heartbeat silence → alert (30 min), reported removal → alert (5 min); unsupported browsers closed; admin account → qualified summary line + alert; **no traps**: uninstall is standard. | Bypass is possible on admin accounts; the product says so (FR-30). D-5 bounty. | FR-7, FR-38, FR-56, FR-81, FR-82, RK-14 |
-| T2 | Tampering | Forged or replayed rules (downgrade attack to older, looser rules). | Ed25519 verification, `device_id` binding, reject `revision ≤ cached`. | Key rotation path needed (§13). | NFR-7, ADR-0008 |
-| T3 | Tampering | A device sends detail data for a teen or protected domains, or a URL. | Strict schemas; tier at ingestion; protected filter; DB triggers. | — | FR-5, FR-6, FR-77, NFR-1, NFR-2 |
-| T4 | Tampering | Concurrent parents overwrite each other's rules or answers. | Per-document `version` (409); first-answer-wins conditional update. | — | FR-21, FR-36 |
-| R1 | Repudiation | A parent denies enrolling a device or consenting; a teen disputes a downgrade. | `device_attestations`, `consent_records`, `guardian_attestations`, `child_acknowledgements`, `audit_logs` (1 y), all with actor and time. | — | NFR-9, FR-4, FR-78, LQ-7 |
-| I1 | Information disclosure | **Teen detail leaks** through a surface the UI forgot (Today card, alert, export, email, push). | Enforced in the API: typed DTO unions by tier, a single `visibility` module, detail tables never queried for a category-tier child, ingestion drops detail, DB trigger; DOM tests on every E1 page and API contract tests per surface. | — | FR-5, FR-37, FR-44, NFR-2, ADR-0006 |
-| I2 | Information disclosure | **Crisis or health visit outs a child** (blocked attempt, activity row, alert). | Protected list never blocked/counted/stored/shown; client excludes and resolves via non-filtering path; server drops; trigger; teen blocked attempts are a count only. | LQ-8 may require an aggregate count. | FR-77, FR-44, RK-16 |
-| I3 | Information disclosure | Cross-family read. | RLS `FORCE`; non-superuser DB role; 404 on foreign ids; isolation test per endpoint. | — | NFR-6 |
-| I4 | Information disclosure | Child data in emails, push payloads, logs, Stripe metadata, CDN caches. | Generic email copy; data-only push; pino redaction + scrubbing test; Stripe metadata `organization_id` only; no API edge caching. | — | FR-39, FR-40, NFR-4, NFR-23, LQ-5 |
-| I5 | Information disclosure | DNS lookups reveal browsing to the resolver operator. | CIRA (Canadian, no account identifiers sent), in §7.2 and the PIA; protected domains bypass filtering; self-hosted fallback. | LQ-6. | NFR-4, ADR-0005 |
-| I6 | Information disclosure | **Abuse against adults in separation**: an ex-partner who is a parent uses location or activity to track the other parent or a teen. | Location paid and opt-in with a persistent notice on the child device; latest point only (no trail); two-way for teens; every view logged and shown to the child; a removed parent loses access at once; second-parent invite told to children. | Two households unsupported in R1 (FR-86). | FR-11, FR-47, FR-65, FR-67 |
-| I7 | Information disclosure | Operator insider browses family data. | Support access grants (time-boxed, audited, shown to the family); platform MFA every sign-in. | — | NFR-8, NFR-9 |
-| D1 | Denial of service | Ingestion or long-poll floods. | Per-device rate limits; body limits; long-poll connection cap per device (1); ALB + autoscaling; requests ≤ 10/day/child. | — | FR-34, NFR-13 |
-| D2 | Denial of service | Server outage stops enforcement. | Devices enforce cached rules ≥ 7 d offline; queue usage and requests. | — | NFR-14, FR-56 |
-| D3 | Denial of service | A child spams requests to annoy parents. | One open request, 10/day, `allow_requests` toggle. | — | FR-28, FR-34 |
-| E1 | Elevation of privilege | A child device calls parent endpoints; a parent calls workforce/admin routes. | Separate auth modes per route (every route must declare one, enforced in `app.ts`); family-org guard returns 403 on workforce routes. | — | RK-9 |
-| E2 | Elevation of privilege | Child with OS admin rights disables enforcement. | Setup guide to a standard account; qualified summary; alert. | Disclosed, not prevented. | FR-82 |
+| S1 | Spoofing | An adult enrols another adult's computer as a "child" (stalkerware). | As v1 (minors-only, attestations, VPC, named notices, misuse form) **plus** link-flow anti-phishing (nonce, network comparison, other-parent notice), suspension → signed `ended` (§6.6), urgent reports page on-call. | Made visible, attributable, reportable. T&S advisor (D-10). | FR-1, FR-3, FR-9, FR-78, FR-79 |
+| S2 | Spoofing | Faked parental consent. | Card-only Checkout, `payment_status = paid`; disputes `fraudulent`/`unrecognized` → consent `rejected`; Stripe receipts recorded; signed-form review. | Accepted (regulatory standard). | FR-79, LQ-1 |
+| S3 | Spoofing | Stolen device credential used to read a child's data or forge usage. | Device-key binding (a copied token alone fails), rotation ≤ 30 d, anomaly alert, tray-only reads, rate limits, bundled TLS roots, revocation ≤ 60 s. Adults' emails are no longer in the signed payload. | Copying both key and token from an admin account remains possible; alerted on concurrent use. | NFR-7 |
+| S4 | Spoofing | Parent account takeover then enrolment. | MFA, WAF rate rules, session list, email on new sign-in (template `account_security`). | — | NFR-8 |
+| S5 | Spoofing | Link-flow phishing (RFC 8628 §5.4): an attacker sends a parent the `approve_url` of a request on the attacker's machine. | 5-min TTL; "only approve if this code is in front of you"; network comparison with an extra confirmation; other parent notified; view/deny need the nonce. | Residual social engineering; disclosed. | FR-18 |
+| T1 | Tampering | Child tampers with the agent. | As v1, plus installation-based extension state, uninstall signal, out-of-cycle heartbeat. | Bypass on admin accounts is disclosed (FR-30). | FR-7, FR-38, FR-81, FR-82 |
+| T2 | Tampering | Forged or replayed rules. | Key-set verification with `key_id`; `type` and `schema` for domain separation; `device_id`; reject `revision < floor`, equal revision only with identical bytes; `not_after`; floor in a service-owned store and reported in the heartbeat; server alerts on lag and on a decrease. | A cache reset on an admin account still possible; detected (`rules_replay`). | NFR-7, ADR-0008 |
+| T3 | Tampering | Detail for a teen, protected domains, a URL, or a teen app id in a limit event. | Strict schemas; tier at ingestion; limit events by rule reference; protected filter; triggers (per-row catch + page). | — | FR-5, FR-6, FR-77, NFR-1, NFR-2 |
+| T4 | Tampering | Concurrent parents overwrite each other. | Per-document `version`; first-answer-wins; grants are separate rows. | — | FR-21, FR-36 |
+| T5 | Tampering | A writer flips a legal switch (`vpc_methods: seeded`, `resolver_endpoint`). | `rd_app` has no write on global tables; `/platform` two-person approval + audit + alert; code refuses `seeded`/`text_plus` in production without counsel's flag; resolver endpoint chosen from a built-in signed list. | — | FR-79, NFR-25 |
+| R1 | Repudiation | A parent denies enrolling or consenting; a teen disputes a downgrade. | Attestation and consent records; `audit_logs` 1 y (purge function); CloudTrail for AWS actions. | — | NFR-9, FR-4, FR-78 |
+| I1 | Information disclosure | Teen detail leaks through a surface (Today, alert, notification, email, push, summary, export). | Read-time shaping of **stored artefacts** (§6.8), generic email templates (§5.6), exports from builders, triggers, typed unions, DOM and contract tests. | — | FR-5, FR-37, FR-39, NFR-2 |
+| I2 | Information disclosure | A crisis or health visit outs a child. | As v1, plus protected focus pauses budget counting on desktop. | LQ-8 may require an aggregate count. | FR-77 |
+| I3 | Information disclosure | Cross-family read (IDOR), including from public, operator and worker paths. | Fail-closed scope; `organization_id` + FORCE RLS + composite FKs on every family table; audience allow-list; definer allow-list; `withGrantScope`; per-endpoint and per-job isolation tests. | — | NFR-6, ADR-0014 |
+| I4 | Information disclosure | Child data in emails, push, logs (app **and database**), Stripe metadata, CDN caches. | Template-only family emails; data-only push; pino redaction; **Postgres logs without parameters or error detail**; scrubbing test greps both; Stripe metadata `organization_id` only (contract test); no API edge caching. | — | FR-39, NFR-4, NFR-23 |
+| I5 | Information disclosure | DNS lookups reveal browsing to the resolver. | CIRA (Canadian, no account identifiers); protected domains never sent to it; fallback with no query logging and unlinkable rotating tokens; on-device filtering under evaluation (REC-7). | LQ-6. | NFR-4, ADR-0005 |
+| I6 | Information disclosure | Abuse against adults in separation. | As v1; `device_reenrolled` alert carries the device name only; parent location kept 24 h. | Two households unsupported in R1 (FR-86). | FR-11, FR-47, FR-65 |
+| I7 | Information disclosure | Operator insider browses family data. | `withGrantScope` only; `data_access_log`; grants shown to the family; MFA every sign-in. | — | NFR-8, NFR-9 |
+| D1 | Denial of service | Ingestion or long-poll floods. | WAF; per-credential limits in a shared store; body limits; 1 long-poll per device; autoscaling. | — | NFR-13 |
+| D2 | Denial of service | Server or resolver outage stops enforcement or browsing. | Cached rules to `not_after`; resolver fail-open after a short timeout for uncached category checks (parent lists and known-bad cache still apply) with a `resolver_degraded` alert and a facts note; built fallback resolver. | — | NFR-14, FR-26 |
+| D3 | Denial of service | A child spams requests. | One open request, 10/day, `allow_requests`. | — | FR-28, FR-34 |
+| E1 | Elevation of privilege | A device calls parent routes; a family org reaches workforce routes. | Auth mode **and audience** per route, both enforced in `app.ts`; startup refuses a route without an audience. | — | RK-9 |
+| E2 | Elevation of privilege | Child with OS admin rights disables enforcement. | Setup guide; qualified summary; alert. | Disclosed. | FR-82 |
 
 ### 8.3 Data protection
 
-- **Encryption:** TLS 1.2+ at the ALB; RDS, S3 and backups encrypted with the KMS CMK; secrets in Secrets Manager.
-- **Minimisation by design:** daily aggregates, not events; registrable domains, never URLs; no titles unless the region flag is on; latest location only; push tokens deleted with the device (NFR-4 v1.2).
+- **Encryption:** TLS 1.2+ at the ALB; RDS, S3 and backups with the KMS CMK. **Application-level envelope encryption** (a data key per family, wrapped by KMS) for P4 location columns ships with R2 location; for P3 notes and titles it is deferred with a trigger (see Appendix A, R2-21).
+- **Minimisation by design:** daily aggregates; registrable domains only; titles only behind a flag; latest location only; no adults' emails on child devices; push tokens deleted with the device.
 - **Privacy by default (NFR-18e):** location off, web push off, titles off unless flagged, email on only for requests and tamper alerts, "who looked" always on.
-- **Law 25 / PIPEDA / COPPA artefacts** (PIA, s.17 assessments, incident register, retention policy) are E3 documents; the architecture supplies the processor list (§1) and retention table (§4.4).
+- **Processor and AWS-service inventory for the PIA** (R2-26): SES, Stripe, CIRA, push services, plus CloudWatch Logs, X-Ray, Performance Insights (normalised SQL), ALB and S3 access logs (IPs, UUID paths), VPC flow logs, CloudTrail, GuardDuty — each with data class and retention in §8.5.
+
+### 8.4 Breach detection and response (R2-3, NFR-26, ADR-0015) **[beta gate]**
+
+**Detection sources and paging**
+
+| Source | What it catches | Route |
+|---|---|---|
+| GuardDuty (with RDS Protection, S3 Protection, ECS Runtime Monitoring) | Credential exfiltration, anomalous RDS logins, S3 data access anomalies, crypto-mining, reverse shells | EventBridge severity ≥ 7 → Sev-1 page; 4–6 → ticket |
+| CloudTrail org trail (management + S3 data events on the consent and export buckets) → log-archive account, object lock 1 y, log-file validation | Who did what in AWS; IAM, KMS, Secrets Manager and RDS snapshot actions | Security Hub findings; CloudTrail Lake queries in an investigation |
+| Security Hub + AWS Config (FSBP) | Drift: public buckets, open security groups, disabled logging | Ticket; critical → page |
+| App metrics | `db_trigger_violations_total`, `auth_failures_total` spike, `credential_anomaly_total`, `config_flag_changes_total`, `system_scope_entries_total` outside the registry, `email_refused_total`, `data_access_log` volume per operator | Page or notify per §9 |
+| `data_access_log` | Every operator read under a grant, every export, every job or credential reading more than one family or an unusual volume | Daily review; anomaly → page |
+| External | Misuse form, security@ mailbox, researcher reports | Triage ≤ 1 business day; urgent → page |
+
+**Incident runbook (outline; the full runbook is an E3 document, drilled before the beta)**
+
+1. **Triage (≤ 1 h of a Sev-1 page):** on-call opens an `incident_register` row (`discovered_at`), assigns an incident lead and the privacy officer (NFR-18a), and starts a timeline.
+2. **Contain:** use the levers below that match the scope; preserve evidence (snapshot, CloudTrail export) before destructive steps.
+3. **Scope — the affected-families query:** joins `audit_logs`, `view_log`, `data_access_log`, `devices` (credential use by network), CloudTrail (principal, time window, resources) and `jobs` to produce, for the incident window, the set of `organization_id`s and `child_id`s whose P2–P4 data was readable by the compromised principal, and the data classes involved. Output feeds the notification lists; ids only.
+4. **Assess harm** (Law 25 "risk of serious injury"; PIPEDA "real risk of significant harm"): sensitivity (children's data is sensitive by default), probability of misuse, number of families.
+5. **Notify** per the matrix below, target **≤ 72 h after discovery** (NFR-26).
+6. **Recover and learn:** rotate what was exposed, restore if needed (with `erasure_ledger` replay), post-incident review within 10 business days, register entry closed.
+
+**Containment levers**
+
+| Lever | Mechanism | Time to effect |
+|---|---|---|
+| Revoke all parent sessions (org or global) | `DELETE FROM user_sessions` via `/platform` (two-person); forced password reset email (`account_security`) | Immediate |
+| Suspend devices (org or global) | `credential_status = 'suspended'` + signed `lifecycle.state = 'paused'` (§6.6); devices keep the last rules and stop uploading | ≤ 60 s for online devices |
+| **Bulk device credential rotation** | Set `rotate_required_before = now()`; each device's next heartbeat gets `rotate_credential`, and the new credential is issued only to a request **signed by the device key**; credentials not rotated within 7 days are revoked (devices re-link) | ≤ 1 heartbeat for online devices |
+| Signing-key rotation | Promote `next` to `current` (already pinned on every device), generate a new `next`, deliver a `key_rotation` message signed by the new current key; revoke the old `key_id` | ≤ 1 rules fetch |
+| Secrets rotation | DB role passwords, fingerprint pepper (re-HMAC on next link), Stripe webhook secret (dual-secret overlap), VAPID (re-subscribe), SES credentials — each with a scripted runbook step | Minutes |
+| Edge block | WAF IP set / rate rule; disable public routes by feature flag | Minutes |
+| Freeze writes | Read-only maintenance mode flag on the API | Minutes |
+
+**Notification matrix (counsel confirms wording and timelines before the beta, LQ-1/LQ-9)**
+
+| Regime | When | Whom | Records |
+|---|---|---|---|
+| Québec Law 25 (s.3.5–3.8) | A confidentiality incident presenting a risk of serious injury | The **Commission d'accès à l'information** (prescribed form) and the persons concerned — for a child under 14, the **holder of parental authority** — promptly; others who can reduce the risk | **Every** incident in the register, kept ≥ 5 years; register available to the CAI on request |
+| PIPEDA (s.10.1–10.3) | A breach of security safeguards with a real risk of significant harm | The **Office of the Privacy Commissioner** and affected individuals (parents), as soon as feasible; organisations that can reduce harm | Every breach recorded, kept **24 months** |
+| COPPA (2025 amended rule) and US state breach laws (US families, after LQ-1) | Per the state law triggered by the data involved; COPPA requires the written security programme this section belongs to | Parents (and state AGs where required) per state law; FTC as counsel advises | Programme reviewed yearly |
+| Processors | Incident at SES, Stripe, CIRA or AWS | Contractual notice to Openkin feeds step 1 | Register |
+
+Notice templates exist in EN and FR for each regime; they name the data classes, the dates, what Openkin did and what parents can do, and carry no other family's data.
+
+**Drill:** one tabletop and one technical drill (credential leak → bulk rotation → affected-families query → draft notices) in staging before the beta, then yearly.
+
+### 8.5 Logging and log retention policy (R2-2, R2-13, NFR-23)
+
+**Postgres** (`infra/terraform/modules/database/main.tf`, parameter group): keep `log_min_duration_statement = 1000`, and add `log_parameter_max_length = 0`, `log_parameter_max_length_on_error = 0` (no bind values in any log line), `log_error_verbosity = terse` (no `DETAIL`, which carries key values such as "Key (email)=(…)"), `log_statement = none`. Code rule enforced by lint: SQL text never interpolates values (only allow-listed identifiers), so statement text with `$n` placeholders carries no child data. The log-scrubbing test runs the seed against a Postgres with logging at 0 ms and greps the server log as well as the app logs.
+
+| Store | Contents | Retention (change) |
+|---|---|---|
+| ECS app logs (CloudWatch) | JSON: route, status, ids, counts; no bodies; 2xx `heartbeat`/`sync`/`usage` sampled at 1 %, not logged per call | **30 d** (production `log_retention_days` 90 → 30) |
+| RDS `postgresql` log group | Durations, statements with placeholders, terse errors | **14 d** (module default 30 → 14) |
+| Performance Insights | Normalised SQL, wait events | 7 d (free tier) |
+| X-Ray traces | Route, status, ids (attribute allow-list), 5 % sample | 30 d (service) |
+| ALB access logs (S3) | IPs, paths with UUIDs | **30 d** (365 → 30) |
+| VPC flow logs | IPs, ports | **30 d** (module default 90 → 30) |
+| CloudTrail (log-archive account) | AWS API calls; S3 data events on consent/export buckets | 1 y, object lock |
+| GuardDuty / Security Hub findings | Resource ids | 90 d in service; exported findings 1 y in log-archive |
+| `audit_logs` | Actor, action, target ids, field names | 1 y |
+| `data_access_log` | Operator, export and bulk reads | 2 y |
+| `incident_register` | Incidents | ≥ 5 y |
+
+No log store holds a child's name, notes, domains, apps, titles or location. Each store is listed in the PIA data map.
 
 ## 9. Observability
 
-**Logs:** structured JSON (pino in the API, the existing JSON logger in the worker) to CloudWatch Logs in ca-central-1. Redaction of auth headers and cookies exists; E1 adds redaction of request bodies on all `/v1/device/*` and `/v1/family/*` writes, and a **log-scrubbing test** that runs the seed and asserts no child name, domain, title or note appears in captured logs (NFR-23).
+**Logs:** structured JSON to CloudWatch in ca-central-1, per §8.5. E1 adds redaction of request bodies on all `/v1/device/*` and `/v1/family/*` writes and the log-scrubbing test (app **and** Postgres logs).
 
-**Metrics** (CloudWatch embedded metric format; no third-party SDK, NFR-5):
+**Metrics** (CloudWatch embedded metric format; no third-party SDK):
 
 | Metric | Source | Trace |
 |---|---|---|
-| `rules_propagation_seconds` (save → `applied_policy_revision` ack), p50/p95 | API (`policy_receipts` vs `family_rules.updated_at`) | NFR-11, G-2 |
-| `request_to_notification_seconds` | API | NFR-11 |
-| `answer_to_device_seconds` | API (answer → device fetch) | FR-36 |
-| `tamper_alert_latency_seconds`, `tamper_false_alerts_total` | worker | NFR-12, G-3 |
-| `ingest_days_total{result}`, `ingest_dropped_total{reason=teen_detail\|protected\|flag_off\|skew}` (counts only) | API | FR-42, NFR-2 |
-| `consent_gate_refusals_total` | API | FR-79 |
+| `rules_propagation_seconds` p50/p95; `rules_stale_devices`; `rules_replay_total` | API | NFR-11, NFR-7 |
+| `request_to_notification_seconds`; `answer_to_device_seconds` | API | NFR-11, FR-36 |
+| `tamper_alert_latency_seconds{case}`, `tamper_false_alerts_total` | API (case b inline), worker (case a) | NFR-12, G-3 |
+| `ingest_days_total{result}`, `ingest_dropped_total{reason}` | API | FR-42, NFR-2 |
+| `db_trigger_violations_total{reason}` (**page**) | API | NFR-2 |
+| `email_refused_total` (**page**), SES bounce and complaint rates | worker, SES | FR-39 |
+| `consent_gate_refusals_total`; `config_flag_changes_total` (notify) | API | FR-79, NFR-25 |
+| `auth_failures_total`, `credential_anomaly_total`, `system_scope_entries_total{reason}` | API, worker | NFR-6, NFR-8 |
 | `retention_rows_deleted_total{table}`, `retention_last_success_timestamp` | worker | NFR-3 |
+| `jobs_oldest_pending_seconds` | worker | NFR-3, NFR-12 |
 | `sync_connections`, `sync_wakeups_total` | API | NFR-11 |
-| `privacy_check_violations` (weekly query: teen detail rows, protected rows) | worker | NFR-2, G-5 |
-| HTTP RED metrics per route, DB pool saturation | ALB/API/RDS | NFR-10, NFR-13 |
+| `resolver_errors_total{endpoint}` (from heartbeats) | API | FR-26, LQ-6 |
+| `privacy_check_violations` (weekly: teen detail rows, alert `data` keys, notification text, export sample, protected rows) | worker | NFR-2, G-5 |
+| `category_other_share` (teen minutes in Other; SLI < 25 %) | worker | ADR-0011 |
+| HTTP RED per route; DB pool saturation | ALB/API/RDS | NFR-10, NFR-13 |
+| Synthetic canary device in production: rule save → applied, every 5 min | canary task | NFR-11 |
 
-**Traces:** OpenTelemetry in the API and worker exported to AWS X-Ray in ca-central-1 (in-region processor), sampled 5 %, with attribute allow-listing (route, status, ids only).
+**Traces:** OpenTelemetry → X-Ray in region, 5 % sampled, attribute allow-list.
 
-**SLOs and alerts**
+**SLOs and alerts.** Every alarm is codified in Terraform (`modules/monitoring`) with a severity and a runbook link. **Sev-1 pages** an on-call rotation named before the beta through a paging service that receives alarm names and runbook links only (no child data), with SNS SMS as the fallback; Sev-2 opens a ticket and emails.
 
-| SLO | Target | Alert (SNS → on-call email) |
+| SLO / signal | Target | Alert |
 |---|---|---|
-| API availability (non-5xx on `/v1/*`) | 99.5 % monthly (NFR-13) | Burn rate 2 % in 1 h or 5 % in 6 h (extends existing `alb_5xx_rate`) |
-| Parent read latency (Today, day, activity, rules) | p95 ≤ 300 ms (NFR-10) | p95 > 300 ms for 15 min (extends `api_p95_latency`) |
-| Rule/answer propagation to online devices | p95 ≤ 60 s (NFR-11) | p95 > 60 s for 30 min |
-| Request → parent notification | p95 ≤ 10 s | p95 > 10 s for 15 min |
-| Tamper alert latency | p95 ≤ 35 min silence, ≤ 5 min reported (NFR-12) | breach for 1 h |
-| Retention job | success every 24 h | no success in 26 h |
-| Privacy invariants | 0 violations (G-5) | any violation → page |
-| Worker liveness | running | existing `worker_not_running` |
+| API availability (non-5xx on `/v1/*`) | 99.5 % monthly | Multi-window burn rate (2 % budget in 1 h → Sev-1; 5 % in 6 h → Sev-2) |
+| Parent read latency | p95 ≤ 300 ms | > 300 ms for 15 min → Sev-2 |
+| Rule/answer propagation | p95 ≤ 60 s | canary or p95 > 60 s for 30 min → Sev-2 |
+| Request → notification | p95 ≤ 10 s | > 10 s for 15 min → Sev-2 |
+| Tamper latency | ≤ 35 min / ≤ 5 min | breach for 1 h → Sev-2 |
+| Retention job | success every 24 h | none in 26 h → Sev-2 |
+| Privacy invariants, trigger raises, refused emails | 0 | any → **Sev-1** |
+| Security findings | GuardDuty ≥ 7, auth-failure spike, credential anomaly cluster | **Sev-1** |
+| Worker | queue lag | `jobs_oldest_pending_seconds` > 120 s for 5 min → Sev-1 (replaces CPU < 1 %) |
+| SES reputation | bounce < 5 %, complaint < 0.1 % | approaching thresholds → Sev-2 |
 
 ## 10. Scalability and cost
 
-**Load assumptions** (sizing for NFR-10's 10k families; the beta is 25–30):
+**Load assumptions:** 2.2 children per family, 2 devices per child, desktop heartbeat 60 s (plus state changes), 25-s long-poll with keep-alive, usage upload every 5 min.
 
-| Quantity | Beta | 10k families |
+| Item (monthly, on-demand, ca-central-1) | Beta / 1k families (4.4k devices) | 10k (44k devices) | 100k (440k devices) |
+|---|---|---|---|
+| Request rate (heartbeat + sync + usage) | ~260 req/s at 1k | ~2.6k req/s | ~26k req/s |
+| RDS PostgreSQL Multi-AZ | m7g.large ~US$350 | r7g.xlarge ~US$1,000 | r7g.4xlarge + read replica ~US$5,500 (after the heartbeat seam) |
+| ECS Fargate (web, api, worker ×2, signer) | ~US$270 | ~US$670 | ~US$3,500 (separate device service, ~50 tasks) |
+| ALB (LCUs), NAT ×2, CloudFront | ~US$120 | ~US$450 | ~US$1,500 |
+| CloudWatch logs/metrics, X-Ray (2xx device calls **not** logged) | ~US$60 | ~US$300 | ~US$1,500 |
+| Security baseline (CloudTrail, GuardDuty, Security Hub, WAF, Backup vault) | ~US$80 | ~US$250 | ~US$1,200 |
+| SES, S3, Secrets Manager, KMS | < US$20 | ~US$60 | ~US$300 |
+| DNS resolver | CIRA free; fallback standby ~US$150 | ~US$150 | self-hosted ~US$1,500–3,000 if CIRA terms do not cover it |
+| **Infrastructure total** | **≈ US$1,050 (≈ US$1.05/family at 1k)** | **≈ US$2,900 (≈ US$0.29/family)** | **≈ US$15,000–17,000 (≈ US$0.15–0.17/family)** |
+
+Stripe fees (2.9 % + 30¢, Stripe Tax ~0.5 %) scale with revenue. Non-infrastructure costs dominate in R1: code signing, Apple Developer and D-U-N-S, store fees, counsel.
+
+**Scaling limits and seams (with triggers):**
+
+| Limit | Trigger | Seam |
 |---|---|---|
-| Children (2.2/family) · devices (2/child) | ~65 · ~130 | 22k · 44k |
-| Heartbeats (60 s, desktop) | 2/s | ~730/s (cheap: one indexed UPDATE; can drop to 120 s if the 5-min reported target allows) |
-| Long-poll connections | ~130 | ~44k open (≈ 8–10k per API task → 5–6 tasks) |
-| Usage snapshots (5 min desktop, 15 min mobile) | < 1/s | ~120/s × ~20 rows |
-| Usage rows retained (30 d) | ~100k | ~60–80 M (weekly partitions) |
-
-**Limits and seams:** the Postgres job queue is fine to ~200 jobs/s (`docs/adr/0002`); notification fan-out and ingestion stay below that. Heartbeat writes and long-poll memory are the first pressure points; the seams are (1) heartbeat cadence as configuration, (2) moving long-poll to a dedicated `sync` ECS service, (3) the queue interface swap to SQS with an outbox, (4) read replica for activity reads.
-
-**Cost drivers (monthly, rough, on-demand, ca-central-1):**
-
-| Item | Beta | ~10k families |
-|---|---|---|
-| RDS PostgreSQL Multi-AZ (db.m7g.large → r7g.xlarge) | ~US$400 | ~US$1,000 |
-| ECS Fargate (web 2, api 2→6, worker 1→2) | ~US$150 | ~US$600 |
-| ALB, NAT gateway, CloudFront, data transfer | ~US$120 | ~US$400 |
-| CloudWatch logs/metrics, X-Ray | ~US$50 | ~US$300 |
-| SES, S3, Secrets Manager, KMS | < US$20 | ~US$60 |
-| CIRA Canadian Shield; Web Push; FCM; APNs | free | free (self-hosted resolver fallback: +~US$150) |
-| Stripe | 2.9 % + 30¢ per charge, Stripe Tax ~0.5 % | same |
-| **Infrastructure total** | **~US$750/month** | **~US$2,400/month (≈ US$0.24/family)** |
-
-Non-infrastructure costs that dominate in R1: code-signing certificates, Apple Developer and D-U-N-S, store fees, counsel.
+| Heartbeat UPDATEs on the wide `devices` row (~730/s at 10k, ~7k/s at 100k) | > 100/s or autovacuum lag on `devices` | Narrow `device_presence` table written on change or once a minute; `last_seen` buffered in memory and flushed in batches (REC-6) |
+| Long-poll memory (~8–10k connections per Node task) sharing tasks with parent reads | > 5k open long-polls or parent p95 > 250 ms | Split `/v1/device/*` to an `api-device` ECS service by ALB path (same codebase) (REC-6) |
+| RDS connections | > 60 % of `max_connections` | RDS Proxy (possible because the scope is transaction-local, §5.1) |
+| Postgres job queue (~200 jobs/s, `docs/adr/0002`) | > 100 jobs/s sustained | Queue interface → SQS + outbox |
+| Usage tables | > 5 M rows or R2 start | Weekly partitions (§4.3) |
+| Activity reads | Primary CPU > 60 % from reads | Read replica |
+| CIRA volume terms | Before the beta (written confirmation) | Built fallback resolver; on-device lists (REC-7) |
 
 ## 11. Failure modes
 
 | Failure | Detection | Degradation | Recovery | Trace |
 |---|---|---|---|---|
-| API down / region impaired | ALB 5xx alarm, health checks | Devices enforce cached rules ≥ 7 d and queue usage/requests; PWA shows stale Today read-only | ECS replaces tasks; RDS Multi-AZ failover (~1–2 min); RTO ≤ 4 h from PITR in a worst case | NFR-13, NFR-14 |
-| Database failover | RDS event | 1–2 min of 5xx; long-polls reconnect; `LISTEN` re-subscribed on reconnect | Automatic | NFR-13 |
-| `NOTIFY` lost (listener reconnecting) | `sync_wakeups_total` gap | Device learns the revision from its next heartbeat (≤ 60 s) | Listener re-reads `policy_revision` on reconnect | FR-29 |
-| Worker stalled | `worker_not_running`, job lag | Emails, expiry, retention delayed; in-app notices still written by the API | Restart; jobs are idempotent | NFR-3 |
-| Retention job fails | No success in 26 h | Data held longer than policy | Re-run; partition drops are idempotent | NFR-3 |
-| Stripe outage or webhook delay | Webhook lag metric | New families wait at "Confirm you're the parent"; existing families unaffected | Webhook retries; signed-form fallback | FR-79 |
-| SES throttled or bounced | SES metrics | Email delayed; in-app and push unaffected | Queue retries with backoff | FR-39 |
-| CIRA resolver unreachable | Client DoH failures in heartbeat | Extension **fails closed for category checks only on new, uncached domains with a "check later" page**, keeps domain lists, never blocks protected; Android VPN falls back to the configured secondary resolver | Config switches `resolver_endpoint` (self-hosted fallback) | FR-26, LQ-6 |
-| Signing key compromise | Out-of-band | Attacker could sign rules for devices | Rotate: new key delivered via a rotation message signed by the old key, dual-pinned (§13) | NFR-7 |
-| Clock skew on a device | `clock_offset_ms` in heartbeat | Budget anchored to server time + monotonic counter | `clock_changed` alert | FR-56 |
-| Two offline devices overspend | Usage upload on reconnect | Each enforced remaining budget at last sync | Reconciliation line shown to both sides | FR-22, E4 |
-| Teen-switch job late | Weekly privacy query | Up to 24 h of detail retained (tolerated by NFR-2) — **ingestion is already category-only from the switch moment**, because the tier is computed at ingestion time | Job re-runs; deletes detail | FR-16, NFR-2 |
-| Category map missing an app/domain | `category=other` rate | Shown as "Other" | Curators update the map; version bump | ADR-0011 |
-| Bad migration | CI + staging run | — | Forward-fix migration; PITR | NFR-24 |
+| API down / region impaired | ALB 5xx burn rate, canary | Devices enforce cached rules until `not_after`, queue usage/requests; PWA shows stale Today | ECS replaces tasks; RDS failover; RTO ≤ 4 h from PITR or the backup vault | NFR-13, NFR-14 |
+| Database failover | RDS event | 1–2 min of 5xx on DB routes; `/livez` keeps tasks in service; long-polls reconnect | Automatic | NFR-13 |
+| `NOTIFY` lost | `sync_wakeups_total` gap; canary | Device learns the revision at its next heartbeat (≤ 60 s) | Listener re-reads on reconnect | FR-29 |
+| Worker stalled | `jobs_oldest_pending_seconds` | Emails, expiry, retention, silence sweep delayed; in-app notices and case (b) tamper alerts still written by the API | Second worker claims; restart | NFR-3, NFR-12 |
+| Retention job fails | No success in 26 h | Data held longer | Re-run (idempotent) | NFR-3 |
+| Restore from backup | Runbook | Data from up to 14 d ago reappears, including **erased children** | `erasure.replay` re-applies `erasure_ledger` before the API is reopened | FR-14, NFR-3 |
+| Stripe outage or webhook delay | Webhook lag | New families wait at "Confirm you're the parent" | Retries; signed-form fallback | FR-79 |
+| Stripe dispute (`fraudulent`/`unrecognized`) | Webhook | Consent `rejected`; ingestion 403; devices keep cached rules; no tamper alerts; parents told | Operator review | FR-79, ADR-0004 |
+| SES throttled or reputation pause | SES metrics | Email delayed; in-app and push unaffected | Retries with backoff | FR-39 |
+| CIRA unreachable | `resolver_errors_total` | Category checks on uncached domains **fail open after a short timeout**; parent lists and the known-bad cache still apply; facts say "filtering limited"; `resolver_degraded` alert to parents | Switch to the built fallback by signed endpoint id | FR-26, LQ-6 |
+| Signing key compromise | GuardDuty / CloudTrail on the signer; out-of-band | Attacker could sign rules | Promote the pinned `next` key, deliver `key_rotation`, revoke the old `key_id` (§8.4) | NFR-7 |
+| Device credential leak (bulk) | Anomaly metrics | — | Bulk rotation with device-key proof (§8.4) | NFR-7 |
+| Clock skew on a device | `clock_offset_ms` | Budget anchored to server time + monotonic counter | `clock_changed` alert | FR-56 |
+| Two offline devices overspend | Upload on reconnect | Each enforced its remaining budget at last sync | Reconciliation line | FR-22 |
+| Re-enrolled device | FR-78 approval | Old and new `device_id` on the same day | Budget fold (§4.3) | FR-22, FR-78 |
+| Teen-switch job late | Weekly privacy query | **Reads are already category-shaped**; stored detail waits ≤ 24 h | Job re-runs | FR-16, NFR-2 |
+| Trigger raise in ingestion | `db_trigger_violations_total` (page) | The offending row is dropped; the rest is stored; the device does not retry forever | Fix the API filter | NFR-2 |
+| A family email without a template | `email_refused_total` (page) | Not sent; in-app still works | Fix the producer | FR-39 |
+| Category map missing an entry | `category_other_share` | Shown as "Other" | Curator update; version bump | ADR-0011 |
+| Bad migration | CI (previous image vs new schema) + staging | — | Expand/contract means the previous image still works; redeploy previous task definition | NFR-24 |
 
 ## 12. Decisions (ADRs)
 
-| ADR | Title | Main trace |
-|---|---|---|
-| [0001](02-adrs/0001-keep-track-stack.md) | Keep the Track-derived stack: Fastify modular monolith, Postgres with RLS, Next.js | NFR-6, NFR-24, NFR-25, brief constraints |
-| [0002](02-adrs/0002-parent-pwa-first.md) | Parent app as a PWA first, native later (iOS parent view in R3) | NFR-21, NFR-14, FR-40, FR-72 |
-| [0003](02-adrs/0003-native-child-apps.md) | Native Kotlin and Swift child apps rather than cross-platform | FR-58–FR-73, NFR-19, NFR-20 |
-| [0004](02-adrs/0004-verifiable-parental-consent.md) | Verifiable parental consent: Stripe card transaction, signed-form fallback, pluggable methods | FR-79, FR-50, NFR-17, LQ-1 |
-| [0005](02-adrs/0005-dns-filtering-resolver.md) | DNS filtering through CIRA Canadian Shield Family, self-hosted fallback | FR-26, FR-60, FR-77, NFR-4, LQ-6 |
-| [0006](02-adrs/0006-server-side-visibility-by-age-band.md) | Visibility by age band enforced server-side (ingestion, read, DB) | FR-5, FR-37, FR-44, FR-45, NFR-2 |
-| [0007](02-adrs/0007-activity-data-model-and-retention.md) | Activity as daily aggregates per device, split by tier, partitioned for retention | FR-42, FR-43, FR-8, NFR-3, NFR-10 |
-| [0008](02-adrs/0008-signed-rules-delivery.md) | Signed rules delivery reusing Ed25519 policy signing, with a long-poll nudge | FR-29, NFR-7, NFR-11 |
-| [0009](02-adrs/0009-push-notifications.md) | Push as data-only nudges (Web Push, FCM, APNs); email without child data | FR-39, FR-40, FR-62, NFR-4 |
-| [0010](02-adrs/0010-location-paid-entitlement.md) | Location as a paid, configuration-driven entitlement with latest-position-only storage | FR-49, FR-65, FR-74, FR-80 |
-| [0011](02-adrs/0011-category-map.md) | A server-owned category map, signed and shipped to clients | FR-31, FR-37, FR-43, FR-44 |
-| [0012](02-adrs/0012-protected-resources.md) | Protected resources enforced at client, API and database | FR-77, LQ-8 |
+| ADR | Title | v1.1 | Main trace |
+|---|---|---|---|
+| [0001](02-adrs/0001-keep-track-stack.md) | Keep the Track-derived stack | Amended: audience allow-list replaces the deny-list guard; Track capture surface removed by the beta gate | NFR-6, NFR-24, NFR-25 |
+| [0002](02-adrs/0002-parent-pwa-first.md) | Parent app as a PWA first | Amended: React Native/Expo as the named native option; push-reach gate; parent location staleness | NFR-21, FR-40, FR-65 |
+| [0003](02-adrs/0003-native-child-apps.md) | Native Kotlin and Swift child apps | Amended: contract tests include the Rust agent from E1 | FR-58–FR-73, NFR-25 |
+| [0004](02-adrs/0004-verifiable-parental-consent.md) | Verifiable parental consent | Amended: card-only, paid charge, disputes and refunds, revocation effects on devices | FR-79, NFR-17 |
+| [0005](02-adrs/0005-dns-filtering-resolver.md) | DNS filtering through CIRA | Amended: real category set, gambling from a signed list, fail-open, fallback built before beta, on-device option | FR-26, FR-77, LQ-6 |
+| [0006](02-adrs/0006-server-side-visibility-by-age-band.md) | Visibility enforced server-side | Amended: stored artefacts shaped at read; exports via builders; one tier column | FR-5, NFR-2 |
+| [0007](02-adrs/0007-activity-data-model-and-retention.md) | Activity as daily aggregates | Amended: `blocked_attempts` keyed by device; partitions deferred; re-enrolment fold | FR-42, NFR-3 |
+| [0008](02-adrs/0008-signed-rules-delivery.md) | Signed rules delivery | Amended: key set before beta, signer, `type`/`schema`, `not_after`, lifecycle, revision rule, honest agent scope | FR-29, NFR-7 |
+| [0009](02-adrs/0009-push-notifications.md) | Data-only push; email without child data | Amended: generic family email in **E1** | FR-39, NFR-4 |
+| [0010](02-adrs/0010-location-paid-entitlement.md) | Location as a paid entitlement | Unchanged (parent row 24 h noted in §4.3) | FR-65 |
+| [0011](02-adrs/0011-category-map.md) | Category map | Amended: sources, licence, owner, write path, size budget, limit events by rule reference | FR-37, FR-43, FR-44 |
+| [0012](02-adrs/0012-protected-resources.md) | Protected resources | Amended: resolver wording; protected focus on desktop | FR-77 |
+| [0013](02-adrs/0013-family-identity-and-tenancy.md) | **Family identity and tenancy** (new) | New | FR-13, FR-85, FR-86, NFR-6 |
+| [0014](02-adrs/0014-fail-closed-tenancy-and-route-audiences.md) | **Fail-closed tenant scope and route audiences** (new) | New | NFR-6, RK-9 |
+| [0015](02-adrs/0015-security-monitoring-and-incident-response.md) | **Security monitoring and incident response** (new) | New | NFR-26, NFR-18j |
 
 ## 13. Evolution
 
@@ -787,59 +1006,174 @@ Non-infrastructure costs that dominate in R1: code-signing certificates, Apple D
 
 | Today (file) | PRD | E1 change |
 |---|---|---|
-| `childToday` returns `apps` for every child, teens included (`family/service.ts`) | FR-5, FR-31, FR-32 | Replace with `visibility`-shaped `ChildDayDTO`/`ChildCardDTO` unions |
-| `childToday` reads Track `app_usage` (session-based) | FR-42 | Read the family tables; family orgs refused on Track ingestion |
-| `transparency()` returns translated strings | FR-2, FR-30 (facts parity, R1-22) | Return `TransparencyDTO`/`RuleFactsDTO` facts |
-| `putRules` has no revision check; the revision is org-wide | FR-21 | Per-document `version` → 409; org `policy_revision` stays the delivery revision |
-| `ONLINE_WINDOW_MS = 5 min` | FR-17 (10 min) | 10 min |
-| `approveLinkRequest`: no consent gate, no attestation, no one-family check; `os` lacks `android`/`ios` | FR-18, FR-78, FR-79 | As §5.2 |
-| `blocked_domains` accepts a protected domain | FR-77 | 422 `protected_resource` |
-| `childCreate` has no language or timezone (child inherits the parent's) | FR-13 | Add both |
-| No PWA manifest or service worker in `apps/web` | NFR-14, NFR-21 | Add |
-| The Rust agent verifies `/v1/device/policy` but does not fetch `/v1/device/family-rules` yet | FR-29 (marked "built"), FR-21 thin E2E check | Point the existing verifier at the family envelope (same key and format) — a small agent change needed for the E1 check |
-| Notification emails carry the notification title (`email/templates.ts`), which can include a child's name | FR-39 | Family kinds use generic email copy (E3; E1 must not add child names to email titles) |
+| Every request starts in `SYSTEM_SCOPE = '*'` (`app.ts:58–60`, `db/tenant-scope.ts`); jobs without an org run in `'*'` (`jobs/runner.ts:21`); `rd_org_visible('*')` is true for any role (migration 003) | NFR-6 | `NO_SCOPE` default; `'*'` only for `rd_system` in `withSystemScope`; definer allow-list; `SYSTEM_JOBS` registry (ADR-0014) |
+| Workforce routes reachable by family orgs unless a guard denies them | RK-9, NFR-1 | `config.audience` allow-list, enforced at startup and per request |
+| Children created with `tracking_enabled = true` (`family/service.ts:126`), so today's agent would upload `keyboard_count`/`mouse_count` | NFR-1, FR-6 | `false` in `createChild`, migration for existing children, CHECK |
+| `notify()` stores rendered text; the email job sends the title as subject and the body (`engine/notify.ts:85, 92–107`; `email/templates.ts:45`) | FR-39, NFR-4 | Template-only family email (§5.6) |
+| Exports use `tableCsv` (`SELECT *`, `lifecycle/tables.ts:7–8`) | FR-5, FR-51 | `exports/family.ts` from builders; `tableCsv` refuses family tables |
+| `erasePerson` deletes a fixed list of Track tables and honours legal holds (`lifecycle/person.ts:200–227`) | FR-14 | `eraseChild` family branch + table registry test |
+| `childToday` returns `apps` for teens and reads Track `app_usage` | FR-5, FR-31, FR-32 | `/today` deleted; `ChildDayDTO`/`ChildCardDTO` unions over family tables |
+| `transparency()` is parent-only and returns strings (`family/service.ts:378`) | FR-2 | `TransparencyDTO` facts; new `GET /v1/device/transparency` |
+| `familyRulesSchema` has no `always_allowed_apps` (`contracts/src/family.ts:52–74`); the resolver overrides whole top-level fields (`:96–110`) | FR-25, FR-36 | Field added; sub-field resolution for `web` and budget; `rule_grants` |
+| `policy` forces screenshots off only through the `family` plan's `policyScope` (`contracts/src/plans.ts:92–105`) | FR-6 | Forced by `organizations.kind = 'family'` in `resolveFor`; `/v1/device/policy` not in the family audience |
+| `approveLinkRequest`: no consent gate, attestation or one-family check; `viewLinkRequest`/`denyLinkRequest` have no ownership check | FR-18, FR-78, FR-79 | §5.2 |
+| The Rust agent's `PolicyDocument` needs `user_id`, `project_id`, `settings` (`rd-agent-core/src/policy.rs:411–428`), so it cannot read the family payload; it accepts an equal revision only by `<` (`:612`) | FR-29, FR-21 | Slice 1: new `FamilyRulesDocument` type, key-set verifier, fetch, `sync`, minimal `usage.v1`; revision rule per §6.3 |
+| Extension presence = heard within `SEEN_SECONDS = 300` per browser family (`rd-agent-core/src/browser.rs:35`) | FR-38, NFR-12 | Installation state per browser + 60-s liveness + uninstall signal (E2; contract in E1) |
+| Postgres slow-query log exports bind parameters for 90 d (`modules/database/main.tf:47`, `log_retention_days`) | NFR-23 | §8.5 |
+| `region` is a CHECK enum including `EU` and `OTHER` (030) | FR-13 | ISO `jurisdiction` + `jurisdiction_rules`; seed data only to migrate (no real families yet) |
+| `ONLINE_WINDOW_MS = 5 min`; `childCreate` lacks language/timezone; protected domains blockable; no PWA | FR-17, FR-13, FR-77, NFR-14 | As v1 |
 
-### 13.2 Next, and where the seams are
+### 13.2 Epic 1 order: thin first, then wide (REC-3)
 
-- **E2 (computer app):** family-rules client, `usage.v1` producer, sync long-poll, heartbeat fields, tamper sweep in the worker, extension DoH category checks. **R1.x:** system-wide DNS filtering on desktop (macOS Network Extension, Windows WFP) replaces the extension-only check; the resolver config and protected list do not change.
-- **E3:** VPC methods, Stripe founding plan, misuse queue, teen-switch and aged-out jobs, generic email templates, data-rights exports in the family shape.
-- **R2:** Android client on the same contracts; FCM; `entitlements` + `location`; map tiles self-hosted or Canadian no-logging; permission states.
-- **R3:** iOS on Family Controls; APNs; native parent mode for DeviceActivityReport (ADR-0002).
-- **Signing-key rotation:** today the agent pins one key at enrollment. Add a `key_rotation` message in the heartbeat response signed by the current key, letting devices pin the next key ahead of a switch.
-- **Scale seams:** queue interface → SQS + outbox; `sync` as its own service; read replica for activity; heartbeat cadence as configuration.
-- **Later product seams:** per-OS-user binding (FR-84) changes `devices` → `device_bindings`; two households (FR-86) needs a `households` layer between org and child — the visibility module is where the second household's view would be shaped; a licensed URL-category database would replace `category_map` behind the `categories` module.
-- **Trim Track:** remove `timesheets`, `scheduling`, `corrections`, `webhooks`, `screenshots` and the workforce routes once nothing imports them; the family-org guard holds until then.
+| Step | Scope | Exit check |
+|---|---|---|
+| **Slice 0 — foundations** | Migration 031 (fail-closed `rd_org_visible`, DB roles, definer functions, `jurisdiction`, `data_region`, child CHECKs, `category_tier_from`); route audiences; transaction-local scope; template-only family email; `organization_id` + FORCE RLS + composite FK lint | Isolation, route × audience, migration-lint and email-privacy suites green |
+| **Slice 1 — one child, end to end through the existing Rust agent** | Connect (link with nonce, enroll with device key and **key set**) → Rules for one child (`family-rules.v1` with `not_after`, lifecycle) → agent `FamilyRulesDocument` verifier, fetch and `sync` long-poll → minimal `usage.v1` (total and categories from the agent's existing aggregation) → **Today** for that child; and **ask → answer → +15 min** on the agent | A rule saved in the web app is applied by a real agent ≤ 60 s; an answer reaches the tray; **cross-language contract tests** (zod → JSON Schema vs Rust serde fixtures; a CI-signed payload verified by Rust) required in CI |
+| **Slice 2 — wide** | Remaining screens and states: a child's day, Activity (detail and teen), Requests and alerts (with `shapeAlert`/`shapeNotification`), Add a child, Connect devices states; `view_log`; protected resources; category map seed; erasure family branch; retention | E1 FR acceptance tests; DOM tier tests on every page |
+| **E1 exit** | Seed through ingestion (FR-48); log scrubbing incl. Postgres; privacy query; table registry | NFR-24 suites required on `main` |
+
+**Beta gate items that are not E1 stories but must close before the first real family:** security baseline (C15) and the incident drill, signer service, CIRA written confirmation and the built fallback resolver, AWS Backup cross-account and a restore drill, WAF, paging rotation, Stripe card-only/disputes/receipts, Track capture columns dropped, device-key binding and credential rotation in the agent, revision floor in a service-owned store, `/platform` two-person editors and the incident register.
+
+### 13.3 Next, and where the seams are
+
+- **E2 (computer app):** the rest of the family client (tray, enforcement, installation-based extension state, uninstall signal, `protected_focus`, limit events by rule reference), silence sweep, extension DoH and the gambling list. **R1.x:** system-wide DNS on desktop.
+- **E3:** VPC methods, Stripe founding plan, misuse queue, teen-switch and aged-out jobs, remaining account emails, family-shaped exports, incident runbook and register.
+- **R2:** Android on the same contracts; FCM; `entitlements` + `location` with envelope-encrypted P4; permission states.
+- **R3:** iOS on Family Controls; APNs; native parent mode.
+- **Track trim:** drop `activity_buckets.keyboard_count`/`mouse_count`, `screenshots`, `app_usage`, `work_sessions`, `ingest_events`, `webhook_endpoints.url` and the workforce modules (expand/contract) **by the beta gate**; until then they are unreachable for family credentials.
+- **Later product seams:** per-OS-user binding (FR-84) → `device_bindings`; two households (FR-86) and a teen graduating (FR-85, FR-16b) follow ADR-0013 (guardianships, child-scoped RLS) as a policy change; a licensed URL-category database would replace `category_map` behind `categories`.
+
+### 13.4 Counsel recommendations deferred to later ("Consider later")
+
+| Rec | What | Why later | Trigger / decision point | Seam kept now |
+|---|---|---|---|---|
+| REC-2 (migration part) | Move from `users`-based children to person / guardianship / household with `rd_child_visible(child_id)` | Not needed for one-household R1; FKs and CHECKs (done now) make it a policy change | FR-86 or FR-85 enters a release, or D-7 shows demand | New tables FK to `child_profiles`; ADR-0013 target model |
+| REC-5 (EU cell) | A separate EU deployment | EU families can likely be served from ca-central-1 under adequacy (counsel to confirm before the DPIA) | First EU launch decision | `organizations.data_region`; ISO jurisdictions |
+| REC-6 | Separate `api-device` ECS service; `device_presence` table | Unneeded at ~130 beta devices | > 5k open long-polls, heartbeat > 100/s, or parent p95 > 250 ms | No in-process state in device routes except the `sync` cache; transaction-local scope |
+| REC-7 | On-device filtering as the primary DNS strategy, CIRA as the online fallback | Needs a spike on list sourcing, licensing, size and over/under-blocking | **Decide before E2 builds the extension's DoH path** (ADR-0005 amendment) | Generic `signed_lists` channel already carries the gambling list |
+| REC-8 | React Native/Expo parent app | The two-tap loop depends on push; decide on beta data | Beta midpoint: share of iOS parents with a home-screen install and push on, and request → answer latency by channel (metrics in E1) | `packages/client` boundary (C1) |
 
 ## 14. Traceability summary (E1)
 
 | E1 FR | Components | Endpoints | Tables |
 |---|---|---|---|
-| FR-4 | family, visibility, worker `profile.apply_pending` | `PATCH /v1/family/children/:id`, `POST /v1/device/acknowledgements` | `pending_profile_changes`, `child_acknowledgements` |
-| FR-5 | visibility, web | all child-data reads | tier tables + trigger |
-| FR-6 | usage, contracts | `POST /v1/device/usage`, all device writes | — (no URL/content columns) |
-| FR-13 | family, web AddChild | `POST /v1/family/children` | `users`, `child_profiles` |
+| FR-2 (rework) | facts, visibility | `GET …/transparency` (parent), `GET /v1/device/transparency` (new) | `family_rules` |
+| FR-4 | family, visibility, worker `profile.apply_pending` | `PATCH …/children/:id`, `POST /v1/device/acknowledgements` | `pending_profile_changes`, `child_acknowledgements`, `child_tombstones`, `child_profiles.category_tier_from` |
+| FR-5 | visibility (incl. `shapeAlert`, `shapeNotification`, `shapeExport`), notify, web | all child-data reads, notifications, exports | tier tables + trigger |
+| FR-6, NFR-1 | usage, contracts, audience | `POST /v1/device/usage`, all device writes; Track routes 403 | no URL/content/input columns reachable; `users` CHECK |
+| FR-13 | family, web AddChild | `POST /v1/family/children` | `users`, `child_profiles`, `jurisdiction_rules` |
+| FR-14 (rework) | lifecycle `eraseChild` | `DELETE …/children/:id`, `POST /v1/device/lifecycle-ack` | all family tables, `erasure_ledger` |
 | FR-17 | devices, web ConnectDevices | `GET /v1/family`, `GET …/day` | `devices`, `config_flags` |
-| FR-21–FR-26, FR-30 | family, facts, protected, web Rules | rules GET/PUT | `family_rules` |
-| FR-31 | visibility, web Today | `GET /v1/family/today` | usage tables, `time_requests` |
-| FR-32 | visibility, views, web ChildDay | `GET …/day` | usage tables, `view_log` |
-| FR-34, FR-35, FR-36 | requests, sync, worker expiry | device and parent request endpoints | `time_requests`, `daily_bonuses` |
-| FR-37 | alerts, categories | `GET /v1/family/alerts`, `GET /v1/device/alerts` | `family_alerts`, `category_map` |
+| FR-18 (rework), FR-78 | devices | link requests, approve, enroll | `device_link_requests`, `devices`, `device_attestations` |
+| FR-21–FR-26, FR-30 | family, facts, protected, categories, web Rules | rules GET/PUT, grants | `family_rules`, `rule_grants`, `signed_lists` |
+| FR-29 (API built; agent client in slice 1) | sync, policy signer, agent | `family-rules`, `sync` | `organizations.policy_revision`, `policy_receipts` |
+| FR-31, FR-32 | visibility, views, web | `today`, `…/day` | usage tables, `view_log` |
+| FR-34–FR-36 | requests, sync, notify, worker expiry | request endpoints | `time_requests`, `daily_bonuses`, `rule_grants`, `notifications` |
+| FR-37 | alerts, visibility, categories | `GET /v1/family/alerts`, `GET /v1/device/alerts` | `family_alerts`, `category_map` |
+| FR-39 (guard) | notify, email templates | — | `notifications.email_template` |
 | FR-42, FR-48 | usage, visibility, protected, categories, seed | `POST /v1/device/usage` | usage tables |
-| FR-43, FR-44, FR-45, FR-47 | visibility, views, web Activity/TeenActivity | `GET …/activity`, device mirrors, `…/views` | usage tables, `view_log` |
+| FR-43–FR-45, FR-47 | visibility, views, web | `…/activity`, device mirrors, `…/views` | usage tables, `view_log` |
 | FR-77 | protected | rules PUT, usage, family-rules | `protected_resources` |
-| FR-78 | devices | link approve | `device_attestations` |
 | FR-79 | consent | link approve, all `/v1/device/*` | `consent_records` |
 
-## 15. PRD v1.2 findings raised by the architecture (for the product owner)
+## 15. PRD findings raised by the architecture (for the product owner)
 
-| # | Finding | Architecture position |
+| # | Finding | Position in v1.1 | PRD v1.3 |
+|---|---|---|---|
+| A-1, A-2 | Site categories have no source; teen browsers send no domains | Curated, signed `category_map` from store categories, UT1 lists (CC BY-SA 4.0) and a hand-curated top-500 Canadian list; owner and curator named; categorised on the device (ADR-0011) | No change |
+| A-3 | FR-57 "≤ 5 min" heartbeat vs the 5-min reported alert | Installation-based state, uninstall signal, 60-s liveness, out-of-cycle heartbeat, inline alert (§6.7) | **FR-57 amended** |
+| A-4 | FR-29 "built" | API built; the agent client is new work (slice 1); FR-2, FR-14, FR-18 also rework | **FR-2, FR-14, FR-18, FR-29 E1 column and §9.2 corrected** |
+| A-5 | NFR-1 vs Track tables | Children never tracked (CHECK); Track capture unreachable; columns dropped by the beta gate | **NFR-1 amended** |
+| A-6 | PWA background location | Accepted limit: "last shared position" with its age, "Share my location now", parent row kept 24 h, disclosure before turning sharing on; native companion is the REC-8 decision | **FR-65 and journey T3 reworded** |
+| A-7 | FR-78 device identity | Client hash of the OS machine id + server pepper HMAC; residual risk (OS reinstall) in the PIA | No change |
+| A-8 | Protected lookups and the resolver | The extension never queries DoH for protected domains; the browser uses the OS resolver; Openkin sends and stores nothing (ADR-0005, ADR-0012) | No change |
+| A-9 | CIRA terms unverified | Written confirmation and a built fallback are beta-gate items | No change |
+| A-10 (new) | FR-26 gambling is not in CIRA's set | Blocked locally from a signed gambling list; facts name the source | **FR-26 clarified** |
+| A-11 (new) | FR-13 region list cannot express EU member states | ISO 3166 codes with fallbacks | **FR-13 amended** |
+| A-12 (new) | FR-39 generic email must ship with the first family notification | Guard and templates in E1 | **FR-39 E1 column** |
+| A-13 (new) | FR-81 alert for a teen would name a browser | Category tier says "an unsupported browser" | **FR-81 clarified** |
+
+---
+
+## Appendix A — Review resolution
+
+"Fixed" means v1.1 states the mechanism (section given). "Deferred" gives the rationale and the trigger. No finding is carried silently.
+
+### Review 1 (technical soundness)
+
+| ID | Sev | Resolution |
 |---|---|---|
-| A-1 | **Site categories have no source.** FR-43 shows a category per site and FR-44 needs teen category totals, but A-3 excludes a URL-category database and the DNS resolver returns only block/allow. | Curated `category_map`, signed and shipped to clients (ADR-0011); unknown → Other. |
-| A-2 | **Teen browsers send no domains (FR-55), yet teens need browsing split by category.** | Categorisation happens on the device from the signed map; the server never receives teen domains. |
-| A-3 | **FR-57 heartbeat "≤ 5 min" cannot meet "reported removal → alert ≤ 5 min" (G-3, NFR-12)** once processing is added. | Desktop heartbeat every 60 s (as the code does today); FR-17's 10-min online window kept. |
-| A-4 | **FR-29 is marked "built", but the Rust agent does not fetch `/v1/device/family-rules` yet**; only the server side exists. The FR-21 thin end-to-end check needs a small agent change. | Point the existing verifier at the family envelope (ADR-0008). |
-| A-5 | **NFR-1 says "the database has no column able to hold content or a URL"**, but the retained Track schema has `screenshots`, `webhook_endpoints.url`, `activity_buckets.keyboard_count` and others. | Read NFR-1 as "no family table"; family orgs are refused on Track ingestion and workforce routes (guard test). Full removal follows the Track trim. |
-| A-6 | **FR-65 two-way teen location needs the parent's position, but the parent app is a PWA** (no background location). | Parent position is a foreground snapshot when the parent opens Places with sharing on; disclosed (ADR-0002). |
-| A-7 | **FR-78 "enrolling an already-enrolled device"** needs a stable device identity that today's link flow lacks. | Salted install fingerprint sent at link time; compared only among active devices. |
-| A-8 | **FR-77 "clients resolve protected resources through a non-filtering resolver"** still sends those lookups to CIRA (or the OS resolver). | Accepted: the processor sees a lookup with no Openkin identifiers; Openkin stores nothing. Recorded for the PIA (LQ-6, LQ-8). |
-| A-9 | **CIRA's terms for programmatic DoH lookups from a browser extension are unverified.** | Endpoint is configuration; self-hosted fallback sized (ADR-0005). |
+| R1-1 | Critical | **Fixed in E1** (§5.6, C10, ADR-0009). `notifications.email_template` + `ref`; `notify()` stores keys and references only; `sendNotificationEmail` (`engine/notify.ts:92–107`) never reads title/body and refuses a family row without a template; new `familyNotificationEmail()` in `email/templates.ts` with catalogue subject/body, "Openkin" sender, no org name, generic link; family categories not mandatory; CI email-privacy test. The interim "email preference off" step is unnecessary because no family notification is produced before slice 0 lands the guard. |
+| R1-2 | Critical | **Fixed** (§3.3 `visibility`, §5.2, §5.6, §6.8, ADR-0006). `shapeAlert`/`shapeNotification`/`shapeSummary`/`shapeExport` at read with `tierAt(child, now)`; teen switch rewrites or deletes detail-tier alerts and purges detail tables in one transaction; weekly summary rendered on read, never stored; FR-51 export from builders, `tableCsv` refuses family tables, FR-51b child export also tier-shaped; privacy query extended; integration test. |
+| R1-3 | Major | **Fixed** (§5.4 step 9). `limit_events` by rule reference; server resolves app → category; a teen limit event with `app_id` → 400. |
+| R1-4 | Major | **Fixed** (§5.2, §4.2). `always_allowed_apps` in schema, signed payload, `RuleFactsDTO`, unblock answers; overlap with `blocked_apps` → 422 `rule_conflict`. |
+| R1-5 | Major | **Fixed** (§4.3 `rule_grants`, §5.2). Option (b) for unblocks (additive grants unioned by the resolver) plus sub-field resolution for `web` and `daily_budget.<weekday>`; resolver test as specified. |
+| R1-6 | Major | **Fixed** (§4.3). `device_id` in the `blocked_attempts` PK; summed at read; two-device replay test. |
+| R1-7 | Major | **Fixed** (§5.3). Client `SHA-256(machine id ‖ "openkin-device-v1")`, server HMAC with a Secrets Manager pepper; residual risk in the PIA; re-link test. |
+| R1-8 | Major | **Fixed** (§3.3 `policy`). Forced off by `organizations.kind = 'family'` whatever the plan; resolver test over every plan id; `/v1/device/policy` outside the family audience. |
+| R1-9 | Major | **Fixed** (§5.1 contract policy, ADR-0008, ADR-0003). `schema` and `type` tags, additive minors, `min_client_version`, API-first deploys, Rust contract tests. |
+| R1-10 | Major | **Fixed** (§13.1, §13.2, §14; PRD v1.3). FR-29 = API built, agent client in slice 1 (new `FamilyRulesDocument`); FR-2, FR-14, FR-18 listed as E1 rework; link-request view corrected to `auth: 'user'` + nonce. |
+| R1-11 | Major | **Fixed** (§6.7, C5, C6). Installation-based state per browser, explicit uninstall signal (`setUninstallURL` nonce), 60-s liveness while the browser runs, out-of-cycle heartbeat, inline alert. **NFR-12 target unchanged; FR-57 amended** in PRD v1.3. |
+| R1-12 | Major | **Fixed** (ADR-0011, §4.3). Sources (store categories, UT1 CC BY-SA 4.0 with attribution, hand-curated top-500 Canadian EN/FR, top Windows/macOS executables), owner (product owner) and named curator, monthly review, `other` share SLI < 25 %, migration seed + `/platform` editor with audit and version bump, ≤ 50k keys / ≤ 1 MB gz with deltas, Track `app_categories` excluded, under-13 site meta from rules facts. |
+| R1-13 | Major | **Fixed** (C6, ADR-0005, §5.5 facts). Option (a): gambling blocked locally from the signed UT1 `gambling` list; facts name the source; resolver set recorded as malware, phishing, adult. PRD FR-26 clarified. |
+| R1-14 | Major | **Fixed** (§3.3 `lifecycle`). `eraseChild` family branch, legal holds ignored for children, keep-list, `erasure_ledger`, table registry test. |
+| R1-15 | Major | **Fixed** (§4.2, §5.3, §13.3; PRD NFR-1). `tracking_enabled = false` in `createChild` and by migration, enforced by CHECK, so keystroke and mouse counts are never collected for a child; Track capture routes 403 `not_available` by audience; agent discards the batch and stops capture on 403; Track capture columns dropped by the beta gate; NFR-1 amended with a schema deny-list test. Business-org creation in `/platform` is refused for production. |
+| R1-16 | Major | **Fixed** (§6.6, ADR-0004, ADR-0008). Signed lifecycle state (`active`/`ending`/`ended`/`paused`), `ended` before revocation, bare 401 keeps enforcing, consent revocation keeps devices enforcing without tamper alerts; failure-mode rows added. |
+| R1-17 | Minor | **Fixed** (§4.3, §15 A-6, ADR-0002; PRD FR-65/T3). Staleness shown, "Share my location now", parent row 24 h, disclosure, R2 trigger. |
+| R1-18 | Minor | **Fixed** (§4.2 `category_tier_from`). One persisted boundary in the child's timezone used by `tierAt`, the trigger and `ChildDTO.teen`. |
+| R1-19 | Minor | **Fixed** (§5.2). `/today` deleted in E1. |
+| R1-20 | Minor | **Fixed** (§6.3, ADR-0008). `revision < floor` rejected; equal revision needs identical bytes; `bonus {local_date, minutes}`. |
+| R1-21 | Minor | **Fixed** (§4.3, §5.4). Per-row savepoint, drop, metric, page; test. |
+| R1-22 | Minor | **Fixed** (§5.4 step 3). Future `local_date` rejected with a 10-min midnight tolerance. |
+| R1-23 | Minor | **Fixed** (§4.3, §8.2 T5). Writes only via `/platform`, two-person approval for `protected_resources`, `config_flags`, `jurisdiction_rules`; owners: privacy officer (flags, jurisdictions), T&S advisor (protected list), product owner (categories). |
+| R1-24 | Minor | **Fixed** (§5.3). Device-side once per week + `devices.last_pulse_week`; trade-off stated. |
+| R1-25 | Minor | **Fixed** (§5.5; PRD FR-81). Teen alert says "an unsupported browser". |
+| R1-26 | Minor | **Fixed** (C6, ADR-0012). Local-only `protected_focus` pauses budget counting (E2). |
+| R1-27 | Minor | **Fixed** (C9, ADR-0005, ADR-0012). One statement: no DoH query for protected domains; the browser uses the OS resolver; Openkin sends and stores nothing. |
+
+### Review 2 (ops, security, scalability)
+
+| ID | Sev | Resolution |
+|---|---|---|
+| R2-1 | Critical | **Fixed** (§5.1, §8.1, ADR-0014; = REC-1). `NO_SCOPE` default at `app.ts:58–60` and in `currentScope()`; `rd_org_visible` honours `'*'` only for `current_user = 'rd_system'`; `withSystemScope(reason)` logged and metered, lint-restricted to the `SYSTEM_JOBS` registry; `handleJob` no longer falls back to `'*'`; public routes get no scope and use six allow-listed definer functions (CI asserts the set); platform reads only via `withGrantScope` + `data_access_log`; workforce routes behind the **audience allow-list**; per-route and per-job isolation tests. |
+| R2-2 | Critical | **Fixed** (§8.5). `log_parameter_max_length = 0`, `…_on_error = 0`, `log_error_verbosity = terse`, no value interpolation in SQL (lint), scrubbing test greps the Postgres log; **log retention policy stated** for every store (RDS 14 d, app 30 d, ALB 30 d, flow 30 d, PI 7 d, CloudTrail 1 y). |
+| R2-3 | Critical | **Fixed** (§8.4, C15, ADR-0015). CloudTrail org trail to a locked log-archive account, GuardDuty (RDS/S3/ECS runtime), Security Hub/Config, `data_access_log`, affected-families query, containment levers including **bulk device credential rotation** and key rotation, Law 25 / PIPEDA / COPPA notification matrix, `incident_register`, drill before the beta. |
+| R2-4 | Critical | **Fixed** (§4.3 rules, ADR-0013). `organization_id NOT NULL`, FORCE RLS and composite FKs to `child_profiles(organization_id, user_id)` and `devices(organization_id, id)` on every family table; migration lint with a global allow-list. |
+| R2-5 | Major | **Fixed** (§4.3, §7.2 roles, §8.2 T5). `rd_app` SELECT-only on global tables; `rd_platform` writes with two-person approval, audit and alert; `seeded`/`text_plus` refused in production by code; resolver from a built-in signed list; `misuse_reports` not granted to `rd_app`. |
+| R2-6 | Major | **Fixed** (§5.3, §6.3, §6.6, ADR-0008). `issued_at`, `not_after` (8 d), `server_time`; stale state; floor in a service-owned store reported in the heartbeat; `rules_stale` and `rules_replay` alerts; the org-wide revision moving on a sibling's change is stated as benign. |
+| R2-7 | Major | **Fixed** (§5.1, §8.1, §8.2 S3). Device key pair at enroll with signed requests; rotation ≤ 30 d; `credential_anomaly`; tray-only reads, rate limits, `data_access_log`; bundled TLS roots; adults' emails removed from the payload. Agent side is a beta-gate item. |
+| R2-8 | Major | **Fixed** (§5.2, §8.2 S5). Copy, network comparison with extra confirmation, other-parent notice, 5-min TTL, nonce-gated view/deny. |
+| R2-9 | Major | **Fixed** (§4.3, §5.2, §5.5). (a) `child_tombstones` → FR-4 on recreation; (b) `account_bans` checked at checkout and signup (E3); (c) `device_reenrolled` = `{device_name}` with a contract test; (d) misuse procedure: generic suspension reason, reporter data only in `rd_platform` tables, access logged (E3). |
+| R2-10 | Major | **Fixed** (§6.6). Suspension issues a signed `ended`; offline devices lapse from `not_after` to stale and stop after 30 more days; urgent misuse reports page on-call; E5 device-matrix cases added for E2. A bare 401 deliberately does **not** stop enforcement (it is forgeable; R1-16). |
+| R2-11 | Major | **Fixed** (§5.1, §5.3). Audience allow-list covers every Track device route; route × auth × org-kind test; per-credential limits in a shared store. |
+| R2-12 | Major | **Fixed by deferral** (§4.3). Partitioning deferred to a volume trigger; when introduced, owner-role pre-creation, `partition.maintain`, `DEFAULT` partition alarm, `partitions_ahead_weeks`. |
+| R2-13 | Major | **Fixed** (§4.4, §8.5). `rd_audit_purge()`; `delete_automated_backups = true`, AWS Backup ≤ 35 d, final-snapshot exception documented with counsel; every log store in the schedule; S3 lifecycle and misuse/consent purges. |
+| R2-14 | Major | **Fixed** (§4.4, §7.2, §11; beta gate). Cross-account AWS Backup vault with vault lock in ca-central-1, quarterly and pre-beta restore drills with measured RTO, `erasure_ledger` replay, separate versioned consent bucket with object lock and backup coverage. |
+| R2-15 | Major | **Fixed** (C12, ADR-0004; E3, beta gate). Card-only Checkout, `payment_status = paid`, disputes → `rejected` + 403 + parents told + audit, receipts recorded, family price and return URLs, `billing_provider = "stripe"`, dual webhook secrets, metadata contract test. |
+| R2-16 | Major | **Fixed** (§9). Paging with a named rotation, alarms in Terraform with severity and runbook, security and integrity metrics, resolver and SES alarms, queue-lag alarm replacing CPU < 1 %, synthetic canary. |
+| R2-17 | Major | **Fixed** (§10, §5.1, §8.5). 1k/10k/100k cost table; 2xx device calls sampled; transaction-local scope for RDS Proxy; 100k seams with triggers; keep-alive required on clients. |
+| R2-18 | Major | **Fixed** (§7.2). Expand/contract with a previous-image test; `pnpm audit`, `cargo deny`, gitleaks, CodeQL, SBOM, ECR gate; `agent.yml` fails without signing secrets; offline/KMS updater key; rollback runbook; privacy suites required. |
+| R2-19 | Major | **Fixed** (C9, §11, ADR-0005; beta gate). Fallback built and load-tested before the beta with no query logging and unlinkable rotating tokens (PIA entry); fail-open after a short timeout with `resolver_degraded`; signed built-in endpoint list; CIRA written confirmation. |
+| R2-20 | Major | **Fixed** (§5.3, §7.2, §8.4, ADR-0008; = REC-4). Key set pinned from the first beta device; `key_rotation` message; dedicated signer with no ingress (KMS Ed25519 if available in region); `key_id` metrics; yearly rotation exercise. |
+| R2-21 | Minor | **Partly deferred.** Envelope encryption for P4 location ships with R2 location. For P3 notes and titles it is **deferred**: the role split, fail-closed RLS and no-parameter logs remove the main SQL-level paths at beta scale, and per-family keys add work to every read. Trigger: before GA or if an incident shows SQL-level exposure. |
+| R2-22 | Minor | **Fixed** with R1-7 (§5.3); trade-off recorded in ADR-0013 and the PIA. |
+| R2-23 | Minor | **Fixed** (§7.2). `/livez` for ALB/ECS; `/healthz` for readiness. |
+| R2-24 | Minor | **Fixed** (§7.2, §8.1). AWS WAF with rate rules; per-device limits in a shared Postgres store; WAF is the global per-IP limit. |
+| R2-25 | Minor | **Fixed** (C3, §9). Two workers; queue-lag alarm. |
+| R2-26 | Minor | **Fixed** (§8.3, §8.5). AWS services listed with data class and retention for the PIA; parents' web push endpoints noted. |
+
+### Counsel
+
+| ID | Label | Resolution |
+|---|---|---|
+| REC-1 | Incorporate now | **Incorporated** (= R2-1; ADR-0014): fail-closed scope, `withSystemScope`, audience allow-list, two-family job tests. |
+| REC-2 | Incorporate now (FKs, CHECK, ADR) / later (migration) | **Incorporated:** ADR-0013; every new E1 table keys to `child_profiles` via composite FKs; CHECK `org_role = 'child'` ⇒ `password_hash IS NULL AND tracking_enabled = false`. **Deferred:** the person/guardianship/household migration (§13.4). |
+| REC-3 | Incorporate now | **Incorporated** (§13.2): slice 1 through the Rust agent with cross-language contract tests; re-enrolment fold (§4.3); partitioning deferred. |
+| REC-4 | Incorporate now | **Incorporated** (= R2-20): key set pinned before the first beta enrolment; server side in slice 1. |
+| REC-5 | Incorporate now (schema, config) / later (EU cell) | **Incorporated:** ISO 3166 `jurisdiction`, `jurisdiction_rules`, `organizations.data_region`; PRD FR-13 amended. **Deferred:** EU cell (§13.4). |
+| REC-6 | Consider later | **Deferred** to §13.4 with triggers; seam kept (no in-process device state, transaction-local scope). |
+| REC-7 | Consider later | **Deferred** to §13.4, decision before E2's DoH path; `signed_lists` channel built now. |
+| REC-8 | Consider later | **Deferred** to §13.4; `packages/client` boundary and push-reach metrics in E1; ADR-0002 names RN/Expo. |
+| Counsel §2 (re-enrolment double count) | — | **Fixed** (§4.3 budget fold). |
+| Counsel §4.4 (org revision as inbox signal) | — | **Fixed** (§5.5): answers use `child_inbox`; `rules_changed` only when signed content changes. |
+| Counsel §4.6 (adults' emails on the device) | — | **Fixed** (§5.3): names only. |

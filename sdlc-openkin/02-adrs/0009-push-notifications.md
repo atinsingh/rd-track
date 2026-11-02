@@ -1,6 +1,6 @@
 # ADR-0009: Push as data-only nudges (Web Push, FCM, APNs) sent by the worker; email carries no child data
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Engineering lead, privacy officer
 
@@ -23,7 +23,12 @@ Option 1. The in-app notification is written in the same transaction as the requ
 ## Consequences
 - Positive: processors see only tokens and opaque nudges; one fan-out path.
 - Negative: iOS web push only from a home-screen PWA; generic lock-screen text unless the client fetches first.
-- Follow-ups: family-specific generic email templates (E3) — today's template puts the notification title in the subject; VAPID keys in Secrets Manager.
+- Follow-ups: ~~family-specific generic email templates (E3)~~ moved to **E1** (v1.1 amendment); VAPID keys in Secrets Manager.
 
 ## Links
 FR-29, FR-39, FR-40, FR-62, NFR-4 (v1.2), NFR-5, NFR-11; ADR-0002, ADR-0008; architecture §3.2 C10, C11.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **Generic family email ships in E1, as the gate for any family notification (R1-1):** today `notify()` queues `notification.email` whenever the preference is on (`engine/notify.ts:85`) and `sendNotificationEmail` sends the stored title as the subject and the body (`:92–107`, `email/templates.ts:45`). E1 adds `notifications.email_template` (`new_request`, `needs_attention`, `account_security`, `consent_status`), stores references instead of text for family orgs, and adds `familyNotificationEmail()` that renders only the template from the EN/FR catalogue, with "Openkin" as sender and footer (no organisation name, which is often the child's surname) and a generic link with no child id. The worker never reads `title`/`body` for family orgs and refuses a family row without a template (`email_refused_total`, paged). Family categories are not in `MANDATORY_CATEGORIES`. A CI test renders every queued email for the seed and asserts no seeded child name, family name, note, domain, app, title or category appears.
+- **In-app text (R1-2):** the bell is rebuilt at read through `visibility.shapeNotification`, so a teen switch never leaves stored detail in notifications.

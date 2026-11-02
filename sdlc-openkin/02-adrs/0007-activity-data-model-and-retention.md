@@ -1,6 +1,6 @@
 # ADR-0007: Activity as daily aggregates per device, split by tier, partitioned for retention
 
-- **Status:** proposed
+- **Status:** accepted, amended in v1.1 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Engineering lead
 
@@ -19,7 +19,7 @@ The parent views need today and 7 days of: screen time against a shared budget (
 3. **Daily snapshot aggregates per device and local date, in separate tables per detail kind, replace-on-upload.**
 
 ## Decision
-Option 3. Tables `screen_time_days`, `usage_category_days` (all tiers) and `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts` (detail; teen rows only as counts), keyed by `(child_id, device_id, local_date, key)`, with `local_date` in the child's timezone (FR-13). Clients upload whole-day snapshots (`usage.v1`); the server replaces that device's rows for the day, so replays are idempotent. Shared budget = sum over devices + `daily_bonuses`. Tables are range-partitioned weekly by `local_date`; retention drops partitions past 35 days and deletes day-rows past 30 days nightly. Track's tables are not used for family orgs, and Track ingestion returns 403 for them.
+Option 3. Tables `screen_time_days`, `usage_category_days` (all tiers) and `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts` (detail; teen rows only as counts), keyed by `(child_id, device_id, local_date, key)`, with `local_date` in the child's timezone (FR-13). Clients upload whole-day snapshots (`usage.v1`); the server replaces that device's rows for the day, so replays are idempotent. Shared budget = sum over devices + `daily_bonuses`. ~~Tables are range-partitioned weekly by `local_date`~~ (deferred in v1.1, see amendments); retention deletes day-rows past 30 days nightly by the leading `(organization_id, child_id, local_date)` index. Track's tables are not used for family orgs, and Track ingestion returns 403 for them.
 
 ## Consequences
 - Positive: small rows; reads hit one index; deletion is cheap; no per-minute timeline stored (the hourly timeline FR-32b, a Should, needs an `hourly_minutes smallint[24]` column on `screen_time_days` and `usage_category_days` — added if FR-32b is built).
@@ -28,3 +28,11 @@ Option 3. Tables `screen_time_days`, `usage_category_days` (all tiers) and `usag
 
 ## Links
 FR-8, FR-22, FR-32b, FR-42, FR-43, FR-44, FR-46, FR-56, FR-70, NFR-1, NFR-3, NFR-10; ADR-0006; architecture §4.3, §5.4.
+
+## Amendments (v1.1, 2026-11-02, after architecture reviews)
+
+- **`blocked_attempts` keyed by device (R1-6):** PK `(child_id, device_id, local_date, kind, target)`, summed across devices at read; replay test with two devices.
+- **Partitioning deferred (REC-3, R2-12):** at beta volume partitions buy nothing, and the worker role cannot create or drop them. Trigger: any usage table > 5 M rows or the start of R2. When introduced: the `migrate` task (owner role) pre-creates ≥ 8 weeks on each deploy, a weekly `partition.maintain` task runs as the owner, a `DEFAULT` partition alarms on rows, and `partitions_ahead_weeks` alerts at < 2.
+- **Tenancy (R2-4, ADR-0013):** every activity table carries `organization_id`, FORCE RLS and composite FKs to `child_profiles` and `devices`.
+- **Re-enrolment fold (counsel §2):** when FR-78 replaces a device in the same family, `devices.replaced_by` links them and today's budget takes `max()` over the old and new device for that date, so the shared budget is not double-counted.
+- **Limit events (R1-3):** per-app limit crossings arrive as `limit_events` by rule reference; budget thresholds are computed on the server.
