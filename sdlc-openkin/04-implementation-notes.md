@@ -1763,7 +1763,7 @@ Requests and alerts: answer a time request (FR-36, NFR-15, NFR-16, NFR-21, NFR-2
   - Offline (OK-149), every answer control is disabled; the shell's fieldset does it too.
   - After an answer the page reloads Today's data, so "left today" follows. Going back to Today refetches it: the banner is gone and the time left includes the bonus.
 - `lib/api.ts`: `rd.family.requests(query)` and `rd.family.answerRequest(id, body)`, typed from `packages/contracts/src/requests.ts`.
-- 45 EN and FR catalogue keys (`fam.requests.*`); `fam.requests.soon` is removed.
+- 44 `fam.requests.*` keys in EN and FR (the title and "nothing waiting" kept, the rest new); `fam.requests.soon` is removed.
 
 **Teen rule and the OK-150a sweep**
 - The card and history show a teen's site and note as asked (PRD §5.9). Today's banner still hides them (`lib/today.ts` is unchanged).
@@ -1774,8 +1774,8 @@ Requests and alerts: answer a time request (FR-36, NFR-15, NFR-16, NFR-21, NFR-2
 
 **Tests (written first)**
 - Unit tests:
-  - `lib/requests.test.ts`: 27 tests;
-  - `components/family/requests.test.tsx`: 16 render tests on the server markup;
+  - `lib/requests.test.ts`: 26 tests;
+  - `components/family/requests.test.tsx`: 15 render tests on the server markup;
   - `quality/routes.test.ts`: +1.
   - Web total: **368** (was 328 at the end of sprint 6, including OK-121's stand-in tests, now removed).
 - E2E: `tests/e2e/specs/requests.spec.ts`, 12 tests on each of the three profiles (the NFR-21 phone check is skipped on desktop).
