@@ -302,12 +302,17 @@ export interface AlertRow {
   data: Record<string, unknown>;
 }
 
-export function shapeAlert(row: AlertRow, tier: Tier): AlertDTO {
+/** The child's protected list, as alert and notification builders need it (CR2-12). */
+type Shield = readonly Pick<ProtectedResource, 'domain' | 'app_id'>[];
+
+export function shapeAlert(row: AlertRow, tier: Tier, shield: Shield): AlertDTO {
   const d = row.data;
   const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : undefined);
+  const app = str('app');
+  const domain = str('domain');
   const base = { id: row.id, kind: row.kind, child_id: row.child_id, created_at: row.created_at, rule_kind: str('rule_kind'), device_name: str('device_name') };
   if (tier === 'category') return { tier, ...base, category: str('category') as ProductCategory | undefined };
-  return { tier, ...base, app: str('app'), domain: str('domain'), browser: str('browser'), minutes: typeof d.minutes === 'number' ? d.minutes : undefined };
+  return { tier, ...base, app: app && !isProtectedApp(app, shield) ? app : undefined, domain: domain && !isProtectedDomain(domain, shield) ? domain : undefined, browser: str('browser'), minutes: typeof d.minutes === 'number' ? d.minutes : undefined };
 }
 
 /** A stored notification (references and keys only, OK-107), shaped at read. */
@@ -323,11 +328,12 @@ export interface NotificationRow {
   ref?: { app?: string; minutes?: number; category?: ProductCategory } | null;
 }
 
-export function shapeNotification(row: NotificationRow, tier: Tier): NotificationShapedDTO {
+export function shapeNotification(row: NotificationRow, tier: Tier, shield: Shield): NotificationShapedDTO {
   const base = { id: row.id, kind: row.kind, child_id: row.child_id, created_at: row.created_at, read_at: row.read_at, message_key: row.message_key, link: row.link };
   const child_name = row.child_name ?? undefined;
   if (tier === 'category') return { tier, ...base, vars: { child_name, category: row.ref?.category } };
-  return { tier, ...base, vars: { child_name, app: row.ref?.app, minutes: row.ref?.minutes } };
+  const app = row.ref?.app;
+  return { tier, ...base, vars: { child_name, app: app && !isProtectedApp(app, shield) ? app : undefined, minutes: row.ref?.minutes } };
 }
 
 /** The weekly summary (FR-41, E7): typed now, built when its surface ships. */

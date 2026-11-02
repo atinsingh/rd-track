@@ -107,6 +107,35 @@ describe('OK-105b AC2 protected resources are refused for any age', () => {
   });
 });
 
+describe('CR1-1 / CR2-1 the database matches near-miss forms and stores hosts only', () => {
+  const NEAR_MISSES = ['kidshelpphone.ca/chat', 'KidsHelpPhone.ca.', 'kidshelpphone.ca:443', 'https://kidshelpphone.ca', 'HTTPS://Chat.KidsHelpPhone.ca./x?y#z'];
+  it('refuses a help line written as a URL, with a port, a trailing dot or in capitals: protected_resource, 0 rows', async () => {
+    for (const t of NEAR_MISSES) {
+      expect((await refusal(write(...INSERTS.blocked_attempts!(maya, t)))).message, t).toBe('protected_resource');
+      expect((await refusal(write(...INSERTS.activity_sites!(maya, t)))).message, t).toBe('protected_resource');
+    }
+    const n = await env.sys.query(`SELECT count(*)::int AS n FROM blocked_attempts WHERE child_id = $1 AND target ILIKE '%kidshelpphone%'`, [maya.childId]);
+    expect(n.rows[0].n).toBe(0);
+  });
+
+  it('a protected app matches whatever its case', async () => {
+    await owner.query(`INSERT INTO protected_resources (jurisdiction, app_id, name_en, name_fr, kind, reviewed_at) VALUES ('CA', 'com.example.help', 'Help app', 'Appli aide', 'crisis', '2026-10-15')`);
+    try {
+      expect((await refusal(write(...INSERTS.usage_app_days!(maya, 'Com.Example.Help')))).message).toBe('protected_resource');
+    } finally {
+      await owner.query(`DELETE FROM protected_resources WHERE app_id = 'com.example.help'`);
+    }
+  });
+
+  it('a URL, a port, upper case or a trailing dot is never stored for an ordinary site either (CHECK)', async () => {
+    for (const t of ['https://roblox.com/games/1', 'roblox.com:443', 'Roblox.com', 'roblox.com.']) {
+      expect((await refusal(write(...INSERTS.blocked_attempts!(maya, t)))).code, t).toBe('23514');
+      expect((await refusal(write(...INSERTS.activity_sites!(maya, t)))).code, t).toBe('23514');
+    }
+    expect((await refusal(write(...INSERTS.usage_app_days!(maya, 'https://x.com/app')))).code).toBe('23514');
+  });
+});
+
 describe('OK-105b AC3 the raise carries the code only (RC-10)', () => {
   it('MESSAGE is exactly the code; no domain, app, child id or other value in MESSAGE, DETAIL or HINT', async () => {
     for (const [d, target, expected] of [

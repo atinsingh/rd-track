@@ -95,6 +95,28 @@ describe('OK-106 AC3 refusing a block of a help line', () => {
     expect(JSON.parse(r.body).error).toMatchObject({ code: 'protected_resource', message: HELP_LINE_FR });
   });
 
+  it('CR1-1: refuses KidsHelpPhone.ca. (capitals, trailing dot) and a URL form; stores block and allow lists normalised', async () => {
+    for (const d of ['KidsHelpPhone.ca.', 'CHAT.kidshelpphone.ca']) {
+      const r = await ana.put('/v1/family/rules', { rules: { web: { blocked_domains: [d] } }, version: (await ana.get('/v1/family/rules')).body.version });
+      expect(r.status, d).toBe(422);
+      expect(r.body.error.code).toBe('protected_resource');
+    }
+    for (const d of ['https://kidshelpphone.ca/chat', 'kidshelpphone.ca:443', 'kidshelpphone.ca/chat']) {
+      const r = await ana.put('/v1/family/rules', { rules: { web: { blocked_domains: [d] } }, version: (await ana.get('/v1/family/rules')).body.version });
+      expect(r.status, d).toBe(400);
+    }
+    const ok = await ana.put('/v1/family/rules', {
+      rules: { web: { blocked_domains: ['Roblox.COM.'], allowed_domains: ['jeunessejécoute.ca', 'KhanAcademy.org'] }, blocked_apps: ['Com.Roblox.Client'], always_allowed_apps: ['Com.Khan.App'] },
+      version: (await ana.get('/v1/family/rules')).body.version,
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.document).toMatchObject({
+      web: { blocked_domains: ['roblox.com'], allowed_domains: ['xn--jeunessejcoute-jkb.ca', 'khanacademy.org'] },
+      blocked_apps: ['com.roblox.client'],
+      always_allowed_apps: ['com.khan.app'],
+    });
+  });
+
   it('still saves an ordinary block list', async () => {
     const r = await ana.put('/v1/family/rules', { rules: { web: { block_adult: true, safe_search: true, blocked_domains: ['roblox.com'], allowed_domains: [] } }, version: (await ana.get('/v1/family/rules')).body.version });
     expect(r.status).toBe(200);

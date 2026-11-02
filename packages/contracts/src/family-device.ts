@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { WEEKDAYS, familyRulesSchema, type Weekday } from './family';
 import { PRODUCT_CATEGORIES } from './visibility';
+import { normalized } from './family';
+import { REGISTRABLE_DOMAIN, normalizeAppId, normalizeDomain } from './targets';
+
+export { REGISTRABLE_DOMAIN };
 
 /**
  * Device contracts of family mode (architecture §5.3–§5.4). Every device request and every
@@ -74,8 +78,21 @@ export const NEVER_COLLECTED_KEYS = ['url', 'content', 'message', 'keystrokes'] 
 
 const category = z.enum(PRODUCT_CATEGORIES);
 const minutes = z.int().min(0).max(1440);
-/** A registrable domain: never a URL, path, query or fragment. */
-export const REGISTRABLE_DOMAIN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/** A registrable domain, normalised (targets.ts): never a URL, path, query, fragment or port. */
+const domain = normalized(normalizeDomain, 'a registrable domain', 300);
+const appId = normalized(normalizeAppId, 'an app id', 220);
+/** A blocked attempt: a site's target is a domain, an app's an app id; a teen's device sends none. */
+const blockedAttempt = z
+  .strictObject({ kind: z.enum(['site', 'app']), target: z.string().min(1).max(300).optional(), count: z.int().min(0).max(100_000) })
+  .transform((b, ctx) => {
+    if (b.target === undefined) return b;
+    const target = b.kind === 'site' ? normalizeDomain(b.target) : normalizeAppId(b.target);
+    if (target === null) {
+      ctx.addIssue({ code: 'custom', path: ['target'], message: b.kind === 'site' ? 'a registrable domain' : 'an app id' });
+      return z.NEVER;
+    }
+    return { ...b, target };
+  });
 
 export const usageDayV1 = z.strictObject({
   local_date: localDate,
@@ -83,15 +100,15 @@ export const usageDayV1 = z.strictObject({
   total_minutes: minutes,
   categories: z.array(z.strictObject({ category, minutes })).max(8).default([]),
   /** Detail tier only: dropped for a teen before any SQL. */
-  apps: z.array(z.strictObject({ app_id: z.string().min(1).max(200), name: z.string().min(1).max(200), category: category.optional(), minutes })).max(500).optional(),
-  sites: z.array(z.strictObject({ domain: z.string().max(253).regex(REGISTRABLE_DOMAIN), category: category.optional(), minutes: minutes.nullable().default(null), visits: z.int().min(0).max(100_000) })).max(1000).optional(),
+  apps: z.array(z.strictObject({ app_id: appId, name: z.string().min(1).max(200), category: category.optional(), minutes })).max(500).optional(),
+  sites: z.array(z.strictObject({ domain, category: category.optional(), minutes: minutes.nullable().default(null), visits: z.int().min(0).max(100_000) })).max(1000).optional(),
   /** Detail tier, and only where titles are on for the child's jurisdiction (LQ-2). */
   videos: z.array(z.strictObject({ title: z.string().min(1).max(200), category: category.optional(), minutes, started_at: iso })).max(200).optional(),
   /** A teen's device sends no target: `{kind, count}`. */
-  blocked: z.array(z.strictObject({ kind: z.enum(['site', 'app']), target: z.string().min(1).max(253).optional(), count: z.int().min(0).max(100_000) })).max(500).optional(),
+  blocked: z.array(blockedAttempt).max(500).optional(),
   /** Limit events (alerts are OK-133); a teen's may not name an app or a domain. */
   limit_events: z
-    .array(z.strictObject({ rule: z.string().max(40), rule_index: z.int().min(0).max(1000).optional(), revision: z.int().min(0), at: iso, app_id: z.string().max(200).optional(), domain: z.string().max(253).regex(REGISTRABLE_DOMAIN).optional() }))
+    .array(z.strictObject({ rule: z.string().max(40), rule_index: z.int().min(0).max(1000).optional(), revision: z.int().min(0), at: iso, app_id: appId.optional(), domain: domain.optional() }))
     .max(200)
     .optional(),
   /** FR-70: iOS DeviceActivity threshold events (totals-only clients). */

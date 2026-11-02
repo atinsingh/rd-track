@@ -1,4 +1,4 @@
-import { NEVER_COLLECTED_KEYS, localDateOf, usageV1, type ProductCategory, type UsageDayV1, type UsageResponse, type UsageV1 } from '@openkin/contracts';
+import { NEVER_COLLECTED_KEYS, isUrlShaped, localDateOf, usageV1, type ProductCategory, type UsageDayV1, type UsageResponse, type UsageV1 } from '@openkin/contracts';
 import type { DeviceActor, Deps } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
 import { AppError, errors } from '../../lib/errors';
@@ -35,7 +35,7 @@ function at(input: unknown, path: readonly PropertyKey[]): unknown {
 
 /**
  * Parses the body. Any unknown key (`url`, `content`, `message`, `keystrokes` or anything else)
- * and any domain carrying `/`, `?` or `#` is `forbidden_field`; any other failure is a
+ * and any domain, blocked target or app id that is URL-shaped (scheme, `/ ? # @ :`) is `forbidden_field`; any other failure is a
  * validation error. Details name paths only, never values.
  */
 export function parseUsage(input: unknown): UsageV1 {
@@ -49,8 +49,9 @@ export function parseUsage(input: unknown): UsageV1 {
         const known = (NEVER_COLLECTED_KEYS as readonly string[]).includes(k);
         forbidden.push({ path: [...i.path, k].join('.'), message: known ? 'never collected' : 'not part of usage.v1' });
       }
-    } else if (i.path.at(-1) === 'domain' && /[/?#]/.test(String(at(input, i.path)))) {
-      forbidden.push({ path: i.path.join('.'), message: 'a registrable domain only: no path, query or fragment' });
+    } else if (['domain', 'target', 'app_id'].includes(String(i.path.at(-1))) && isUrlShaped(String(at(input, i.path) ?? ''))) {
+      // A URL, path, port or query is never collected (FR-6, CR1-1): a privacy signal, not a typo.
+      forbidden.push({ path: i.path.join('.'), message: 'a registrable domain or app id only: no scheme, port, path, query or fragment' });
     } else other.push({ path: i.path.join('.'), message: i.message });
   }
   if (forbidden.length) throw new AppError(400, 'forbidden_field', 'This field is never collected.', forbidden);

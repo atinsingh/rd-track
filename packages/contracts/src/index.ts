@@ -21,3 +21,4 @@ export * from './locale';
 export * from './family';
 export * from './family-device';
 export * from './visibility';
+export * from './targets';

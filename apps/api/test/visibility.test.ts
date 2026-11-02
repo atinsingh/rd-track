@@ -168,3 +168,22 @@ describe('OK-105a lint: usage tables are read only by visibility and usage', () 
     expect(lintUsageTableUse('modules/usage/service.ts', 'INSERT INTO usage_app_days')).toEqual([]);
   });
 });
+
+describe('CR2-12 alerts and notifications drop protected apps and domains (detail tier)', () => {
+  const shield = [{ domain: 'kidshelpphone.ca', app_id: 'com.example.help' }];
+  it('shapeAlert omits a protected domain or app, whatever its form', async () => {
+    const { shapeAlert } = await import('../src/modules/visibility');
+    const row = { id: 'a', kind: 'limit', child_id: 'c', created_at: '2026-11-01T00:00:00Z', data: { domain: 'KidsHelpPhone.ca.', app: 'Com.Example.Help', minutes: 3 } };
+    const a = shapeAlert(row, 'detail', shield);
+    expect(a).toMatchObject({ tier: 'detail', minutes: 3 });
+    expect(JSON.stringify(a)).not.toMatch(/kidshelpphone|example\.help/i);
+    const ok = shapeAlert({ ...row, data: { domain: 'roblox.com', app: 'com.roblox' } }, 'detail', shield);
+    expect(ok).toMatchObject({ domain: 'roblox.com', app: 'com.roblox' });
+  });
+  it('shapeNotification omits a protected app', async () => {
+    const { shapeNotification } = await import('../src/modules/visibility');
+    const row = { id: 'n', kind: 'limit', child_id: 'c', created_at: '2026-11-01T00:00:00Z', read_at: null, message_key: 'k', link: null, ref: { app: 'COM.EXAMPLE.HELP', minutes: 2 } };
+    const n = shapeNotification(row, 'detail', shield);
+    expect(JSON.stringify(n)).not.toMatch(/example\.help/i);
+  });
+});

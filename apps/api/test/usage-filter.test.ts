@@ -153,6 +153,77 @@ describe('OK-116b AC3 protected resources, for any child', () => {
   });
 });
 
+describe('CR1-1 / CR2-1 near-miss forms of a protected target', () => {
+  const mentions = async () => {
+    let n = 0;
+    for (const [table, col] of [['activity_sites', 'domain'], ['blocked_attempts', 'target']] as const) n += await count(table, mayaId, `${col} ILIKE '%kidshelpphone%' OR ${col} ILIKE '%jcoute%'`);
+    return n;
+  };
+
+  for (const target of ['kidshelpphone.ca/chat', 'https://kidshelpphone.ca', 'https://kidshelpphone.ca/chat?x=1', 'kidshelpphone.ca:443']) {
+    it(`refuses a blocked target ${target} with 400 forbidden_field (a URL is never collected), 0 rows`, async () => {
+      const before = await count('screen_time_days', mayaId, `local_date = '2026-10-28'`);
+      const r = await post(maya, [{ local_date: '2026-10-28', total_minutes: 10, categories: [], blocked: [{ kind: 'site', target, count: 1 }] }]);
+      expect(r.status, r.raw).toBe(400);
+      expect(r.body.error.code).toBe('forbidden_field');
+      expect(r.body.error.details).toEqual([{ path: 'days.0.blocked.0.target', message: expect.any(String) }]);
+      expect(r.raw).not.toMatch(/kidshelpphone/);
+      expect(await count('screen_time_days', mayaId, `local_date = '2026-10-28'`)).toBe(before);
+      expect(await mentions()).toBe(0);
+    });
+  }
+
+  it('drops KidsHelpPhone.ca. (capitals, trailing dot) as a site and as a blocked target', async () => {
+    const r = await post(maya, [
+      {
+        local_date: '2026-10-28',
+        total_minutes: 10,
+        categories: [],
+        sites: [{ domain: 'KidsHelpPhone.ca.', minutes: 3, visits: 1 }, { domain: 'Chat.KidsHelpPhone.CA', minutes: 3, visits: 1 }],
+        blocked: [{ kind: 'site', target: 'KidsHelpPhone.ca.', count: 1 }],
+      },
+    ]);
+    expect(r.status, r.raw).toBe(200);
+    expect(r.body.stored).toMatchObject({ sites: 0, blocked: 0 });
+    expect(await mentions()).toBe(0);
+  });
+
+  it('an IDN entry on the protected list matches its U-label; a look-alike is a different domain, stored as punycode', async () => {
+    await owner.query(`INSERT INTO protected_resources (jurisdiction, domain, name_en, name_fr, kind, reviewed_at) VALUES ('CA', 'xn--jeunessejcoute-jkb.ca', 'KHP (IDN)', 'JJE (IDN)', 'crisis', '2026-10-15')`);
+    try {
+      const r = await post(maya, [
+        {
+          local_date: '2026-10-27',
+          total_minutes: 10,
+          categories: [],
+          // Cyrillic "о" in the second: not Kids Help Phone, so it is an ordinary site.
+          sites: [{ domain: 'JeunesseJécoute.ca', minutes: 3, visits: 1 }, { domain: 'kidshelpphоne.ca', minutes: 1, visits: 1 }],
+          blocked: [{ kind: 'site', target: 'jeunessejécoute.ca', count: 1 }],
+        },
+      ]);
+      expect(r.status, r.raw).toBe(200);
+      expect(r.body.stored).toMatchObject({ sites: 1, blocked: 0 });
+      expect((await env.sys.query(`SELECT domain FROM activity_sites WHERE child_id = $1 AND local_date = '2026-10-27'`, [mayaId])).rows).toEqual([{ domain: 'xn--kidshelpphne-egk.ca' }]);
+      expect(await mentions()).toBe(0);
+    } finally {
+      await owner.query(`DELETE FROM protected_resources WHERE domain = 'xn--jeunessejcoute-jkb.ca'`);
+    }
+  });
+
+  it('a protected app is dropped whatever its case, and counted as a protected drop, not a trigger violation (CR1-5)', async () => {
+    await owner.query(`INSERT INTO protected_resources (jurisdiction, app_id, name_en, name_fr, kind, reviewed_at) VALUES ('CA', 'com.example.help', 'Help app', 'Appli aide', 'crisis', '2026-10-15')`);
+    try {
+      const violations = metrics.get('db_trigger_violations_total', { reason: 'protected_resource' });
+      const r = await post(maya, [{ local_date: '2026-10-27', total_minutes: 10, categories: [], apps: [{ app_id: 'Com.Example.Help', name: 'Help', minutes: 3 }], blocked: [{ kind: 'app', target: 'COM.EXAMPLE.HELP', count: 1 }] }]);
+      expect(r.status, r.raw).toBe(200);
+      expect(r.body.stored).toMatchObject({ apps: 0, blocked: 0 });
+      expect(metrics.get('db_trigger_violations_total', { reason: 'protected_resource' })).toBe(violations);
+    } finally {
+      await owner.query(`DELETE FROM protected_resources WHERE app_id = 'com.example.help'`);
+    }
+  });
+});
+
 describe('OK-116b AC4 video titles follow the jurisdiction flag', () => {
   it('drops videos when titles are off for the child’s jurisdiction, stores them when on', async () => {
     await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = NULL WHERE code = 'CA'`);

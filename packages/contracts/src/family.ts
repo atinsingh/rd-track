@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuid } from './events';
+import { normalizeAppId, normalizeDomain } from './targets';
 
 /**
  * Family (docs/design/08-family-plan.md): transparent parental controls built on Track.
@@ -26,14 +27,24 @@ export type Weekday = (typeof WEEKDAYS)[number];
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM, 24-hour');
 /** Minutes of screen time a day; null = no daily limit that day. */
 const budget = z.int().min(0).max(1440).nullable();
-/** An app as the platform names it: a macOS bundle id, a Windows .exe, an Android package. */
-const appId = z.string().trim().min(1).max(200);
-const hostname = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(253)
-  .regex(/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'a domain such as example.com');
+/** A string normalised by `fn`, or a validation issue (CR1-1, counsel F3: one normaliser). */
+export function normalized(fn: (s: string) => string | null, message: string, max: number) {
+  return z
+    .string()
+    .max(max)
+    .transform((s, ctx) => {
+      const v = fn(s);
+      if (v === null) {
+        ctx.addIssue({ code: 'custom', message });
+        return z.NEVER;
+      }
+      return v;
+    });
+}
+/** An app as the platform names it: a macOS bundle id, a Windows .exe, an Android package (lower case). */
+const appId = normalized(normalizeAppId, 'an app id such as com.example.app', 220);
+/** A bare host (lower case, A-labels, no trailing dot); never a URL. */
+const hostname = normalized(normalizeDomain, 'a domain such as example.com', 300);
 
 export const ROUTINE_KINDS = ['bedtime', 'school', 'homework', 'custom'] as const;
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];

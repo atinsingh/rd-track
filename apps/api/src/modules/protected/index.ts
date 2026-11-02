@@ -1,4 +1,4 @@
-import type { PartialFamilyRules } from '@openkin/contracts';
+import { hostOf, normalizeAppId, type PartialFamilyRules } from '@openkin/contracts';
 import { many, type Queryable } from '../../db/pool';
 import { AppError } from '../../lib/errors';
 import type { Lang } from '../../i18n';
@@ -44,14 +44,20 @@ export async function protectedFor(q: Queryable, jurisdictions: readonly string[
   );
 }
 
-/** A domain is protected if it is a protected domain or one of its subdomains. */
+/**
+ * A domain is protected if its host (normalised: case, trailing dot, port, path, IDN — the one
+ * normaliser, CR1-1) is a protected domain or one of its subdomains. Input that has no host is
+ * not a domain, so it can't be a protected one.
+ */
 export function isProtectedDomain(domain: string, list: readonly Pick<ProtectedResource, 'domain'>[]): boolean {
-  const d = domain.toLowerCase();
-  return list.some((r) => r.domain && (d === r.domain || d.endsWith(`.${r.domain}`)));
+  const d = hostOf(domain);
+  return d !== null && list.some((r) => r.domain && (d === r.domain || d.endsWith(`.${r.domain}`)));
 }
 
+/** An app is protected if its id, normalised (lower case, CR1-5), is a protected app id. */
 export function isProtectedApp(appId: string, list: readonly Pick<ProtectedResource, 'app_id'>[]): boolean {
-  return list.some((r) => r.app_id === appId);
+  const a = normalizeAppId(appId) ?? appId.trim().toLowerCase();
+  return list.some((r) => r.app_id !== null && r.app_id.toLowerCase() === a);
 }
 
 /** 422 `protected_resource` with the help-line message in the reader's language. */
