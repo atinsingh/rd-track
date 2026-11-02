@@ -57,6 +57,8 @@ pub fn more_time(minutes: u32, note: Option<&str>) -> DeviceRequestV1 {
         minutes: Some(minutes),
         target: None,
         note: clean_note(note),
+        client_request_id: None,
+        local_date: None,
     }
 }
 
@@ -69,6 +71,8 @@ pub fn unblock_site(target: &str, note: Option<&str>) -> DeviceRequestV1 {
         minutes: None,
         target: Some(target.trim().to_owned()),
         note: clean_note(note),
+        client_request_id: None,
+        local_date: None,
     }
 }
 
@@ -91,6 +95,8 @@ pub enum AskOutcome {
     ConsentRequired,
     /// 400, or refused before sending (minutes not 15, 30 or 60; a note over 140 characters).
     Invalid,
+    /// A `more_time` from an earlier day of the child's (D3): not sent, or 422 `request_stale`.
+    Stale,
     /// 401 `device_revoked`.
     Revoked,
     /// Anything else (a code, never a body); not retried.
@@ -109,6 +115,7 @@ impl AskOutcome {
             AskOutcome::ProtectedTarget => "protected_resource",
             AskOutcome::ConsentRequired => "consent_required",
             AskOutcome::Invalid => "validation",
+            AskOutcome::Stale => "request_stale",
             AskOutcome::Revoked => "device_revoked",
             AskOutcome::Failed(code) => code,
         }
@@ -126,6 +133,7 @@ impl AskOutcome {
             AskOutcome::ProtectedTarget => m.ask_protected,
             AskOutcome::ConsentRequired => m.ask_consent,
             AskOutcome::Invalid => m.ask_invalid,
+            AskOutcome::Stale => m.ask_stale,
             AskOutcome::Revoked => m.family_disconnected,
             AskOutcome::Failed(_) => m.ask_failed,
         }
@@ -143,6 +151,7 @@ impl AskOutcome {
             "protected_resource" => m.ask_protected,
             "consent_required" => m.ask_consent,
             "validation" => m.ask_invalid,
+            "request_stale" => m.ask_stale,
             "device_revoked" => m.family_disconnected,
             _ => m.ask_failed,
         }
@@ -684,8 +693,14 @@ impl RequestDesk {
     }
 
     /// Due work: notice another process's ask, drop old requests, send the queue, read the
-    /// answers.
-    pub fn run_due(&mut self, api: &ApiClient, mono: Duration, now: DateTime<Utc>) -> DeskReport {
+    /// answers. `now` is trusted time when known; `today` is the child's local date on it.
+    pub fn run_due(
+        &mut self,
+        api: &ApiClient,
+        mono: Duration,
+        now: DateTime<Utc>,
+        _today: Option<NaiveDate>,
+    ) -> DeskReport {
         let mut report = DeskReport::default();
         if mono >= self.next_change_check {
             self.next_change_check = mono + CHANGE_CHECK_INTERVAL;

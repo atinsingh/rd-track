@@ -1189,3 +1189,101 @@ fn d1_a_cold_start_with_the_wall_clock_2_hours_off_recovers_after_one_refusal_an
     assert!(h.agent.status().last_heartbeat_ok);
     assert!(h.agent.status().connected);
 }
+
+// ── D3, CR1b-5, CR1b-10: the offline queue as the loop runs it ───────────────────────────
+
+impl H {
+    fn request_posts(&self) -> usize {
+        self.t
+            .requests()
+            .iter()
+            .filter(|r| {
+                r.method == crate::platform::Method::Post && r.url.ends_with("/v1/device/requests")
+            })
+            .count()
+    }
+}
+
+#[test]
+fn d3_a_time_request_carries_the_childs_local_date_and_one_from_yesterday_is_not_sent() {
+    let mut h = harness();
+    h.pass();
+    // 07:00 in Toronto on 2 November: asked online, dated the child's today.
+    let out = h.agent.ask(crate::family_requests::more_time(15, None));
+    assert!(
+        matches!(out, crate::family_requests::AskOutcome::Sent(_)),
+        "{out:?}"
+    );
+    assert_eq!(h.server().request_posts[0]["local_date"], "2026-11-02");
+    assert!(h.server().request_posts[0]["client_request_id"].is_string());
+    let out = h.agent.ask(crate::family_requests::unblock_site(
+        "scratch.mit.edu",
+        None,
+    ));
+    assert!(matches!(out, crate::family_requests::AskOutcome::Sent(_)));
+    assert!(h.server().request_posts[1].get("local_date").is_none());
+
+    // Offline at 23:30 Toronto: queued. Back online after the child's midnight: not sent.
+    h.clock.advance(Duration::from_secs(16 * 3600 + 30 * 60));
+    h.server().offline = true;
+    let out = h.agent.ask(crate::family_requests::more_time(30, None));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    h.run_for(Duration::from_secs(3600), Duration::from_secs(60));
+    h.server().offline = false;
+    h.run_for(Duration::from_secs(120), Duration::from_secs(60));
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 3)
+    );
+    let st = h.agent.status().requests.unwrap();
+    assert_eq!(st.pending, 0);
+    assert_eq!(
+        h.server().request_posts.len(),
+        2,
+        "yesterday's was never sent"
+    );
+    assert_eq!(st.last_ask.unwrap().code, "request_stale");
+    assert_eq!(
+        st.message.as_deref(),
+        Some(Lang::Fr.messages().ask_stale),
+        "in the child's language"
+    );
+}
+
+/// CR1b-5: the 7-day drop (FR-56) as the loop runs it: a queued request is gone after 7 days
+/// and 1 s with the server away, and nothing was posted for it.
+#[test]
+fn cr1b5_the_loop_drops_a_request_queued_more_than_7_days_ago_without_sending_it() {
+    let mut h = harness();
+    h.pass();
+    h.server().offline = true;
+    let out = h.agent.ask(crate::family_requests::unblock_site(
+        "scratch.mit.edu",
+        None,
+    ));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    assert_eq!(h.agent.status().requests.unwrap().pending, 1);
+    let posts = h.request_posts();
+    h.clock.advance(Duration::from_secs(7 * 86_400 + 1));
+    h.pass();
+    assert_eq!(h.agent.status().requests.unwrap().pending, 0);
+    assert_eq!(h.request_posts(), posts, "nothing was posted");
+}
+
+/// CR1b-10: the queue ages on trusted time: the wall clock set back a month doesn't keep a
+/// request past 7 days.
+#[test]
+fn cr1b10_the_queue_ages_on_trusted_time_not_the_wall_clock() {
+    let mut h = harness();
+    h.pass();
+    h.server().offline = true;
+    let out = h.agent.ask(crate::family_requests::unblock_site(
+        "scratch.mit.edu",
+        None,
+    ));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    h.clock.jump_wall(chrono::TimeDelta::days(-30));
+    h.clock.advance(Duration::from_secs(7 * 86_400 + 1));
+    h.pass();
+    assert_eq!(h.agent.status().requests.unwrap().pending, 0);
+}

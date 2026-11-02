@@ -425,6 +425,33 @@ pub struct DeviceRequestV1 {
     /// An optional note: at most 140 characters, one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Made once per request and kept with the offline queue, so a resend after a lost 201 is
+    /// the same request: the server de-duplicates it and returns the original 201 (D2,
+    /// CR1b-6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_request_id: Option<Uuid>,
+    /// `more_time`: the child's local date when asked, `YYYY-MM-DD` (D3, CR1b-6). A queued
+    /// request from an earlier day is not sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_date: Option<String>,
+}
+
+impl DeviceRequestV1 {
+    /// [`Self::local_date`] as a date (`None` when absent or not `YYYY-MM-DD`).
+    pub fn asked_on(&self) -> Option<NaiveDate> {
+        let d = self.local_date.as_deref()?;
+        let shaped = d.len() == 10
+            && d.bytes().enumerate().all(|(i, b)| {
+                if i == 4 || i == 7 {
+                    b == b'-'
+                } else {
+                    b.is_ascii_digit()
+                }
+            });
+        shaped
+            .then(|| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+            .flatten()
+    }
 }
 
 impl crate::contract::Validate for DeviceRequestV1 {
@@ -440,6 +467,13 @@ impl crate::contract::Validate for DeviceRequestV1 {
                 chars(n) <= 140 && !has_control(n),
                 "note",
                 "at most 140 characters, one line",
+            )?;
+        }
+        if self.local_date.is_some() {
+            check(
+                self.asked_on().is_some(),
+                "local_date",
+                "a date, YYYY-MM-DD",
             )?;
         }
         match self.kind {

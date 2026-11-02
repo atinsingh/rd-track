@@ -450,7 +450,7 @@ impl FamilyAgent {
         let Some(desk) = self.requests.as_mut() else {
             return;
         };
-        let report = desk.run_due(&self.api, mono, now);
+        let report = desk.run_due(&self.api, mono, now, None);
         if report.revoked {
             self.on_revoked();
         } else if let Some(reached) = report.reached {
