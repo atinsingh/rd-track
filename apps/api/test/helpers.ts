@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { buildApp } from '../src/app';
@@ -13,6 +13,13 @@ import { createOrganization } from '../src/modules/platform/routes';
 import { MemoryObjectStore } from '../src/storage/object-store';
 import { MemoryEmailSender } from '../src/email/sender';
 import { guardFamilyEmail } from '../src/email/family-guard';
+import { devicePublicKeyB64, signedHeaders } from './fixtures';
+
+/** A fresh device key pair and its public half as the enrol call carries it (OK-111). */
+export function newDeviceKey() {
+  const deviceKey = generateKeyPairSync('ed25519');
+  return { deviceKey, device_public_key: devicePublicKeyB64(deviceKey.publicKey) };
+}
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://rd:rd@localhost:5432/openkin_test';
 /**
@@ -203,6 +210,8 @@ export interface Device {
   orgId: string;
   seq: number;
   publicKeyB64: string;
+  /** A family device enrolled with a key (OK-111): `deviceReq` signs its calls. */
+  deviceKey?: { publicKey: KeyObject; privateKey: KeyObject };
 }
 
 export async function enrollDevice(env: TestEnv, org: Org, userKey: string): Promise<Device> {
@@ -219,7 +228,8 @@ export async function enrollDevice(env: TestEnv, org: Org, userKey: string): Pro
 }
 
 export async function deviceReq(env: TestEnv, d: Device, method: 'GET' | 'POST', url: string, body?: unknown) {
-  const res = await env.app.inject({ method, url, payload: body as object | undefined, headers: { authorization: `Device ${d.credential}` } });
+  const headers = d.deviceKey ? signedHeaders(env, { credential: d.credential, deviceKey: d.deviceKey }, method, url, body) : { authorization: `Device ${d.credential}` };
+  const res = await env.app.inject({ method, url, ...(body === undefined ? {} : { payload: JSON.stringify(body) }), headers: { 'content-type': 'application/json', ...headers } });
   return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as any) : null };
 }
 

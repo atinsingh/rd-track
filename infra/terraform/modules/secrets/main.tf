@@ -5,6 +5,7 @@
 #   APP_DB_PASSWORD        managed: rd_app password, which the migrate task applies
 #   APP_ENCRYPTION_KEY     operator-provided: 32 random bytes, base64
 #   POLICY_SIGNING_KEY_PEM operator-provided: Ed25519 private key PEM
+#   POLICY_SIGNING_KEY_NEXT_PEM operator-provided: the next Ed25519 key, pinned at enrolment (OK-111)
 #   DEVICE_PEPPER          operator-provided: 32+ random bytes, base64 (device fingerprint HMAC, OK-109a)
 #   STRIPE_SECRET_KEY      operator-provided (placeholder until billing goes live)
 #   STRIPE_WEBHOOK_SECRET  operator-provided (placeholder until billing goes live)
@@ -18,6 +19,7 @@ locals {
   operator_secrets = {
     APP_ENCRYPTION_KEY     = "AES-256-GCM key for TOTP secrets at rest (32 bytes, base64)"
     POLICY_SIGNING_KEY_PEM = "Ed25519 private key (PEM) that signs agent policies"
+    POLICY_SIGNING_KEY_NEXT_PEM = "The next Ed25519 signing key (PEM), pinned by family devices at enrolment"
     DEVICE_PEPPER          = "HMAC pepper for device fingerprints and link nonces (32+ bytes, base64)"
     STRIPE_SECRET_KEY      = "Stripe secret API key"
     STRIPE_WEBHOOK_SECRET  = "Stripe webhook signing secret"

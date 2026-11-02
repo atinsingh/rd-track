@@ -4,7 +4,7 @@ import { notify } from '../src/modules/engine/notify';
 import { routineAt } from '../src/modules/family/service';
 import { hashPassword } from '../src/lib/crypto';
 import { approveBody } from './fixtures';
-import { Client, PASSWORD, deviceReq, enrollDevice, login, makeOrg, testEnv, type Device, type Org, type TestEnv } from './helpers';
+import { Client, PASSWORD, deviceReq, enrollDevice, login, newDeviceKey, makeOrg, testEnv, type Device, type Org, type TestEnv } from './helpers';
 
 /** Family (docs/design/08-family-plan.md, phase 1): children, rules, today, transparency, devices. */
 
@@ -74,14 +74,16 @@ async function connectForChild(childId: string, name = 'Maya’s laptop'): Promi
   const tok = JSON.parse(
     (await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${open.request_id}/token`, payload: { poll_secret: open.poll_secret } })).body,
   );
+  // OK-111: a family device enrols with its own key and signs its calls (deviceReq does).
+  const { deviceKey, device_public_key } = newDeviceKey();
   const res = await env.app.inject({
     method: 'POST',
     url: '/v1/devices/enroll',
-    payload: { enrollment_code: tok.enrollment_code, device_name: name, os: 'macos', os_version: '15.6', agent_version: '0.2.0' },
+    payload: { code: tok.enrollment_code, device_name: name, os: 'macos', os_version: '15.6', agent_version: '0.2.0', device_public_key },
   });
   expect(res.statusCode, res.body).toBe(201);
   const b = JSON.parse(res.body);
-  return { id: b.device_id, credential: b.device_credential, userId: b.user_id, orgId: b.organization_id, seq: 0, publicKeyB64: b.policy_signing_key.public_key_b64 };
+  return { id: b.device_id, credential: b.device_credential, userId: b.user_id, orgId: b.organization_id, seq: 0, publicKeyB64: b.policy_signing_key.public_key_b64, deviceKey };
 }
 
 describe('family signup', () => {

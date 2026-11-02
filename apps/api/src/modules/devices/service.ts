@@ -1,4 +1,5 @@
-import { licenseState, type DeviceDTO, type EnrollResponse, type EnrollmentCodeResponse, type HeartbeatResponse } from '@openkin/contracts';
+import { createPublicKey } from 'node:crypto';
+import { licenseState, type SigningKeyEntry, type DeviceDTO, type EnrollResponse, type EnrollmentCodeResponse, type HeartbeatResponse } from '@openkin/contracts';
 import type { z } from 'zod';
 import type { enrollRequest, heartbeatRequest } from '@openkin/contracts';
 import type { Deps, DeviceActor, UserActor } from '../../context';
@@ -83,16 +84,30 @@ export async function enroll(
   input: z.infer<typeof enrollRequest>,
   requestId?: string,
 ): Promise<EnrollResponse> {
+  // Two shapes (OK-111): the Track agent's, and a family device's with its own public key.
+  const family = 'device_public_key' in input;
+  const rawCode = family ? input.code : input.enrollment_code;
+  const devicePublicKey = family ? parseDevicePublicKey(input.device_public_key) : null;
   // Public write path (ADR-0014, RC-1): the definer verifies the code and names one organization;
   // every write below runs in that organization's scope, in this transaction.
   const now = deps.now().toISOString();
-  const found = await one<{ code_id: string; organization_id: string }>(
+  const found = await one<{ code_id: string; organization_id: string; user_id: string }>(
     q,
-    'SELECT code_id, organization_id FROM rd_enrollment_code($1, $2)',
-    [sha256Hex(normalizeEnrollmentCode(input.enrollment_code)), now],
+    'SELECT code_id, organization_id, user_id FROM rd_enrollment_code($1, $2)',
+    [sha256Hex(normalizeEnrollmentCode(rawCode)), now],
   );
   if (!found) throw codeGone();
   await enterScope(q, found.organization_id);
+  // A child's device enrols only with a device key (NFR-7): refused before the code is used, so
+  // the app can retry with its key.
+  const child = await one<{ id: string }>(
+    q,
+    `SELECT u.id FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1 AND u.org_role = 'child' AND o.kind = 'family'`,
+    [found.user_id],
+  );
+  if (child && !devicePublicKey) {
+    throw new AppError(422, 'device_key_required', 'Update Openkin on this computer, then connect it again.', { message_key: 'error.device_key_required' });
+  }
   const codeRow = await one<{ id: string; organization_id: string; user_id: string; link_request_id: string | null }>(
     q,
     `UPDATE enrollment_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL AND expires_at > $2 RETURNING id, organization_id, user_id, link_request_id`,
@@ -101,18 +116,33 @@ export async function enroll(
   if (!codeRow) throw codeGone();
   await assertLicensedForTracking(q, codeRow.organization_id, codeRow.user_id, deps.now());
 
-  // The computer's fingerprint HMAC, from the link request this code came from (OK-110a). The
-  // request is bound to this organization once approved, so this scope reads it.
-  const fingerprint = codeRow.link_request_id
-    ? ((await one<{ h: string | null }>(q, 'SELECT install_fingerprint_hmac AS h FROM device_link_requests WHERE id = $1', [codeRow.link_request_id]))?.h ?? null)
+  // The computer's fingerprint HMAC and name, from the link request this code came from
+  // (OK-110a). The request is bound to this organization once approved, so this scope reads it.
+  const link = codeRow.link_request_id
+    ? await one<{ h: string | null; device_name: string }>(q, 'SELECT install_fingerprint_hmac AS h, device_name FROM device_link_requests WHERE id = $1', [codeRow.link_request_id])
     : null;
+  const fingerprint = link?.h ?? null;
   const credential = randomToken(32);
   const dev = await one<{ id: string }>(
     q,
-    `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, install_fingerprint_hmac)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [codeRow.organization_id, codeRow.user_id, input.device_name, input.os, input.os_version, input.agent_version, sha256Hex(credential), fingerprint],
+    `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, install_fingerprint_hmac, device_public_key)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [
+      codeRow.organization_id,
+      codeRow.user_id,
+      input.device_name ?? link?.device_name ?? input.os,
+      input.os,
+      input.os_version,
+      input.agent_version ?? '0.0.0',
+      sha256Hex(credential),
+      fingerprint,
+      devicePublicKey,
+    ],
   );
+  // The parent's attestation now names the device it was for (FR-78, OK-109a).
+  if (codeRow.link_request_id) {
+    await q.query('UPDATE device_attestations SET device_id = $2 WHERE device_link_request_id = $1 AND device_id IS NULL', [codeRow.link_request_id, dev!.id]);
+  }
   // A reinstall of the same computer for the same child (OK-110a AC2): the old row points at
   // the new one and its credential stops; budgets fold both rows (max per local date).
   if (fingerprint) {
@@ -130,18 +160,12 @@ export async function enroll(
     targetId: dev!.id,
     targetUserId: codeRow.user_id,
     requestId,
-    metadata: { os: input.os, agent_version: input.agent_version },
+    metadata: { os: input.os, agent_version: input.agent_version ?? null, device_key: Boolean(devicePublicKey) },
   });
   // A child's device (OK-163a AC2, AC3; ADR-0016; v1.2 review CR1v-11): its removal secret is
   // issued here, in this transaction, with REMOVAL_PROTECTION_DEFAULT (CC-3: only here), and returned in this
   // response once — for the device's service, daemon or Keystore only; no route returns it again
-  // and no request or response body is logged. `TODO(OK-111)`: the family enrolment that
-  // replaces Track's keeps this.
-  const child = await one<{ id: string }>(
-    q,
-    `SELECT u.id FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1 AND u.org_role = 'child' AND o.kind = 'family'`,
-    [codeRow.user_id],
-  );
+  // and no request or response body is logged. OK-111's family enrolment keeps this.
   // CC-3: REMOVAL_PROTECTION_DEFAULT applies here, at enrolment only, with its audit row.
   const removal = child ? await enrolFamilyDevice(deps, q, { id: dev!.id, organizationId: codeRow.organization_id, userId: codeRow.user_id }, requestId) : null;
   const key = deps.config.policySigningKey;
@@ -154,8 +178,32 @@ export async function enroll(
     dashboard_url: dashboardUrl(deps),
     // A new device: its first secret is version 1.
     ...(removal ? { removal_secret: { secret_b64: removal.toString('base64'), version: 1 } } : {}),
+    // The key set a family device pins (OK-111 AC1, REC-4).
+    ...(child ? { signing_keys: signingKeySet(deps) } : {}),
   };
 }
+
+/** The keys a family device pins at enrolment: the current signer and the next (REC-4). */
+export function signingKeySet(deps: Pick<Deps, 'config'>): SigningKeyEntry[] {
+  const { policySigningKey: current, policySigningKeyNext: next } = deps.config;
+  return [
+    { key_id: current.keyId, public_key: current.publicKeyB64, status: 'current' },
+    { key_id: next.keyId, public_key: next.publicKeyB64, status: 'next' },
+  ];
+}
+
+/** A raw Ed25519 public key (base64, 32 bytes) that really is one; else 400. */
+function parseDevicePublicKey(b64: string): string {
+  try {
+    const raw = Buffer.from(b64, 'base64');
+    if (raw.length !== 32) throw new Error('length');
+    createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
+    return b64;
+  } catch {
+    throw new AppError(400, 'validation_failed', 'Request validation failed', [{ path: 'device_public_key', message: 'Not an Ed25519 public key' }]);
+  }
+}
+export const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
 /** OS permissions that limit what can be measured. Accessibility is not used by the agent. */
 const MEASURED_PERMISSIONS = [

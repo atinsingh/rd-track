@@ -37,6 +37,10 @@ declare module 'fastify' {
   interface FastifyRequest {
     user?: UserActor;
     device?: DeviceActor;
+    /** The device's public key (OK-111): its calls must be signed when set. */
+    deviceKey?: string | null;
+    /** SHA-256 (hex) of the raw request body, for `x-ok-sig` (device routes only). */
+    bodySha256?: string;
     platform?: PlatformActor;
     directory?: DirectoryActor;
     /** A client contact in the client portal (F9). */

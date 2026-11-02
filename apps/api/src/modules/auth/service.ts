@@ -249,7 +249,7 @@ export async function authenticateDevice(
   q: Queryable,
   credential: string,
   opts: { lifecycleDelivery?: boolean; now?: Date } = {},
-): Promise<(DeviceActor & CallerOrg) | 'revoked' | null> {
+): Promise<(DeviceActor & CallerOrg & { publicKey: string | null }) | 'revoked' | null> {
   const r = await one<{
     device_id: string;
     user_id: string;
@@ -260,6 +260,7 @@ export async function authenticateDevice(
     locale: string | null;
     lifecycle_state: string;
     lifecycle_at: Date | null;
+    device_public_key: string | null;
   }>(q, 'SELECT * FROM rd_auth_device($1)', [sha256Hex(credential)]);
   if (!r) return null;
   const delivered =
@@ -270,7 +271,7 @@ export async function authenticateDevice(
   // A delivered lifecycle needs no active user: a removed child's device must still learn it
   // ended (v1.2 review CR2v-3). Anything else needs an active credential and an active user.
   if (!delivered && (r.credential_status !== 'active' || r.user_status !== 'active')) return 'revoked';
-  return { kind: 'device', deviceId: r.device_id, userId: r.user_id, organizationId: r.organization_id, orgKind: r.org_kind, locale: r.locale };
+  return { kind: 'device', deviceId: r.device_id, userId: r.user_id, organizationId: r.organization_id, orgKind: r.org_kind, locale: r.locale, publicKey: r.device_public_key };
 }
 
 export async function setPassword(q: Queryable, userId: string, password: string): Promise<void> {

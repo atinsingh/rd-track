@@ -107,3 +107,9 @@ variable "agent_version" {
   type        = string
   default     = ""
 }
+
+variable "policy_signing_key_next_id" {
+  description = "Key id of POLICY_SIGNING_KEY_NEXT_PEM. Family devices pin it at enrollment (OK-111)."
+  type        = string
+  default     = "production-2"
+}

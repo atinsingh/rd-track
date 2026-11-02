@@ -4,7 +4,7 @@ import { buildApp, routeTable } from '../src/app';
 import { withScope } from '../src/db/tenant-scope';
 import { resolveFor } from '../src/modules/policy/service';
 import { approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
-import { bucket, enrollDevice as enrollBusinessDevice, login, makeOrg, testEnv, type Client, type Device, type Org, type TestEnv } from './helpers';
+import { bucket, enrollDevice as enrollBusinessDevice, login, makeOrg, newDeviceKey, testEnv, type Client, type Device, type Org, type TestEnv } from './helpers';
 
 /**
  * OK-102: a family's credentials reach only the routes built for families (ADR-0014). Every
@@ -176,7 +176,8 @@ describe('OK-102 Track residue guard', () => {
     const res = await env.app.inject({
       method: 'POST',
       url: '/v1/devices/enroll',
-      payload: { enrollment_code: tok.enrollment_code, device_name: 'Leo PC', os: 'windows', os_version: '11', agent_version: '0.2.0' },
+      // OK-111: a child's device enrols with its own key.
+      payload: { code: tok.enrollment_code, device_name: 'Leo PC', os: 'windows', os_version: '11', agent_version: '0.2.0', device_public_key: newDeviceKey().device_public_key },
     });
     expect(res.statusCode, res.body).toBe(201);
   });

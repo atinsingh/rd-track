@@ -7,8 +7,8 @@ import { decryptSecret, removalCode, removalCounter } from '../src/lib/crypto';
 import { setConsentStatus } from '../src/modules/consent';
 import { revokeDevice } from '../src/modules/devices/service';
 import { containIncident, suspendForMisuse } from '../src/modules/family/removal';
-import { approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
-import { Client, login, testEnv, type TestEnv } from './helpers';
+import { approveBody, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { Client, login, newDeviceKey, testEnv, type TestEnv } from './helpers';
 
 /**
  * OK-163a: removal protection, the server core (PRD FR-7, FR-7b, FR-87; ADR-0016; arch §6.6,
@@ -732,7 +732,9 @@ describe('OK-163a AC3 production enrolment returns the removal secret once (CR1v
     const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ka’s laptop', os: 'windows' } })).body);
     expect((await c.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, fam.children[0]!.id))).status).toBe(200);
     const tok = JSON.parse((await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${open.request_id}/token`, payload: { poll_secret: open.poll_secret } })).body);
-    const body = { enrollment_code: tok.enrollment_code, device_name: 'Ka’s laptop', os: 'windows', os_version: '11', agent_version: '0.2.0' };
+    // OK-111: a child's device enrols with its own key and signs its calls.
+    const { deviceKey, device_public_key } = newDeviceKey();
+    const body = { code: tok.enrollment_code, device_name: 'Ka’s laptop', os: 'windows', os_version: '11', agent_version: '0.2.0', device_public_key };
     const res = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: body });
     expect(res.statusCode, res.body).toBe(201);
     const enrolled = JSON.parse(res.body);
@@ -748,9 +750,8 @@ describe('OK-163a AC3 production enrolment returns the removal secret once (CR1v
     // A used code is 410 link_expired (OK-155 AC3, OK-111 AC3).
     expect(again.statusCode).toBe(410);
     expect(again.body).not.toContain(enrolled.removal_secret.secret_b64);
-    const dev = { authorization: `Device ${enrolled.device_credential}` };
     for (const url of ['/v1/device/family-rules']) {
-      const r = await env.app.inject({ method: 'GET', url, headers: dev });
+      const r = await env.app.inject({ method: 'GET', url, headers: signedHeaders(env, { credential: enrolled.device_credential, deviceKey }, 'GET', url) });
       expect(r.statusCode, url).toBe(200);
       const decoded = Buffer.from(JSON.parse(r.body).payload_b64, 'base64').toString('utf8');
       expect(decoded + r.body).not.toContain(enrolled.removal_secret.secret_b64);

@@ -1,5 +1,5 @@
-import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
-import { DEVICE_ATTESTATION_STATEMENT_VERSION } from '@openkin/contracts';
+import { createHash, generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:crypto';
+import { DEVICE_ATTESTATION_STATEMENT_VERSION, DEVICE_SIGNATURE_HEADER, deviceSignatureBase, deviceSignatureHeader } from '@openkin/contracts';
 import type { Deps } from '../../src/context';
 import { withTx } from '../../src/db/pool';
 import { withScope, withSystemScope } from '../../src/db/tenant-scope';
@@ -165,9 +165,10 @@ export function nextSeq(): number {
   return ++usageSeq;
 }
 
-/** The `POST /v1/devices/enroll` body for an enrollment code (the current contract). */
+/** A family device's `POST /v1/devices/enroll` body (OK-111): the code and a fresh device key. */
 export async function enrollBody(code: string, opts: { name?: string; os?: string } = {}): Promise<Record<string, unknown>> {
-  return { enrollment_code: code, device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos', os_version: '15.6', agent_version: '0.2.0' };
+  const key = generateKeyPairSync('ed25519');
+  return { code, device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos', os_version: '15.6', agent_version: '0.3.0', device_public_key: devicePublicKeyB64(key.publicKey) };
 }
 
 interface AppEnv {
@@ -229,5 +230,64 @@ export function approveBody(deps: Pick<Deps, 'config'>, requestId: string, child
     nonce: linkNonce(deps, requestId),
     ...(childId ? { child_id: childId, attestation: { confirmed: true, statement_version: DEVICE_ATTESTATION_STATEMENT_VERSION } } : {}),
     ...extra,
+  };
+}
+
+/** A device public key as the enrol call carries it: raw Ed25519, base64 (OK-111). */
+export function devicePublicKeyB64(key: KeyObject): string {
+  const der = key.export({ format: 'der', type: 'spki' });
+  return Buffer.from(der.subarray(der.length - 32)).toString('base64');
+}
+
+/**
+ * The headers of a signed device call (OK-111 AC2): the credential and `x-ok-sig` over method,
+ * path, body hash and time. `opts` breaks one part, for the refusal tests.
+ */
+export function signedHeaders(
+  env: { clock: { t: number } },
+  dev: Pick<EnrolledDevice, 'credential' | 'deviceKey'>,
+  method: string,
+  url: string,
+  body?: unknown,
+  opts: { omit?: boolean; key?: KeyObject; skewS?: number; path?: string; method?: string; raw?: string } = {},
+): Record<string, string> {
+  const headers: Record<string, string> = { authorization: `Device ${dev.credential}` };
+  if (opts.omit) return headers;
+  if (opts.raw) return { ...headers, [DEVICE_SIGNATURE_HEADER]: opts.raw };
+  const t = Math.floor(env.clock.t / 1000) + (opts.skewS ?? 0);
+  const raw = body === undefined ? '' : JSON.stringify(body);
+  const base = deviceSignatureBase(opts.method ?? method, opts.path ?? url, createHash('sha256').update(raw).digest('hex'), t);
+  const sig = sign(null, Buffer.from(base), opts.key ?? dev.deviceKey.privateKey).toString('base64');
+  return { ...headers, [DEVICE_SIGNATURE_HEADER]: deviceSignatureHeader(t, sig) };
+}
+
+/**
+ * A child's device enrolled through the real flow (OK-109a link, OK-111 enrol): the same shape
+ * as `enrollDevice`, with the key set the enrolment returned. Its calls must be signed
+ * (`signedHeaders`).
+ */
+export async function connectChildDevice(
+  env: AppEnv & { clock: { t: number } },
+  fam: FamilyFixture,
+  childId: string,
+  opts: { name?: string; os?: 'windows' | 'macos' | 'linux'; fingerprint?: string } = {},
+): Promise<EnrolledDevice> {
+  const link = await linkChild(env, fam, childId, opts);
+  const deviceKey = generateKeyPairSync('ed25519');
+  const res = await env.app.inject({
+    method: 'POST',
+    url: '/v1/devices/enroll',
+    payload: { code: link.enrollmentCode, os: opts.os ?? 'macos', os_version: '15.6', device_public_key: devicePublicKeyB64(deviceKey.publicKey), device_name: opts.name ?? 'Test laptop', agent_version: '0.3.0' },
+  });
+  if (res.statusCode !== 201) throw new Error(`enrol: ${res.statusCode} ${res.body}`);
+  const b = JSON.parse(res.body);
+  return {
+    id: b.device_id,
+    credential: b.device_credential,
+    childId,
+    orgId: b.organization_id,
+    deviceKey,
+    keySet: { keys: b.signing_keys },
+    removalSecret: Buffer.from(b.removal_secret.secret_b64, 'base64'),
   };
 }

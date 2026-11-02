@@ -9,7 +9,7 @@ import { recordConsent, setConsentStatus } from '../src/modules/consent';
 import { issueRemovalSecret } from '../src/modules/family/removal';
 import { MAX_SIGNER_CLOCK_SKEW_MS } from '../src/modules/family/clock';
 import { approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
-import { login, testEnv, type TestEnv } from './helpers';
+import { login, newDeviceKey, testEnv, type TestEnv } from './helpers';
 
 /**
  * Code counsel v1.2 "fix now" (CC-1 to CC-4, server side) and the slice 2g UAT findings
@@ -197,7 +197,8 @@ describe('CC-3 REMOVAL_PROTECTION_DEFAULT applies only when a device is enrolled
     const res = await env.app.inject({
       method: 'POST',
       url: '/v1/devices/enroll',
-      payload: { enrollment_code: tok.enrollment_code, device_name: 'Ka’s laptop', os: 'windows', os_version: '11', agent_version: '0.2.0' },
+      // OK-111: a child's device enrols with its own key.
+      payload: { code: tok.enrollment_code, device_name: 'Ka’s laptop', os: 'windows', os_version: '11', agent_version: '0.2.0', device_public_key: newDeviceKey().device_public_key },
     });
     expect(res.statusCode, res.body).toBe(201);
     const id = JSON.parse(res.body).device_id;

@@ -14,7 +14,7 @@ import { useMe } from '@/lib/me';
 import { useAction, useApi } from '@/lib/useApi';
 import s from './connect.module.css';
 
-const OS_LABEL = { macos: 'macOS', windows: 'Windows', linux: 'Linux' } as const;
+const OS_LABEL = { macos: 'macOS', windows: 'Windows', linux: 'Linux', android: 'Android', ios: 'iOS' } as const;
 
 /** Why a request can't be confirmed (anything but pending), in the person's words. */
 const UNUSABLE: Record<Exclude<LinkRequestView['status'], 'pending'> | 'unknown', MessageKey> = {

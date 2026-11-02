@@ -28,6 +28,7 @@ locals {
     PUBLIC_API_URL                = local.app_url
     PUBLIC_WEB_URL                = local.app_url
     POLICY_SIGNING_KEY_ID         = var.policy_signing_key_id
+    POLICY_SIGNING_KEY_NEXT_ID    = var.policy_signing_key_next_id
     MFA_REQUIRED_FOR_ADMINS       = "true"
     EMAIL_PROVIDER                = "ses"
     EMAIL_FROM                    = var.email_from

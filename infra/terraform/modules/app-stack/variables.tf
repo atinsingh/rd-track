@@ -194,6 +194,11 @@ variable "policy_signing_key_id" {
   type        = string
 }
 
+variable "policy_signing_key_next_id" {
+  description = "POLICY_SIGNING_KEY_NEXT_ID: id of the next key, which family devices pin at enrolment (OK-111)."
+  type        = string
+}
+
 variable "email_from" {
   description = "EMAIL_FROM, e.g. \"Openkin <no-reply@openkin.example>\". Must be on ses_domain."
   type        = string

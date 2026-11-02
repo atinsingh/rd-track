@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { assertDeviceSignature } from './modules/devices/signature';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -19,7 +21,7 @@ import { assertConsent, type ConsentGate } from './modules/consent';
 import { withScope } from './db/tenant-scope';
 import { authRoutes } from './modules/auth/routes';
 import { authenticateDevice, authenticateUser, type CallerOrg } from './modules/auth/service';
-import { matchLocale } from '@openkin/contracts';
+import { DEVICE_SIGNATURE_HEADER, matchLocale } from '@openkin/contracts';
 import { SERVER_DEFAULT_LOCALE, lang } from './i18n';
 import { peopleRoutes } from './modules/people-routes';
 import { authenticatePlatform, platformRoutes } from './modules/platform/routes';
@@ -84,7 +86,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
           level: process.env.LOG_LEVEL ?? 'info',
           // Never log credentials, cookies or bodies (security §9, SCR-11): no request or
           // response body is logged, so a removal code or secret (OK-163a) never is either.
-          redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+          redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-ok-sig"]', 'res.headers["set-cookie"]'],
           ...(opts.logStream ? { stream: opts.logStream } : {}),
         }
       : false,
@@ -140,8 +142,9 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
       if (d === 'revoked') throw new AppError(401, 'device_revoked', 'This device has been revoked');
       if (!d) throw new AppError(401, 'unauthenticated', 'Unknown device credential');
       assertAudience(cfg.audience, d, req.headers['accept-language']);
-      const { orgKind: _k, locale: _l, ...device } = d;
+      const { orgKind: _k, locale: _l, publicKey, ...device } = d;
       req.device = device;
+      req.deviceKey = publicKey;
       narrowScope(d.organizationId);
       if (cfg.vpc && d.orgKind === 'family') await assertConsent(deps.pool, d.organizationId, d.locale, req.headers['accept-language'], vpcMode(cfg.vpc)!);
       return;
@@ -172,6 +175,25 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
     req.user = user;
     narrowScope(u.organizationId);
     if (cfg.vpc && u.orgKind === 'family') await assertConsent(deps.pool, u.organizationId, u.locale, req.headers['accept-language'], vpcMode(cfg.vpc)!);
+  });
+
+  // Device request signatures (OK-111 AC2, NFR-7): the raw body of a device route is hashed as
+  // it arrives (the parsed JSON can't be re-serialised byte for byte), then a device enrolled
+  // with a key must have signed method, path, body hash and time (`x-ok-sig`). Devices without
+  // a key are Track agents and the test fixture's (`enrollDevice`); every family enrolment
+  // through OK-111 stores one.
+  app.addHook('preParsing', async (req, _reply, payload) => {
+    if (req.routeOptions.config.auth !== 'device') return payload;
+    const chunks: Buffer[] = [];
+    for await (const c of payload) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c as string));
+    const raw = Buffer.concat(chunks);
+    req.bodySha256 = createHash('sha256').update(raw).digest('hex');
+    return Readable.from(raw);
+  });
+  app.addHook('preValidation', async (req) => {
+    if (!req.device || !req.deviceKey) return;
+    const h = req.headers[DEVICE_SIGNATURE_HEADER];
+    assertDeviceSignature(deps.now(), req.deviceKey, { method: req.method, url: req.url, header: Array.isArray(h) ? h[0] : h, bodySha256: req.bodySha256 });
   });
 
   // Every call made with an API token is in the audit log under the token, allowed or not.

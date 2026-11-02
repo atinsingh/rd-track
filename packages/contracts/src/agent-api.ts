@@ -4,6 +4,7 @@ import { deviceProtectionReport } from './removal-protection';
 import type { LicenseState } from './plans';
 import type { PolicySettings } from './policy';
 import type { AppLocale } from './locale';
+import type { SigningKeyEntry } from './family-device';
 
 /** Agent ↔ API request/response contracts (system design §5.2). */
 
@@ -13,13 +14,32 @@ const permissionState = z.enum(['granted', 'denied', 'not_required', 'unknown'])
 export const BROWSER_FAMILIES = ['chromium', 'firefox'] as const;
 export type BrowserFamily = (typeof BROWSER_FAMILIES)[number];
 
-export const enrollRequest = z.strictObject({
+/** Every OS a device may enrol with: computers in R1, Android (R2) and iOS (R3) ready (OK-111 AC4). */
+export const DEVICE_OS = ['windows', 'macos', 'linux', 'android', 'ios'] as const;
+export type DeviceOs = (typeof DEVICE_OS)[number];
+
+/** The Track agent's enrolment (business devices; no device key). */
+export const trackEnrollRequest = z.strictObject({
   enrollment_code: z.string().min(6).max(32),
   device_name: z.string().min(1).max(200),
   os: z.enum(['windows', 'macos', 'linux']),
   os_version: z.string().min(1).max(100),
   agent_version: z.string().min(1).max(50),
 });
+/**
+ * A family device's enrolment (OK-111 AC1, architecture §5.3): the code from the link flow and
+ * the device's own Ed25519 public key (raw 32 bytes, base64), which signs every later call.
+ */
+export const familyEnrollRequest = z.strictObject({
+  code: z.string().min(6).max(32),
+  os: z.enum(DEVICE_OS),
+  os_version: z.string().min(1).max(100),
+  device_public_key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+  device_name: z.string().min(1).max(200).optional(),
+  agent_version: z.string().min(1).max(50).optional(),
+});
+/** `POST /v1/devices/enroll`: either shape (additive within v1). */
+export const enrollRequest = z.union([trackEnrollRequest, familyEnrollRequest]);
 export interface EnrollResponse {
   device_id: string;
   user_id: string;
@@ -34,6 +54,11 @@ export interface EnrollResponse {
    * only (never a per-user store); never logged. Absent for a business device.
    */
   removal_secret?: { secret_b64: string; version: number };
+  /**
+   * A family device (OK-111 AC1, REC-4): the signing keys it pins, `current` and `next`, so a
+   * rotation never needs a reinstall. Absent for a business device.
+   */
+  signing_keys?: SigningKeyEntry[];
 }
 
 export const heartbeatRequest = z.strictObject({
@@ -144,7 +169,7 @@ export interface DeviceScheduleTodayResponse {
  */
 export const linkRequestCreate = z.strictObject({
   device_name: z.string().trim().min(1).max(200),
-  os: z.enum(['windows', 'macos', 'linux']),
+  os: z.enum(DEVICE_OS),
   /**
    * OK-109a, OK-110a: `SHA-256(os_machine_id ‖ "openkin-device-v1")`, hex, computed on the
    * device (OK-157). The server stores only an HMAC of it with its pepper and never returns
@@ -190,7 +215,7 @@ export const linkViewQuery = z.object({ n: z.string().min(16).max(200) });
 export interface LinkRequestView {
   request_id: string;
   device_name: string;
-  os: 'windows' | 'macos' | 'linux';
+  os: DeviceOs;
   user_code: string;
   status: LinkRequestStatus;
   expires_at: string;

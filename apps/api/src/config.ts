@@ -27,6 +27,11 @@ export interface Config {
   devicePepper: Buffer;
   /** Ed25519 key that signs policies delivered to agents. */
   policySigningKey: { keyId: string; privateKey: KeyObject; publicKeyB64: string };
+  /**
+   * The next signing key (OK-111 AC1, REC-4): devices pin `current` and `next` at enrolment, so a
+   * rotation (E4 signer service) never needs a reinstall. Required in production.
+   */
+  policySigningKeyNext: { keyId: string; privateKey: KeyObject; publicKeyB64: string };
   mfaRequiredForAdmins: boolean;
   /**
    * Counsel's flag (OK-108 AC5): `seeded` consent records may be created in production only
@@ -83,13 +88,14 @@ function required(name: string, fallback?: string): string {
   return v;
 }
 
-function signingKey(env: Config['env']): Config['policySigningKey'] {
-  const pem = process.env.POLICY_SIGNING_KEY_PEM;
+function signingKey(env: Config['env'], which: 'current' | 'next' = 'current'): Config['policySigningKey'] {
+  const prefix = which === 'current' ? 'POLICY_SIGNING_KEY' : 'POLICY_SIGNING_KEY_NEXT';
+  const pem = process.env[`${prefix}_PEM`];
   let privateKey: KeyObject;
   if (pem) {
     privateKey = createPrivateKey(pem.replace(/\\n/g, '\n'));
   } else if (env === 'production') {
-    throw new Error('POLICY_SIGNING_KEY_PEM is required in production');
+    throw new Error(`${prefix}_PEM is required in production`);
   } else {
     // Development/test: an ephemeral key. Agents pin the key returned at enrollment.
     privateKey = generateKeyPairSync('ed25519').privateKey;
@@ -97,7 +103,7 @@ function signingKey(env: Config['env']): Config['policySigningKey'] {
   const raw = createPublicKey(privateKey).export({ format: 'der', type: 'spki' });
   // The last 32 bytes of an Ed25519 SPKI DER are the raw public key.
   const publicKeyB64 = Buffer.from(raw.subarray(raw.length - 32)).toString('base64');
-  return { keyId: process.env.POLICY_SIGNING_KEY_ID ?? 'dev-1', privateKey, publicKeyB64 };
+  return { keyId: process.env[`${prefix}_ID`] ?? (which === 'current' ? 'dev-1' : 'dev-2'), privateKey, publicKeyB64 };
 }
 
 function devicePepper(env: Config['env']): Buffer {
@@ -133,6 +139,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     appEncryptionKey,
     devicePepper: devicePepper(env),
     policySigningKey: signingKey(env),
+    policySigningKeyNext: signingKey(env, 'next'),
     mfaRequiredForAdmins: (process.env.MFA_REQUIRED_FOR_ADMINS ?? 'true') !== 'false',
     seededConsentAllowed: process.env.SEEDED_CONSENT_ALLOWED === 'true',
     syncHoldMs: Math.min(Number(process.env.SYNC_HOLD_MS ?? 25_000), 25_000),

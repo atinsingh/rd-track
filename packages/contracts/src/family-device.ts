@@ -30,6 +30,35 @@ export { REGISTRABLE_DOMAIN };
 
 const iso = z.iso.datetime({ offset: true });
 
+/**
+ * Device request signatures (OK-111 AC2, NFR-7; architecture §5.1 auth mode `device`): every
+ * `/v1/device/*` call of a device enrolled with a key carries
+ * `x-ok-sig: t=<unix seconds>,s=<base64 Ed25519 signature>` over `deviceSignatureBase`. The
+ * server accepts `t` within ±300 s of its clock. The agent's signer is OK-157 / OK-115b.
+ */
+export const DEVICE_SIGNATURE_HEADER = 'x-ok-sig';
+export const DEVICE_SIGNATURE_MAX_SKEW_S = 300;
+/** The exact bytes signed: domain tag, method, path with query, hex SHA-256 of the raw body (of '' when none), time. */
+export function deviceSignatureBase(method: string, pathWithQuery: string, bodySha256Hex: string, t: number): string {
+  return `openkin-device-sig-v1\n${method.toUpperCase()}\n${pathWithQuery}\n${bodySha256Hex}\n${t}`;
+}
+export function deviceSignatureHeader(t: number, signatureB64: string): string {
+  return `t=${t},s=${signatureB64}`;
+}
+/** `t=…,s=…`, or null when malformed. */
+export function parseDeviceSignatureHeader(h: string | undefined): { t: number; s: string } | null {
+  const m = /^t=(\d{1,12}),s=([A-Za-z0-9+/]{86}==)$/.exec(h ?? '');
+  return m ? { t: Number(m[1]), s: m[2]! } : null;
+}
+
+/** The signing keys a device pins at enrolment (OK-111 AC1, REC-4): the current key and the next. */
+export interface SigningKeyEntry {
+  key_id: string;
+  /** Raw Ed25519 public key, base64 (32 bytes). */
+  public_key: string;
+  status: 'current' | 'next';
+}
+
 /** The minor version of `family-rules.v1` this server signs (F6). */
 export const FAMILY_RULES_V1_MINOR = 0;
 const localDate = z.iso.date();
