@@ -12,8 +12,13 @@ import { normalizeDomain } from './targets';
  * `agent/crates/rd-agent-core/tests/fixtures/device-request.v1.json`.
  */
 
-/** The minor of `device-request.v1` this server reads. */
-export const DEVICE_REQUEST_V1_MINOR = 0;
+/**
+ * The minor of `device-request.v1` this server reads. Minor 1 (Batch 2 review fixes, D2 and D3):
+ * the optional `client_request_id` and `local_date`, so the device's offline queue can replay.
+ */
+export const DEVICE_REQUEST_V1_MINOR = 1;
+/** How long a `client_request_id` de-duplicates: the offline queue's own lifetime (FR-56). */
+export const CLIENT_REQUEST_ID_DAYS = 7;
 
 /** Every kind a request can have (FR-34): this server takes `more_time` and `unblock_site` so far. */
 export const REQUEST_KINDS = ['more_time', 'unblock_site', 'unblock_app', 'rule_change', 'removal'] as const;
@@ -44,6 +49,16 @@ const common = {
   schema: z.literal('device-request.v1'),
   minor: z.int().min(0).default(0),
   note: requestNote.optional(),
+  /**
+   * D2 (CR1b-6): a UUID the device makes once per ask and keeps on every retry. A repeat from the
+   * same device within 7 days answers the original 201 (same request id) and stores nothing.
+   */
+  client_request_id: z.uuid().optional(),
+  /**
+   * D3 (CR1b-6): the child's local date when they asked. A `more_time` from a local day before the
+   * child's today is 422 `request_stale` (an approval would credit the wrong day). Absent: today.
+   */
+  local_date: z.iso.date().optional(),
 };
 
 export const moreTimeRequestV1 = z.strictObject({

@@ -57,11 +57,15 @@ export const heartbeatV1 = z.strictObject({
   protection: deviceProtectionReport.optional(),
   /**
    * The device clock minus the server's time, in seconds, as the agent measures it from
-   * `server_time` (OK-115b); sent only when over 5 minutes. Stored as the device's clock skew.
+   * `server_time` (OK-115b); sent only when over 5 minutes. Stored as the device's clock skew,
+   * clamped to ±365 days (D4, CR1b-3): a child's absurd clock is recorded, never refused.
    */
-  clock_skew_s: z.number().finite().min(-1e9).max(1e9).optional(),
+  clock_skew_s: z.number().finite().optional(),
 });
 export type HeartbeatV1 = z.infer<typeof heartbeatV1>;
+
+/** The clock skew a device row stores, at most (D4): ±365 days, in seconds. */
+export const CLOCK_SKEW_STORED_MAX_S = 365 * 86_400;
 
 /** The 200 answer to a `heartbeat.v1` (clients ignore fields they don't know). */
 export const heartbeatV1Response = z.object({

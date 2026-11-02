@@ -12,10 +12,11 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use rd_agent_core::api::{
-    DeviceRequestCreated, DeviceRequestList, DeviceRequestV1, FamilyHeartbeat, HeartbeatResponse,
-    RequestDecision, RequestItem,
+    DeviceRequestCreated, DeviceRequestKind, DeviceRequestList, DeviceRequestV1,
+    FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat, HeartbeatResponse,
+    LinkRequestCreate, LinkRequestCreated, Os, RequestDecision, RequestItem,
 };
-use rd_agent_core::contract::{chars, check, has_control, ContractError, Validate};
+use rd_agent_core::contract::{chars, check, has_control, is_iso_date, ContractError, Validate};
 use rd_agent_core::family_rules::{
     FamilyRulesDocument, FamilyRulesStore, KeySet, MemoryFloor, SignedEnvelope,
 };
@@ -91,13 +92,153 @@ impl Validate for RequestAnswerBody {
     }
 }
 
+/// `device-request.v1` as the contract reads it since minor 1 (Batch 2 review fixes, D2 and D3):
+/// the agent's [`DeviceRequestV1`] plus `client_request_id` and `local_date`. Kept here until the
+/// agent's own type carries both fields; its checks are the agent type's plus the two new ones.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceRequestBody {
+    schema: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    minor: Option<u32>,
+    kind: DeviceRequestKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+    /// D2: a UUID per ask, kept on every retry of the offline queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_request_id: Option<String>,
+    /// D3: the child's local date when asked (`YYYY-MM-DD`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    local_date: Option<String>,
+}
+
+impl Validate for DeviceRequestBody {
+    fn validate(&self) -> Result<(), ContractError> {
+        DeviceRequestV1 {
+            schema: self.schema.clone(),
+            minor: self.minor,
+            kind: self.kind,
+            minutes: self.minutes,
+            target: self.target.clone(),
+            note: self.note.clone(),
+        }
+        .validate()?;
+        if let Some(id) = &self.client_request_id {
+            check(
+                id.len() == 36 && uuid::Uuid::parse_str(id).is_ok(),
+                "client_request_id",
+                "a UUID",
+            )?;
+        }
+        if let Some(d) = &self.local_date {
+            check(is_iso_date(d), "local_date", "YYYY-MM-DD, a real date")?;
+        }
+        Ok(())
+    }
+}
+
+/// `POST /v1/devices/link-requests` as the server reads it (zod `linkRequestCreate`, strict).
+/// The agent sends [`LinkRequestCreate`]; a test below checks the two agree.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct LinkRequestBody {
+    device_name: String,
+    os: Os,
+    #[serde(default)]
+    install_fingerprint: Option<String>,
+}
+
+impl Validate for LinkRequestBody {
+    fn validate(&self) -> Result<(), ContractError> {
+        let name = self.device_name.trim();
+        check(
+            !name.is_empty() && chars(name) <= 200,
+            "device_name",
+            "1 to 200 characters",
+        )?;
+        if let Some(f) = &self.install_fingerprint {
+            check(
+                f.len() == 64
+                    && f.bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                "install_fingerprint",
+                "64 lower-case hex digits",
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// `POST /v1/devices/enroll` of a family device as the server reads it (zod
+/// `familyEnrollRequest`, strict). The agent sends [`FamilyEnrollRequest`].
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct FamilyEnrollBody {
+    code: String,
+    os: Os,
+    os_version: String,
+    device_public_key: String,
+    #[serde(default)]
+    device_name: Option<String>,
+    #[serde(default)]
+    agent_version: Option<String>,
+}
+
+impl Validate for FamilyEnrollBody {
+    fn validate(&self) -> Result<(), ContractError> {
+        check(
+            (6..=32).contains(&chars(&self.code)),
+            "code",
+            "6 to 32 characters",
+        )?;
+        check(
+            (1..=100).contains(&chars(&self.os_version)),
+            "os_version",
+            "1 to 100 characters",
+        )?;
+        let k = self.device_public_key.as_bytes();
+        check(
+            k.len() == 44
+                && k[43] == b'='
+                && k[..43]
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || *b == b'+' || *b == b'/'),
+            "device_public_key",
+            "32 bytes of standard base64",
+        )?;
+        if let Some(n) = &self.device_name {
+            check(
+                (1..=200).contains(&chars(n)),
+                "device_name",
+                "1 to 200 characters",
+            )?;
+        }
+        if let Some(v) = &self.agent_version {
+            check(
+                (1..=50).contains(&chars(v)),
+                "agent_version",
+                "1 to 50 characters",
+            )?;
+        }
+        Ok(())
+    }
+}
+
 /// The Rust type registered for a request contract. `None`: no Rust type for this name.
 fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
     Some(match rust {
         "heartbeat.v1" => strict::<FamilyHeartbeat>(body),
-        "device-request.v1" => strict::<DeviceRequestV1>(body),
+        "device-request.v1" => strict::<DeviceRequestBody>(body),
         "usage.v1" => strict::<UsageV1>(body),
         "request-answer.v1" => strict::<RequestAnswerBody>(body),
+        "link-request.create" => strict::<LinkRequestBody>(body),
+        "enroll.family" => strict::<FamilyEnrollBody>(body),
         // A server answer the agent reads (OK-160): unknown fields ignored, then validated.
         "device-request-list.v1" => strict::<DeviceRequestList>(body),
         _ => return None,
@@ -112,6 +253,8 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "usage.v1.response" => lenient::<UsageResponse>(body),
         "request-answer.v1.response" => lenient::<RequestItem>(body),
         "device-request-list.v1" => lenient::<DeviceRequestList>(body),
+        "link-request.create.response" => lenient::<LinkRequestCreated>(body),
+        "enroll.family.response" => lenient::<FamilyEnrollResponse>(body),
         _ => return None,
     })
 }
@@ -126,8 +269,10 @@ fn round_trip(rust: &str, body: &Value) {
     }
     match rust {
         "heartbeat.v1" => rt::<FamilyHeartbeat>(body),
-        "device-request.v1" => rt::<DeviceRequestV1>(body),
+        "device-request.v1" => rt::<DeviceRequestBody>(body),
         "usage.v1" => rt::<UsageV1>(body),
+        "link-request.create" => rt::<LinkRequestCreate>(body),
+        "enroll.family" => rt::<FamilyEnrollRequest>(body),
         _ => {}
     }
 }
@@ -288,5 +433,30 @@ fn what_the_agent_builds_is_what_the_contract_takes() {
     let teen: UsageV1 = serde_json::from_value(f["valid"][1]["body"].clone()).unwrap();
     for d in &teen.days {
         assert!(d.apps.is_none() && d.sites.is_none() && d.videos.is_none());
+    }
+}
+
+#[test]
+fn what_the_agent_sends_to_link_and_enrol_is_what_the_contract_takes() {
+    // The agent's own request types, read from each valid body and sent back out, are still
+    // accepted by the strict contract types (no field renamed or dropped on the way).
+    for (fixture, rust) in [
+        ("link-request.v1.json", "link-request.create"),
+        ("enroll.v1.json", "enroll.family"),
+    ] {
+        let f = read(&dir().join(fixture));
+        for v in f["valid"].as_array().unwrap() {
+            let sent = match rust {
+                "link-request.create" => serde_json::to_value(
+                    serde_json::from_value::<LinkRequestCreate>(v["body"].clone()).unwrap(),
+                ),
+                _ => serde_json::to_value(
+                    serde_json::from_value::<FamilyEnrollRequest>(v["body"].clone()).unwrap(),
+                ),
+            }
+            .unwrap();
+            let r = check_case(rust, &sent).unwrap();
+            assert!(r.is_ok(), "{fixture} / {}: {r:?}", v["name"]);
+        }
     }
 }

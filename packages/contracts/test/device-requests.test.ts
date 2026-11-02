@@ -40,7 +40,7 @@ describe('device-request.v1 (OK-122)', () => {
     expect(MORE_TIME_MINUTES).toEqual([15, 30, 60]);
     expect(REQUEST_NOTE_MAX).toBe(140);
     expect(REQUESTS_PER_CHILD_DAY).toBe(10);
-    expect(DEVICE_REQUEST_V1_MINOR).toBe(0);
+    expect(DEVICE_REQUEST_V1_MINOR).toBe(1);
     // Every kind the store knows (FR-34), so OK-163b and FR-35b add only to the contract.
     expect(REQUEST_KINDS).toEqual(['more_time', 'unblock_site', 'unblock_app', 'rule_change', 'removal']);
     // "Talk about it" keeps a request open as `talking` (FR-36, OK-123).

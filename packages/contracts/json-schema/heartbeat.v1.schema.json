@@ -141,9 +141,7 @@
       "additionalProperties": false
     },
     "clock_skew_s": {
-      "type": "number",
-      "minimum": -1000000000,
-      "maximum": 1000000000
+      "type": "number"
     }
   },
   "required": [

@@ -183,8 +183,15 @@ export const USAGE_LIMITS = { days: 9, apps: 300, sites: 500, videos: 100, block
 export const NEVER_COLLECTED_KEYS = ['url', 'content', 'message', 'keystrokes'] as const;
 
 const category = z.enum(PRODUCT_CATEGORIES);
-/** Minutes in a day, clamped to 1,440 (a 25-hour fall-back day is still at most a whole day; F5). */
-const minutes = z.preprocess((v) => (typeof v === 'number' && Number.isInteger(v) && v > 1440 ? 1440 : v), z.int().min(0).max(1440));
+/**
+ * Minutes in a day, clamped to 1,440 (a 25-hour fall-back day is still at most a whole day; F5).
+ * A transform, not a preprocess: the exported JSON Schema then says what a sender may write (any
+ * whole number ≥ 0), not the clamped value (CR1b-8, found by the Ajv check).
+ */
+const minutes = z
+  .int()
+  .min(0)
+  .transform((v) => Math.min(v, 1440));
 
 /** Characters a title never keeps: C0/C1 controls and bidi overrides/isolates (counsel F5). */
 const TITLE_STRIP = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
