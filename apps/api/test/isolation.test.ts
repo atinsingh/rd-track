@@ -34,8 +34,8 @@ const BODIES: Record<string, unknown> = {
 
 beforeAll(async () => {
   env = await testEnv();
-  a = await makeFamily(env.deps, { name: 'The Alpha family', parents: ['Ana'], children: [{ name: 'Maya', birthYear: 2014, birthMonth: 5 }] });
-  b = await makeFamily(env.deps, { name: 'The Beta family', parents: ['Bea'], children: [{ name: 'Bo', birthYear: 2016, birthMonth: 1 }] });
+  a = await makeFamily(env.deps, { name: 'The Alpha family', parents: ['Ana'], consent: 'verified', children: [{ name: 'Maya', birthYear: 2014, birthMonth: 5 }] });
+  b = await makeFamily(env.deps, { name: 'The Beta family', parents: ['Bea'], consent: 'verified', children: [{ name: 'Bo', birthYear: 2016, birthMonth: 1 }] });
   ana = await login(env.app, a.parents[0]!.email, a.parents[0]!.password);
   const bea = await login(env.app, b.parents[0]!.email, b.parents[0]!.password);
   ids['children/:id'] = b.children[0]!.id;

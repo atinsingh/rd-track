@@ -35,6 +35,8 @@ beforeAll(async () => {
   parentId = me.user.id;
   // The family lives in Toronto.
   await env.sys.query(`UPDATE users SET timezone = 'America/Toronto' WHERE id = $1`, [parentId]);
+  // OK-108: devices connect only once a parent's consent is verified (the methods are E3).
+  await env.sys.query(`INSERT INTO consent_records (organization_id, parent_id, method, status, verified_at) VALUES ($1, $2, 'seeded', 'verified', now())`, [familyId, parentId]);
 });
 
 /** The family's audit log, newest first (the audit-events route is a business route, OK-102). */

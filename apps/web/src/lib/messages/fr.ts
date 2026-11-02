@@ -3024,6 +3024,7 @@ export const fr: Record<MessageKey, string> = {
   'fam.connect.noDownloads': 'Les programmes d’installation ne sont pas encore publiés.',
   'fam.connect.childSees': 'Une fois connectée, l’application montre à votre enfant ce que vous pouvez voir et les règles qui s’appliquent.',
   'fam.connect.phones': 'Les téléphones et tablettes viendront plus tard. Pour l’instant, les ordinateurs Windows ou macOS.',
+  'fam.consent.required': 'Nous n’avons pas pu confirmer que vous êtes le parent de {child}. Aucun appareil ne peut se connecter tant que ce n’est pas fait',
   'fam.connect.noChildren': 'Ajoutez d’abord un enfant',
   'fam.connect.noChildrenBody': 'Chaque ordinateur appartient à un enfant : ajoutez votre enfant avant de connecter son ordinateur.',
   'fam.pick.eyebrow': 'Famille · Connecter un ordinateur',

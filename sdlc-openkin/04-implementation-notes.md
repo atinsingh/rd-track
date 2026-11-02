@@ -320,3 +320,42 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 8. **Fixtures:** `test/fixtures` `makeFamily` / `enrollDevice`. `makeFamily({consent})` inserts into `consent_records`, which OK-108 creates (until then the option fails).
 9. **Ops before any deploy:** the worker's `DATABASE_URL` must be the `rd_system` role and the API needs `SYSTEM_DATABASE_URL` (rd_system, used only by the registered legacy reasons); `db-role.mjs` now creates the three roles and makes the owner a member of `rd_system`. Terraform secrets were not changed in this batch.
 10. **Legacy exceptions to retire:** `legacy.platform_console` and `legacy.deployment_key` system-scope reasons (E3/E4, OK-404); `LEGACY_TABLES` in the migration lint (OK-109a, OK-155, OK-404).
+
+---
+
+# Batch 1b (implementer 2): OK-108, OK-112, OK-113, OK-115a, OK-116a, OK-116b, OK-119, OK-120 and the Batch 1 exit test
+
+Same rules as Batch 1a: tests first, run red, minimal code to green, then refactor; real local
+PostgreSQL 16, no DB mocks. **Baseline before Batch 1b:** API 254 tests (40 files), contracts 55,
+web 33, Rust `rd-agent-core` 170.
+
+---
+
+## OK-108 — Consent gate and seeded consent record
+
+**Tests added (written first)** — `apps/api/test/consent.test.ts`
+- "the [VPC] routes are every device route a family reaches, and link approval" (route table: every `/v1/device/*` route with audience `family`/`shared` must carry `config.vpc`; link approval and heartbeat are marked). This is the DoD's "CI test enumerates every [VPC] route".
+- AC1/AC3 "refuses every [VPC] route with 403 consent_required and stores nothing" — one run each for no record, `pending`, `rejected`, `revoked`; calls every marked route (device credential from `enrollDevice`, the parent for link approval), asserts `consent_gate_refusals_total` grew by the route count and 0 rows in the usage tables, `policy_receipts`, device heartbeat columns and link approvals.
+- AC2 "lets the same calls through" (heartbeat 200, family-rules 200, link approval 200); "leaves business organizations alone".
+- AC4 "`GET /v1/family` returns the consent status and the methods of the family's jurisdictions"; "says none when the family has no consent record".
+- AC5 "`assertConsentMethodAllowed`: seeded refused in production unless counsel's flag; allowed in dev/test"; "recordConsent refuses a seeded record in production and stores nothing".
+- AC6 "records consent.recorded and consent.status_changed with actor, method and status only".
+- AC7 "carries consent_required and a catalogue key, in EN and FR" (`details.message_key = error.consent_required`, message in the caller's language).
+
+**Red → green.** Red: the file failed to import `src/modules/consent` (13 tests). After the gate: 4 HEAD twins of GET routes answered with no body (the test now skips Fastify's automatic `HEAD` routes) and 6 existing tests failed because their families had no consent (below). Green: **267 passed (41 files)**.
+
+**Decisions**
+- Migration **042**: `consent_records` (architecture §4.3 columns; `stripe_payment_intent_id` only as a `pi_…` reference, never card data; `CHECK verified ⇒ verified_at`). It is the first **keep-list** table (`KEEP_LIST = ['consent_records']`): FORCE RLS, `organization_id NOT NULL`, **no foreign key at all** (no cascade can delete it); the trigger `family_assert_same_org` checks at insert that `parent_id` is an admin of the same organization. `rd_app`/`rd_platform` have no DELETE.
+- `src/modules/consent`: `recordConsent`, `setConsentStatus` (audit `consent.recorded` / `consent.status_changed`, metadata `{method, status}` only), `consentStatus` (`verified` if any record is, else the latest, else `none`), `consentMethods` (union of `jurisdiction_rules.vpc_methods` over the children's jurisdictions; `ZZ` with no child), `assertConsentMethodAllowed` and `assertConsent`.
+- The gate is a route flag `config.vpc` checked in `app.ts`'s auth hook **after** authentication and the audience gate and before the handler, only for `family` organizations (business devices and the Track link flow are unchanged). Marked now: `POST /v1/devices/link-requests/:id/approve`, `POST /v1/device/heartbeat`, `GET /v1/device/family-rules`; OK-113 and OK-116a mark `sync` and `usage`. `routeTable()` exposes `vpc`.
+- `config.seededConsentAllowed` (`SEEDED_CONSENT_ALLOWED=true`, counsel's flag).
+- `GET /v1/family` (audience `family`): `FamilyHeaderDTO {name, parents:[{name}], children:[{id, display_name}], consent:{status, methods}}`; `platforms` from `config_flags` waits for that table (E3).
+- Catalogue: server `error.consent_required` EN/FR; web `fam.consent.required` EN/FR with the board's wording and a `{child}` placeholder (rendered by OK-146).
+
+**Deviations:** the 403 message from the server is generic ("…you're the parent…"): a device call has no child name to put in it; the web renders the named board string from its own key. The metric is unlabelled (`consent_gate_refusals_total`).
+
+**Existing tests changed (deliberately; the gate is new behaviour)**
+- `audiences.test.ts`, `tenancy.test.ts`, `isolation.test.ts`: their fixture families are created with `consent: 'verified'` (their device and link-approval calls are about audiences and isolation, not consent).
+- `family.test.ts`: `beforeAll` inserts a verified `seeded` consent record for the signed-up family.
+- `migration-lint.test.ts`: `KEEP_LIST` is now `['consent_records']` (was asserted empty "until OK-161").
+- Snapshot `route-audiences.json`: `GET /v1/family` (family: allowed; business: `not_family`).

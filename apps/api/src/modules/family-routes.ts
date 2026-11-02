@@ -17,6 +17,7 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   const user = { config: { auth: 'user' as const } };
   const id = (req: FastifyRequest<{ Params: { id: string } }>) => parse(z.object({ id: z.string().max(64) }), req.params).id;
 
+  app.get('/v1/family', user, async (req) => f.familyHeader(pool, userOf(req)));
   app.get('/v1/family/children', user, async (req) => ({ items: await f.listChildren(deps, pool, userOf(req)) }));
   app.post('/v1/family/children', user, async (req, reply) => {
     const body = parse(childCreate, req.body);
@@ -50,5 +51,5 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   );
 
   // The child's computer: its rules, signed like its policy. 404 for anyone but a child.
-  app.get('/v1/device/family-rules', { config: { auth: 'device' } }, async (req) => f.signedRulesForDevice(deps, pool, deviceOf(req)));
+  app.get('/v1/device/family-rules', { config: { auth: 'device', vpc: true } }, async (req) => f.signedRulesForDevice(deps, pool, deviceOf(req)));
 }

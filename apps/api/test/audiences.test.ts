@@ -20,7 +20,7 @@ let bizDevice: Device;
 
 beforeAll(async () => {
   env = await testEnv();
-  fam = await makeFamily(env.deps, { name: 'The Moreno family', parents: ['Ana'], children: [{ name: 'Maya', birthYear: 2014, birthMonth: 5, jurisdiction: 'CA-QC' }] });
+  fam = await makeFamily(env.deps, { name: 'The Moreno family', parents: ['Ana'], consent: 'verified', children: [{ name: 'Maya', birthYear: 2014, birthMonth: 5, jurisdiction: 'CA-QC' }] });
   ana = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
   famDevice = await enrollDevice(env.deps, { id: fam.children[0]!.id });
   biz = await makeOrg(env, 'aud-biz');

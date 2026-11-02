@@ -20,6 +20,11 @@ declare module 'fastify' {
     allowWithoutMfa?: boolean;
     /** Who the route is for; the API refuses to start if a route has none (OK-102). */
     audience?: Audience;
+    /**
+     * [VPC] (OK-108): for a family organization, refused with 403 `consent_required` unless a
+     * consent record is `verified`. Checked after authentication, before the handler.
+     */
+    vpc?: boolean;
   }
   interface FastifyRequest {
     user?: UserActor;

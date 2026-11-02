@@ -228,6 +228,7 @@ export const en = {
   'family.routine.bedtime': 'Bedtime',
   'family.never.contacts': 'Your contacts, photos or files.',
   'error.not_available': 'This isn’t available for families.',
+  'error.consent_required': 'We couldn’t confirm you’re the parent. No device can connect until we do.',
   'error.protected_resource': 'This is a help line. Openkin keeps help lines open for every child.',
   'notify.family.new_request.title': 'There’s a new request in Openkin',
   'notify.family.new_request.body': 'Open Openkin to see it and answer.',

@@ -228,6 +228,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'family.routine.bedtime': 'Coucher',
   'family.never.contacts': 'Tes contacts, tes photos ou tes fichiers.',
   'error.not_available': 'Cette fonction n’est pas offerte aux familles.',
+  'error.consent_required': 'Nous n’avons pas pu confirmer que vous êtes le parent. Aucun appareil ne peut se connecter tant que ce n’est pas fait.',
   'error.protected_resource': 'C’est une ligne d’aide. Openkin garde les lignes d’aide ouvertes pour tous les enfants.',
   'notify.family.new_request.title': 'Il y a une nouvelle demande dans Openkin',
   'notify.family.new_request.body': 'Ouvrez Openkin pour la consulter et y répondre.',

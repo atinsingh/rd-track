@@ -15,6 +15,7 @@ import {
   type ChildDTO,
   type ChildTodayDTO,
   type ChildTransparencyDTO,
+  type FamilyHeaderDTO,
   type FamilyRules,
   type FamilyRulesDTO,
   type FamilyRulesResponse,
@@ -35,6 +36,7 @@ import { signEd25519 } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
+import { consentMethods, consentStatus } from '../consent';
 import { erasePerson } from '../lifecycle/person';
 import { endAccess } from '../org/service';
 
@@ -200,6 +202,24 @@ export async function removeChild(deps: Deps, q: Queryable, actor: UserActor, id
   await q.query('DELETE FROM child_profiles WHERE user_id = $1', [id]);
   await audit(q, { organizationId: actor.organizationId, actor, action: 'family.child_removed', targetType: 'user', targetId: id, targetUserId: id, requestId });
   return { removed: true };
+}
+
+/** `GET /v1/family` (architecture §5.2): the family header, with its consent state (OK-108 AC4). */
+export async function familyHeader(q: Queryable, actor: UserActor): Promise<FamilyHeaderDTO> {
+  await assertFamily(q, actor);
+  const org = await one<{ name: string }>(q, 'SELECT name FROM organizations WHERE id = $1', [actor.organizationId]);
+  const parents = await many<{ name: string }>(
+    q,
+    `SELECT display_name AS name FROM users WHERE organization_id = $1 AND org_role IN ('org_admin', 'super_admin') AND status = 'active' ORDER BY created_at, id`,
+    [actor.organizationId],
+  );
+  const children = await many<{ id: string; display_name: string }>(q, `${CHILD_SELECT} ORDER BY c.created_at, u.display_name`, [actor.organizationId]);
+  return {
+    name: org!.name,
+    parents,
+    children: children.map((c) => ({ id: c.id, display_name: c.display_name })),
+    consent: { status: await consentStatus(q, actor.organizationId), methods: await consentMethods(q, actor.organizationId) },
+  };
 }
 
 // ───────────── rules ─────────────

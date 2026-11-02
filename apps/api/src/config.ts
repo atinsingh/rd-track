@@ -17,6 +17,11 @@ export interface Config {
   /** Ed25519 key that signs policies delivered to agents. */
   policySigningKey: { keyId: string; privateKey: KeyObject; publicKeyB64: string };
   mfaRequiredForAdmins: boolean;
+  /**
+   * Counsel's flag (OK-108 AC5): `seeded` consent records may be created in production only
+   * when this is on. Development, test and staging (the seed, fixtures) may always.
+   */
+  seededConsentAllowed: boolean;
   sessionTtlHours: number;
   cookieSecure: boolean;
   /** Login / MFA attempts per IP per minute. */
@@ -88,6 +93,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     appEncryptionKey,
     policySigningKey: signingKey(env),
     mfaRequiredForAdmins: (process.env.MFA_REQUIRED_FOR_ADMINS ?? 'true') !== 'false',
+    seededConsentAllowed: process.env.SEEDED_CONSENT_ALLOWED === 'true',
     sessionTtlHours: Number(process.env.SESSION_TTL_HOURS ?? 12),
     cookieSecure: env === 'production',
     authRateLimitPerMinute: Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE ?? 10),

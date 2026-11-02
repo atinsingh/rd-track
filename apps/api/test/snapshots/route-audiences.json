@@ -221,6 +221,12 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/family": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/family/children": {
   "audience": "family",
   "auth": "user",

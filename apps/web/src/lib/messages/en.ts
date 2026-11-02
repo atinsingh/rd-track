@@ -3022,6 +3022,7 @@ export const en = {
   'fam.connect.noDownloads': 'The installers aren’t published yet.',
   'fam.connect.childSees': 'Once it’s connected, the app shows your child what you can see and the rules that apply.',
   'fam.connect.phones': 'Phones and tablets come later. For now, computers with Windows or macOS.',
+  'fam.consent.required': 'We couldn’t confirm you’re {child}’s parent. No device can connect until we do',
   'fam.connect.noChildren': 'Add a child first',
   'fam.connect.noChildrenBody': 'Each computer belongs to one child, so add your child before connecting their computer.',
   'fam.pick.eyebrow': 'Family · Connect a computer',

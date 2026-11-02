@@ -217,6 +217,15 @@ export interface ChildDTO {
   created_at: string;
 }
 
+/** `GET /v1/family` (OK-108 AC4): the family header. Parents by name only. */
+export interface FamilyHeaderDTO {
+  name: string;
+  parents: { name: string }[];
+  children: { id: string; display_name: string }[];
+  /** `none` until a parent starts consent; devices connect only when `verified` (FR-79). */
+  consent: { status: 'none' | 'pending' | 'verified' | 'rejected' | 'revoked'; methods: string[] };
+}
+
 /** A help line or health site that stays open and private for the family's children (FR-77). */
 export interface ProtectedResourceDTO {
   /** In the reader's language. */

@@ -31,9 +31,10 @@ export const GLOBAL_TABLES: readonly { name: string; app: 'select' | 'none' }[] 
 
 /**
  * Records that must outlive a child's erasure (OK-161, RC-7): FORCE RLS and organization_id,
- * but no foreign key to child_profiles or devices and no cascade. OK-161 fills it.
+ * but no foreign key to child_profiles or devices and no cascade. OK-108 adds consent_records;
+ * OK-161 adds the rest.
  */
-export const KEEP_LIST: readonly string[] = [];
+export const KEEP_LIST: readonly string[] = ['consent_records'];
 
 /**
  * Track tables that existed before E1 (migrations 001–030) and predate the composite-key rule.

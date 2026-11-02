@@ -65,7 +65,7 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     const { id } = parse(linkId, req.params);
     return withTx(pool, (tx) => viewLinkRequest(deps, tx, userOf(req), id));
   });
-  app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
+  app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user', audience: 'shared', vpc: true } }, async (req) => {
     const a = userOf(req);
     const { id } = parse(linkId, req.params);
     const body = parse(linkApprove, req.body ?? {});
@@ -85,7 +85,7 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
-  app.post('/v1/device/heartbeat', { config: { auth: 'device', audience: 'shared' } }, async (req) => {
+  app.post('/v1/device/heartbeat', { config: { auth: 'device', audience: 'shared', vpc: true } }, async (req) => {
     const body = parse(heartbeatRequest, req.body);
     return withTx(pool, (tx) => heartbeat(deps, tx, deviceOf(req), body));
   });

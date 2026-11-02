@@ -15,6 +15,7 @@ import { lifecycleRoutes } from './modules/lifecycle-routes';
 import { familyRoutes } from './modules/family-routes';
 import { brandingRoutes } from './modules/branding-routes';
 import { audit } from './modules/audit/service';
+import { assertConsent } from './modules/consent';
 import { withScope } from './db/tenant-scope';
 import { authRoutes } from './modules/auth/routes';
 import { authenticateDevice, authenticateUser, type CallerOrg } from './modules/auth/service';
@@ -32,17 +33,19 @@ export interface RouteEntry {
   url: string;
   auth: string | undefined;
   audience: Audience | undefined;
+  /** A [VPC] route: gated on verified parental consent for families (OK-108). */
+  vpc: boolean;
 }
 interface Registered {
   method: string;
   url: string;
-  opts: { config?: { auth?: string; audience?: Audience } };
+  opts: { config?: { auth?: string; audience?: Audience; vpc?: boolean } };
 }
 const routeTables = new WeakMap<FastifyInstance, Registered[]>();
 
 /** Every route the app registered, one entry per method (isolation and audience tests). */
 export function routeTable(app: FastifyInstance): RouteEntry[] {
-  return (routeTables.get(app) ?? []).map((r) => ({ method: r.method, url: r.url, auth: r.opts.config?.auth, audience: r.opts.config?.audience }));
+  return (routeTables.get(app) ?? []).map((r) => ({ method: r.method, url: r.url, auth: r.opts.config?.auth, audience: r.opts.config?.audience, vpc: r.opts.config?.vpc === true }));
 }
 
 /** The refusal a family credential gets on a route outside its audience (OK-102 AC6). */
@@ -132,6 +135,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
       const { orgKind: _k, locale: _l, ...device } = d;
       req.device = device;
       narrowScope(d.organizationId);
+      if (cfg.vpc && d.orgKind === 'family') await assertConsent(deps.pool, d.organizationId, d.locale, req.headers['accept-language']);
       return;
     }
 
@@ -159,6 +163,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
     const { orgKind: _k, locale: _l, ...user } = u;
     req.user = user;
     narrowScope(u.organizationId);
+    if (cfg.vpc && u.orgKind === 'family') await assertConsent(deps.pool, u.organizationId, u.locale, req.headers['accept-language']);
   });
 
   // Every call made with an API token is in the audit log under the token, allowed or not.

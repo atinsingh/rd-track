@@ -18,7 +18,7 @@ let b: FamilyFixture;
 
 beforeAll(async () => {
   env = await testEnv();
-  a = await makeFamily(env.deps, { name: 'The Alpha family', parents: ['Ana', 'Marc'], children: [{ name: 'Maya', birthYear: 2014, birthMonth: 5, jurisdiction: 'CA-QC' }] });
+  a = await makeFamily(env.deps, { name: 'The Alpha family', parents: ['Ana', 'Marc'], consent: 'verified', children: [{ name: 'Maya', birthYear: 2014, birthMonth: 5, jurisdiction: 'CA-QC' }] });
   b = await makeFamily(env.deps, { name: 'The Beta family', children: [{ name: 'Bo', birthYear: 2016, birthMonth: 1 }] });
   await enrollDevice(env.deps, { id: a.children[0]!.id });
   await enrollDevice(env.deps, { id: b.children[0]!.id });
