@@ -14,7 +14,8 @@ test.describe('A child’s day (OK-131, slice 2b)', () => {
     // AC1: "Screen time 2 h 35 of 3 h" meter, "Apps today" with rule note and time, devices line,
     // links to Maya's activity and rules.
     await signIn(page, SEED.ana);
-    await page.getByRole('link', { name: 'Open Maya' }).click();
+    // OK-121: the child's name on their Today card opens their day.
+    await page.getByRole('region', { name: 'Maya', exact: true }).getByRole('link', { name: 'Maya', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Apps today' })).toBeVisible();
     await expect(page.getByRole('list').getByRole('listitem').filter({ hasText: 'Minecraft' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Maya’s activity/ })).toBeVisible();
@@ -23,7 +24,7 @@ test.describe('A child’s day (OK-131, slice 2b)', () => {
   test.fixme('teen: Sam’s day shows categories only, no seeded app string in the DOM', async ({ page }) => {
     // AC2: time against budget and time per category; DOM tier test.
     await signIn(page, SEED.ana);
-    await page.getByRole('link', { name: 'Open Sam' }).click();
+    await page.getByRole('region', { name: 'Sam', exact: true }).getByRole('link', { name: 'Sam', exact: true }).click();
     await expect(page.getByText(/Games/)).toBeVisible();
     const text = await page.locator('body').innerText();
     for (const s of SEED.samDetail) expect(text).not.toContain(s);
