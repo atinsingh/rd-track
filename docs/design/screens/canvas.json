@@ -135,6 +135,27 @@
       "w": 390,
       "h": 844,
       "title": "Parent: activity for a teen"
+    },
+    "Protection.dc.html": {
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Removal protection"
+    },
+    "AllowRemoval.dc.html": {
+      "x": 3290,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Allow removal"
+    },
+    "CantRemove.dc.html": {
+      "x": 1880,
+      "y": 2600,
+      "w": 390,
+      "h": 844,
+      "title": "Child: Can't remove (Android)"
     }
   },
   "order": [
@@ -143,6 +164,7 @@
     "ConnectDevices.dc.html",
     "AndroidSetup.dc.html",
     "IOSSetup.dc.html",
+    "Protection.dc.html",
     "ParentToday.dc.html",
     "ChildDay.dc.html",
     "Rules.dc.html",
@@ -150,10 +172,12 @@
     "Requests.dc.html",
     "Activity.dc.html",
     "TeenActivity.dc.html",
+    "AllowRemoval.dc.html",
     "ChildHome.dc.html",
     "AskMore.dc.html",
     "TimeUp.dc.html",
     "Bedtime.dc.html",
+    "CantRemove.dc.html",
     "TrayPopover.dc.html",
     "LockScreen.dc.html"
   ],
@@ -163,21 +187,21 @@
       "y": -260,
       "text": "Onboarding and setup",
       "kind": "title1",
-      "maxW": 2270
+      "maxW": 2740
     },
     "t2": {
       "x": 0,
       "y": 1040,
       "text": "Parent app (phone)",
       "kind": "title1",
-      "maxW": 3210
+      "maxW": 3680
     },
     "t3": {
       "x": 0,
       "y": 2340,
       "text": "Child app (phone)",
       "kind": "title1",
-      "maxW": 1800
+      "maxW": 2270
     },
     "t4": {
       "x": 0,

@@ -8,55 +8,67 @@
 <body>
 <x-dc>
 <helmet>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
 <style>
 body{margin:0}
 a{color:#B4460C}a:hover{color:#8A3409}
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; padding: 20px 24px 28px; gap: 22px">
-<div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
-<a href="Main.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: grid; place-items: center; color: #0B0C0F"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg></a>
-<span style="font-size: 14px; font-weight: 600; color: #5B6370">Step 1 of 3</span>
-<span style="width: 44px"></span>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #F2F2F7; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 0 0 34px">
+<div aria-hidden="true" style="height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
+<div style="height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; position: relative">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; color: #B4460C; text-decoration: none; font-size: 17px; letter-spacing: -0.41px"><svg width="13" height="21" viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+<div style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px">
+<span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Step 1 of 3</span>
+<span role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1" style="display: grid; grid-template-columns: repeat(3, 20px); gap: 4px"><span style="height: 4px; border-radius: 2px; background: #B4460C"></span><span style="height: 4px; border-radius: 2px; background: #E5E5EA"></span><span style="height: 4px; border-radius: 2px; background: #E5E5EA"></span></span>
 </div>
-<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px"><span style="height: 4px; border-radius: 2px; background: #B4460C"></span><span style="height: 4px; border-radius: 2px; background: #EADBC8"></span><span style="height: 4px; border-radius: 2px; background: #EADBC8"></span></div>
-<div style="display: flex; flex-direction: column; gap: 8px">
-<h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em">Add a child</h1>
-<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #5B6370">We ask for the birth month only, to know when their rules can grow up with them.</p>
 </div>
-<form style="display: flex; flex-direction: column; gap: 18px">
-<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600">First name or nickname
-<input value="Maya" style="height: 52px; border-radius: 14px; border: 1.5px solid #E2D3BE; background: #FFFFFF; padding: 0 16px; font: 500 17px Figtree, sans-serif; color: #0B0C0F"></label>
-<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
-<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600">Birth month
-<select style="height: 52px; border-radius: 14px; border: 1.5px solid #E2D3BE; background: #FFFFFF; padding: 0 12px; font: 500 17px Figtree, sans-serif; color: #0B0C0F"><option>May</option></select></label>
-<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600">Year
-<select style="height: 52px; border-radius: 14px; border: 1.5px solid #E2D3BE; background: #FFFFFF; padding: 0 12px; font: 500 17px Figtree, sans-serif; color: #0B0C0F"><option>2014</option></select></label>
+<h1 style="margin: 0; padding: 3px 16px 8px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.37px">Add a child</h1>
+<p style="margin: 0 0 24px; padding: 0 16px; font-size: 15px; line-height: 20px; letter-spacing: -0.24px; color: #6C6C70">We ask for the birth month only, to know when their rules can grow up with them.</p>
+<form style="margin: 0; display: flex; flex-direction: column">
+<section style="margin: 0 16px 35px">
+<h2 style="margin: 0 16px 7px; font-size: 13px; line-height: 18px; font-weight: 400; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px"><label for="child-name">First name or nickname</label></h2>
+<div style="background: #FFFFFF; border-radius: 10px; overflow: hidden">
+<input id="child-name" value="Maya" style="display: block; width: 100%; box-sizing: border-box; min-height: 44px; padding: 11px 16px; border: 0; background: transparent; font: 400 17px/22px -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; letter-spacing: -0.41px; color: #000000">
 </div>
-<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600">Where Maya lives
-<select style="height: 52px; border-radius: 14px; border: 1.5px solid #E2D3BE; background: #FFFFFF; padding: 0 12px; font: 500 17px Figtree, sans-serif; color: #0B0C0F"><option>Québec</option></select>
-<span style="font-weight: 400; font-size: 13px; color: #5B6370">In Québec, teen settings start at 14.</span></label>
-<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
-<legend style="font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 10px">Colour</legend>
-<div style="display: flex; gap: 12px">
+</section>
+<section style="margin: 0 16px 35px">
+<div style="background: #FFFFFF; border-radius: 10px; overflow: hidden">
+<sc-for list="{{fields}}" as="f" hint-placeholder-count="3">
+<div aria-hidden="true" style="margin-left: 16px; border-top: {{f.rule}}"></div>
+<label style="display: flex; align-items: center; gap: 8px; min-height: 44px; box-sizing: border-box; padding: 11px 16px; font-size: 17px; line-height: 22px; letter-spacing: -0.41px"><span style="flex: 1">{{f.label}}</span>
+<select style="appearance: none; -webkit-appearance: none; border: 0; background: transparent; padding: 0; margin: 0; text-align: right; font: 400 17px/22px -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif; letter-spacing: -0.41px; color: #6C6C70"><option>{{f.value}}</option></select>
+<svg width="9" height="14" viewBox="0 0 9 14" aria-hidden="true"><path d="m1.5 5 3-3 3 3M1.5 9l3 3 3-3" fill="none" stroke="#8E8E93" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></label>
+</sc-for>
+</div>
+<p style="margin: 7px 16px 0; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">In Québec, teen settings start at 14.</p>
+</section>
+<fieldset style="border: 0; margin: 0 16px; padding: 0; min-width: 0">
+<legend style="padding: 0 16px 7px; font-size: 13px; line-height: 18px; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px">Colour</legend>
+<div style="background: #FFFFFF; border-radius: 10px; display: flex; justify-content: space-between; padding: 8px 12px">
 <sc-for list="{{colors}}" as="c" hint-placeholder-count="6">
-<label style="width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; box-shadow: {{c.ring}}"><input type="radio" name="color" aria-label="{{c.name}}" style="appearance: none; margin: 0; width: 32px; height: 32px; border-radius: 16px; background: {{c.hex}}"></label>
+<label style="width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; box-shadow: {{c.ring}}"><input type="radio" name="color" aria-label="{{c.name}}" style="appearance: none; -webkit-appearance: none; margin: 0; width: 32px; height: 32px; border-radius: 16px; background: {{c.hex}}"></label>
 </sc-for>
 </div>
 </fieldset>
 </form>
-<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
-<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #5B6370">Maya is 12. At 14 (the age in Québec) she gets teen settings: you see less detail, and she can suggest rule changes.</p>
-<a href="ConnectDevices.dc.html" style="display: flex; align-items: center; justify-content: center; height: 56px; border-radius: 28px; background: #B4460C; color: #FFFFFF; font-size: 17px; font-weight: 700; text-decoration: none">Continue</a>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 16px 8px">
+<p style="margin: 0 16px; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Maya is 12. At 14 (the age in Québec) she gets teen settings: you see less detail, and she can suggest rule changes.</p>
+<a href="ConnectDevices.dc.html" style="display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 12px; background: #B4460C; color: #FFFFFF; font-size: 17px; font-weight: 600; letter-spacing: -0.41px; text-decoration: none">Continue</a>
 </div>
+<div aria-hidden="true" style="position: absolute; left: 128px; bottom: 8px; width: 134px; height: 5px; border-radius: 3px; background: #000000"></div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
 renderVals() {
 const list = [['Amber','#F5A524'],['Teal','#0E7490'],['Rose','#C2416B'],['Sky','#3B82C4'],['Lime','#65A30D'],['Plum','#8E4F7A']];
-return { colors: list.map(([name, hex], i) => ({ name, hex, ring: i === 0 ? '0 0 0 2.5px #0B0C0F' : 'none' })) };
+const fields = [['Birth month', 'May'], ['Year', '2014'], ['Where Maya lives', 'Québec']];
+return {
+colors: list.map(([name, hex], i) => ({ name, hex, ring: i === 0 ? '0 0 0 2.5px #000000' : 'none' })),
+fields: fields.map(([label, value], i) => ({ label, value, rule: i === 0 ? '0' : '0.5px solid #C6C6C8' })),
+};
 }
 }
 </script>

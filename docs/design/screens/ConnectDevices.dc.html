@@ -8,53 +8,57 @@
 <body>
 <x-dc>
 <helmet>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
 <style>
 body{margin:0}
 a{color:#B4460C}a:hover{color:#8A3409}
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; padding: 20px 24px 28px; gap: 22px">
-<div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
-<a href="AddChild.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: grid; place-items: center; color: #0B0C0F"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg></a>
-<span style="font-size: 14px; font-weight: 600; color: #5B6370">Step 2 of 3</span>
-<span style="width: 44px"></span>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #F2F2F7; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 0 0 34px">
+<div aria-hidden="true" style="height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
+<div style="height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; position: relative">
+<a href="AddChild.dc.html" style="display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; color: #B4460C; text-decoration: none; font-size: 17px; letter-spacing: -0.41px"><svg width="13" height="21" viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Add a child</a>
+<div style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px">
+<span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Step 2 of 3</span>
+<span role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax="3" aria-valuenow="2" style="display: grid; grid-template-columns: repeat(3, 20px); gap: 4px"><span style="height: 4px; border-radius: 2px; background: #B4460C"></span><span style="height: 4px; border-radius: 2px; background: #B4460C"></span><span style="height: 4px; border-radius: 2px; background: #E5E5EA"></span></span>
 </div>
-<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px"><span style="height: 4px; border-radius: 2px; background: #0B0C0F"></span><span style="height: 4px; border-radius: 2px; background: #B4460C"></span><span style="height: 4px; border-radius: 2px; background: #EADBC8"></span></div>
-<div style="display: flex; flex-direction: column; gap: 8px">
-<h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em">Connect Maya's devices</h1>
-<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #5B6370">Install Openkin on each device Maya uses, then sign in as yourself and pick Maya. It takes about two minutes per device.</p>
 </div>
-<div style="display: flex; flex-direction: column; gap: 12px">
+<h1 style="margin: 0; padding: 3px 16px 8px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.37px">Connect Maya's devices</h1>
+<p style="margin: 0 0 24px; padding: 0 16px; font-size: 15px; line-height: 20px; letter-spacing: -0.24px; color: #6C6C70">Install Openkin on each device Maya uses, then sign in as yourself and pick Maya. It takes about two minutes per device.</p>
+<section aria-label="Maya's devices" style="margin: 0 16px 35px">
+<div style="background: #FFFFFF; border-radius: 10px; overflow: hidden">
 <sc-for list="{{devices}}" as="d" hint-placeholder-count="4">
-<a href="{{d.href}}" style="display: flex; align-items: center; gap: 14px; padding: 16px; min-height: 76px; box-sizing: border-box; border-radius: 18px; background: #FFFFFF; text-decoration: none; color: #0B0C0F">
-<span style="width: 44px; height: 44px; border-radius: 12px; background: #0B0C0F; color: #FFFFFF; display: grid; place-items: center; flex: none; font-size: 13px; font-weight: 700">{{d.badge}}</span>
-<span style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0"><span style="font-size: 17px; font-weight: 700">{{d.name}}</span><span style="font-size: 14px; color: #5B6370">{{d.detail}}</span></span>
-<sc-if value="{{d.done}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 700; color: #0E7490; background: #DDF0F4; padding: 6px 10px; border-radius: 12px">Connected</span></sc-if>
-<sc-if value="{{d.todo}}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B6370" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></sc-if>
+<div aria-hidden="true" style="margin-left: 60px; border-top: {{d.rule}}"></div>
+<a href="{{d.href}}" style="display: flex; align-items: center; gap: 15px; min-height: 44px; box-sizing: border-box; padding: 11px 16px; color: #000000; text-decoration: none">
+<span style="width: 29px; height: 29px; border-radius: 7px; background: {{d.color}}; display: grid; place-items: center; flex: none"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{d.icon}}"></path></svg></span>
+<span style="display: flex; flex-direction: column; flex: 1; min-width: 0"><span style="font-size: 17px; line-height: 22px; letter-spacing: -0.41px">{{d.name}}</span><span style="font-size: 15px; line-height: 20px; letter-spacing: -0.24px; color: #6C6C70">{{d.detail}}</span></span>
+<sc-if value="{{d.done}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 4px; font-size: 15px; line-height: 20px; letter-spacing: -0.24px; color: #6C6C70"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7.5 3.2 3L12 3.5" fill="none" stroke="#1F7A35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Connected</span></sc-if>
+<sc-if value="{{d.todo}}" hint-placeholder-val="{{ true }}"><svg width="8" height="13" viewBox="0 0 8 13" aria-hidden="true" style="flex: none"><path d="m1.5 1.5 5 5-5 5" fill="none" stroke="#8E8E93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></sc-if>
 </a>
 </sc-for>
 </div>
-<div style="padding: 16px; border-radius: 16px; background: #FDEBD6; display: flex; gap: 12px; font-size: 14px; line-height: 1.5">
-<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8A3409" stroke-width="2.2" stroke-linecap="round" style="flex: none; margin-top: 2px" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-<span>Openkin shows Maya a notice on every device, and she can always open it to see what you see.</span>
+<p style="margin: 7px 16px 0; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Openkin shows Maya a notice on every device, and she can always open it to see what you see.</p>
+</section>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding: 0 16px 8px">
+<a href="Protection.dc.html" style="display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 12px; background: #B4460C; color: #FFFFFF; font-size: 17px; font-weight: 600; letter-spacing: -0.41px; text-decoration: none">Continue</a>
+<a href="ParentToday.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 17px; letter-spacing: -0.41px; text-decoration: none; color: #B4460C">I'll do this later</a>
 </div>
-<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
-<a href="ParentToday.dc.html" style="display: flex; align-items: center; justify-content: center; height: 56px; border-radius: 28px; background: #B4460C; color: #FFFFFF; font-size: 17px; font-weight: 700; text-decoration: none">Continue to rules</a>
-<a href="ParentToday.dc.html" style="display: flex; align-items: center; justify-content: center; height: 44px; font-size: 16px; font-weight: 600; text-decoration: none; color: #0B0C0F">I'll do this later</a>
-</div>
+<div aria-hidden="true" style="position: absolute; left: 128px; bottom: 8px; width: 134px; height: 5px; border-radius: 3px; background: #000000"></div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
 renderVals() {
+const phone = 'M8 2.5h8A1.5 1.5 0 0 1 17.5 4v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM10.5 18.5h3';
+const laptop = 'M5.5 5h13a1 1 0 0 1 1 1v9.5h-15V6a1 1 0 0 1 1-1zM2.5 18.5h19';
 const d = [
-{ badge: 'iOS', name: 'iPhone or iPad', detail: 'Uses Apple Screen Time', href: 'IOSSetup.dc.html' },
-{ badge: 'AND', name: 'Android phone or tablet', detail: 'From Google Play', href: 'AndroidSetup.dc.html' },
-{ badge: 'MAC', name: 'Mac or Windows computer', detail: "Maya's laptop", href: 'TrayPopover.dc.html', done: true },
-{ badge: 'CHR', name: 'Chromebook', detail: 'Coming later', href: '#' },
+{ name: 'iPhone or iPad', detail: 'Uses Apple Screen Time', href: 'IOSSetup.dc.html', icon: phone, color: '#007AFF' },
+{ name: 'Android phone or tablet', detail: 'From Google Play', href: 'AndroidSetup.dc.html', icon: phone, color: '#1F7A35' },
+{ name: 'Mac or Windows computer', detail: "Maya's laptop", href: 'TrayPopover.dc.html', icon: laptop, color: '#5856D6', done: true },
+{ name: 'Chromebook', detail: 'Coming later', href: '#', icon: laptop, color: '#6C6C70' },
 ];
-return { devices: d.map((x) => ({ ...x, done: !!x.done, todo: !x.done })) };
+return { devices: d.map((x, i) => ({ ...x, done: !!x.done, todo: !x.done, rule: i === 0 ? '0' : '0.5px solid #C6C6C8' })) };
 }
 }
 </script>

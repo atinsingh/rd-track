@@ -25,7 +25,11 @@ Openkin offers transparent parental controls: the child always sees exactly what
   - Teens: time by category only.
   - Never message, chat or post content.
   - The child sees the same list.
-- **Design:** the "Openkin app designs" canvas (16 + 2 screens) is the UI reference. Parent screens are cream with orange actions (`#B4460C`); child screens are dark with amber (`#F5A524`); the font is Figtree.
+- **Design (superseded 2026-11-02, see below):** the "Openkin app designs" canvas (16 + 2 screens) is the UI reference. Parent screens are cream with orange actions (`#B4460C`); child screens are dark with amber (`#F5A524`); the font is Figtree.
+
+## Owner decisions (2026-11-02)
+- **Removal protection:** a child must not be able to disable or remove Openkin. Removal needs a parent (approval in the parent app, or a one-time parent code on the device). The protection is never hidden: the child sees "Only a parent can remove Openkin" and can ask a parent. It lifts at once when a parent removes the child or device, at 18, or when a device is suspended for misuse. PRD v1.4 FR-7, FR-7b, FR-87; ADR-0016.
+- **Design system:** the apps follow Apple's Human Interface Guidelines (`docs/design/design-system.md`): system font, grouped lists, large titles, the HIG tab bar, sheets; the Openkin orange `#B4460C` is the tint. Cream and Figtree are retired. The canvas was restyled and gained the Protection, Allow removal and Can't remove screens. PRD v1.4 NFR-22; ADR-0017.
 
 ## Scope of this run
 - **Phases 0–3:** cover the whole product: parent web/PWA, child computer app, Android, iOS.

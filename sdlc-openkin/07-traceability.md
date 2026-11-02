@@ -78,13 +78,13 @@ The e2e suite already exercises NFR-15, NFR-16 and NFR-21 on the pre-SDLC screen
 
 | Status | FRs |
 |---|---|
-| planned Batch 2 | 6 |
-| later (slices 2a–X) | 17 |
+| planned Batch 2 | 8 |
+| later (slices 2a–X) | 16 |
 | regression (pre-SDLC build) | 1 |
 | built and tested (Batch 1) | 6 |
 | carried, done in PRD v1.3.1 (docs) | 1 |
 | partly built (Batch 1) | 6 |
-| **Total Epic-1 FRs (stories §7.1)** | **37** |
+| **Total Epic-1 FRs (stories §7.1)** | **38** |
 
 **Flagged — claimed built with no unit/integration test or passing e2e found:** FR-3.
 
@@ -94,28 +94,28 @@ Tests scanned: 537 (unit 135, integration 376, e2e 26).
 
 | PRD goal | Brief goal | Epic-1 FRs | Built and tested / partly built / planned Batch 2 / later or other |
 |---|---|---|---|
-| G-1 | B1 | FR-13, FR-14, FR-17, FR-18, FR-48, FR-79 | 0 / 2 / 1 / 3 |
+| G-1 | B1 | FR-13, FR-14, FR-17, FR-18, FR-48, FR-79, FR-87 | 0 / 2 / 2 / 3 |
 | G-2 | B3 | FR-21, FR-22, FR-23, FR-25, FR-26, FR-29, FR-30, FR-31, FR-32, FR-34, FR-35, FR-36, FR-37, FR-39, FR-70 | 2 / 4 / 3 / 6 |
 | G-3 | B3 | FR-70 | 1 / 0 / 0 / 0 |
 | G-4 | B2 | FR-34, FR-35, FR-36, FR-37, FR-39, FR-42, FR-43, FR-44, FR-45, FR-47 | 2 / 0 / 3 / 5 |
-| G-5 | B4 | FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 | 4 / 1 / 2 / 10 |
+| G-5 | B4 | FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 | 4 / 1 / 3 / 9 |
 | G-6 | B5 | — | 0 / 0 / 0 / 0 |
 
 ### A. Epic-1 FR → goal → architecture → stories → status
 
 | FR | PRD § · pri | E1 scope | PRD goal → brief goal | Architecture § | ADRs | Primary stories (**built** in Batch 1) | Supporting | Status |
 |---|---|---|---|---|---|---|---|---|
-| FR-1 | §5.1 · SG | API (schema) | G-5 → B4 | §3.2, §5.3, §6.2, §8.2 | ADR-0003, ADR-0008 | OK-118 (B2) | OK-113, OK-145 | planned Batch 2 |
-| FR-2 | §5.1 · SG | rework | G-5 → B4 | §3.2, §3.3, §5.2, §5.3 | ADR-0006, ADR-0012 | OK-129, OK-139, OK-158 | OK-113 | later (slices 2a–X) |
-| FR-3 | §5.1 · SG | regression | G-5 → B4 | §3.3, §4.2, §4.3, §5.2 | ADR-0004 | OK-140 | — | ⚠ regression (pre-SDLC build) — NO TEST FOUND |
+| FR-1 | §5.1 · SG | API (schema) | G-5 → B4 | §3.2, §5.3, §6.2, §8.2 | ADR-0003, ADR-0008, ADR-0016 | OK-118 (B2) | OK-113, OK-145 | planned Batch 2 |
+| FR-2 | §5.1 · SG | rework | G-5 → B4 | §3.2, §3.3, §5.2, §5.3 | ADR-0006, ADR-0012, ADR-0016 | OK-129, OK-139, OK-158 | OK-113 | later (slices 2a–X) |
+| FR-3 | §5.1 · SG | regression | G-5 → B4 | §3.3, §4.2, §4.3, §5.2 | ADR-0004, ADR-0016 | OK-140 | — | ⚠ regression (pre-SDLC build) — NO TEST FOUND |
 | FR-4 | §5.1 · SG | core (downgrade rule) | G-5 → B4 | §3.2, §3.3, §4.2, §4.3 | ADR-0006, ADR-0008, ADR-0013 | OK-142a, OK-142b, OK-143 | OK-104, OK-140, OK-141, OK-110b, OK-158 | later (slices 2a–X) |
 | FR-5 | §5.1 · SG | core | G-5 → B4 | §3.3, §4.3, §4.4, §5.2 | ADR-0006, ADR-0011, ADR-0012 | **OK-105a**, **OK-105b**, **OK-116b** | OK-101a, OK-119, OK-120, OK-121, OK-130, OK-131, OK-133, OK-134, OK-136, OK-138, OK-147, OK-150a, OK-152 | built and tested (Batch 1) |
 | FR-6 | §5.1 · SG | core | G-5 → B4 | §3.2, §3.3, §4.2, §5.1 | ADR-0001, ADR-0007, ADR-0011, ADR-0013, ADR-0014 | **OK-116a**, **OK-102** | OK-151 | built and tested (Batch 1) |
-| FR-7 | §5.1 · SG | API (disclosure fact) | G-5 → B4 | §3.2, §8.2 | ADR-0006 | OK-129 | — | later (slices 2a–X) |
+| FR-7 | §5.1 · SG | API (disclosure fact; v1.2: protection contract, approvals, attempt alert, screens) | G-5 → B4 | §3.2, §8.2, §8.5, §16.1 | ADR-0006, ADR-0016 | OK-129, OK-163 (B2), OK-164 (B2) | — | planned Batch 2 |
 | FR-8 | §5.1 · SG | core (retention) | G-5 → B4 | §3.2, §3.3, §4.4 | ADR-0007, ADR-0010 | OK-148 | OK-144a | later (slices 2a–X) |
-| FR-9 | §5.1 · SG | carried (N-4) | G-5 → B4 | §3.2, §3.3, §4.3, §4.4 | — | OK-154 | — | carried, done in PRD v1.3.1 (docs) |
+| FR-9 | §5.1 · SG | carried (N-4) | G-5 → B4 | §3.2, §3.3, §4.3, §4.4 | ADR-0016 | OK-154 | — | carried, done in PRD v1.3.1 (docs) |
 | FR-13 | §5.3 · M | core | G-1 → B1 | §3.2, §3.3, §4.2, §4.3 | ADR-0007, ADR-0013 | OK-140, OK-141 | OK-104 | later (slices 2a–X) |
-| FR-14 | §5.3 · M | rework | G-1 → B1 | §3.3, §4.2, §4.3, §4.4 | ADR-0001, ADR-0008, ADR-0013 | OK-144a, OK-144b, OK-158 | OK-159, OK-161 | later (slices 2a–X) |
+| FR-14 | §5.3 · M | rework | G-1 → B1 | §3.3, §4.2, §4.3, §4.4 | ADR-0001, ADR-0008, ADR-0013, ADR-0016 | OK-144a, OK-144b, OK-158 | OK-159, OK-161 | later (slices 2a–X) |
 | FR-17 | §5.4 · M | core | G-1 → B1 | §3.2, §3.3, §4.2, §4.3 | — | OK-145 | OK-156, OK-120 | later (slices 2a–X) |
 | FR-18 | §5.4 · M | rework | G-1 → B1 | §3.2, §3.3, §4.2, §5.2 | ADR-0003, ADR-0004, ADR-0008, ADR-0013, ADR-0014 | OK-109a (B2), OK-109b (B2), OK-110a (B2), OK-111 (B2), OK-157 (B2) | OK-155, OK-110b, OK-145 | planned Batch 2 |
 | FR-21 | §5.5 · M | core | G-2 → B3 | §3.2, §3.3, §4.2, §5.2 | ADR-0008 | **OK-112**, OK-114 (B2) | OK-115a, OK-126, OK-127 | partly built (Batch 1); rest Batch 2 |
@@ -142,6 +142,7 @@ Tests scanned: 537 (unit 135, integration 376, e2e 26).
 | FR-77 | §5.1 · SG | core | G-5 → B4 | §3.2, §3.3, §4.3, §5.2 | ADR-0005, ADR-0006, ADR-0008, ADR-0012 | **OK-106**, **OK-105b**, **OK-116b** | OK-113, OK-119, OK-128, OK-129, OK-147, OK-152 | built and tested (Batch 1) |
 | FR-78 | §5.1 · SG | core | G-5 → B4 | §3.3, §4.1, §4.2, §4.3 | ADR-0004, ADR-0007, ADR-0013, ADR-0014 | OK-109a (B2), OK-110a (B2), OK-110b | OK-161, OK-109b | planned Batch 2 |
 | FR-79 | §5.2 · M | core (gate) | G-1, G-5 → B1, B4 | §3.2, §3.3, §4.3, §5.2 | ADR-0004 | **OK-108**, OK-146 | OK-161, OK-155, OK-109a, OK-122 | partly built (Batch 1); rest later |
+| FR-87 | §5.4 · M | API and screens (v1.2) | G-1 → B1 | §8.5, §16.1 | ADR-0016 | OK-163 (B2), OK-164 (B2) | — | planned Batch 2 |
 
 ### B. Epic-1 FR → tests → UAT
 
@@ -186,6 +187,7 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | FR-77 | — | `db-guard.test.ts` (12): OK-105b AC1 teen detail is refused by the database › refuses Sam’s apps, sites, <br>`protected.test.ts` (8): OK-106 AC1 the seeded list › holds, for CA and CA-QC, the crisis and health line<br>+1 file(s) | `rules-protected.spec.ts` › Rules: protected resources › saving a block list with kidshelpphone.ca **[pass]** | UAT-05 (pass), UAT-06 (pass), UAT-07 (pass), UAT-20 (pass), UAT-24 (pending), UAT-29 (pending), UAT-30 (pending) |
 | FR-78 | — | — | `batch2.fixme.spec.ts` › Connect devices (OK-145, OK-109b, slice 2f) › approve a link code for  **[fixme]** | UAT-21 (pending) |
 | FR-79 | — | `consent.test.ts` (14): OK-108 the [VPC] routes › are every device route a family reaches, and link appr<br>`family.test.ts` (15): family signup › creates a family on the Family plan, with a parent who isn’t tra | — | UAT-01 (pass), UAT-12 (pass), UAT-13 (pass), UAT-20 (pass), UAT-21 (pending) |
+| FR-87 | — | — | — | — |
 
 ### C. Epic-1 stretch FRs (PRD Should; after the core is green)
 
@@ -202,6 +204,9 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | FR-37b | OK-179 | later (stretch) |
 | FR-43b | OK-180 | later (stretch) |
 | FR-46 | OK-181 | later (stretch) |
+| FR-7 | — | later (stretch) |
+| FR-87 | — | later (stretch) |
+| FR-22 | — | later (stretch) |
 
 ### D. Epic-1 NFR → stories → tests
 
@@ -224,7 +229,7 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | NFR-17 | **OK-108**, OK-161, OK-146 | 0 / 29 / 0 | partly built (Batch 1) |
 | NFR-18 | OK-140, OK-154 | 0 / 0 / 0 | later |
 | NFR-21 | OK-109b, OK-114, OK-121, OK-124, OK-134, OK-149 | 0 / 0 / 10 | planned Batch 2 |
-| NFR-22 | OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | 0 / 0 / 15 | planned Batch 2 |
+| NFR-22 | OK-162, OK-164, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | 0 / 0 / 15 | planned Batch 2 |
 | NFR-23 | **OK-105b**, OK-151 | 0 / 23 / 0 | partly built (Batch 1) |
 | NFR-24 | OK-118, OK-126, OK-150a | 0 / 0 / 0 | planned Batch 2 |
 | NFR-25 | **OK-103**, **OK-104**, OK-118 | 5 / 31 / 0 | partly built (Batch 1) |

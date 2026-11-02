@@ -1,7 +1,7 @@
 # 03 — Openkin epics and user stories
 
-**Version:** v1.1 · **Status:** revised after [Review 1](03-stories-review1.md) (1 Critical, 7 Major, 9 Minor) and [Review 2](03-stories-review2.md) (6 Critical, 14 Major, 6 Minor); every finding is resolved or deferred in **Appendix A**. Ready for Phase 4, Batch 1 (§10). · **Date:** 2026-11-02
-**Inputs:** [01-prd.md](01-prd.md) **v1.3.1** (§5 FRs, §6 NFRs, §9 release scope) · [02-architecture.md](02-architecture.md) **v1.1.1** (§3.3 modules, §5 interfaces, §13.2 E1 order) · [02-arch-recheck.md](02-arch-recheck.md) (RC-n) · [02-adrs/](02-adrs/) 0001–0015 · design boards in `docs/design/screens/*.dc.html` · template `.claude/skills/complete-sdlc/references/user-story-template.md`.
+**Version:** v1.2 (adds slice 2g: OK-162 – OK-164 and backlog OK-220, OK-221, OK-511 for PRD v1.4) · **Status:** revised after [Review 1](03-stories-review1.md) (1 Critical, 7 Major, 9 Minor) and [Review 2](03-stories-review2.md) (6 Critical, 14 Major, 6 Minor); every finding is resolved or deferred in **Appendix A**. Ready for Phase 4, Batch 1 (§10). · **Date:** 2026-11-02
+**Inputs:** [01-prd.md](01-prd.md) **v1.4** (§5 FRs, §6 NFRs, §9 release scope) · [02-architecture.md](02-architecture.md) **v1.2** (§3.3 modules, §5 interfaces, §13.2 E1 order) · [02-arch-recheck.md](02-arch-recheck.md) (RC-n) · [02-adrs/](02-adrs/) 0001–0015 · design boards in `docs/design/screens/*.dc.html` · template `.claude/skills/complete-sdlc/references/user-story-template.md`.
 
 **What changed in v1.1 (summary; detail in Appendix A):**
 - **Cycles and order:** OK-105 is split (105a → OK-106 → 105b); OK-140 AC5 is removed (the tombstone rule lives at link approval); OK-110 is split into 110a (slice 1) and 110b (slice 2e, after alerts, downgrade and erasure); the device read of requests moves to the new OK-160, ahead of OK-125.
@@ -33,14 +33,14 @@
 
 | Epic | Name | Goal | Release | FRs | NFRs / notes |
 |---|---|---|---|---|---|
-| **E1** | **Parent web app and the API it needs** | A parent can connect a child's computer, set rules that a real agent applies within 60 s, see Today, a child's day, requests, alerts and activity, with the teen/under-13 split enforced on the server and nothing a child shouldn't lose. | R1 | **Core (25):** FR-4, FR-5, FR-6, FR-13, FR-17, FR-21, FR-22, FR-23, FR-25, FR-26, FR-30, FR-31, FR-32, FR-34 (API), FR-35 (API), FR-36, FR-37, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 (gate). **Rework with points:** FR-2, FR-14, FR-18, FR-29 (agent client), FR-39 (email guard, every family email). **API / schema only:** FR-1 (no-stealth schema test), FR-7 (disclosure fact), FR-70 (contract). **Regression:** FR-3. **Enabler:** FR-48. **Supporting:** FR-8 (retention). **Carried:** FR-9 gate wording (N-4). **Stretch (Should):** FR-23b, FR-24, FR-26b, FR-27, FR-28, FR-31b, FR-32b, FR-33, FR-37b, FR-43b, FR-46. | NFR-1–NFR-11, NFR-14–NFR-18, NFR-21–NFR-26 (E1 parts; §7.2); ADR-0001–0009, 0011–0015 |
-| **E2** | **Child computer app (Windows/macOS)** | The child's computer shows that Openkin is on and what the parent sees, enforces the rules honestly (online and offline), and reports tampering. | R1 (R1.x for system-wide DNS) | FR-1 and FR-7 (desktop), FR-34/FR-35 (desktop client), FR-35b, FR-38, FR-53, FR-54, FR-54b, FR-55, FR-55b, FR-55c, FR-56, FR-57, FR-81, FR-82, FR-83 | NFR-5 (child), NFR-12, NFR-20 (desktop); exit criterion D-5 bypass bounty |
+| **E1** | **Parent web app and the API it needs** | A parent can connect a child's computer, set rules that a real agent applies within 60 s, see Today, a child's day, requests, alerts and activity, with the teen/under-13 split enforced on the server and nothing a child shouldn't lose. | R1 | **Core (25):** FR-4, FR-5, FR-6, FR-13, FR-17, FR-21, FR-22, FR-23, FR-25, FR-26, FR-30, FR-31, FR-32, FR-34 (API), FR-35 (API), FR-36, FR-37, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 (gate). **Rework with points:** FR-2, FR-14, FR-18, FR-29 (agent client), FR-39 (email guard, every family email). **API / schema only:** FR-1 (no-stealth schema test), FR-7 (disclosure fact), FR-70 (contract). **Regression:** FR-3. **Enabler:** FR-48. **Supporting:** FR-8 (retention). **Carried:** FR-9 gate wording (N-4). **Stretch (Should):** FR-23b, FR-24, FR-26b, FR-27, FR-28, FR-31b, FR-32b, FR-33, FR-37b, FR-43b, FR-46. **v1.2:** FR-7 (protection API and screens), FR-87, NFR-22 (HIG tokens). | NFR-1–NFR-11, NFR-14–NFR-18, NFR-21–NFR-26 (E1 parts; §7.2); ADR-0001–0009, 0011–0015 |
+| **E2** | **Child computer app (Windows/macOS)** | The child's computer shows that Openkin is on and what the parent sees, enforces the rules honestly (online and offline), and reports tampering. | R1 (R1.x for system-wide DNS) | FR-1, FR-7 and FR-7b (desktop), FR-87 (code entry), FR-34/FR-35 (desktop client), FR-35b, FR-38, FR-53, FR-54, FR-54b, FR-55, FR-55b, FR-55c, FR-56, FR-57, FR-81, FR-82, FR-83 | NFR-5 (child), NFR-12, NFR-20 (desktop); exit criterion D-5 bypass bounty |
 | **E3** | **Accounts, consent, billing and trust operations** | A parent can sign up as a founding family, prove they are the parent (VPC), pay, invite a second parent, manage notifications and exercise data rights; operators handle misuse and consent forms. | R1 | FR-9, FR-10, FR-11, FR-12, FR-15, FR-16, FR-16b, FR-17b, FR-20, FR-39 (remaining emails), FR-40 (Could), FR-41 (Should in R1), FR-49 (Should in R1), FR-50, FR-51, FR-51b, FR-79 (methods), FR-80 (Should in R1) | NFR-8 (account controls), NFR-17 (flows); D-1, D-2 before billing stories |
 | **E4** | **Platform, security and compliance (beta gate)** | Everything that must be true before the first real family that is not a product screen: security baseline, signer, fallback resolver, backups, Track trim, privacy documents, incident register and drill. | R1 (beta gate) | FR-6 (Track trim), FR-8 (ops), FR-26 (fallback resolver, LQ-6), FR-29 (signer service), FR-77 (quarterly list review) | NFR-1 (columns dropped), NFR-3 (backups), NFR-7, NFR-8, NFR-13, NFR-17 and NFR-18 (documents), NFR-26; ADR-0005, ADR-0008, ADR-0015. *Split out of PRD E3, which listed NFR-17/18/26 documents; see §9 O-6.* |
-| **E5** | **Android child app** | The same transparent rules on Android phones and tablets, through Google Play's monitoring-tool policy. | R2 | FR-1 and FR-7 (Android), FR-18, FR-19, FR-34, FR-35, FR-46 (Android note), FR-58, FR-59, FR-60, FR-61, FR-62, FR-63 (Won't until LQ-2), FR-64 | NFR-19, NFR-20 (Android); Q-14, Q-15 |
+| **E5** | **Android child app** | The same transparent rules on Android phones and tablets, through Google Play's monitoring-tool policy. | R2 | FR-1, FR-7 and FR-7b (Android), FR-18, FR-19, FR-34, FR-35, FR-46 (Android note), FR-58, FR-59, FR-60, FR-61, FR-62, FR-63 (Won't until LQ-2), FR-64 | NFR-19, NFR-20 (Android); Q-14, Q-15 |
 | **E6** | **Location and places (paid)** | Latest-position location with places and arrive/leave alerts, two-way for teens, every view shown to the child. | R2 | FR-65, FR-66, FR-67 (FR-73 on iOS is in E8) | ADR-0010; map-tile decision (§7.2 PRD) |
 | **E7** | **Paid GA: plans, entitlements, weekly summary** | Full pricing and tiers decided by the R1 pricing test, enforced from configuration. | R2 | FR-41 (Must at GA), FR-49 (Must at GA), FR-80 (Must at GA), FR-40 (Should in R2) | ADR-0010; G-6 and §9.3 exit criteria |
-| **E8** | **iOS child and parent** | Openkin on iPhone and iPad through Apple Screen Time, with a teen-aware native parent view. | R3 | FR-1 and FR-7 (iOS), FR-68, FR-69, FR-70, FR-71, FR-72, FR-73 | Gated on Apple's Family Controls distribution entitlement (RK-1) |
+| **E8** | **iOS child and parent** | Openkin on iPhone and iPad through Apple Screen Time, with a teen-aware native parent view. | R3 | FR-1, FR-7 and FR-7b (iOS), FR-68, FR-69, FR-70, FR-71, FR-72, FR-73 | Gated on Apple's Family Controls distribution entitlement (RK-1) |
 | **E9** | **Later** | Ideas kept with their seams, not scheduled. | Later | FR-74, FR-75, FR-76 (Won't this year), FR-84, FR-85, FR-86 | ADR-0013 target model |
 
 Every PRD FR appears in at least one epic (FR-52 is retired and merged into FR-1). §7.1 checks this.
@@ -159,7 +159,10 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 | OK-152 | Weekly privacy check query | X | Must (SG) | 2 | |
 | OK-153 | Performance budget with 10k families | X | Must | 5 | |
 | OK-154 | FR-9 gate wording (carried N-4) — **done** in PRD v1.3.1 | X | Must | 1 | — |
-| | **70 stories** (29 safeguard stories, 111 points) | | | **274** | **Batch 1: 18 stories, 74 points** |
+| OK-162 | Re-base the web app on the Apple HIG tokens (v1.2) | 2g | Must | 3 | 2 |
+| OK-163 | Removal protection API: signed fields, approvals, parent codes, attempt alerts (v1.2) | 2g | Must (SG) | 5 | 2 |
+| OK-164 | Removal protection screens: Allow removal, device protection, Rules row (v1.2) | 2g | Must | 5 | |
+| | **73 stories** (30 safeguard stories, 116 points) | | | **287** | **Batch 1: 18 stories, 74 points** |
 
 ---
 
@@ -1195,6 +1198,56 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Definition of done:** shared DoD.
 
+### Slice 2g — Removal protection and the design system (v1.2; PRD v1.4, ADR-0016, ADR-0017)
+
+### OK-162: Re-base the web app on the Apple HIG tokens
+- **Epic:** E1 · **Slice:** 2g (scheduled first in Batch 2) · **Priority:** Must · **Points:** 3 · **Depends on:** OK-149
+- **As** a parent on an iPhone **I want** Openkin to look and behave like the apps I know **so that** I can find my way without learning a new look.
+- **Traces to:** NFR-22, NFR-21, ADR-0017
+- **Design:** `docs/design/design-system.md`; every board in `docs/design/screens/`.
+
+**Acceptance criteria**
+1. Given `apps/web`, When the app loads, Then the design tokens come from CSS custom properties that match design-system.md §1 for light, and for dark under `prefers-color-scheme: dark`. A unit test reads the token file and compares it with the spec table.
+2. Given any screen, Then the font stack is the system stack with Inter as the fallback, and no Figtree or cream `#FFF7EC` remains (a grep test in CI).
+3. Given the shared components, Then there is an inset grouped list (section, row, footer), a large-title header and the tab bar. Each has a story in the component gallery and an axe pass.
+4. Given secondary text on `bg.grouped` and `bg.cell`, Then the contrast is ≥ 4.5:1 (an automated check over the tokens).
+5. Given the PWA on a phone viewport, Then no fake status bar or home indicator is drawn; those appear only in the design canvas.
+
+**Definition of done:** shared DoD; the per-board checklist (OK-150b) uses the restyled boards.
+
+### OK-163: Removal protection API: signed fields, approvals, parent codes, attempt alerts
+- **Epic:** E1 · **Slice:** 2g · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-111, OK-113, OK-122, OK-139
+- **As** a parent **I want** Openkin to stay on my child's devices unless I allow its removal **so that** the rules we agreed on keep working, and my child can still ask me.
+- **Traces to:** FR-7, FR-7b, FR-87, FR-38, NFR-9, ADR-0016, architecture §16.1
+- **Design:** AllowRemoval, Protection, CantRemove (the device side is in E2, E5 and E8).
+
+**Acceptance criteria**
+1. Given migration 045, Then `devices` has `removal_secret_enc`, `removal_secret_version` and `removal_protection` (default `'on'`), and `device_removal_approvals` exists with FORCE RLS and composite FKs (the OK-103 lint passes).
+2. Given an enrolment (OK-111), Then a 32-byte `removal_secret` is generated, stored encrypted, and returned once in the enrolment response; it is never returned again or logged (log-scrubbing test, OK-151).
+3. Given `POST /v1/family/devices/:id/removal-approvals` by a parent, Then the next signed `family-rules.v1` for **that device only** carries `removal_allowed_until` = approval time + 10 min, the rules revision increases, an audit row is written, and the child's other devices get no such field. A device of another family → 404; an ended device → 409.
+4. Given `POST /v1/family/devices/:id/removal-code`, Then the response holds an 8-digit code and its expiry, computed with RFC 6238 (SHA-256, 600-s step) from the device's secret. The code is identical to the shared test vector used by the Rust, Kotlin and Swift verifiers (OK-118 extended). The call is rate-limited to 10 per hour per device, and the response body is never logged.
+5. Given `PUT /v1/family/devices/:id/removal-protection {state:'off'}`, Then the signed rules carry `removal_protection: 'off'` and an audit row is written.
+6. Given a device event `removal_attempt {kind}`, Then an alert of case (d) is written inline (≤ 5 s in test) and notifies the parents. For a teen the text names no app or setting (DOM tier sweep, OK-150a), and the child's other devices are told.
+7. Given a device request of kind `removal` with a note, Then it appears in the parents' requests with "Review", and answering it with "Allow" is the same as AC3.
+8. Given a device that received a signed `ended`, a revocation or a suspension, Then its family-rules document (while still readable) carries `removal_protection: 'off'`, and no approval is needed (contract test for the release rule).
+
+**Definition of done:** shared DoD; two-family isolation tests for each new route; architecture §16.1 matches the built routes.
+
+### OK-164: Removal protection screens: Allow removal, device protection, Rules row
+- **Epic:** E1 · **Slice:** 2g · **Priority:** Must · **Points:** 5 · **Depends on:** OK-162, OK-163, OK-124, OK-145
+- **As** a parent **I want** to see which devices are protected, and to allow a removal in two taps **so that** protection never traps us when Leo really needs a new tablet.
+- **Traces to:** FR-7, FR-87, NFR-22
+- **Design:** Protection, AllowRemoval, Rules (Removal protection row), Requests (attempt alert).
+
+**Acceptance criteria**
+1. Given Connect devices → Protection, Then each device shows its protection state per platform ("Protected by Screen Time", "Protected", "Not protected yet" with "Turn on"), as on the Protection board.
+2. Given a removal request or an attempt alert in Requests, When the parent taps Review, Then the Allow removal sheet opens with the child's note. "Allow for 10 minutes" calls OK-163 AC3 and shows the expiry; "Show a one-time parent code" shows the code from OK-163 AC4 with a countdown, and hides it when the sheet closes.
+3. Given Rules → Removal protection, Then the parent can turn protection off and on per device, with a confirmation that names the device.
+4. Given a teen, Then no screen in this story names an app or setting attempted; it says "tried to turn off Openkin" only.
+5. Given EN and FR, Then every string is translated; axe passes; the board checklist (OK-150b) matches.
+
+**Definition of done:** shared DoD; Playwright specs on desktop Chromium, iPhone 14 and Pixel 7.
+
 ### Slice X — E1 exit
 
 ### OK-147: Seed data v2: every state for every screen
@@ -1377,6 +1430,8 @@ Points are first estimates; full stories are written when each epic is planned. 
 | OK-217 | R1.x system-wide DNS filtering on desktop (macOS Network Extension, Windows WFP) — date set at E2 planning | FR-26, FR-81 | M (R1.x) | 8 |
 | OK-218 | Bypass bounty (D-5) on standard- and admin-account laptops; FR-30 lines match what held (E2 exit) | FR-30, FR-82 | M | 3 |
 | OK-219 | YouTube title capture in the extension behind the region flag (detail tier only) | FR-43b, FR-55 | S | 3 |
+| OK-220 | Removal protection on desktop (v1.2): Windows LocalSystem service with a service ACL and recovery, elevated uninstaller that needs a parent approval or code; macOS LaunchDaemon and root-owned bundle; extensions force-installed by policy (HKLM, configuration profile); `removal_attempt` events; release on `ended`/401/suspended | FR-7, FR-7b, FR-38, ADR-0016 | M | 8 |
+| OK-221 | Desktop guard screens and parent-code entry (TOTP verify offline, single use, 5 tries → 15-min lock); "Only a parent can remove Openkin" in the tray and notices; D-5 bounty extended to removal | FR-7, FR-87, FR-1 | M | 5 |
 | | **E2 total** (SG 13, M 53, M R1.x 8, S 20, C 8) | | | **102** |
 
 ### E3 — Accounts, consent, billing and trust operations (R1)
@@ -1456,6 +1511,7 @@ One full enabling story (the coordinator's recheck item RC-2), then one-line ite
 | OK-508 | Kotlin contract fixtures in the cross-language CI job | NFR-25 | 3 |
 | OK-509 | YouTube titles via accessibility — **Won't until LQ-2 and a Play pre-review clear** | FR-63 | — |
 | OK-510 | Play policy package: declarations, videos, Families-policy answer | NFR-19 | 3 |
+| OK-511 | Removal protection on Android (v1.2): device admin, accessibility guard over Openkin's own uninstall, device-admin, accessibility, usage-access and VPN screens (package and window class only, no text), the Can't remove sheet with Ask a parent and parent code, Device Owner `setUninstallBlocked` on fresh setup; Play pre-review first (RK-19) | FR-7, FR-7b, FR-87, FR-59, ADR-0016 | 8 |
 
 ### E6 — Location and places (R2, paid)
 
@@ -1488,7 +1544,7 @@ One full enabling story (the coordinator's recheck item RC-2), then one-line ite
 | OK-804 | Authorization revoked or app removed → alert | FR-71, FR-38 | 3 |
 | OK-805 | Native parent view via DeviceActivityReport, teen-aware, with child parity | FR-72, FR-5, FR-45 | 8 |
 | OK-806 | iOS location and places | FR-73, FR-65, FR-66 | 5 |
-| OK-807 | iOS notices and deletion-gate disclosure | FR-1, FR-7 | 2 |
+| OK-807 | iOS notices and deletion-gate disclosure: "Only a parent can remove Openkin" (Apple's Family Sharing approval), and release on `ended` (v1.2) | FR-1, FR-7, FR-7b | 2 |
 | OK-808 | Swift contract fixtures in the cross-language CI job | NFR-25 | 3 |
 
 ### E9 — Later
@@ -1518,7 +1574,7 @@ Primary stories deliver the FR's E1 scope; supporting stories also trace to it. 
 | FR-4 | core (downgrade rule) | OK-142a, OK-142b, OK-143 | OK-104, OK-140, OK-141, OK-110b, OK-158 |
 | FR-5 | core | OK-105a, OK-105b, OK-116b | OK-101a, OK-119, OK-120, OK-121, OK-130, OK-131, OK-133, OK-134, OK-136, OK-138, OK-147, OK-150a, OK-152 |
 | FR-6 | core | OK-116a, OK-102 | OK-151 |
-| FR-7 | API (disclosure fact) | OK-129 | — |
+| FR-7 | API (disclosure fact; v1.2: protection contract, approvals, attempt alert, screens) | OK-129, OK-163, OK-164 | — |
 | FR-8 | core (retention) | OK-148 | OK-144a |
 | FR-9 | carried (N-4) | OK-154 | — |
 | FR-13 | core | OK-140, OK-141 | OK-104 |
@@ -1549,6 +1605,7 @@ Primary stories deliver the FR's E1 scope; supporting stories also trace to it. 
 | FR-77 | core | OK-106, OK-105b, OK-116b | OK-113, OK-119, OK-128, OK-129, OK-147, OK-152 |
 | FR-78 | core | OK-109a, OK-110a, OK-110b | OK-161, OK-109b |
 | FR-79 | core (gate) | OK-108, OK-146 | OK-161, OK-155, OK-109a, OK-122 |
+| FR-87 | API and screens (v1.2) | OK-163, OK-164 | — |
 
 **Check:** all 37 FRs with an E1 cell other than "—" (plus the carried FR-9) have at least one primary story. **No FR is unmapped.** FRs traced by E1 stories as supporting only (delivered in another epic): FR-28 (OK-122); FR-38 (OK-155, OK-156, OK-133); FR-43b (OK-116a, OK-116b); FR-46 (OK-136, OK-137); FR-51 (OK-159); FR-57 (OK-156); FR-81 (OK-133, OK-147); FR-82 (OK-156, OK-129, OK-133, OK-147).
 
@@ -1575,7 +1632,7 @@ Primary stories deliver the FR's E1 scope; supporting stories also trace to it. 
 | NFR-17 | OK-108, OK-161, OK-146 | consent gate on every [VPC] route (OK-108) |
 | NFR-18 | OK-140, OK-154 | **privacy-by-default contract test (OK-140 AC5)**; FR-9 gate (OK-154) |
 | NFR-21 | OK-109b, OK-114, OK-121, OK-124, OK-134, OK-149 | ≥ 44 px bounding-box assertion (shared DoD 5) |
-| NFR-22 | OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | board checklists and screenshots (OK-150b) |
+| NFR-22 | OK-162, OK-164, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | board checklists and screenshots (OK-150b) |
 | NFR-23 | OK-105b, OK-151 | API and Postgres log grep (OK-151) |
 | NFR-24 | OK-118, OK-126, OK-150a | required jobs on `main` (OK-118, OK-126, OK-150a) |
 | NFR-25 | OK-103, OK-104, OK-118 | schema compatibility check (OK-118); lint (OK-103) |
@@ -1708,7 +1765,7 @@ All acceptance criteria of each story are in scope unless the row says otherwise
 
 ### 10.5 Batch 2 (closes slice 1; for reference)
 
-Server: OK-155, OK-109a, OK-110a, OK-111, OK-156, OK-122, OK-123, OK-160, OK-161. Agent: OK-157, OK-115b, OK-117, OK-125. Contracts and checks: OK-118, OK-150a. Screens: OK-149, OK-109b, OK-114, OK-121, OK-124. Slice exit: OK-126. (Sprints 4–7, less the 2a/2b/2e items scheduled there.)
+Server: OK-155, OK-109a, OK-110a, OK-111, OK-156, OK-122, OK-123, OK-160, OK-161, **OK-163** (v1.2; the removal secret is created in OK-111's enrolment). Agent: OK-157, OK-115b, OK-117, OK-125. Contracts and checks: OK-118 (plus the parent-code test vector), OK-150a. Screens: **OK-162 first** (v1.2: HIG tokens before any Batch 2 screen), then OK-149, OK-109b, OK-114, OK-121, OK-124. Slice exit: OK-126. OK-164 follows in the Requests and Connect slices. (Sprints 4–7, less the 2a/2b/2e items scheduled there.)
 
 ---
 

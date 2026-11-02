@@ -70,7 +70,7 @@ Targets are in PRD §8.
 
 ## 8. Out of scope
 
-- **Never:** reading messages, chats, posts or call content; keystrokes, screenshots, camera, contacts; stealth or hidden mode; making the app hard to uninstall; monitoring adults; SMS and call logs; side-loaded Android APKs; consumer MDM or a VPN on iOS; full page URLs.
+- **Never:** reading messages, chats, posts or call content; keystrokes, screenshots, camera, contacts; stealth or hidden mode; protection the child can't see or ask a parent about (removal protection itself was added on 2026-11-02, PRD v1.4 FR-7b); monitoring adults; SMS and call logs; side-loaded Android APKs; consumer MDM or a VPN on iOS; full page URLs.
 - **Not in this run's implementation:** the child computer app, Android, iOS (specified only); a native parent app; Chromebook and Kindle; an SOS button; AI alert categories; a router/DNS product; a licensed URL-category database.
 - **Not this release:** UK and EU markets (pending a DPIA).
 

@@ -1,7 +1,7 @@
 # 02 — Openkin system architecture
 
-**Version:** v1.1.1 · **Status:** v1.1 (re-check passed, `02-arch-recheck.md`) plus the patch notes requested by the recheck (RC-1, RC-2, RC-5 – RC-11) and the Phase 3 stories reviews; see "What changed in v1.1.1" · **Date:** 2026-11-02
-**PRD:** [01-prd.md](01-prd.md) **v1.3.1** · **Brief:** [brief.md](brief.md) · **ADRs:** [02-adrs/](02-adrs/) 0001–0015 · **Inherited ADRs:** `docs/adr/0001`–`0003` (modular monolith, Postgres job queue, policy resolution)
+**Version:** v1.2 · **Status:** v1.1.1 plus §16, the v1.2 amendment for PRD v1.4 (removal protection, ADR-0016; Apple HIG design system, ADR-0017) · **Date:** 2026-11-02
+**PRD:** [01-prd.md](01-prd.md) **v1.4** · **Brief:** [brief.md](brief.md) · **ADRs:** [02-adrs/](02-adrs/) 0001–0017 · **Inherited ADRs:** `docs/adr/0001`–`0003` (modular monolith, Postgres job queue, policy resolution)
 **Reviews resolved:** [02-arch-review1.md](02-arch-review1.md) (R1-n), [02-arch-review2.md](02-arch-review2.md) (R2-n), [02-arch-counsel.md](02-arch-counsel.md) (REC-n). Every finding's resolution is in **Appendix A**.
 
 **How to read this document**
@@ -1040,6 +1040,8 @@ Stripe fees (2.9 % + 30¢, Stripe Tax ~0.5 %) scale with revenue. Non-infrastruc
 | [0013](02-adrs/0013-family-identity-and-tenancy.md) | **Family identity and tenancy** (new) | New | FR-13, FR-85, FR-86, NFR-6 |
 | [0014](02-adrs/0014-fail-closed-tenancy-and-route-audiences.md) | **Fail-closed tenant scope and route audiences** (new) | New | NFR-6, RK-9 |
 | [0015](02-adrs/0015-security-monitoring-and-incident-response.md) | **Security monitoring and incident response** (new) | New | NFR-26, NFR-18j |
+| [0016](02-adrs/0016-removal-protection.md) | **Removal protection** (v1.2) | New; §16.1 | FR-7, FR-7b, FR-87, FR-38 (d), RK-19, RK-20 |
+| [0017](02-adrs/0017-apple-hig-design-system.md) | **Apple HIG design system** (v1.2) | New; §16.2 | NFR-22 |
 
 ## 13. Evolution
 
@@ -1135,6 +1137,75 @@ Stripe fees (2.9 % + 30¢, Stripe Tax ~0.5 %) scale with revenue. Non-infrastruc
 | A-13 (new) | FR-81 alert for a teen would name a browser | Category tier says "an unsupported browser" | **FR-81 clarified** |
 
 ---
+
+## 16. v1.2 amendment: removal protection and the design system (PRD v1.4)
+
+This section adds to §§3–8 without changing them; where it conflicts, it wins.
+
+### 16.1 Removal protection (ADR-0016; FR-7, FR-7b, FR-87)
+
+**Signed rules.** `family-rules.v1` gains three optional, additive fields. The contract stays at v1: verifiers ignore unknown fields (§6.4), and an old agent treats them as absent.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `removal_protection` | `'on' \| 'off'` | Default `'on'`; the parent can turn it off for one device. |
+| `removal_allowed_until` | ISO timestamp, ≤ `issued_at` + 10 min | Present only after a parent approval for **this** device. |
+| `removal_secret_version` | integer | Which `removal_secret` the device should use for parent codes. |
+
+**Data model.** The changes are in migration 045, in E1 Batch 2.
+
+`devices` gains three columns:
+- `removal_secret_enc bytea`: AES-GCM with the KMS data key, as for other device secrets;
+- `removal_secret_version int`;
+- `removal_protection text CHECK (... IN ('on','off')) DEFAULT 'on'`.
+
+A new table, `device_removal_approvals`, has the columns `organization_id`, `device_id`, `approved_by`, `approved_at`, `expires_at`, `via ('app'|'code')` and `request_id`. It has FORCE RLS and composite FKs, and is not on the keep-list.
+
+The audit log records approvals, code views and protection toggles (NFR-9).
+
+**Interfaces.**
+
+| Route | Audience | Purpose |
+|---|---|---|
+| `POST /v1/family/devices/:id/removal-approvals` | user (parent) | Approve for 10 min. Bumps the rules revision so the device gets `removal_allowed_until` within ≤ 60 s (long-poll). 404 if the device is another family's; 409 if it is ended. |
+| `POST /v1/family/devices/:id/removal-code` | user (parent) | Returns the current one-time code and its expiry, computed server-side from the secret; the response is never logged. Rate-limited to 10 per hour per device. |
+| `PUT /v1/family/devices/:id/removal-protection` | user (parent) | `{ state: 'on' \| 'off' }`; changes the rules revision. |
+| `POST /v1/device/events` (existing ingestion) | device | New event type `removal_attempt { kind: 'uninstall' \| 'stop_service' \| 'extension' \| 'permission' \| 'vpn' \| 'device_admin', at }`, which becomes alert case (d) inline (≤ 5 min). For a teen, the alert text names no app or setting. |
+| `POST /v1/device/removal-code-used` | device | `{ counter }`: the device reports a code it accepted offline, for the audit. |
+
+**Requests.** "Ask a parent" from the guard screen creates a request of kind `removal` with an optional note. It uses the existing request model (FR-34, OK-122), and the Requests screen shows it with "Review", which opens Allow removal.
+
+**Code scheme.**
+- **Algorithm:** TOTP (RFC 6238), HMAC-SHA-256, 8 digits, 600-s step, accepting ±1 step for clock skew.
+- **Device side:** it remembers the highest accepted counter, so a code works once; 5 failures lock entry for 15 minutes. It verifies the code offline.
+- **Storage:** the secret is generated at enrolment (OK-111) and stored in the device's protected store.
+- **Rotation:** rotating the secret increments `removal_secret_version`.
+
+**Release.** It extends §6.6: on a verified `ended`, a `401 device_revoked` or `suspended`, the client sets protection off before anything else, so uninstall needs no code.
+
+**Clients.** These are built in E2, E5 and E8; the per-platform mechanisms are in ADR-0016. The C5 agent adds a Windows service ACL and a macOS LaunchDaemon. The C6 extension is force-installed by policy where possible; the uninstall signal (§6.7) remains for computers where it can't be.
+
+**Threat model.** T1 gains these mitigations: removal protection, the attempt event, force-installed extensions.
+
+Residual risks:
+- factory reset or reinstall of the OS (detected by silence and FR-78);
+- an OS admin account (FR-82);
+- Android safe mode (detected by silence).
+
+New abuse risk RK-20: the release-on-revocation rule and the FR-9 suspend path are the mitigation, with one test per client (E2, E5, E8).
+
+### 16.2 Design system (ADR-0017; NFR-22)
+
+The web app (`apps/web`) moves its design tokens to `docs/design/design-system.md` in OK-162:
+- CSS custom properties for light and dark;
+- the system font stack;
+- the type scale;
+- an inset grouped list, a large-title header and a tab bar as shared components.
+
+The move happens before the Batch 2 screens. Batch 1 shipped no new screens, so nothing is redone. The native apps map the tokens to platform components:
+- **SwiftUI** (E8): `List(.insetGrouped)`, `.tint` and `NavigationStack` with large titles;
+- **Tauri** (E2): CSS tokens with macOS and Windows sizing;
+- **Android** (E5): the same tokens, platform navigation.
 
 ## Appendix A — Review resolution
 

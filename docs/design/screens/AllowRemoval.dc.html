@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Allow removal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #F2F2F7; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased">
+<div aria-hidden="true" style="position: absolute; inset: 0; display: flex; flex-direction: column">
+<div style="height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
+<div style="position: relative; height: 44px; flex: none; display: flex; align-items: center; padding: 0 16px; color: #B4460C; font-size: 17px; letter-spacing: -0.41px"><svg width="13" height="21" viewBox="0 0 13 21" style="margin-right: 2px"><path d="M11 2 2.5 10.5 11 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Today<span style="position: absolute; left: 0; right: 0; text-align: center; color: #000000; font-weight: 600">Requests and alerts</span></div>
+<div style="margin: 12px 16px 0; padding: 16px; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; gap: 12px"><span style="width: 36px; height: 36px; border-radius: 18px; background: #B4460C; color: #FFFFFF; display: grid; place-items: center; font-size: 17px; font-weight: 600">M</span><span style="display: flex; flex-direction: column"><span style="font-size: 17px; line-height: 22px; font-weight: 600">Maya asks for more time</span><span style="font-size: 13px; line-height: 18px; color: #6C6C70">2 min ago · 25 min left today</span></span></div>
+</div>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(0,0,0,0.4)"></div>
+<div role="dialog" aria-modal="true" aria-labelledby="allow-removal-title" style="position: absolute; left: 0; right: 0; top: 150px; bottom: 0; display: flex; flex-direction: column; background: #F2F2F7; border-radius: 10px 10px 0 0; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; top: 5px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #C6C6C8"></div>
+<div style="position: relative; height: 56px; flex: none; display: flex; align-items: center; padding: 6px 8px 0; box-sizing: border-box">
+<a href="Requests.dc.html" style="position: relative; z-index: 1; min-height: 44px; padding: 0 8px; display: flex; align-items: center; color: #B4460C; text-decoration: none; font-size: 17px; letter-spacing: -0.41px">Cancel</a>
+<h1 id="allow-removal-title" style="position: absolute; left: 0; right: 0; margin: 0; text-align: center; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.41px">Allow removal?</h1>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 16px 24px; text-align: center">
+<span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 28px; background: {{child.color}}; color: #FFFFFF; display: grid; place-items: center; font-size: 24px; font-weight: 600; margin-bottom: 6px">{{child.initial}}</span>
+<span style="font-size: 20px; line-height: 25px; font-weight: 600; letter-spacing: 0.38px">{{device.name}}</span>
+<span style="font-size: 15px; line-height: 20px; letter-spacing: -0.24px; color: #6C6C70">{{device.platform}} · asked {{device.asked}}</span>
+</div>
+<section style="margin: 0 16px 35px">
+<h2 style="margin: 0 16px 7px; font-size: 13px; line-height: 18px; font-weight: 400; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px">{{child.name}}'s note</h2>
+<p style="margin: 0; padding: 11px 16px; border-radius: 10px; background: #FFFFFF; font-size: 17px; line-height: 22px; letter-spacing: -0.41px">"{{note}}"</p>
+</section>
+<section style="margin: 0 16px">
+<h2 id="how-label" style="margin: 0 16px 7px; font-size: 13px; line-height: 18px; font-weight: 400; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px">How</h2>
+<div role="radiogroup" aria-labelledby="how-label" style="background: #FFFFFF; border-radius: 10px; overflow: hidden">
+<sc-for list="{{options}}" as="o" hint-placeholder-count="2">
+<div role="radio" aria-checked="{{o.checked}}" tabindex="{{o.tab}}" style="position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 11px 16px; cursor: pointer">
+<span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; border-top: {{o.rule}}"></span>
+<span style="flex: 1; font-size: 17px; line-height: 22px; letter-spacing: -0.41px">{{o.label}}</span>
+<span aria-hidden="true" style="width: 18px; height: 22px; flex: none; display: grid; place-items: center"><sc-if value="{{o.selected}}" hint-placeholder-val="{{ true }}"><svg width="16" height="13" viewBox="0 0 16 13"><path d="M1.5 7 6 11.5 14.5 1.5" fill="none" stroke="#B4460C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></sc-if></span>
+</div>
+</sc-for>
+</div>
+<p style="margin: 7px 16px 0; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Removing Openkin ends rules on this tablet only. {{child.name}}'s other devices keep their rules, and you'll see if this tablet stops checking in.</p>
+</section>
+</div>
+<div style="flex: none; display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 34px">
+<button type="button" style="height: 50px; border-radius: 12px; border: 0; background: #B4460C; color: #FFFFFF; font-family: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.41px">{{primary}}</button>
+<button type="button" style="min-height: 44px; border: 0; background: transparent; color: #D70015; font-family: inherit; font-size: 17px; letter-spacing: -0.41px">Don't allow</button>
+</div>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #000000"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const options = [
+{ label: 'Allow for 10 minutes on this tablet', selected: true },
+{ label: 'Show a one-time parent code', selected: false },
+];
+return {
+child: { name: 'Leo', initial: 'L', color: '#0E7490' },
+device: { name: "Leo's tablet", platform: 'Android', asked: '2 min ago' },
+note: "I'm getting a new tablet for my birthday.",
+options: options.map((o, i) => ({ ...o, checked: o.selected ? 'true' : 'false', tab: o.selected ? '0' : '-1', rule: i ? '0.5px solid #C6C6C8' : 'none' })),
+primary: 'Allow for 10 minutes',
+};
+}
+}
+</script>
+</body>
+</html>
