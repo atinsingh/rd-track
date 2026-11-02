@@ -1748,3 +1748,81 @@ The Today screen found two gaps on the server. Commits: `a07f467` (tests, red), 
 - Web unit tests: **328**.
 - Rust `rd-agent-core`: **279** unit tests plus 6 in `contract_fixtures`; clippy `-D warnings` and `cargo fmt --check` are clean.
 - `pnpm -r typecheck` is green. The contracts package needed a fresh `pnpm install` after the merge, for its new `@types/node`.
+
+# OK-125 (Batch 2, sprint 7)
+
+The Rust agent asks for more time and shows the answer (FR-34, FR-36, FR-56, FR-22, NFR-11, ADR-0003, ADR-0008; architecture §5.3, §6.4). Rust only: no server or web change. Commits: `a27d545` (tests, red), `ba07d58` (feat), `d2471b1` (fix found by the e2e, and the e2e itself).
+
+**What was built**
+- `rd-agent-core/src/family_requests.rs` (new):
+  - `ask()` posts `device-request.v1` (`more_time(15|30|60, note)` or `unblock_site(domain, note)`), after the contract's own `Validate`. The server's refusals are answers with their own words and are never queued: 409 `request_open`, 429, 403 `requests_disabled`, 403 `consent_required`, 422 `protected_resource`, 400. The signed `allow_requests: false` answers "Talk to your parent about more time." without calling the server.
+  - The offline queue: a request the server didn't get (no connection, 5xx, 408) is kept in `requests.sqlite`, sent oldest first when the agent is back online, and dropped after 7 days (FR-56). The queue backs off from 30 s up to 10 min. A second time request while one waits is "You already asked". When a queued request is refused on reconnect (for example 409), it is dropped and its refusal is shown.
+  - `RequestDesk` runs in the loop. It reads `GET /v1/device/requests` with `If-None-Match` (a 304 keeps what is shown) after a sync wake with `inbox: true`, after a newly applied revision (the answer bumps it with the bonus), after a request is sent, and once a minute. The list and its ETag survive a restart.
+  - `budget_for()` computes the day's time from the signed document only: `effective_budget` = the weekday's `daily_budget` + the signed `bonus` when `bonus.local_date` is the child's local today. A yes in the request list adds nothing.
+- `FamilyAgent`:
+  - `ask(req)`;
+  - the desk is driven from `run_due`, `on_sync` (inbox), `refresh_now` (revision change) and `set_online` (reconnect);
+  - `FamilyStatus` gains `lang`, `requests_allowed`, `budget {local_date, daily_minutes, bonus_minutes, effective_budget, used_minutes, time_left_minutes}` and `requests {pending, message, last_ask, latest {status, message, detail…}, last_error}`.
+- `api.rs`: `create_device_request`, and `device_requests(etag)` (`None` on 304). `HttpResponse` now carries headers; the ureq transport keeps `etag` only.
+- `rd-agent ask (--minutes 15|30|60 | --site DOMAIN) [--note TEXT] [--json]` runs beside the loop and shares `requests.sqlite` with it. The loop notices the other process's writes through SQLite's `PRAGMA data_version`. Exit codes: 0 sent or queued, 2 refused, 3 revoked, 1 other.
+- `rd-agent status` prints `Today: 120 min + 15 min bonus = 135 min · … left` and `Requests: Your parent said yes: +15 min · +15 min from Ana`.
+- Tray (minimal hook for AC1): a family device's menu has "Ask for 15 / 30 / 60 more minutes" and Open. The answer ("Asked. Your parent will see it now.", or why not) becomes the tray tooltip. The AskMore popover with a note is E2.
+- Strings, EN and FR: `ask_sent`, `ask_offline`, `ask_disabled`, `ask_open`, `ask_rate_limited`, `ask_protected`, `ask_invalid`, `ask_consent`, `ask_failed`, `answer_yes_time`, `answer_yes_site`, `answer_from`, `answer_not_now`, `answer_expired`, `menu_ask_more`.
+
+**Tests added (written first)**
+- `family_requests/tests.rs` (17 unit tests against `FakeTransport`):
+  - AC1: the body is exactly `device-request.v1` and passes `Validate`; an unblock names the site only; a contract-invalid request is never sent.
+  - AC3: offline → queued on disk → restart → sent on reconnect; backoff (2 to 40 calls in 10 offline minutes); kept 7 days then dropped; refused on reconnect → dropped with its words.
+  - AC4, AC6: each refusal has its words and is never queued; the signed `allow_requests: false` never calls the server.
+  - AC2: the answer is read with the ETag, a 304 keeps it, no re-read before the minute; the list survives a restart; "Not now" with the parent's note; expired; an approved site.
+  - Another process's ask is noticed, including one between two change checks (a regression found by the HTTP test).
+  - The newest of a refusal and the answer is shown (a regression found by the e2e).
+  - The budget comes from the signed rules and today's signed bonus only (yesterday's bonus adds nothing; no limit stays no limit).
+  - AC5: every new string renders in `fr` and differs from `en`.
+- `family_agent/tests.rs` (4):
+  - an inbox wake shows the answer (fr-CA child), but the effective budget waits for the signed bonus, then grows 60 → 75;
+  - asking offline queues, and the request is sent once on reconnect;
+  - asking online says "C’est demandé…";
+  - the signed `allow_requests: false` never posts.
+- `rd-agent/tests/family_sync.rs` (1, over real HTTP with the stub server, which now holds the long-poll for `inbox`, serves the list with an ETag, and records `If-None-Match`). `family::ask` beside the running loop → the stub wakes `{inbox: true}` with revision 42 and bonus 15 → the status shows "+15 min from Ana" and the budget + 15 within 5 s; the reads sent the ETag back; offline → queued → sent on reconnect; every call signed.
+- `scripts/e2e-agent.sh`, family phase, step 5 (against the real API):
+  - `rd-agent ask --minutes 15 --note …` is `sent`, and a second ask is `request_open`;
+  - the parent's `GET /v1/family/requests` shows it `open/15/<note>`, and the parent answers +15 through the API (same session cookie, no step-up needed);
+  - the agent shows `approved` and "Your parent said yes: +15 min" in under 10 s;
+  - `rd-agent status` prints "+15 min from Ana";
+  - the signed bonus is 15 and `effective_budget` grows 120 → 135; `daily_bonuses` = 15; the row is `approved`;
+  - the heartbeat check now follows the revision the answer bumped.
+  - The family run is 60 s (was 45 s).
+
+**Red → green**
+- Red (`a27d545`): the 19 new core tests failed (`todo!()` bodies); the HTTP test failed (`family::ask` was `todo!()`).
+- Green after `ba07d58`.
+- Two bugs were found on the way, each with a test first:
+  - The desk reset its `data_version` mark after every 100 ms pass but checked it once a second, so another process's ask was missed. Found by the HTTP test.
+  - A 409 to a second ask made before the parent's yes hid the yes in the status. Found by the e2e; the unit test failed with "You already asked…" ≠ "Your parent said yes: +15 min".
+
+**Counts**
+- Rust workspace: **383** (was 361):
+  - `rd-agent-core` lib **300** (was 279);
+  - `rd-agent` lib 36, `family_sync` **3** (was 2);
+  - `contract_fixtures` 6, `family_rules_fixture` 3, `removal_scenarios` 2, `removal_vectors` 4;
+  - `rd-agent-desktop` 29.
+- `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` are clean.
+- Contracts `contract-fixtures.test.ts`: 20 passed (no contract change).
+- `./scripts/e2e-agent.sh`: E2E Track OK, E2E Family OK.
+
+**Decisions**
+- The list is display only. The time comes from the signed document, as ADR-0008 requires; `budget_for` takes no request list.
+- `time_left_minutes` subtracts this computer's own counted minutes, floored. The shared cross-device usage "as of last sync" (FR-22) is not in the signed `facts` yet.
+- A one-off `rd-agent ask` reads the child's language and `allow_requests` from the loop's last `family-status.json`. It does not re-verify the cached envelope, which would mean opening the floor and guard files a second time. Without that file, the CLI uses English and the server's answer.
+- A 2xx whose body does not decode counts as "failed", not "queued": the server has the request, so it is never sent twice.
+
+**Deviations**
+- Tray: AC1's "picks 15 and sends with a note" is met by the CLI (`--note`) and the core API. The minimal tray menu sends without a note, and shows the outcome as the tooltip. The AskMore popover and the "+15 min" banner are E2 (OK-202, OK-203). The tray hook compiles and passes clippy; it was not run under a display here.
+- Unblock requests are in the core API and the CLI (`--site`); the block page that sends them is E2.
+
+**Server gaps and questions (for the lead)**
+- **No idempotency key on `POST /v1/device/requests`.** If the server stores a request but its 201 is lost, the queue sends it again. For `more_time` this is harmless (409 `request_open`). For `unblock_site` it creates a duplicate request. A `client_request_id` in `device-request.v1` (additive, minor 1) would make the queue exactly-once.
+- **A queued request has no "asked at".** FR-56 keeps requests for at least 7 days, so a `more_time` asked offline yesterday arrives today and is answered for today. Product question: drop a queued `more_time` from a past local day, or add `asked_at` / `local_date` to the contract.
+- **One wake can lose the other.** An answer fires `child_inbox` and `rules_changed`; the held long-poll returns on the first, and the next poll subscribes after both fired. The agent covers this by reading the requests on every applied revision and once a minute, so nothing is lost. The `&inbox=` acknowledgement in architecture §5.3 is not implemented on either side.
+- **The signed `facts.budget` carries only `daily_minutes`.** The cross-device used minutes needed for FR-22's "remaining budget as of last sync" are not there, so the agent's time left counts only this computer.
