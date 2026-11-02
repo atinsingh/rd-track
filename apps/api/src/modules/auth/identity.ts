@@ -89,8 +89,16 @@ async function consumeToken(q: Queryable, purpose: Purpose, raw: string, now: Da
 
 const invalidLink = (what: string) => new AppError(400, 'link_invalid', `This ${what} link is invalid, expired or already used.`);
 
+/**
+ * The name an email from this organization may show. A family's name is usually the
+ * children's surname (child data, OK-159), and these emails can go to an address that is not
+ * a user yet (an email change, an invite), which the recipient guard can't recognise: so a
+ * family is always just "Openkin" (CR2-5).
+ */
 async function orgName(q: Queryable, orgId: string): Promise<string> {
-  return (await one<{ name: string }>(q, 'SELECT name FROM organizations WHERE id = $1', [orgId]))?.name ?? 'Your organization';
+  const o = await one<{ name: string; kind: string }>(q, 'SELECT name, kind FROM organizations WHERE id = $1', [orgId]);
+  if (!o) return 'Your organization';
+  return o.kind === 'family' ? 'Openkin' : o.name;
 }
 
 /** A signed-in session; privileged roles still go through MFA. */

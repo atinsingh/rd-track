@@ -54,10 +54,10 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   );
 
   // The child's computer: its rules, signed like its policy. 404 for anyone but a child.
-  app.get('/v1/device/family-rules', { config: { auth: 'device', vpc: true } }, async (req) => f.signedRulesForDevice(deps, deviceOf(req)));
+  app.get('/v1/device/family-rules', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req) => f.signedRulesForDevice(deps, deviceOf(req)));
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
-  app.get('/v1/device/sync', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
+  app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {
     const { revision } = parse(deviceSyncQuery, req.query);
     const r = await deviceSync(deps, pool, deviceOf(req), revision);
     return r ? r : reply.code(304).send();

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { routeTable } from '../src/app';
 import { metrics } from '../src/lib/metrics';
-import { assertConsentMethodAllowed, recordConsent, setConsentStatus } from '../src/modules/consent';
+import { RULE_DELIVERY_ROUTES, assertConsentMethodAllowed, recordConsent, setConsentStatus } from '../src/modules/consent';
 import { withScope } from '../src/db/tenant-scope';
 import { withTx } from '../src/db/pool';
 import { lang } from '../src/i18n';
@@ -81,6 +81,9 @@ describe('OK-108 the [VPC] routes', () => {
     expect(marked).toContain('POST /v1/devices/link-requests/:id/approve');
     expect(marked).toContain('POST /v1/device/heartbeat');
     expect(marked).toContain('GET /v1/device/family-rules');
+    // CR2-4: rule delivery keeps serving connected devices after a revocation; nothing else does.
+    const delivery = vpcRoutes().filter((r) => r.vpcMode === 'rule_delivery').map((r) => `${r.method} ${r.url}`);
+    expect(delivery.sort()).toEqual([...RULE_DELIVERY_ROUTES].sort());
   });
 });
 
@@ -193,5 +196,69 @@ describe('OK-108 AC7 the refusal', () => {
     expect(lang('en-CA').t('error.consent_required')).toBe('We couldn’t confirm you’re the parent. No device can connect until we do.');
     expect(lang('fr-CA').t('error.consent_required')).not.toBe(lang('en-CA').t('error.consent_required'));
     expect(body.error.message).toBe(lang('fr-CA').t('error.consent_required'));
+  });
+});
+
+describe('CR2-3 the family’s consent state: the latest decision wins; transitions are legal only', () => {
+  const tx = <T>(f: FamilyFixture, fn: (q: import('pg').PoolClient) => Promise<T>) => withScope(f.orgId, () => withTx(env.deps.pool, fn));
+  const usage = (credential: string) =>
+    env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${credential}` }, payload: { schema: 'usage.v1', seq: 1, sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 1 }] } });
+
+  it('a newer revoked record closes the gate although an older one is verified', async () => {
+    const f = await family('verified');
+    const d = await enrollDevice(env.deps, f.children[0]!);
+    expect((await usage(d.credential)).statusCode).toBe(200);
+    env.clock.advance(60_000);
+    await tx(f, (q) => recordConsent(env.deps, q, { organizationId: f.orgId, parentId: f.parents[0]!.id, method: 'stripe_card', status: 'revoked', actor: { kind: 'system' } }));
+    expect((await (await parentOf(f)).get('/v1/family')).body.consent.status).toBe('revoked');
+    const r = await usage(d.credential);
+    expect(r.statusCode).toBe(403);
+    expect(JSON.parse(r.body).error.code).toBe('consent_required');
+  });
+
+  it('two parents each verified: one revoking closes the gate for the family', async () => {
+    const f = await makeFamily(env.deps, { name: 'The Lees', parents: ['Min', 'Jae'], consent: 'verified', children: [{ name: 'Jun', birthYear: 2016, birthMonth: 2 }] });
+    env.clock.advance(60_000);
+    const second = await tx(f, (q) => recordConsent(env.deps, q, { organizationId: f.orgId, parentId: f.parents[1]!.id, method: 'stripe_card', status: 'verified', actor: { kind: 'system' } }));
+    const d = await enrollDevice(env.deps, f.children[0]!);
+    expect((await usage(d.credential)).statusCode).toBe(200);
+    env.clock.advance(60_000);
+    await tx(f, (q) => setConsentStatus(env.deps, q, { organizationId: f.orgId, id: second, status: 'revoked', actor: { kind: 'system' } }));
+    expect((await usage(d.credential)).statusCode).toBe(403);
+  });
+
+  it('the database allows pending → verified|rejected and verified → revoked only, and keeps method, parent and created_at', async () => {
+    const f = await family(null);
+    const id = await tx(f, (q) => recordConsent(env.deps, q, { organizationId: f.orgId, parentId: f.parents[0]!.id, method: 'stripe_card', status: 'pending', actor: { kind: 'system' } }));
+    const upd = (sql: string) => withScope(f.orgId, () => env.deps.pool.query(sql, [id]));
+    await expect(upd(`UPDATE consent_records SET method = 'signed_form' WHERE id = $1`)).rejects.toThrow(/consent_transition_forbidden|permission denied/);
+    await expect(upd(`UPDATE consent_records SET created_at = now() - interval '1 year' WHERE id = $1`)).rejects.toThrow(/consent_transition_forbidden|permission denied/);
+    await expect(upd(`UPDATE consent_records SET status = 'revoked' WHERE id = $1`)).rejects.toThrow(/consent_transition_forbidden/);
+    await tx(f, (q) => setConsentStatus(env.deps, q, { organizationId: f.orgId, id, status: 'rejected', actor: { kind: 'system' } }));
+    await expect(upd(`UPDATE consent_records SET status = 'verified', verified_at = now() WHERE id = $1`)).rejects.toThrow(/consent_transition_forbidden/);
+    const id2 = await tx(f, (q) => recordConsent(env.deps, q, { organizationId: f.orgId, parentId: f.parents[0]!.id, method: 'stripe_card', status: 'pending', actor: { kind: 'system' } }));
+    await tx(f, (q) => setConsentStatus(env.deps, q, { organizationId: f.orgId, id: id2, status: 'verified', actor: { kind: 'system' } }));
+    await tx(f, (q) => setConsentStatus(env.deps, q, { organizationId: f.orgId, id: id2, status: 'revoked', actor: { kind: 'system' } }));
+    await expect(withScope(f.orgId, () => env.deps.pool.query(`UPDATE consent_records SET status = 'verified' WHERE id = $1`, [id2]))).rejects.toThrow(/consent_transition_forbidden/);
+  });
+});
+
+describe('CR2-4 after a revocation, connected devices keep receiving signed rules (ADR-0004)', () => {
+  it('family-rules, sync and heartbeat still answer; usage and link approval are refused', async () => {
+    const f = await family('verified');
+    const d = await enrollDevice(env.deps, f.children[0]!);
+    const parent = await parentOf(f);
+    const rec = (await env.sys.query(`SELECT id FROM consent_records WHERE organization_id = $1`, [f.orgId])).rows[0].id;
+    // A child edit moves the revision past 0, so sync answers at once instead of holding.
+    expect((await parent.req('PATCH', `/v1/family/children/${f.children[0]!.id}`, { color: 'teal' })).status).toBe(200);
+    env.clock.advance(60_000);
+    await withScope(f.orgId, () => withTx(env.deps.pool, (q) => setConsentStatus(env.deps, q, { organizationId: f.orgId, id: rec, status: 'revoked', actor: { kind: 'system' } })));
+    const auth = { authorization: `Device ${d.credential}` };
+    expect((await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth })).statusCode).toBe(200);
+    expect((await env.app.inject({ method: 'GET', url: '/v1/device/sync?revision=0&inbox=0', headers: auth })).statusCode).toBe(200);
+    expect((await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: auth, payload: heartbeat })).statusCode).toBe(200);
+    const u = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: auth, payload: { schema: 'usage.v1', seq: 1, sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 1 }] } });
+    expect(u.statusCode).toBe(403);
+    expect((await parent.post(`/v1/devices/link-requests/${await openLink()}/approve`, { child_id: f.children[0]!.id })).status).toBe(403);
   });
 });

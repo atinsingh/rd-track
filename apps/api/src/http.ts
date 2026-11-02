@@ -21,10 +21,12 @@ declare module 'fastify' {
     /** Who the route is for; the API refuses to start if a route has none (OK-102). */
     audience?: Audience;
     /**
-     * [VPC] (OK-108): for a family organization, refused with 403 `consent_required` unless a
-     * consent record is `verified`. Checked after authentication, before the handler.
+     * [VPC] (OK-108): for a family organization, refused with 403 `consent_required` unless the
+     * consent state is `verified`. `'rule_delivery'` also serves a family whose consent was
+     * verified and later revoked or rejected (CR2-4, ADR-0004). Checked after authentication,
+     * before the handler.
      */
-    vpc?: boolean;
+    vpc?: boolean | 'rule_delivery';
   }
   interface FastifyRequest {
     user?: UserActor;

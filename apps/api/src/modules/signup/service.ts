@@ -45,7 +45,8 @@ export async function requestSignup(
   return {
     to: input.email,
     subject: 'Confirm your Openkin account',
-    text: `Welcome to Openkin.\n\nConfirm your email address to set up ${input.org_name}:\n${deps.config.webUrl}/signup/verify?token=${token}\n\nThe link expires in 24 hours. If you didn't sign up, ignore this email.`,
+    // CR2-5: never the family's name (the address is not a user yet, so no guard can see it).
+    text: `Welcome to Openkin.\n\nConfirm your email address to set up your family:\n${deps.config.webUrl}/signup/verify?token=${token}\n\nThe link expires in 24 hours. If you didn't sign up, ignore this email.`,
   };
 }
 

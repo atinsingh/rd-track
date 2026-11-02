@@ -15,7 +15,7 @@ import { lifecycleRoutes } from './modules/lifecycle-routes';
 import { familyRoutes } from './modules/family-routes';
 import { brandingRoutes } from './modules/branding-routes';
 import { audit } from './modules/audit/service';
-import { assertConsent } from './modules/consent';
+import { assertConsent, type ConsentGate } from './modules/consent';
 import { withScope } from './db/tenant-scope';
 import { authRoutes } from './modules/auth/routes';
 import { authenticateDevice, authenticateUser, type CallerOrg } from './modules/auth/service';
@@ -35,17 +35,23 @@ export interface RouteEntry {
   audience: Audience | undefined;
   /** A [VPC] route: gated on verified parental consent for families (OK-108). */
   vpc: boolean;
+  /** How: `gate`, or `rule_delivery` (still served after a revocation, CR2-4). */
+  vpcMode: ConsentGate | null;
 }
 interface Registered {
   method: string;
   url: string;
-  opts: { config?: { auth?: string; audience?: Audience; vpc?: boolean } };
+  opts: { config?: { auth?: string; audience?: Audience; vpc?: boolean | 'rule_delivery' } };
 }
 const routeTables = new WeakMap<FastifyInstance, Registered[]>();
 
 /** Every route the app registered, one entry per method (isolation and audience tests). */
 export function routeTable(app: FastifyInstance): RouteEntry[] {
-  return (routeTables.get(app) ?? []).map((r) => ({ method: r.method, url: r.url, auth: r.opts.config?.auth, audience: r.opts.config?.audience, vpc: r.opts.config?.vpc === true }));
+  return (routeTables.get(app) ?? []).map((r) => ({ method: r.method, url: r.url, auth: r.opts.config?.auth, audience: r.opts.config?.audience, vpc: Boolean(r.opts.config?.vpc), vpcMode: vpcMode(r.opts.config?.vpc) }));
+}
+
+function vpcMode(v: boolean | 'rule_delivery' | undefined): ConsentGate | null {
+  return v === 'rule_delivery' ? 'rule_delivery' : v ? 'gate' : null;
 }
 
 /** The refusal a family credential gets on a route outside its audience (OK-102 AC6). */
@@ -135,7 +141,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
       const { orgKind: _k, locale: _l, ...device } = d;
       req.device = device;
       narrowScope(d.organizationId);
-      if (cfg.vpc && d.orgKind === 'family') await assertConsent(deps.pool, d.organizationId, d.locale, req.headers['accept-language']);
+      if (cfg.vpc && d.orgKind === 'family') await assertConsent(deps.pool, d.organizationId, d.locale, req.headers['accept-language'], vpcMode(cfg.vpc)!);
       return;
     }
 
@@ -163,7 +169,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
     const { orgKind: _k, locale: _l, ...user } = u;
     req.user = user;
     narrowScope(u.organizationId);
-    if (cfg.vpc && u.orgKind === 'family') await assertConsent(deps.pool, u.organizationId, u.locale, req.headers['accept-language']);
+    if (cfg.vpc && u.orgKind === 'family') await assertConsent(deps.pool, u.organizationId, u.locale, req.headers['accept-language'], vpcMode(cfg.vpc)!);
   });
 
   // Every call made with an API token is in the audit log under the token, allowed or not.

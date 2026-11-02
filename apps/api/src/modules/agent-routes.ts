@@ -85,7 +85,7 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
-  app.post('/v1/device/heartbeat', { config: { auth: 'device', audience: 'shared', vpc: true } }, async (req) => {
+  app.post('/v1/device/heartbeat', { config: { auth: 'device', audience: 'shared', vpc: 'rule_delivery' } }, async (req) => {
     const body = parse(heartbeatRequest, req.body);
     return withTx(pool, (tx) => heartbeat(deps, tx, deviceOf(req), body));
   });

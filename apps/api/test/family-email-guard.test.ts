@@ -141,3 +141,24 @@ describe('OK-159 AC6 registry completeness', () => {
     for (const f of ['main.ts', 'worker.ts']) expect(readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), f).toMatch(/guardFamilyEmail\(/);
   });
 });
+
+describe('CR2-5 an email to a new address never carries the family name', () => {
+  const content = (m: EmailMessage) => `${m.subject}\n${m.text}\n${m.html ?? ''}\n${m.fromName ?? ''}`;
+
+  it('the email-change confirmation to a family parent’s new address names Openkin, not the family', async () => {
+    const ana = await login(env.app, anaEmail(), fam.parents[0]!.password);
+    const r = await ana.post('/v1/me/email', { new_email: 'ana.new@moreno.test', current_password: fam.parents[0]!.password });
+    expect(r.status, JSON.stringify(r.body)).toBe(202);
+    const mails = delivered('ana.new@moreno.test');
+    expect(mails).toHaveLength(1);
+    expect(content(mails[0]!)).not.toMatch(/moreno family/i);
+  });
+
+  it('the signup verification email does not repeat the family name', async () => {
+    const res = await env.app.inject({ method: 'POST', url: '/v1/signup', payload: { email: 'new.parent@lee.test', password: 'correct-horse-battery', display_name: 'Min Lee', org_name: 'The Lee family', accept_terms: true } });
+    expect(res.statusCode, res.body).toBeLessThan(300);
+    const mails = delivered('new.parent@lee.test');
+    expect(mails).toHaveLength(1);
+    expect(content(mails[0]!)).not.toMatch(/lee family/i);
+  });
+});

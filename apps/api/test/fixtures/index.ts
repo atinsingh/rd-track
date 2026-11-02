@@ -88,9 +88,9 @@ export async function makeFamily(deps: Pick<Deps, 'pool' | 'now' | 'config' | 's
       }
       if (spec.consent) {
         await tx.query(
-          `INSERT INTO consent_records (organization_id, parent_id, method, status, verified_at)
-           VALUES ($1, $2, 'seeded', $3, CASE WHEN $3 = 'verified' THEN now() END)`,
-          [orgId, created.admin_user_id, spec.consent],
+          `INSERT INTO consent_records (organization_id, parent_id, method, status, verified_at, created_at, updated_at)
+           VALUES ($1, $2, 'seeded', $3, CASE WHEN $3 = 'verified' THEN $4::timestamptz END, $4, $4)`,
+          [orgId, created.admin_user_id, spec.consent, deps.now().toISOString()],
         );
       }
       return out;

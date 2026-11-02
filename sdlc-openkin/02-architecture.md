@@ -412,6 +412,8 @@ PII classes: **P0** none; **P1** parent personal data; **P2** child identity and
 
 ### 5.3 Device endpoints (auth `device`, audience `family`, all **[VPC]** unless noted)
 
+**Consent gating (v1.2, CR2-4, ADR-0004 v1.2):** `family-rules`, `sync`, `heartbeat` and `lifecycle-ack` are **[VPC: rule delivery]**: served while consent is verified and also after a once-verified family's consent is revoked or rejected, so connected devices keep receiving signed rules and a signed `ended` (§6.6). Every other device route is **[VPC]**: verified only. The family's consent state is the latest decision (ADR-0004 v1.2).
+
 Every `/v1/device/*` route has a per-credential limit in a shared Postgres token bucket (heartbeat 2/min, usage 1/min, sync 1 concurrent, requests 10/day, reads 30/min).
 
 | Method · path | Purpose | Errors | Epic | Trace |

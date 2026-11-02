@@ -11,7 +11,7 @@ import { matchLocale } from '@openkin/contracts';
 
 /**
  * Verifiable parental consent (FR-79, NFR-17, ADR-0004, OK-108). A family's devices may connect
- * and send data only while one of its consent records is `verified`; every route marked
+ * and send data only while its consent state (the latest decision) is `verified`; every route marked
  * `config.vpc` is gated in `app.ts` by `assertConsent`. The methods themselves (Stripe card,
  * signed form) are E3; `seeded` is for development, staging, the seed and fixtures only.
  */
@@ -64,14 +64,23 @@ export async function setConsentStatus(
   await audit(q, { organizationId: r.organizationId, actor: r.actor, action: 'consent.status_changed', targetType: 'consent_record', targetId: r.id, requestId: r.requestId, metadata: { method: row.method, status: r.status } });
 }
 
-/** The family's consent now: `verified` if any record is, else the latest record's status, else `none`. */
-export async function consentStatus(q: Queryable, organizationId: string): Promise<ConsentStatus | 'none'> {
-  const r = await one<{ status: ConsentStatus }>(
+/**
+ * The family's consent now (CR2-3, ADR-0004 v1.2): the latest decisive record (verified,
+ * rejected or revoked; by the time of its last transition) wins; with none, `pending` if a
+ * record is pending, else `none`. `everVerified` says whether any record was ever verified.
+ */
+export async function consentState(q: Queryable, organizationId: string): Promise<{ status: ConsentStatus | 'none'; everVerified: boolean }> {
+  const r = await one<{ status: ConsentStatus; ever: boolean }>(
     q,
-    `SELECT status FROM consent_records WHERE organization_id = $1 ORDER BY (status = 'verified') DESC, created_at DESC, id LIMIT 1`,
+    `SELECT status, EXISTS (SELECT 1 FROM consent_records v WHERE v.organization_id = $1 AND v.verified_at IS NOT NULL) AS ever
+     FROM consent_records WHERE organization_id = $1 ORDER BY (status <> 'pending') DESC, updated_at DESC, created_at DESC, id DESC LIMIT 1`,
     [organizationId],
   );
-  return r?.status ?? 'none';
+  return { status: r?.status ?? 'none', everVerified: r?.ever ?? false };
+}
+
+export async function consentStatus(q: Queryable, organizationId: string): Promise<ConsentStatus | 'none'> {
+  return (await consentState(q, organizationId)).status;
 }
 
 /** The methods a parent may use: those of the family's children's jurisdictions (ZZ when none). */
@@ -92,13 +101,26 @@ export function consentRefusal(locale: string | null | undefined, acceptLanguage
 }
 
 /**
- * The gate (architecture §5.1): a family organization without a verified record is refused
- * before the handler runs, so nothing is read or stored. Counted in
- * `consent_gate_refusals_total`.
+ * How a route is gated (architecture §5.1, §6.6; ADR-0004, CR2-4):
+ * - `gate`: only with verified consent (usage, requests, link approval, …);
+ * - `rule_delivery`: also after consent was verified and later revoked or rejected, so a
+ *   connected device keeps receiving signed rules (and a signed `ended`) and a chargeback
+ *   never frees a child. A family that was never verified has no connected device and is
+ *   refused here too.
  */
-export async function assertConsent(q: Queryable, organizationId: string, locale: string | null | undefined, acceptLanguage: string | undefined): Promise<void> {
-  const ok = await one<{ ok: boolean }>(q, `SELECT true AS ok FROM consent_records WHERE organization_id = $1 AND status = 'verified' LIMIT 1`, [organizationId]);
-  if (ok) return;
+export type ConsentGate = 'gate' | 'rule_delivery';
+
+/** The routes that deliver rules to connected devices (CR2-4): `rule_delivery`, not `gate`. */
+export const RULE_DELIVERY_ROUTES = ['GET /v1/device/family-rules', 'GET /v1/device/sync', 'POST /v1/device/heartbeat'] as const;
+
+/**
+ * The gate: a family organization without the consent the route needs is refused before the
+ * handler runs, so nothing is read or stored. Counted in `consent_gate_refusals_total`.
+ */
+export async function assertConsent(q: Queryable, organizationId: string, locale: string | null | undefined, acceptLanguage: string | undefined, gate: ConsentGate = 'gate'): Promise<void> {
+  const { status, everVerified } = await consentState(q, organizationId);
+  if (status === 'verified') return;
+  if (gate === 'rule_delivery' && everVerified && (status === 'revoked' || status === 'rejected')) return;
   metrics.inc('consent_gate_refusals_total');
   throw consentRefusal(locale, acceptLanguage);
 }
