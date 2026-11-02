@@ -1,4 +1,4 @@
-import { childCreate, childUpdate, familyRulesPut } from '@openkin/contracts';
+import { childCreate, childUpdate, deviceSyncQuery, familyRulesPut } from '@openkin/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
@@ -6,6 +6,7 @@ import { withTx } from '../db/pool';
 import { deviceOf, userOf, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import * as f from './family/service';
+import { closeChangeBus, deviceSync } from './family/sync';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -52,4 +53,12 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
 
   // The child's computer: its rules, signed like its policy. 404 for anyone but a child.
   app.get('/v1/device/family-rules', { config: { auth: 'device', vpc: true } }, async (req) => f.signedRulesForDevice(deps, pool, deviceOf(req)));
+
+  // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
+  app.get('/v1/device/sync', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
+    const { revision } = parse(deviceSyncQuery, req.query);
+    const r = await deviceSync(deps, pool, deviceOf(req), revision);
+    return r ? r : reply.code(304).send();
+  });
+  app.addHook('onClose', async () => closeChangeBus(deps));
 }

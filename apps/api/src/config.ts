@@ -22,6 +22,8 @@ export interface Config {
    * when this is on. Development, test and staging (the seed, fixtures) may always.
    */
   seededConsentAllowed: boolean;
+  /** How long `GET /v1/device/sync` holds a long-poll with no change (≤ 25 s, ALB idle ≥ 30 s). */
+  syncHoldMs: number;
   sessionTtlHours: number;
   cookieSecure: boolean;
   /** Login / MFA attempts per IP per minute. */
@@ -94,6 +96,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     policySigningKey: signingKey(env),
     mfaRequiredForAdmins: (process.env.MFA_REQUIRED_FOR_ADMINS ?? 'true') !== 'false',
     seededConsentAllowed: process.env.SEEDED_CONSENT_ALLOWED === 'true',
+    syncHoldMs: Math.min(Number(process.env.SYNC_HOLD_MS ?? 25_000), 25_000),
     sessionTtlHours: Number(process.env.SESSION_TTL_HOURS ?? 12),
     cookieSecure: env === 'production',
     authRateLimitPerMinute: Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE ?? 10),

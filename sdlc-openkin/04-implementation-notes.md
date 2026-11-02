@@ -384,3 +384,31 @@ web 33, Rust `rd-agent-core` 170.
 - `apps/api/test/family.test.ts`: a `putRules(url, rules)` helper sends the current version; `sources.web` → sub-field keys.
 - `protected.test.ts`, `isolation.test.ts`: PUT bodies carry `version`.
 - Web (to keep the build and the rules screen working): `rd.family.setRules/setChildRules(rules, version)`, and `RulesForm` keeps the document's version and sends it.
+
+---
+
+## OK-113 — Signed `family-rules.v1` payload and the sync long-poll
+
+**Tests added (written first)** — `apps/api/test/family-rules-sync.test.ts` (the env signs with the CI key set, `test/fixtures/ci-keys.ts`; hold shortened to 600 ms by config)
+- AC1 "is an envelope signed by the current key, holding everything the device enforces and shows" (verified with the pinned CI key; parsed by the strict zod `familyRulesPayloadV1`; `type`, `schema`, `not_after = issued_at + 8 d`, `server_time`, `lifecycle`, grants unioned, Maya's Saturday override, `protected_domains` of CA-QC → CA, `child {tier, language, timezone, adults}`, `facts` = budget facts, `bonus`).
+- AC2 "names the adults only — no email — and carries no other child's data"; "says category for a teen".
+- AC3 "holds 25 s by default"; "answers at once when the device is behind"; "returns the new revision within 2 s of a rules save"; "with no change, answers 304 with no body when the hold ends".
+- AC4 "wakes on child_inbox for this child without moving the revision"; "ignores another family's changes and another child's inbox".
+- AC5 "a revoked credential gets 401 device_revoked; no consent gets 403 consent_required".
+- AC6 "allows one sync at a time per credential: a second concurrent one gets 429".
+- AC7 "is a payload this server signs with the CI key set, committed for rd-agent-core": writes `agent/crates/rd-agent-core/tests/fixtures/family-rules.v1.json` (`UPDATE_FIXTURES=1`, or when missing) and otherwise checks the committed one still verifies, parses and has the keys the server signs today.
+
+**Red → green.** Red: the file failed to import `src/modules/family/sync` (12 tests). One fix on the way (the adults' order was not stable inside one transaction: now `created_at, display_name`). Green: **291 passed (43 files)** after the reviewed snapshot update.
+
+**Decisions**
+- Contracts `family-device.ts` (architecture §5.1 names it): `familyRulesPayloadV1` (strict zod; the server's output is checked against it), `DeviceSyncResponse`, `deviceSyncQuery`, `SIGNED_PAYLOAD_TYPES`. The old `SignedFamilyRulesPayload` interface is removed; the payload keeps `organization_id` and `child_id` (the device's own child) alongside the AC1 fields.
+- `signedRulesForDevice`: tier from `visibility.childForTier` + `tierAt`; `protected_domains`/`protected_apps` from `protectedFor(child's jurisdiction)`; adults = active parents' display names; `category_map_version` = `max(category_map.version)`; `signed_lists: {}` and `bonus.minutes = 0` until E2 and OK-123; `resolver.endpoint_id = 'family-default'`; `language` = the child's locale, else the server default.
+- Migration **044**: global `category_map` (ADR-0011; `rd_app` SELECT, `rd_platform` writes) with a small curated v1 set — created here because the payload carries its version; OK-116a reads it.
+- `src/modules/family/sync.ts`: one `LISTEN rules_changed; LISTEN child_inbox` connection per API process (`ChangeBus`, re-made after an error, closed on `app.close`); a held request subscribes **before** it reads the current revision (no lost wake-up), answers 200 `{policy_revision, inbox}` or 304 at `config.syncHoldMs` (`SYNC_HOLD_MS`, capped at 25 s). `notifyChildInbox(q, childId)` for OK-122/123/133. Route `GET /v1/device/sync` (audience `family`, `vpc`).
+
+**Deviations**
+- The one-concurrent-sync limit is **per API process** (an in-memory set), not the shared Postgres token bucket of architecture §5.3; with more than one API task a device could hold one sync per task. The shared limiter belongs with the other device limits (heartbeat 2/min, usage 1/min…), not built in Batch 1.
+- `rules_propagation_seconds` (DoD) is not emitted yet: it needs the time each revision was issued and the heartbeat's `applied_policy_revision` (OK-156, `heartbeat.v1`).
+- Signing still uses the single `POLICY_SIGNING_KEY_PEM`; the key **set** (current + next) is pinned by the fixture and verified by the Rust side (OK-115a); the enrollment response that returns it is OK-111.
+
+**Existing tests changed:** snapshot `route-audiences.json` gains `GET /v1/device/sync` (family: allowed; business: `not_family`).

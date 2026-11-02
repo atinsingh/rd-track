@@ -1,0 +1,227 @@
+import { createPublicKey, verify } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { familyRulesPayloadV1 } from '@openkin/contracts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config';
+import { withTx } from '../src/db/pool';
+import { withScope } from '../src/db/tenant-scope';
+import { notifyChildInbox } from '../src/modules/family/sync';
+import { CI_KEY_SET, CI_SIGNING_KEY } from './fixtures/ci-keys';
+import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { Client, login, testEnv, type TestEnv } from './helpers';
+
+/**
+ * OK-113: the signed `family-rules.v1` payload and the `sync` long-poll (ADR-0008, §6.3).
+ * The API signs with the CI key set here, so the payload it produces is also the fixture the
+ * Rust verifier's tests read (AC7): `agent/crates/rd-agent-core/tests/fixtures/`.
+ */
+
+const FIXTURE = resolve(__dirname, '../../../agent/crates/rd-agent-core/tests/fixtures/family-rules.v1.json');
+const HOLD_MS = 600;
+
+let env: TestEnv;
+let f: FamilyFixture;
+let ana: Client;
+let maya: string;
+let dev: EnrolledDevice;
+
+afterAll(() => env.close());
+beforeAll(async () => {
+  env = await testEnv({ policySigningKey: CI_SIGNING_KEY, syncHoldMs: HOLD_MS });
+  f = await makeFamily(env.deps, {
+    name: 'The Morenos',
+    parents: ['Ana', 'Marc'],
+    consent: 'verified',
+    children: [
+      { name: 'Maya', birthYear: 2014, birthMonth: 5, jurisdiction: 'CA-QC', locale: 'fr-CA' },
+      { name: 'Leo', birthYear: 2017, birthMonth: 9 },
+    ],
+  });
+  ana = await login(env.app, f.parents[0]!.email, f.parents[0]!.password);
+  maya = f.children[0]!.id;
+  dev = await enrollDevice(env.deps, f.children[0]!, CI_KEY_SET);
+});
+
+const auth = (d: EnrolledDevice) => ({ authorization: `Device ${d.credential}` });
+
+async function fetchRules(d = dev) {
+  const r = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) });
+  expect(r.statusCode, r.body).toBe(200);
+  const envelope = JSON.parse(r.body) as { payload_b64: string; signature_b64: string; key_id: string };
+  return { envelope, payload: JSON.parse(Buffer.from(envelope.payload_b64, 'base64').toString('utf8')) };
+}
+
+function verifiesWith(envelope: { payload_b64: string; signature_b64: string }, publicKeyB64: string): boolean {
+  const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(publicKeyB64, 'base64')]);
+  return verify(null, Buffer.from(envelope.payload_b64, 'base64'), createPublicKey({ key: spki, format: 'der', type: 'spki' }), Buffer.from(envelope.signature_b64, 'base64'));
+}
+
+async function putMaya(rules: object) {
+  const v = (await ana.get(`/v1/family/children/${maya}/rules`)).body.version;
+  const r = await ana.put(`/v1/family/children/${maya}/rules`, { rules, version: v });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  return r.body;
+}
+
+function sync(revision: number, d = dev) {
+  const started = Date.now();
+  return env.app.inject({ method: 'GET', url: `/v1/device/sync?revision=${revision}&inbox=0`, headers: auth(d) }).then((r) => ({ ...r, ms: Date.now() - started }));
+}
+
+describe('OK-113 AC1/AC2 the signed payload', () => {
+  it('is an envelope signed by the current key, holding everything the device enforces and shows', async () => {
+    await env.sys.query(`INSERT INTO rule_grants (organization_id, child_id, kind, target) VALUES ($1, $2, 'domain', 'khanacademy.org')`, [f.orgId, maya]);
+    await putMaya({ daily_budget: { sat: 180 } });
+    const { envelope, payload } = await fetchRules();
+    expect(envelope.key_id).toBe('ci-1');
+    expect(verifiesWith(envelope, CI_KEY_SET.keys[0]!.public_key)).toBe(true);
+    expect(() => familyRulesPayloadV1.parse(payload)).not.toThrow();
+    const now = env.clock.now();
+    expect(payload).toMatchObject({
+      type: 'family-rules',
+      schema: 'family-rules.v1',
+      device_id: dev.id,
+      issued_at: now.toISOString(),
+      not_after: new Date(now.getTime() + 8 * 86_400_000).toISOString(),
+      server_time: now.toISOString(),
+      lifecycle: { state: 'active' },
+      protected_apps: [],
+      signed_lists: {},
+      resolver: { endpoint_id: expect.any(String) },
+      child: { tier: 'detail', language: 'fr-CA', timezone: 'America/Toronto', adults: [{ name: 'Ana' }, { name: 'Marc' }] },
+      bonus: { local_date: '2026-10-26', minutes: 0 },
+    });
+    expect(payload.revision).toBe((await ana.get('/v1/family/rules')).body.revision);
+    expect(typeof payload.category_map_version).toBe('number');
+    // Grants unioned into the resolved rules; Maya's Saturday override applied.
+    expect(payload.rules.web.allowed_domains).toContain('khanacademy.org');
+    expect(payload.rules.daily_budget.sat).toBe(180);
+    // FR-77: the help lines of her jurisdiction chain (CA-QC → CA) travel with the rules.
+    expect(payload.protected_domains).toEqual(expect.arrayContaining(['kidshelpphone.ca', 'telejeunes.com', 'sexandu.ca']));
+    // Budget facts only until OK-129.
+    expect(payload.facts).toEqual({ budget: { daily_minutes: payload.rules.daily_budget } });
+  });
+
+  it('names the adults only — no email — and carries no other child’s data', async () => {
+    const { payload } = await fetchRules();
+    const raw = JSON.stringify(payload);
+    expect(raw).not.toMatch(/email|@family\.test/);
+    expect(Object.keys(payload.child.adults[0])).toEqual(['name']);
+    expect(raw).not.toContain(f.children[1]!.id);
+    expect(raw).not.toContain('Leo');
+  });
+
+  it('says category for a teen', async () => {
+    const teen = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Sam', birthYear: 2011, birthMonth: 3 }] });
+    const d = await enrollDevice(env.deps, teen.children[0]!, CI_KEY_SET);
+    expect((await fetchRules(d)).payload.child.tier).toBe('category');
+  });
+});
+
+describe('OK-113 AC3/AC4 the sync long-poll', () => {
+  it('holds 25 s by default', () => {
+    expect(loadConfig().syncHoldMs).toBe(25_000);
+  });
+
+  it('answers at once when the device is behind', async () => {
+    const rev = (await ana.get('/v1/family/rules')).body.revision;
+    const r = await sync(rev - 1);
+    expect(r.statusCode).toBe(200);
+    expect(JSON.parse(r.body)).toEqual({ policy_revision: rev, inbox: false });
+    expect(r.ms).toBeLessThan(HOLD_MS);
+  });
+
+  it('returns the new revision within 2 s of a rules save', async () => {
+    const rev = (await ana.get('/v1/family/rules')).body.revision;
+    const held = sync(rev);
+    await new Promise((r) => setTimeout(r, 100));
+    const saved = Date.now();
+    const after = await putMaya({ allow_requests: false });
+    const r = await held;
+    expect(r.statusCode).toBe(200);
+    expect(JSON.parse(r.body)).toEqual({ policy_revision: after.revision, inbox: false });
+    expect(Date.now() - saved).toBeLessThan(2000);
+  });
+
+  it('with no change, answers 304 with no body when the hold ends', async () => {
+    const rev = (await ana.get('/v1/family/rules')).body.revision;
+    const r = await sync(rev);
+    expect(r.statusCode).toBe(304);
+    expect(r.body).toBe('');
+    expect(r.ms).toBeGreaterThanOrEqual(HOLD_MS - 50);
+  });
+
+  it('wakes on child_inbox for this child without moving the revision', async () => {
+    const rev = (await ana.get('/v1/family/rules')).body.revision;
+    const held = sync(rev);
+    await new Promise((r) => setTimeout(r, 100));
+    await withScope(f.orgId, () => withTx(env.deps.pool, (tx) => notifyChildInbox(tx, maya)));
+    const r = await held;
+    expect(r.statusCode).toBe(200);
+    expect(JSON.parse(r.body)).toEqual({ policy_revision: rev, inbox: true });
+    expect(r.ms).toBeLessThan(HOLD_MS);
+    expect((await ana.get('/v1/family/rules')).body.revision).toBe(rev);
+  });
+
+  it('ignores another family’s changes and another child’s inbox', async () => {
+    const other = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Bo', birthYear: 2016, birthMonth: 1 }] });
+    const rev = (await ana.get('/v1/family/rules')).body.revision;
+    const held = sync(rev);
+    await new Promise((r) => setTimeout(r, 100));
+    await withScope(f.orgId, () => withTx(env.deps.pool, (tx) => notifyChildInbox(tx, f.children[1]!.id)));
+    await withScope(other.orgId, () => withTx(env.deps.pool, (tx) => notifyChildInbox(tx, other.children[0]!.id)));
+    expect((await held).statusCode).toBe(304);
+  });
+});
+
+describe('OK-113 AC5/AC6 refusals', () => {
+  it('a revoked credential gets 401 device_revoked; no consent gets 403 consent_required', async () => {
+    const d = await enrollDevice(env.deps, f.children[1]!, CI_KEY_SET);
+    await env.sys.query(`UPDATE devices SET credential_status = 'revoked' WHERE id = $1`, [d.id]);
+    const r = await sync(0, d);
+    expect(r.statusCode).toBe(401);
+    expect(JSON.parse(r.body).error.code).toBe('device_revoked');
+    const noConsent = await makeFamily(env.deps, { children: [{ name: 'Kim', birthYear: 2015, birthMonth: 2 }] });
+    const d2 = await enrollDevice(env.deps, noConsent.children[0]!, CI_KEY_SET);
+    const r2 = await sync(0, d2);
+    expect(r2.statusCode).toBe(403);
+    expect(JSON.parse(r2.body).error.code).toBe('consent_required');
+  });
+
+  it('allows one sync at a time per credential: a second concurrent one gets 429', async () => {
+    const rev = (await ana.get('/v1/family/rules')).body.revision;
+    const first = sync(rev);
+    await new Promise((r) => setTimeout(r, 100));
+    const second = await sync(rev);
+    expect(second.statusCode).toBe(429);
+    expect(JSON.parse(second.body).error.code).toBe('rate_limited');
+    expect((await first).statusCode).toBe(304);
+    // Once it has ended, the next one is allowed.
+    expect((await sync(rev - 1)).statusCode).toBe(200);
+  });
+});
+
+describe('OK-113 AC7 the CI-signed fixture for the Rust verifier', () => {
+  it('is a payload this server signs with the CI key set, committed for rd-agent-core', async () => {
+    const { envelope, payload } = await fetchRules();
+    if (process.env.UPDATE_FIXTURES === '1' || !existsSync(FIXTURE)) {
+      const fixture = {
+        note: 'Signed by the API test signer with the CI key set (apps/api/test/family-rules-sync.test.ts). Regenerate with UPDATE_FIXTURES=1.',
+        now: env.clock.iso(),
+        device_id: dev.id,
+        key_set: CI_KEY_SET,
+        envelope,
+      };
+      writeFileSync(FIXTURE, `${JSON.stringify(fixture, null, 2)}\n`);
+    }
+    const committed = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+    expect(committed.key_set).toEqual(CI_KEY_SET);
+    expect(verifiesWith(committed.envelope, CI_KEY_SET.keys[0]!.public_key)).toBe(true);
+    const fixturePayload = JSON.parse(Buffer.from(committed.envelope.payload_b64, 'base64').toString('utf8'));
+    expect(() => familyRulesPayloadV1.parse(fixturePayload)).not.toThrow();
+    // The committed fixture has the shape the server signs today (regenerate it when this fails).
+    expect(Object.keys(fixturePayload).sort()).toEqual(Object.keys(payload).sort());
+    expect(fixturePayload.device_id).toBe(committed.device_id);
+  });
+});

@@ -191,6 +191,12 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/device/sync": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/device/update": {
   "audience": "business",
   "auth": "device",

@@ -24,7 +24,7 @@ import {
   type ProtectedResourceDTO,
   type RuleGrantDTO,
   type Routine,
-  type SignedFamilyRulesPayload,
+  type FamilyRulesPayloadV1,
   type Weekday,
   type childCreate,
   type childUpdate,
@@ -39,6 +39,7 @@ import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
+import { childForTier, tierAt } from '../visibility';
 import { erasePerson } from '../lifecycle/person';
 import { endAccess } from '../org/service';
 
@@ -212,7 +213,7 @@ export async function familyHeader(q: Queryable, actor: UserActor): Promise<Fami
   const org = await one<{ name: string }>(q, 'SELECT name FROM organizations WHERE id = $1', [actor.organizationId]);
   const parents = await many<{ name: string }>(
     q,
-    `SELECT display_name AS name FROM users WHERE organization_id = $1 AND org_role IN ('org_admin', 'super_admin') AND status = 'active' ORDER BY created_at, id`,
+    `SELECT display_name AS name FROM users WHERE organization_id = $1 AND org_role IN ('org_admin', 'super_admin') AND status = 'active' ORDER BY created_at, display_name, id`,
     [actor.organizationId],
   );
   const children = await many<{ id: string; display_name: string }>(q, `${CHILD_SELECT} ORDER BY c.created_at, u.display_name`, [actor.organizationId]);
@@ -526,22 +527,56 @@ export async function transparency(deps: Deps, q: Queryable, actor: UserActor, i
 
 // ───────────── signed delivery to the child's devices ─────────────
 
+/** The family resolver the device points its DNS at (ADR-0005; from a built-in list). */
+export const RESOLVER_ENDPOINT_ID = 'family-default';
+/** A signed document is good for 8 days; then the device is stale (ADR-0008, R2-6). */
+export const RULES_VALID_MS = 8 * 86_400_000;
+
+/**
+ * The signed `family-rules.v1` document for a child's device (OK-113): the resolved rules
+ * with grants, the protected list of the child's jurisdiction chain, the tier, the adults'
+ * names (never an email) and the budget facts. Same Ed25519 envelope as the device policy.
+ */
 export async function signedRulesForDevice(deps: Deps, q: Queryable, device: DeviceActor): Promise<FamilyRulesResponse> {
-  const child = await one<{ id: string }>(
+  const child = await one<{ locale: string | null }>(
     q,
-    `SELECT u.id FROM users u JOIN organizations o ON o.id = u.organization_id
+    `SELECT u.locale FROM users u JOIN organizations o ON o.id = u.organization_id
      WHERE u.id = $1 AND u.org_role = 'child' AND u.status = 'active' AND o.kind = 'family'`,
     [device.userId],
   );
   if (!child) throw errors.notFound('Family rules');
+  const tierChild = await childForTier(q, device.userId);
+  const now = deps.now();
   const { rules } = await rulesForChild(q, device.organizationId, device.userId);
-  const payload: SignedFamilyRulesPayload = {
+  const shield = await protectedFor(q, [tierChild.jurisdiction]);
+  const adults = await many<{ name: string }>(
+    q,
+    `SELECT display_name AS name FROM users WHERE organization_id = $1 AND org_role IN ('org_admin', 'super_admin') AND status = 'active' ORDER BY created_at, display_name, id`,
+    [device.organizationId],
+  );
+  const categoryMap = await one<{ v: number }>(q, 'SELECT coalesce(max(version), 0)::int AS v FROM category_map');
+  const payload: FamilyRulesPayloadV1 = {
+    type: 'family-rules',
+    schema: 'family-rules.v1',
     organization_id: device.organizationId,
     child_id: device.userId,
     device_id: device.deviceId,
     revision: await revisionOf(q, device.organizationId),
-    issued_at: deps.now().toISOString(),
-    rules: rules satisfies FamilyRules,
+    issued_at: now.toISOString(),
+    not_after: new Date(now.getTime() + RULES_VALID_MS).toISOString(),
+    server_time: now.toISOString(),
+    lifecycle: { state: 'active' },
+    rules,
+    protected_domains: [...new Set(shield.flatMap((r) => (r.domain ? [r.domain] : [])))].sort(),
+    protected_apps: [...new Set(shield.flatMap((r) => (r.app_id ? [r.app_id] : [])))].sort(),
+    category_map_version: categoryMap?.v ?? 0,
+    // The gambling list ships with E2 (ADR-0005); nothing to hold yet.
+    signed_lists: {},
+    resolver: { endpoint_id: RESOLVER_ENDPOINT_ID },
+    child: { tier: tierAt(tierChild, now), language: child.locale ?? SERVER_DEFAULT_LOCALE, timezone: tierChild.timezone || 'UTC', adults },
+    facts: { budget: { daily_minutes: rules.daily_budget } },
+    // Bonuses are written by answered requests (OK-123).
+    bonus: { local_date: localDateOf(now, tierChild.timezone || 'UTC'), minutes: 0 },
   };
   const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
   const key = deps.config.policySigningKey;

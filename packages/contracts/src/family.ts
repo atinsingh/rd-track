@@ -339,16 +339,6 @@ export interface ChildTransparencyDTO {
   rules: FamilyRules;
 }
 
-/** The signed payload of `GET /v1/device/family-rules` (decoded from `payload_b64`). */
-export interface SignedFamilyRulesPayload {
-  organization_id: string;
-  child_id: string;
-  device_id: string;
-  revision: number;
-  issued_at: string;
-  rules: FamilyRules;
-}
-
 /** `GET /v1/device/family-rules`: signed like the device policy (same key, same envelope). */
 export interface FamilyRulesResponse {
   payload_b64: string;
