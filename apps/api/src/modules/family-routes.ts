@@ -1,4 +1,4 @@
-import { childCreate, childUpdate, deviceSyncQuery, familyRulesPut } from '@openkin/contracts';
+import { USAGE_LIMITS, childCreate, childUpdate, deviceSyncQuery, familyRulesPut } from '@openkin/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
@@ -65,8 +65,9 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.addHook('onClose', async () => closeChangeBus(deps));
 
   // Usage from the child's device (OK-116a): `usage.v1`, a snapshot of whole local days.
-  app.post('/v1/device/usage', { config: { auth: 'device', vpc: true } }, async (req) => {
-    const body = parseUsage(req.body);
-    return withTx(pool, (tx) => ingestUsage(deps, tx, deviceOf(req), body));
+  // CR2-8: its own body limit (the largest legal day fits; see USAGE_LIMITS).
+  app.post('/v1/device/usage', { bodyLimit: USAGE_LIMITS.body_bytes, config: { auth: 'device', vpc: true } }, async (req) => {
+    const parsed = parseUsage(req.body);
+    return withTx(pool, (tx) => ingestUsage(deps, tx, deviceOf(req), parsed));
   });
 }

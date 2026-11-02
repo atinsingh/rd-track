@@ -149,3 +149,9 @@ export async function enrollDevice(
   });
   return { id: id.id, credential, childId: child.id, orgId: id.organization_id, deviceKey, keySet };
 }
+
+let usageSeq = 0;
+/** The next `usage.v1` sequence number (counsel F4): strictly increasing across the test run. */
+export function nextSeq(): number {
+  return ++usageSeq;
+}

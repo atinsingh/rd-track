@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { metrics } from '../src/lib/metrics';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, nextSeq } from './fixtures';
 import { TEST_DB, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -49,7 +49,7 @@ beforeAll(async () => {
 });
 
 async function post(d: EnrolledDevice, days: object[]) {
-  const r = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${d.credential}` }, payload: { schema: 'usage.v1', sent_at: env.clock.iso(), days } });
+  const r = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${d.credential}` }, payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days } });
   return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null, raw: r.body };
 }
 
@@ -238,8 +238,10 @@ describe('OK-116b AC4 video titles follow the jurisdiction flag', () => {
     expect(on.body.stored.videos).toBe(1);
     const title = (await env.sys.query(`SELECT title FROM video_views WHERE child_id = $1 AND local_date = '2026-10-31'`, [mayaId])).rows[0].title;
     expect(title.length).toBeLessThanOrEqual(200);
+    // Counsel F5: a long title is cut to 200 characters, not refused (it used to be 400).
     const tooLong = await post(maya, [detailDay('2026-10-31', { videos: [{ title: 'x'.repeat(201), category: 'video', minutes: 1, started_at: '2026-10-31T20:00:00Z' }] })]);
-    expect(tooLong.status).toBe(400);
+    expect(tooLong.status).toBe(200);
+    expect((await env.sys.query(`SELECT length(title) AS n FROM video_views WHERE child_id = $1 AND local_date = '2026-10-31'`, [mayaId])).rows).toEqual([{ n: 200 }]);
   });
 });
 

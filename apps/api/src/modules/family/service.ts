@@ -1,5 +1,7 @@
 import {
   ADULT_AGE,
+  FAMILY_RULES_V1_MINOR,
+  USAGE_V1_MINOR,
   FAMILY_RULE_DEFAULTS,
   FAMILY_RULE_FIELDS,
   MAX_CHILDREN,
@@ -593,6 +595,8 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
   const payload: FamilyRulesPayloadV1 = {
     type: 'family-rules',
     schema: 'family-rules.v1',
+    minor: FAMILY_RULES_V1_MINOR,
+    accepts: { 'usage.v1': USAGE_V1_MINOR },
     organization_id: device.organizationId,
     child_id: device.userId,
     device_id: device.deviceId,

@@ -8,7 +8,7 @@ import { familyEmail } from '../../src/email/templates';
 import { lang } from '../../src/i18n';
 import { MORENO_USAGE, seedFamilies, type SeededFamilies } from '../../src/seed/families';
 import { CI_KEY_SET, CI_SIGNING_KEY } from '../fixtures/ci-keys';
-import { enrollDevice, makeFamily } from '../fixtures';
+import { enrollDevice, makeFamily, nextSeq } from '../fixtures';
 import { Client, login, testEnv, type TestEnv } from '../helpers';
 
 /**
@@ -40,7 +40,7 @@ beforeAll(async () => {
 
 const device = (credential: string) => ({ authorization: `Device ${credential}` });
 const usage = (credential: string, days: object[]) =>
-  env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: device(credential), payload: { schema: 'usage.v1', sent_at: env.clock.iso(), days } });
+  env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: device(credential), payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days } });
 const count = async (sql: string, args: unknown[]) => (await env.sys.query(sql, args)).rows[0].n as number;
 
 describe('Batch 1 exit (§10.4)', () => {

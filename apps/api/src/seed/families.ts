@@ -240,7 +240,8 @@ async function postWeek(deps: Deps, app: FastifyInstance, credential: string, da
   const now = deps.now();
   const today = localDateOf(now, TZ);
   const date = (i: number) => new Date(Date.parse(`${today}T12:00:00Z`) - (6 - i) * 86_400_000).toISOString().slice(0, 10);
-  const body = { schema: 'usage.v1', sent_at: now.toISOString(), days: days.map((d, i) => ({ ...d, categories: d.categories ?? [], local_date: date(i) })) };
+  // seq: the clock, so a second seed run is a newer snapshot of the same days.
+  const body = { schema: 'usage.v1', seq: now.getTime(), sent_at: now.toISOString(), days: days.map((d, i) => ({ ...d, categories: d.categories ?? [], local_date: date(i) })) };
   const r = await app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${credential}` }, payload: body });
   if (r.statusCode !== 200) throw new Error(`seed: usage upload refused (${r.statusCode} ${r.body})`);
 }

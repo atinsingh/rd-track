@@ -86,7 +86,9 @@ const day = (local_date: string, extra: object = {}) => ({
   ...extra,
 });
 
-const body = (...days: object[]) => ({ schema: 'usage.v1', sent_at: '2026-10-26T13:00:00Z', days });
+let seq = 0;
+/** A body with the next per-device sequence number (counsel F4: every upload carries one). */
+const body = (...days: object[]) => ({ schema: 'usage.v1', seq: ++seq, sent_at: '2026-10-26T13:00:00Z', days });
 
 describe('OK-116a AC1 a valid body for Maya (detail tier)', () => {
   it('upserts the day per child, device and date, and answers {accepted_days, stored, server_time}', async () => {
@@ -95,6 +97,7 @@ describe('OK-116a AC1 a valid body for Maya (detail tier)', () => {
     expect(r.body).toEqual({
       accepted_days: 1,
       rejected_days: [],
+      rejected_items: [],
       stored: { categories: 2, apps: 3, sites: 2, videos: 1, blocked: 1 },
       server_time: '2026-10-26T13:00:00.000Z',
     });
@@ -186,18 +189,20 @@ describe('OK-116a AC4 date windows', () => {
       ),
     );
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.accepted_days).toBe(2);
+    // CR1-16: a video starting too far ahead drops that video, not the day.
+    expect(r.body.accepted_days).toBe(3);
     expect(r.body.rejected_days).toEqual([
       { local_date: '2026-10-17', code: 'date_window' },
       { local_date: '2026-10-27', code: 'date_window' },
-      { local_date: '2026-10-24', code: 'date_window' },
     ]);
+    expect(r.body.rejected_items).toEqual([{ path: 'days.3.videos.0', code: 'future_start' }]);
     const dates = (await rows('screen_time_days')).map((x) => x.local_date);
     expect(dates).toContain('2026-10-18');
     expect(dates).toContain('2026-10-23');
     expect(dates).not.toContain('2026-10-17');
     expect(dates).not.toContain('2026-10-27');
-    expect(dates).not.toContain('2026-10-24');
+    expect(dates).toContain('2026-10-24');
+    expect(await rows('video_views', f.children[0]!.id, '2026-10-24')).toEqual([]);
   });
 
   it('answers 400 when every day is out of the window', async () => {
@@ -246,5 +251,90 @@ describe('OK-116a AC7 consent', () => {
     expect(r.status).toBe(403);
     expect(r.body.error.code).toBe('consent_required');
     expect(await countAll(g.children[0]!.id)).toBe(0);
+  });
+});
+
+describe('counsel F4 ordering and concurrency (seq)', () => {
+  it('seq is required', async () => {
+    const { seq: _s, ...noSeq } = body(day('2026-10-22'));
+    const r = await post(maya, noSeq);
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe('validation_failed');
+  });
+
+  it('a stale batch (lower seq) never overwrites a newer day: 200, stale_snapshot, values kept', async () => {
+    const newer = { ...body(day('2026-10-22', { total_minutes: 200 })), seq: 1000 };
+    const older = { ...body(day('2026-10-22', { total_minutes: 100 })), seq: 999 };
+    expect((await post(maya, newer)).status).toBe(200);
+    const r = await post(maya, older);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.rejected_days).toEqual([{ local_date: '2026-10-22', code: 'stale_snapshot' }]);
+    expect((await rows('screen_time_days', f.children[0]!.id, '2026-10-22')).map((x) => [x.minutes, Number(x.seq)])).toEqual([[200, 1000]]);
+    // An exact retry (same seq) is stale too: idempotent.
+    expect((await post(maya, newer)).body.rejected_days).toEqual([{ local_date: '2026-10-22', code: 'stale_snapshot' }]);
+  });
+
+  it('concurrent uploads for one device serialise: never a 500, the higher seq wins', async () => {
+    const a = { ...body(day('2026-10-21', { total_minutes: 30 })), seq: 2000 };
+    const b = { ...body(day('2026-10-21', { total_minutes: 60 })), seq: 2001 };
+    const c = { ...body(day('2026-10-21', { total_minutes: 60 })), seq: 2001 };
+    const rs = await Promise.all([post(maya, a), post(maya, b), post(maya, c)]);
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect((await rows('screen_time_days', f.children[0]!.id, '2026-10-21')).map((x) => x.minutes)).toEqual([60]);
+  });
+});
+
+describe('counsel F5 per-item tolerance, bounds and minor versions', () => {
+  it('drops an invalid item and reports its path; keeps the rest; clamps minutes to 1,440', async () => {
+    const r = await post(
+      maya,
+      body(
+        day('2026-10-20', {
+          total_minutes: 1500,
+          apps: [
+            { app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 2000 },
+            { app_id: 'com.bad', name: '', minutes: 5 },
+          ],
+          sites: [{ domain: 'not_a_domain', minutes: 1, visits: 1 }, { domain: 'roblox.com', minutes: 1, visits: 1 }],
+        }),
+      ),
+    );
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.rejected_items).toEqual([
+      { path: 'days.0.apps.1', code: 'invalid_item' },
+      { path: 'days.0.sites.0', code: 'invalid_item' },
+    ]);
+    expect(JSON.stringify(r.body)).not.toMatch(/not_a_domain|com\.bad/);
+    expect((await rows('screen_time_days', f.children[0]!.id, '2026-10-20'))[0].minutes).toBe(1440);
+    expect((await rows('usage_app_days', f.children[0]!.id, '2026-10-20')).map((x) => [x.app_id, x.minutes])).toEqual([['com.mojang.minecraft', 1440]]);
+    expect((await rows('activity_sites', f.children[0]!.id, '2026-10-20')).map((x) => x.domain)).toEqual(['roblox.com']);
+  });
+
+  it('a title is NFC, stripped of control and bidi characters and cut to 200 characters', async () => {
+    const title = `Cafe\u0301 \u202Eevil\u202C \u0007${'é'.repeat(300)}`;
+    const r = await withTitles(() => post(maya, body(day('2026-10-19', { videos: [{ title, category: 'video', minutes: 1, started_at: '2026-10-19T20:00:00Z' }] }))));
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const stored = (await rows('video_views', f.children[0]!.id, '2026-10-19'))[0].title as string;
+    expect([...stored].length).toBe(200);
+    expect(stored.startsWith('Café evil ')).toBe(true);
+    expect(stored).not.toMatch(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/);
+  });
+
+  it('bounds the cost: more than 5,000 items in one request, or a body over 1 MiB, is 413 (split by day)', async () => {
+    const many = Array.from({ length: 9 }, (_, i) =>
+      day(`2026-10-${String(10 + i).padStart(2, '0')}`, { apps: Array.from({ length: 300 }, (_, j) => ({ app_id: `com.app${j}`, name: 'A', minutes: 1 })), sites: Array.from({ length: 300 }, (_, j) => ({ domain: `s${j}.example`, minutes: 1, visits: 1 })) }),
+    );
+    const r = await post(maya, body(...many));
+    expect(r.status).toBe(413);
+    expect(r.body.error.code).toBe('payload_too_large');
+    const big = await post(maya, body(day('2026-10-18', { apps: [{ app_id: 'com.x', name: 'x'.repeat(200), minutes: 1 }] }), { pad: 'x'.repeat(1_100_000) }));
+    expect(big.status).toBe(413);
+  });
+
+  it('a higher minor version than the server knows is 400 unsupported_minor; a known one is accepted', async () => {
+    const r = await post(maya, { ...body(day('2026-10-18')), minor: 99 });
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe('unsupported_minor');
+    expect((await post(maya, { ...body(day('2026-10-18')), minor: 0 })).status).toBe(200);
   });
 });

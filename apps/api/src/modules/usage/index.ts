@@ -1,4 +1,17 @@
-import { NEVER_COLLECTED_KEYS, isUrlShaped, localDateOf, usageV1, type ProductCategory, type UsageDayV1, type UsageResponse, type UsageV1 } from '@openkin/contracts';
+import {
+  NEVER_COLLECTED_KEYS,
+  USAGE_ITEM_SCHEMAS,
+  USAGE_LIMITS,
+  USAGE_V1_MINOR,
+  isUrlShaped,
+  localDateOf,
+  usageV1,
+  type ProductCategory,
+  type UsageDayV1,
+  type UsageItemList,
+  type UsageResponse,
+  type UsageV1,
+} from '@openkin/contracts';
 import type { DeviceActor, Deps } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
 import { AppError, errors } from '../../lib/errors';
@@ -33,38 +46,102 @@ function at(input: unknown, path: readonly PropertyKey[]): unknown {
   return v;
 }
 
-/**
- * Parses the body. Any unknown key (`url`, `content`, `message`, `keystrokes` or anything else)
- * and any domain, blocked target or app id that is URL-shaped (scheme, `/ ? # @ :`) is `forbidden_field`; any other failure is a
- * validation error. Details name paths only, never values.
- */
-export function parseUsage(input: unknown): UsageV1 {
-  const r = usageV1.safeParse(input);
-  if (r.success) return r.data;
-  const forbidden: Issue[] = [];
-  const other: Issue[] = [];
-  for (const i of r.error.issues) {
+type RejectedItem = UsageResponse['rejected_items'][number];
+
+/** A parsed body, the items dropped one by one, and each kept item's index in the request. */
+export interface ParsedUsage {
+  body: UsageV1;
+  rejected_items: RejectedItem[];
+  /** `origin[day][list][k]`: the index in the request of the k-th kept item. */
+  origin: Partial<Record<UsageItemList, number[]>>[];
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const ITEM_LISTS = Object.keys(USAGE_ITEM_SCHEMAS) as UsageItemList[];
+
+/** `forbidden_field` issues: an unknown key, or a domain, target or app id that is URL-shaped. */
+function forbiddenIssues(issues: readonly { code: string; path: PropertyKey[]; keys?: string[]; message: string }[], input: unknown, prefix: PropertyKey[]): Issue[] {
+  const out: Issue[] = [];
+  for (const i of issues) {
     if (i.code === 'unrecognized_keys') {
-      for (const k of i.keys) {
+      for (const k of i.keys ?? []) {
         const known = (NEVER_COLLECTED_KEYS as readonly string[]).includes(k);
-        forbidden.push({ path: [...i.path, k].join('.'), message: known ? 'never collected' : 'not part of usage.v1' });
+        out.push({ path: [...prefix, ...i.path, k].join('.'), message: known ? 'never collected' : 'not part of usage.v1' });
       }
     } else if (['domain', 'target', 'app_id'].includes(String(i.path.at(-1))) && isUrlShaped(String(at(input, i.path) ?? ''))) {
       // A URL, path, port or query is never collected (FR-6, CR1-1): a privacy signal, not a typo.
-      forbidden.push({ path: i.path.join('.'), message: 'a registrable domain or app id only: no scheme, port, path, query or fragment' });
-    } else other.push({ path: i.path.join('.'), message: i.message });
+      out.push({ path: [...prefix, ...i.path].join('.'), message: 'a registrable domain or app id only: no scheme, port, path, query or fragment' });
+    }
   }
-  if (forbidden.length) throw new AppError(400, 'forbidden_field', 'This field is never collected.', forbidden);
-  throw errors.validation('Request validation failed', other);
+  return out;
 }
 
-/** The day's window in the child's timezone: up to 8 days back, never after local today (10 min tolerance). */
+/**
+ * Parses the body (counsel F5). A minor version above this server's is `unsupported_minor`;
+ * more than `USAGE_LIMITS.items` items is 413 `payload_too_large`. Each list item is checked
+ * on its own: an unknown key (`url`, `content`, `message`, `keystrokes` or anything else) or a
+ * URL-shaped domain, blocked target or app id anywhere is `forbidden_field` for the whole
+ * request (a privacy signal); any other invalid item is dropped alone and reported in
+ * `rejected_items` (path and code only). What remains must then parse strictly, or the request
+ * is a validation error. Details name paths only, never values.
+ */
+export function parseUsage(input: unknown): ParsedUsage {
+  if (isRecord(input) && typeof input.minor === 'number' && input.minor > USAGE_V1_MINOR) {
+    throw new AppError(400, 'unsupported_minor', `This server reads usage.v1 up to minor ${USAGE_V1_MINOR}.`, { max_minor: USAGE_V1_MINOR });
+  }
+  const days = isRecord(input) && Array.isArray(input.days) ? input.days : [];
+  const items = days.reduce<number>((n, d) => n + (isRecord(d) ? ITEM_LISTS.reduce((m, k) => m + (Array.isArray(d[k]) ? d[k].length : 0), 0) : 0), 0);
+  if (items > USAGE_LIMITS.items) throw new AppError(413, 'payload_too_large', `At most ${USAGE_LIMITS.items} items per request: send one day per request.`);
+
+  const forbidden: Issue[] = [];
+  const rejected_items: RejectedItem[] = [];
+  const origin: ParsedUsage['origin'] = [];
+  const cleanedDays = days.map((d, i) => {
+    origin[i] = {};
+    if (!isRecord(d)) return d;
+    const out: Record<string, unknown> = { ...d };
+    for (const list of ITEM_LISTS) {
+      const arr = d[list];
+      if (!Array.isArray(arr)) continue;
+      const kept: unknown[] = [];
+      const idx: number[] = [];
+      arr.forEach((item, j) => {
+        const r = USAGE_ITEM_SCHEMAS[list].safeParse(item);
+        if (r.success) {
+          kept.push(item);
+          idx.push(j);
+          return;
+        }
+        const bad = forbiddenIssues(r.error.issues, item, ['days', i, list, j]);
+        if (bad.length) forbidden.push(...bad);
+        else rejected_items.push({ path: `days.${i}.${list}.${j}`, code: 'invalid_item' });
+      });
+      out[list] = kept;
+      origin[i]![list] = idx;
+    }
+    return out;
+  });
+  if (forbidden.length) throw new AppError(400, 'forbidden_field', 'This field is never collected.', forbidden);
+
+  const r = usageV1.safeParse(isRecord(input) ? { ...input, days: isRecord(input) && Array.isArray(input.days) ? cleanedDays : input.days } : input);
+  if (r.success) return { body: r.data, rejected_items, origin };
+  const top = forbiddenIssues(r.error.issues, input, []);
+  if (top.length) throw new AppError(400, 'forbidden_field', 'This field is never collected.', top);
+  throw errors.validation(
+    'Request validation failed',
+    r.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+  );
+}
+
+/**
+ * The day's window in the child's profile timezone, on the server's clock (counsel F7): up to
+ * 8 days back, never after the child's local today (10 min tolerance).
+ */
 function inWindow(day: UsageDayV1, tz: string, now: Date): boolean {
   const today = localDateOf(now, tz);
   const latest = localDateOf(new Date(now.getTime() + TOLERANCE_MS), tz);
   const earliest = new Date(Date.parse(`${today}T12:00:00Z`) - MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
-  if (day.local_date < earliest || day.local_date > latest) return false;
-  return !(day.videos ?? []).some((v) => Date.parse(v.started_at) > now.getTime() + TOLERANCE_MS);
+  return day.local_date >= earliest && day.local_date <= latest;
 }
 
 type Counts = UsageResponse['stored'];
@@ -140,9 +217,17 @@ async function writeRow(q: Queryable, sql: string, args: unknown[]): Promise<boo
   }
 }
 
-/** `POST /v1/device/usage` (runs in the device's family scope, in one transaction). */
-export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor, body: UsageV1): Promise<UsageResponse> {
+/**
+ * `POST /v1/device/usage` (runs in the device's family scope, in one transaction). Uploads of
+ * one device are serialised (an advisory lock on the device id, counsel F4), and a day already
+ * stored from an equal or higher `seq` is left alone (`stale_snapshot`), so a retried or
+ * reordered batch never overwrites newer data and two concurrent uploads never collide.
+ */
+export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor, parsed: ParsedUsage): Promise<UsageResponse> {
+  const { body } = parsed;
+  const rejected_items = [...parsed.rejected_items];
   const now = deps.now();
+  await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`usage:${device.deviceId}`]);
   const child = await childForTier(q, device.userId);
   const tz = child.timezone || 'UTC';
   const dev = await one<{ os: string }>(q, 'SELECT os FROM devices WHERE id = $1', [device.deviceId]);
@@ -153,26 +238,38 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
   const shield = await protectedFor(q, [child.jurisdiction]);
 
   const accepted = body.days.filter((d) => inWindow(d, tz, now));
-  const rejected_days = body.days.filter((d) => !accepted.includes(d)).map((d) => ({ local_date: d.local_date, code: 'date_window' as const }));
+  const rejected_days: UsageResponse['rejected_days'] = body.days.filter((d) => !accepted.includes(d)).map((d) => ({ local_date: d.local_date, code: 'date_window' as const }));
   if (!accepted.length) throw new AppError(400, 'date_window', 'Every day is outside the accepted window.', rejected_days.map((r, i) => ({ path: `days.${i}`, message: r.code })));
 
   const stored: Counts = { categories: 0, apps: 0, sites: 0, videos: 0, blocked: 0 };
+  let acceptedDays = 0;
   for (const raw of accepted) {
-    const day = filterDay(raw, tier, shield, titlesOn);
+    const i = body.days.indexOf(raw);
+    const key = [device.organizationId, device.userId, device.deviceId, raw.local_date];
+    const held = await one<{ seq: number | null }>(q, 'SELECT seq FROM screen_time_days WHERE organization_id = $1 AND child_id = $2 AND device_id = $3 AND local_date = $4', key);
+    if (held && (held.seq ?? 0) >= body.seq) {
+      rejected_days.push({ local_date: raw.local_date, code: 'stale_snapshot' });
+      continue;
+    }
+    acceptedDays++;
+    // CR1-16: a video starting too far ahead drops alone, not its day.
+    const videoOrigin = parsed.origin[i]?.videos ?? [];
+    const future = (raw.videos ?? []).flatMap((v, k) => (Date.parse(v.started_at) > now.getTime() + TOLERANCE_MS ? [k] : []));
+    for (const k of future) rejected_items.push({ path: `days.${i}.videos.${videoOrigin[k] ?? k}`, code: 'future_start' });
+    const day = filterDay({ ...raw, videos: (raw.videos ?? []).filter((_, k) => !future.includes(k)) }, tier, shield, titlesOn);
     const apps = day.apps ?? [];
     const sites = day.sites ?? [];
     const videos = day.videos ?? [];
     const blocked = day.blocked ?? [];
     const map = await categoryMap(q, dev?.os ?? 'any', apps.filter((a) => !a.category).map((a) => a.app_id), sites.filter((s) => !s.category).map((s) => s.domain));
-    const key = [device.organizationId, device.userId, device.deviceId, day.local_date];
 
     // A snapshot: this device's rows for the day are replaced.
     for (const t of ['screen_time_days', 'usage_category_days', 'usage_app_days', 'activity_sites', 'video_views', 'blocked_attempts']) {
       await q.query(`DELETE FROM ${t} WHERE organization_id = $1 AND child_id = $2 AND device_id = $3 AND local_date = $4`, key);
     }
     await q.query(
-      `INSERT INTO screen_time_days (organization_id, child_id, device_id, local_date, minutes, updated_at) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [...key, day.total_minutes, now.toISOString()],
+      `INSERT INTO screen_time_days (organization_id, child_id, device_id, local_date, minutes, updated_at, seq, sent_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [...key, day.total_minutes, now.toISOString(), body.seq, body.sent_at],
     );
     const byCategory = new Map<string, number>();
     for (const c of day.categories) byCategory.set(c.category, Math.min(1440, (byCategory.get(c.category) ?? 0) + c.minutes));
@@ -194,7 +291,7 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
       if (await writeRow(q, `INSERT INTO blocked_attempts (organization_id, child_id, device_id, local_date, kind, target, count) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [...key, b.kind, b.target, b.count])) stored.blocked++;
     }
   }
-  return { accepted_days: accepted.length, rejected_days, stored, server_time: now.toISOString() };
+  return { accepted_days: acceptedDays, rejected_days, rejected_items, stored, server_time: now.toISOString() };
 }
 
 /** Merges entries with the same key (a device may list an app twice). */

@@ -5,7 +5,7 @@ import { withTx } from '../src/db/pool';
 import { withScope } from '../src/db/tenant-scope';
 import { familyToday } from '../src/modules/family/service';
 import { seedFamilies, type SeededFamilies } from '../src/seed/families';
-import { enrollDevice, makeFamily } from './fixtures';
+import { enrollDevice, makeFamily, nextSeq } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -70,7 +70,7 @@ describe('OK-120 AC2 one shared budget across a child’s devices', () => {
         method: 'POST',
         url: '/v1/device/usage',
         headers: { authorization: `Device ${d.credential}` },
-        payload: { schema: 'usage.v1', sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: minutes, categories: [] }] },
+        payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: minutes, categories: [] }] },
       });
       expect(res.statusCode, res.body).toBe(200);
     }
@@ -132,7 +132,7 @@ describe('OK-120 states', () => {
       method: 'POST',
       url: '/v1/device/usage',
       headers: { authorization: `Device ${d.credential}` },
-      payload: { schema: 'usage.v1', sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 45, categories: [] }] },
+      payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 45, categories: [] }] },
     });
     expect(await state()).toBe('limit_reached');
     await put({ routines: [{ id: 'evening', kind: 'custom', name: 'Evening', days: ['mon'], start: '17:30', end: '19:00', allow_apps: [] }], daily_budget: { mon: 30 } });

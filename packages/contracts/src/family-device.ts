@@ -7,12 +7,31 @@ import { REGISTRABLE_DOMAIN, normalizeAppId, normalizeDomain } from './targets';
 export { REGISTRABLE_DOMAIN };
 
 /**
- * Device contracts of family mode (architecture §5.3–§5.4). Every device request and every
- * signed payload names its schema (`<name>.v<n>`); within a major version changes are additive
- * only, and clients ignore response fields they don't know.
+ * Device contracts of family mode (architecture §5.3–§5.4).
+ *
+ * Versioning (counsel F6, one rule for every schema): `schema` is `<name>.v<major>` and an
+ * integer `minor` field says which additive revision of that major a document follows. Within
+ * a major, a minor only adds optional fields (CI checks the exported JSON Schemas, OK-118).
+ * - Server → device (`family-rules.v1`): the agent ignores fields it does not know. A new
+ *   safety-relevant field also adds its name to a `requires` list (from the first such field),
+ *   so an older agent reports `unsupported` in its heartbeat instead of silently ignoring it.
+ *   The agent also accepts the legacy suffix form `family-rules.v1.<minor>`.
+ * - Device → server (`usage.v1`): the server is strict (an unknown key is `forbidden_field`, a
+ *   privacy rule), relative to the fields of the minor it reads. A client never sends a minor
+ *   above the server's (`family-rules.v1` `accepts["usage.v1"]`); one that does gets 400
+ *   `unsupported_minor` and downgrades.
+ *
+ * Time (counsel F7): "the child's day" — `local_date`, budget days, routines and
+ * `bonus.local_date` — is the calendar date in the child's **profile** timezone
+ * (`child.timezone` in the signed document), never the device's OS zone; the server judges it
+ * on its own clock (`server_time`), and the agent keeps trusted time from `server_time` plus
+ * monotonic elapsed time (OK-115b).
  */
 
 const iso = z.iso.datetime({ offset: true });
+
+/** The minor version of `family-rules.v1` this server signs (F6). */
+export const FAMILY_RULES_V1_MINOR = 0;
 const localDate = z.iso.date();
 
 export const SIGNED_PAYLOAD_TYPES = ['family-rules', 'category-map', 'signed-list', 'key-rotation', 'lifecycle'] as const;
@@ -25,6 +44,10 @@ export const SIGNED_PAYLOAD_TYPES = ['family-rules', 'category-map', 'signed-lis
 export const familyRulesPayloadV1 = z.strictObject({
   type: z.literal('family-rules'),
   schema: z.literal('family-rules.v1'),
+  /** Additive minor version (F6); an agent ignores fields it doesn't know within v1. */
+  minor: z.int().min(0),
+  /** The highest minor of each device→server schema this server reads (F6). */
+  accepts: z.record(z.string(), z.int().min(0)),
   organization_id: z.uuid(),
   child_id: z.uuid(),
   device_id: z.uuid(),
@@ -73,11 +96,27 @@ export const deviceSyncQuery = z.object({
 
 // ───────────────────────── usage.v1 (OK-116a, architecture §5.4) ─────────────────────────
 
+/**
+ * Cost bounds (CR2-8, counsel F5). Per day the caps keep the largest legal day under the
+ * route's 1 MiB body limit; across a request at most `items` rows. A request over either is
+ * 413 `payload_too_large`: the client sends one day per request.
+ */
+export const USAGE_LIMITS = { days: 9, apps: 300, sites: 500, videos: 100, blocked: 300, items: 5000, body_bytes: 1024 * 1024 } as const;
+
 /** Never collected (FR-6, NFR-1): a body naming any of these is refused with `forbidden_field`. */
 export const NEVER_COLLECTED_KEYS = ['url', 'content', 'message', 'keystrokes'] as const;
 
 const category = z.enum(PRODUCT_CATEGORIES);
-const minutes = z.int().min(0).max(1440);
+/** Minutes in a day, clamped to 1,440 (a 25-hour fall-back day is still at most a whole day; F5). */
+const minutes = z.preprocess((v) => (typeof v === 'number' && Number.isInteger(v) && v > 1440 ? 1440 : v), z.int().min(0).max(1440));
+
+/** Characters a title never keeps: C0/C1 controls and bidi overrides/isolates (counsel F5). */
+const TITLE_STRIP = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+/** A video title: NFC, stripped of control and bidi characters, cut to 200 Unicode code points. */
+export function cleanTitle(s: string): string {
+  return [...s.normalize('NFC').replace(TITLE_STRIP, '').trim()].slice(0, 200).join('');
+}
+const title = z.string().max(4000).transform(cleanTitle).pipe(z.string().min(1));
 /** A registrable domain, normalised (targets.ts): never a URL, path, query, fragment or port. */
 const domain = normalized(normalizeDomain, 'a registrable domain', 300);
 const appId = normalized(normalizeAppId, 'an app id', 220);
@@ -94,44 +133,87 @@ const blockedAttempt = z
     return { ...b, target };
   });
 
+/** One item of each per-day list, validated on its own so one bad item drops alone (F5). */
+export const USAGE_ITEM_SCHEMAS = {
+  categories: z.strictObject({ category, minutes }),
+  apps: z.strictObject({ app_id: appId, name: z.string().min(1).max(200), category: category.optional(), minutes }),
+  sites: z.strictObject({ domain, category: category.optional(), minutes: minutes.nullable().default(null), visits: z.int().min(0).max(100_000) }),
+  /** Detail tier, and only where titles are on for the child's jurisdiction (LQ-2). */
+  videos: z.strictObject({ title, category: category.optional(), minutes, started_at: iso }),
+  /** A teen's device sends no target: `{kind, count}`. */
+  blocked: blockedAttempt,
+  /** Limit events (alerts are OK-133); a teen's may not name an app or a domain. */
+  limit_events: z.strictObject({ rule: z.string().max(40), rule_index: z.int().min(0).max(1000).optional(), revision: z.int().min(0), at: iso, app_id: appId.optional(), domain: domain.optional() }),
+  /** FR-70: iOS DeviceActivity threshold events (totals-only clients). */
+  threshold_events: z.strictObject({ event: z.string().max(40), at: iso }),
+  ios_thresholds: z.strictObject({ event: z.string().max(40), at: iso }),
+} as const;
+export type UsageItemList = keyof typeof USAGE_ITEM_SCHEMAS;
+const I = USAGE_ITEM_SCHEMAS;
+
 export const usageDayV1 = z.strictObject({
   local_date: localDate,
   /** Screen time that day on this device, protected time excluded. */
   total_minutes: minutes,
-  categories: z.array(z.strictObject({ category, minutes })).max(8).default([]),
+  categories: z.array(I.categories).max(8).default([]),
   /** Detail tier only: dropped for a teen before any SQL. */
-  apps: z.array(z.strictObject({ app_id: appId, name: z.string().min(1).max(200), category: category.optional(), minutes })).max(500).optional(),
-  sites: z.array(z.strictObject({ domain, category: category.optional(), minutes: minutes.nullable().default(null), visits: z.int().min(0).max(100_000) })).max(1000).optional(),
-  /** Detail tier, and only where titles are on for the child's jurisdiction (LQ-2). */
-  videos: z.array(z.strictObject({ title: z.string().min(1).max(200), category: category.optional(), minutes, started_at: iso })).max(200).optional(),
-  /** A teen's device sends no target: `{kind, count}`. */
-  blocked: z.array(blockedAttempt).max(500).optional(),
-  /** Limit events (alerts are OK-133); a teen's may not name an app or a domain. */
-  limit_events: z
-    .array(z.strictObject({ rule: z.string().max(40), rule_index: z.int().min(0).max(1000).optional(), revision: z.int().min(0), at: iso, app_id: appId.optional(), domain: domain.optional() }))
-    .max(200)
-    .optional(),
-  /** FR-70: iOS DeviceActivity threshold events (totals-only clients). */
-  threshold_events: z.array(z.strictObject({ event: z.string().max(40), at: iso })).max(50).optional(),
-  ios_thresholds: z.array(z.strictObject({ event: z.string().max(40), at: iso })).max(50).optional(),
+  apps: z.array(I.apps).max(USAGE_LIMITS.apps).optional(),
+  sites: z.array(I.sites).max(USAGE_LIMITS.sites).optional(),
+  videos: z.array(I.videos).max(USAGE_LIMITS.videos).optional(),
+  blocked: z.array(I.blocked).max(USAGE_LIMITS.blocked).optional(),
+  limit_events: z.array(I.limit_events).max(200).optional(),
+  threshold_events: z.array(I.threshold_events).max(50).optional(),
+  ios_thresholds: z.array(I.ios_thresholds).max(50).optional(),
 });
 export type UsageDayV1 = z.infer<typeof usageDayV1>;
 
+/** The minor version of `usage.v1` this server reads (F6): a client never sends a higher one. */
+export const USAGE_V1_MINOR = 0;
+
 export const usageV1 = z.strictObject({
   schema: z.literal('usage.v1'),
+  /** Additive minor version (default 0); higher than `USAGE_V1_MINOR` → 400 `unsupported_minor`. */
+  minor: z.int().min(0).default(0),
+  /**
+   * Per-device monotonic sequence number, persisted by the client and raised for every upload
+   * (counsel F4). A day already stored from an equal or higher `seq` is not overwritten
+   * (`rejected_days[].code = 'stale_snapshot'`; the client drops it).
+   */
+  seq: z.int().min(1).max(Number.MAX_SAFE_INTEGER),
   sent_at: iso,
   days: z
     .array(usageDayV1)
     .min(1)
-    .max(9)
+    .max(USAGE_LIMITS.days)
     .refine((days) => new Set(days.map((d) => d.local_date)).size === days.length, 'each local_date at most once'),
 });
 export type UsageV1 = z.infer<typeof usageV1>;
 
+/**
+ * How a client handles each answer of `POST /v1/device/usage` (counsel F5). Every native
+ * client implements exactly this; nothing else is retried.
+ *
+ * - `retry`: 5xx, 429 `rate_limited` and 503: retry the same batch with exponential backoff and jitter.
+ * - `hold`: 403 `consent_required`: keep the batch, retry after the next heartbeat.
+ * - `split`: 413 `payload_too_large`: send one day per request; a single day still refused → drop it.
+ * - `drop`: 400 `forbidden_field`, `validation_failed`, `date_window`, `unsupported_minor`
+ *   (downgrade the minor, then resend once): drop the batch, log paths only, count it in the heartbeat.
+ * - 200: drop every `rejected_days` entry (`date_window`, `stale_snapshot`) and every
+ *   `rejected_items` entry (`invalid_item`, `future_start`); the rest is stored.
+ */
+export const USAGE_ERROR_CLASSES = {
+  retry: ['5xx', 'rate_limited', 'service_unavailable'],
+  hold: ['consent_required'],
+  split: ['payload_too_large'],
+  drop: ['forbidden_field', 'validation_failed', 'date_window', 'unsupported_minor'],
+} as const;
+
 export interface UsageResponse {
   accepted_days: number;
-  /** Days refused whole (out of the date window); the others were stored. */
-  rejected_days: { local_date: string; code: 'date_window' }[];
+  /** Days not stored: out of the date window, or older than (or equal to) what is stored (`seq`). */
+  rejected_days: { local_date: string; code: 'date_window' | 'stale_snapshot' }[];
+  /** Items dropped one by one (paths only, never values); the rest of their day was stored. */
+  rejected_items: { path: string; code: 'invalid_item' | 'future_start' }[];
   /** Rows stored, by kind (never what was dropped). */
   stored: { categories: number; apps: number; sites: number; videos: number; blocked: number };
   server_time: string;

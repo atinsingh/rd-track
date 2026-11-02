@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withScope } from '../src/db/tenant-scope';
 import { childForTier, tierAt } from '../src/modules/visibility';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, nextSeq } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -62,7 +62,7 @@ describe('counsel F2 a teen stays a teen whatever the edit', () => {
       method: 'POST',
       url: '/v1/device/usage',
       headers: { authorization: `Device ${samDevice.credential}` },
-      payload: { schema: 'usage.v1', sent_at: env.clock.iso(), days: [{ local_date: '2026-11-02', total_minutes: 30, categories: [], apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 30 }] }] },
+      payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days: [{ local_date: '2026-11-02', total_minutes: 30, categories: [], apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 30 }] }] },
     });
     expect(r.statusCode, r.body).toBe(200);
     expect(JSON.parse(r.body).stored.apps).toBe(0);

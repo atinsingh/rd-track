@@ -262,6 +262,7 @@ describe('today, transparency and the child’s computer', () => {
     // OK-120: usage arrives as usage.v1 from the child's computer; Today is one call for every child.
     const up = await deviceReq(env, dev, 'POST', '/v1/device/usage', {
       schema: 'usage.v1',
+      seq: 1,
       sent_at: '2026-10-27T05:30:00Z',
       days: [
         { local_date: '2026-10-26', total_minutes: 20, categories: [{ category: 'games', minutes: 20 }] }, // yesterday, local: not today
