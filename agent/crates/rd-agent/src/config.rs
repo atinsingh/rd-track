@@ -79,6 +79,10 @@ impl Paths {
     pub fn removal_guard(&self) -> PathBuf {
         self.root.join("removal-guard.json")
     }
+    /// Family mode: the usage counters, their acknowledgement state and the `seq` (OK-117).
+    pub fn usage_store(&self) -> PathBuf {
+        self.root.join("usage.sqlite")
+    }
     /// Family mode: what the sync loop last reported, for `rd-agent status`.
     pub fn family_status(&self) -> PathBuf {
         self.root.join("family-status.json")

@@ -7,7 +7,9 @@
 #   2. Family (OK-157, OK-115b; skip with E2E_FAMILY=0): the agent opens a link request with its
 #      install fingerprint, the parent approves it through the API, the agent enrols with its own
 #      device key, fetches the signed family rules (every call signed with x-ok-sig), feeds them
-#      through the removal guard, heartbeats, and its long-poll wakes on a rules change.
+#      through the removal guard, heartbeats, and its long-poll wakes on a rules change. It counts
+#      the (simulated) foreground app and uploads `usage.v1` (OK-117): the API stores the day
+#      with 0 rejected days, items or 400s.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export DATABASE_URL="${E2E_DATABASE_URL:-postgres://rd:rd@localhost:5432/openkin_e2e}"
@@ -98,7 +100,10 @@ DEVICE_ID="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.
 [ "$(stat -c %a "$FDIR/secrets/device_key")" = "600" ] || ffail "the device key file is not 0600"
 
 # 4. The sync loop: signed rules, removal guard, heartbeat, then a rules change wakes the long-poll.
-"$AGENT" run --data-dir "$FDIR" --duration "${E2E_FAMILY_DURATION:-30}" > "$DATA_DIR/family-run.log" 2>&1 &
+# --simulate: the simulated foreground app feeds usage.v1 (OK-117); nothing else is simulated.
+# ≥ 45 s so the day holds at least one whole minute of the app (sent on the way out).
+"$AGENT" run --data-dir "$FDIR" --simulate --foreground-app com.mojang.minecraft \
+  --duration "${E2E_FAMILY_DURATION:-45}" > "$DATA_DIR/family-run.log" 2>&1 &
 RUN_PID=$!
 for _ in $(seq 1 100); do [ -n "$(j "$(fstatus)" last_rules_at)" ] && break; sleep 0.1; done
 REV0="$(j "$(fstatus)" applied_policy_revision)"
@@ -118,6 +123,7 @@ APPLY_MS=$((T1 - T0))
 STATUS="$(fstatus)"
 wait $RUN_PID || ffail "rd-agent run (family) exited non-zero"
 "$AGENT" status --data-dir "$FDIR" || true
+FINAL="$(fstatus)" # written after the last usage upload (on the way out)
 
 DEV_KEY=$(q "SELECT count(*) FROM devices WHERE id = '$DEVICE_ID' AND device_public_key IS NOT NULL AND install_fingerprint_hmac IS NOT NULL")
 DEV_REV=$(q "SELECT applied_policy_revision FROM devices WHERE id = '$DEVICE_ID'")
@@ -126,6 +132,34 @@ GUARD_V="$(node -e "const g=JSON.parse(require('fs').readFileSync(process.argv[1
 UNSIGNED=$(tail -n +"$((LOG0 + 1))" "$DATA_DIR/api.log" | grep -c '"statusCode":401' || true)
 TRACK=$(q "SELECT count(*) FROM ingest_events WHERE device_id = '$DEVICE_ID'")
 echo "family: device=$DEVICE_ID revision $REV0 -> $REV1 in ${APPLY_MS} ms; protection=$(j "$STATUS" protection) stale=$(j "$STATUS" stale) guard=$GUARD_V db_revision=$DEV_REV db_protection=$DEV_PROT key+fingerprint=$DEV_KEY 401s=$UNSIGNED track_events=$TRACK"
+
+# 5. Usage (OK-117): the agent's usage.v1 was stored, nothing refused.
+U_SEQ="$(j "$FINAL" usage.seq)"; U_ACC="$(j "$FINAL" usage.accepted_days)"
+U_REJ_DAYS="$(j "$FINAL" usage.rejected_days)"; U_REJ_ITEMS="$(j "$FINAL" usage.rejected_items)"
+U_DROPPED="$(j "$FINAL" usage.dropped_days)"; U_PENDING="$(j "$FINAL" usage.pending_days)"
+U_DAYS=$(q "SELECT count(*) FROM screen_time_days WHERE device_id = '$DEVICE_ID' AND seq >= 1")
+U_MIN=$(q "SELECT coalesce(sum(minutes), 0) FROM screen_time_days WHERE device_id = '$DEVICE_ID'")
+U_APPS=$(q "SELECT count(*) FROM usage_app_days WHERE device_id = '$DEVICE_ID' AND app_id = 'com.mojang.minecraft' AND minutes >= 1")
+U_CATS=$(q "SELECT count(*) FROM usage_category_days WHERE device_id = '$DEVICE_ID'")
+# The request line names the URL, the response line its status: joined by reqId.
+U_400=$(tail -n +"$((LOG0 + 1))" "$DATA_DIR/api.log" | node -e '
+  const ids = new Set(); let n = 0, calls = 0;
+  for (const l of require("fs").readFileSync(0, "utf8").split("\n")) {
+    let r; try { r = JSON.parse(l); } catch { continue; }
+    if (r.req?.url === "/v1/device/usage") { ids.add(r.reqId); calls++; }
+    else if (ids.has(r.reqId) && r.res?.statusCode >= 400) n++;
+  }
+  console.log(calls ? n : -1);')
+echo "usage: seq=$U_SEQ accepted_days=$U_ACC rejected_days=$U_REJ_DAYS rejected_items=$U_REJ_ITEMS dropped=$U_DROPPED pending=$U_PENDING db_days=$U_DAYS db_minutes=$U_MIN db_app_rows=$U_APPS db_category_rows=$U_CATS 4xx=$U_400"
+[ "${U_ACC:-0}" -ge 1 ] || { echo "no usage day was accepted"; fail=1; }
+[ "${U_SEQ:-0}" -ge 1 ] || { echo "no usage seq was used"; fail=1; }
+[ "$U_REJ_DAYS" = "0" ] && [ "$U_REJ_ITEMS" = "0" ] && [ "$U_DROPPED" = "0" ] || { echo "usage was rejected"; fail=1; }
+[ "$U_PENDING" = "0" ] || { echo "usage days still pending"; fail=1; }
+[ "$U_DAYS" -ge 1 ] || { echo "no screen_time_days row for the device"; fail=1; }
+[ "$U_MIN" -ge 1 ] || { echo "the stored day has no minutes"; fail=1; }
+[ "$U_APPS" -ge 1 ] || { echo "the app minutes were not stored (detail tier)"; fail=1; }
+[ "$U_CATS" -ge 1 ] || { echo "no category minutes stored"; fail=1; }
+[ "$U_400" -eq 0 ] || { echo "$U_400 usage upload(s) answered 4xx"; fail=1; }
 
 [ "$DEV_KEY" -eq 1 ] || { echo "expected the device key and the fingerprint HMAC on the device row"; fail=1; }
 [ "$REV1" -gt "$REV0" ] || { echo "the rules change never reached the agent"; fail=1; }

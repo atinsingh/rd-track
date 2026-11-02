@@ -64,6 +64,40 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  # OK-118: the cross-language contract tests (zod ↔ Rust) and the FR-1 no-stealth schema test.
+  # Must be a required status check on `main` (branch protection: "Contracts (zod ↔ Rust)";
+  # the owner sets it). Every shared fixture in agent/crates/rd-agent-core/tests/fixtures is
+  # registered in contracts.json and checked by the zod schemas and by the Rust serde types; the
+  # family contracts are exported as JSON Schema (artifact) and a non-additive change fails.
+  contracts:
+    name: Contracts (zod ↔ Rust)
+    runs-on: ubuntu-24.04
+    env:
+      JSON_SCHEMA_OUT: ${{ github.workspace }}/.out/json-schema
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: agent
+          key: contracts
+      - run: pnpm install --frozen-lockfile
+      - name: zod side (fixtures, JSON Schema export and additive check, no-stealth)
+        run: pnpm --filter @openkin/contracts exec vitest run test/contract-fixtures.test.ts test/json-schema.test.ts test/no-stealth.test.ts
+      - name: Rust side (serde types, signed envelopes, vectors)
+        working-directory: agent
+        run: cargo test -p rd-agent-core --test contract_fixtures --test family_rules_fixture --test removal_vectors
+      - uses: actions/upload-artifact@v4
+        with:
+          name: json-schema
+          path: .out/json-schema
+          retention-days: 30
+
   # Batch 1 exit test (stories §10.4). Must be a required status check on `main`
   # (branch protection: "Batch 1 exit (§10.4)"); it is also part of the API suite above.
   batch1-exit:

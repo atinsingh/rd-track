@@ -48,7 +48,7 @@ fn t0() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 2, 12, 0, 0).unwrap()
 }
 
-fn payload(revision: i64, issued: DateTime<Utc>, protection: &str) -> Value {
+fn payload_for(revision: i64, issued: DateTime<Utc>, protection: &str, tier: &str) -> Value {
     json!({
         "type": "family-rules", "schema": "family-rules.v1", "minor": 0,
         "accepts": {"usage.v1": 0},
@@ -69,7 +69,7 @@ fn payload(revision: i64, issued: DateTime<Utc>, protection: &str) -> Value {
         "protected_domains": ["kidshelpphone.ca"], "protected_apps": [],
         "category_map_version": 1, "signed_lists": {},
         "resolver": {"endpoint_id": "family-default"},
-        "child": {"tier": "detail", "language": "fr-CA", "timezone": "America/Toronto", "adults": [{"name": "Ana"}]},
+        "child": {"tier": tier, "language": "fr-CA", "timezone": "America/Toronto", "adults": [{"name": "Ana"}]},
         "facts": {"budget": {}},
         "bonus": {"local_date": "2026-11-02", "minutes": 0},
         "removal_protection": protection,
@@ -100,6 +100,10 @@ struct Server {
     offline: bool,
     revoked: bool,
     fetches: Vec<DateTime<Utc>>,
+    /// The signed `child.tier`.
+    tier: &'static str,
+    /// The next answers of `POST /v1/device/usage` (then 200).
+    usage_answers: Vec<(u16, Value)>,
 }
 
 fn respond(
@@ -124,7 +128,7 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
         let now = s.clock.wall();
         if req.url.contains("/v1/device/family-rules") {
             s.fetches.push(now);
-            return respond(200, sign(&payload(s.revision, now, s.protection)));
+            return respond(200, sign(&payload_for(s.revision, now, s.protection, s.tier)));
         }
         if req.url.contains("/v1/device/sync") {
             if let Some((status, code)) = s.sync_error {
@@ -149,6 +153,18 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
             return respond(
                 200,
                 json!({"server_time": crate::ts::format(&now), "policy_revision": s.revision, "credential_status": "active"}),
+            );
+        }
+        if req.url.contains("/v1/device/usage") {
+            if !s.usage_answers.is_empty() {
+                let (status, b) = s.usage_answers.remove(0);
+                return respond(status, b);
+            }
+            let body: Value = serde_json::from_slice(req.body.as_deref().unwrap_or(b"{}")).unwrap();
+            let days = body["days"].as_array().map_or(0, Vec::len);
+            return respond(
+                200,
+                json!({"accepted_days": days, "rejected_days": [], "rejected_items": [], "stored": {}, "server_time": crate::ts::format(&now)}),
             );
         }
         respond(404, json!({"error": {"code": "not_found"}}))
@@ -222,6 +238,12 @@ fn agent_with(
             cache: Box::new(cache.clone()),
             account_type: AccountType::Standard,
             seed: 7,
+            usage: Some(crate::family_usage::UsageUploader::new(
+                crate::family_usage::UsageStore::in_memory().unwrap(),
+                crate::family_usage::UsageConfig::default(),
+                7,
+                clock.monotonic(),
+            )),
         },
     )
 }
@@ -240,6 +262,8 @@ fn harness() -> H {
         offline: false,
         revoked: false,
         fetches: vec![],
+        tier: "detail",
+        usage_answers: vec![],
     }));
     serve(&t, server.clone());
     let cache = MemoryEnvelopeCache::default();
@@ -283,6 +307,26 @@ impl H {
             &self.floor,
             &self.guard_state,
         );
+    }
+    fn usage(&self) -> Vec<Value> {
+        self.t
+            .requests_to("/v1/device/usage")
+            .iter()
+            .map(|r| serde_json::from_slice(r.body.as_ref().unwrap()).unwrap())
+            .collect()
+    }
+    /// `secs` seconds of `id` in front, a pass of the loop every second.
+    fn use_app(&mut self, id: &str, name: &str, domain: Option<&str>, secs: u64) {
+        let a = crate::platform::ForegroundAppInfo {
+            app_identifier: id.into(),
+            app_name: name.into(),
+        };
+        for _ in 0..secs {
+            self.clock.advance(Duration::from_secs(1));
+            self.agent
+                .record_foreground(Some(&a), domain.map(str::to_owned));
+            self.pass();
+        }
     }
     fn heartbeats(&self) -> Vec<Value> {
         self.t
@@ -451,7 +495,8 @@ fn ac4_the_family_loop_never_calls_a_track_route() {
         assert!(
             r.url.contains("/v1/device/family-rules")
                 || r.url.contains("/v1/device/sync")
-                || r.url.contains("/v1/device/heartbeat"),
+                || r.url.contains("/v1/device/heartbeat")
+                || r.url.contains("/v1/device/usage"),
             "unexpected {}",
             r.url
         );
@@ -673,9 +718,172 @@ fn ac2_a_newly_applied_revision_is_heartbeaten_at_once() {
     let hb = h.heartbeats();
     assert_eq!(hb.len(), 2);
     assert_eq!(hb[1]["applied_policy_revision"], 42);
+    // Sprint 5 fix: the out-of-cycle heartbeat says so (`trigger: 'state_change'`, its own
+    // rate bucket on the server); the regular one is `interval`. The first one follows the
+    // first document applied at start (no revision → 41): a state change too.
+    assert_eq!(hb[0]["trigger"], "state_change");
+    assert_eq!(hb[1]["trigger"], "state_change");
     // A re-issue of the same revision is not a state change.
     h.clock.advance(Duration::from_secs(1));
     h.agent.refresh_now();
     h.agent.run_due();
     assert_eq!(h.heartbeats().len(), 2);
+    // The next regular heartbeat, 60 s later, is `interval` again.
+    h.clock.advance(Duration::from_secs(60));
+    h.agent.run_due();
+    let hb = h.heartbeats();
+    assert_eq!(hb.len(), 3);
+    assert_eq!(hb[2]["trigger"], "interval");
+    // A restart with revision 42 cached and 42 on the server changes nothing: `interval`.
+    h.restart();
+    h.pass();
+    assert_eq!(h.heartbeats().last().unwrap()["trigger"], "interval");
+}
+
+#[test]
+fn a_revision_applied_from_the_heartbeat_answer_is_reported_as_a_state_change() {
+    let mut h = harness();
+    h.pass();
+    h.server().revision = 43; // the long-poll's NOTIFY was lost
+    h.clock.advance(Duration::from_secs(60));
+    h.agent.run_due(); // interval heartbeat → names 43 → fetch → applied
+    h.agent.run_due(); // the state change is reported at once
+    let hb = h.heartbeats();
+    let triggers: Vec<&str> = hb.iter().map(|b| b["trigger"].as_str().unwrap()).collect();
+    assert_eq!(triggers, ["state_change", "interval", "state_change"]);
+    assert_eq!(hb[2]["applied_policy_revision"], 43);
+}
+
+#[test]
+fn every_heartbeat_body_is_one_the_heartbeat_v1_contract_takes() {
+    use crate::contract::Validate;
+    let mut h = harness();
+    h.pass();
+    {
+        let mut s = h.server();
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.agent.sync_once();
+    h.agent.run_due();
+    for b in h.heartbeats() {
+        let parsed: crate::api::FamilyHeartbeat = serde_json::from_value(b.clone()).unwrap();
+        parsed.validate().unwrap();
+    }
+}
+
+// ── OK-117: usage.v1 from the family loop ────────────────────────────────────────────────
+
+#[test]
+fn ok117_ac1_usage_goes_every_5_minutes_with_the_childs_local_date() {
+    let mut h = harness();
+    h.pass();
+    assert!(h.usage().is_empty(), "nothing counted yet: nothing sent");
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 298);
+    assert!(h.usage().is_empty(), "not before 5 minutes");
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 3);
+    let u = h.usage();
+    assert_eq!(u.len(), 1);
+    // 12:05 UTC is 07:05 in Toronto: the child's day, on trusted time.
+    assert_eq!(u[0]["days"][0]["local_date"], "2026-11-02");
+    assert_eq!(u[0]["days"][0]["total_minutes"], 5);
+    assert_eq!(u[0]["days"][0]["apps"][0]["app_id"], "com.mojang.minecraft");
+    assert_eq!(h.agent.status().usage.unwrap().accepted_days, 1);
+    // Signed like every other device call.
+    assert!(h.t.requests_to("/v1/device/usage")[0]
+        .headers
+        .iter()
+        .any(|(k, _)| k == "x-ok-sig"));
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 300);
+    assert_eq!(h.usage().len(), 2);
+}
+
+#[test]
+fn ok117_ac2_the_signed_category_tier_sends_categories_only() {
+    let mut h = harness();
+    h.server().tier = "category";
+    h.pass();
+    assert!(
+        !h.agent.wants_domains(),
+        "a teen's domains are not even collected"
+    );
+    h.use_app("com.mojang.minecraft", "Minecraft", Some("roblox.com"), 301);
+    let u = h.usage();
+    let d = &u[0]["days"][0];
+    for key in ["apps", "sites", "videos"] {
+        assert!(d.get(key).is_none(), "{key}");
+    }
+    assert!(!u[0].to_string().contains("inecraft"));
+    assert!(!u[0].to_string().contains("roblox"));
+    assert_eq!(d["categories"][0]["minutes"], 5);
+}
+
+#[test]
+fn ok117_ac2_the_detail_tier_wants_domains_and_sends_them() {
+    let mut h = harness();
+    h.pass();
+    assert!(h.agent.wants_domains());
+    h.use_app("com.google.chrome", "Chrome", Some("scratch.mit.edu"), 301);
+    assert_eq!(
+        h.usage()[0]["days"][0]["sites"][0]["domain"],
+        "scratch.mit.edu"
+    );
+}
+
+#[test]
+fn ok117_ac4_offline_usage_is_kept_and_sent_on_reconnect() {
+    let mut h = harness();
+    h.pass();
+    h.server().offline = true;
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 600);
+    let before = h.t.requests_to("/v1/device/usage").len();
+    h.server().offline = false;
+    // The first call that reaches the server again is the reconnect: usage goes at once,
+    // not at the next 5-minute tick or the end of the backoff.
+    // (the usage backoff runs to ~12 min here; the heartbeat is within 60 s).
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 61);
+    let reqs = h.t.requests_to("/v1/device/usage");
+    assert_eq!(reqs.len(), before + 1, "sent on reconnect");
+    let last: Value = serde_json::from_slice(reqs.last().unwrap().body.as_ref().unwrap()).unwrap();
+    assert!(last["days"][0]["total_minutes"].as_u64().unwrap() >= 10);
+    assert!(h.agent.status().online);
+}
+
+#[test]
+fn ok117_ac5_device_revoked_stops_uploads_and_clears_the_outbox() {
+    let mut h = harness();
+    h.pass();
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 120);
+    h.server().revoked = true;
+    h.clock.advance(Duration::from_secs(60));
+    h.pass();
+    assert!(h.agent.is_stopped());
+    assert_eq!(h.agent.status().usage.unwrap().pending_days, 0);
+}
+
+#[test]
+fn ok117_ac5_consent_required_pauses_until_the_next_200_heartbeat() {
+    let mut h = harness();
+    h.pass();
+    h.server()
+        .usage_answers
+        .push((403, json!({"error": {"code": "consent_required"}})));
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 301);
+    assert_eq!(h.usage().len(), 1);
+    assert!(h.agent.status().usage.unwrap().held);
+    // The next heartbeat (≤ 60 s) answers 200: the held days go at once.
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 61);
+    assert_eq!(h.usage().len(), 2);
+    assert!(!h.agent.status().usage.unwrap().held);
+}
+
+#[test]
+fn ok117_usage_is_sent_on_stop() {
+    let mut h = harness();
+    h.pass();
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 100);
+    assert!(h.usage().is_empty());
+    h.agent.stop();
+    assert_eq!(h.usage().len(), 1);
+    assert_eq!(h.usage()[0]["days"][0]["total_minutes"], 2);
 }

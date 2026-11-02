@@ -1,0 +1,252 @@
+//! OK-118 AC2 (NFR-25; architecture §5.1 contract policy rule 5), the Rust side. Every shared
+//! fixture under `tests/fixtures/` is registered in `tests/fixtures/contracts.json` and checked
+//! here by the agent's serde types (plus [`Validate`], what zod checks beyond shapes), and by
+//! the zod schemas in `packages/contracts/test/contract-fixtures.test.ts` from the same
+//! registry: valid bodies accepted, invalid ones refused, responses deserialised, signed
+//! envelopes verified. A new fixture fails here until it has a registry entry and a Rust type
+//! in [`check_case`] / [`check_response`].
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use rd_agent_core::api::{
+    DeviceRequestCreated, DeviceRequestV1, FamilyHeartbeat, HeartbeatResponse,
+};
+use rd_agent_core::contract::Validate;
+use rd_agent_core::family_rules::{
+    FamilyRulesDocument, FamilyRulesStore, KeySet, MemoryFloor, SignedEnvelope,
+};
+use rd_agent_core::family_usage::{UsageResponse, UsageV1};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+fn read(path: &Path) -> Value {
+    let raw = std::fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn registry() -> Vec<Value> {
+    read(&dir().join("contracts.json"))["contracts"]
+        .as_array()
+        .expect("contracts[]")
+        .clone()
+}
+
+/// Strict like the API: serde (unknown keys, types, enums) and then [`Validate`].
+fn strict<T: DeserializeOwned + Validate>(body: &Value) -> Result<(), String> {
+    let v: T = serde_json::from_value(body.clone()).map_err(|e| e.to_string())?;
+    v.validate().map_err(|e| e.to_string())
+}
+
+/// What the agent reads from a server answer (unknown fields ignored).
+fn lenient<T: DeserializeOwned>(body: &Value) -> Result<(), String> {
+    serde_json::from_value::<T>(body.clone())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// The Rust type registered for a request contract. `None`: no Rust type for this name.
+fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
+    Some(match rust {
+        "heartbeat.v1" => strict::<FamilyHeartbeat>(body),
+        "device-request.v1" => strict::<DeviceRequestV1>(body),
+        "usage.v1" => strict::<UsageV1>(body),
+        _ => return None,
+    })
+}
+
+/// The Rust type registered for a response.
+fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
+    Some(match rust {
+        "heartbeat.v1.response" => lenient::<HeartbeatResponse>(body),
+        "device-request.v1.response" => lenient::<DeviceRequestCreated>(body),
+        "usage.v1.response" => lenient::<UsageResponse>(body),
+        _ => return None,
+    })
+}
+
+/// A body the agent re-serialises reads back the same (no field lost or renamed).
+fn round_trip(rust: &str, body: &Value) {
+    fn rt<T: DeserializeOwned + serde::Serialize + PartialEq + std::fmt::Debug>(b: &Value) {
+        let a: T = serde_json::from_value(b.clone()).expect("valid body");
+        let json = serde_json::to_value(&a).expect("serialises");
+        let again: T = serde_json::from_value(json).expect("reads back");
+        assert_eq!(a, again);
+    }
+    match rust {
+        "heartbeat.v1" => rt::<FamilyHeartbeat>(body),
+        "device-request.v1" => rt::<DeviceRequestV1>(body),
+        "usage.v1" => rt::<UsageV1>(body),
+        _ => {}
+    }
+}
+
+#[test]
+fn every_fixture_is_registered_exactly_once() {
+    let files: BTreeSet<String> = std::fs::read_dir(dir())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|f| f.ends_with(".v1.json"))
+        .collect();
+    let entries: Vec<String> = registry()
+        .iter()
+        .map(|c| c["fixture"].as_str().unwrap().to_owned())
+        .collect();
+    let registered: BTreeSet<String> = entries.iter().cloned().collect();
+    assert_eq!(registered.len(), entries.len(), "one entry per fixture");
+    let missing: Vec<&String> = files.difference(&registered).collect();
+    assert!(
+        missing.is_empty(),
+        "fixtures without an entry in tests/fixtures/contracts.json (name the zod export and a \
+         Rust type in contract_fixtures.rs): {missing:?}"
+    );
+    let gone: Vec<&String> = registered.difference(&files).collect();
+    assert!(gone.is_empty(), "registered but missing: {gone:?}");
+}
+
+#[test]
+fn every_wire_shape_fixture_has_a_rust_type() {
+    for c in registry() {
+        let fixture = c["fixture"].as_str().unwrap();
+        match c["kind"].as_str().unwrap() {
+            "cases" => {
+                let rust = c["rust"].as_str().unwrap_or_default();
+                assert!(
+                    check_case(rust, &Value::Null).is_some(),
+                    "{fixture}: no Rust type registered for {rust:?} (add it to check_case)"
+                );
+                let resp = c["rust_response"].as_str().unwrap_or_default();
+                assert!(
+                    check_response(resp, &Value::Null).is_some(),
+                    "{fixture}: no Rust type registered for {resp:?} (add it to check_response)"
+                );
+            }
+            "signed-envelope" => assert_eq!(c["rust"], "family-rules.v1", "{fixture}"),
+            "vectors" => {}
+            k => panic!("{fixture}: unknown kind {k}"),
+        }
+    }
+}
+
+#[test]
+fn valid_bodies_are_accepted_and_invalid_ones_refused_by_the_rust_types() {
+    let mut checked = 0;
+    for c in registry().iter().filter(|c| c["kind"] == "cases") {
+        let fixture = c["fixture"].as_str().unwrap();
+        let rust = c["rust"].as_str().unwrap();
+        let f = read(&dir().join(fixture));
+        let valid = f["valid"].as_array().unwrap();
+        let protected = f["protected"].as_array().cloned().unwrap_or_default();
+        assert!(!valid.is_empty(), "{fixture}");
+        for v in valid.iter().chain(protected.iter()) {
+            let r = check_case(rust, &v["body"]).unwrap();
+            assert!(r.is_ok(), "{fixture} / {}: refused: {r:?}", v["name"]);
+            round_trip(rust, &v["body"]);
+            checked += 1;
+        }
+        let invalid = f["invalid"].as_array().unwrap();
+        assert!(!invalid.is_empty(), "{fixture}");
+        for v in invalid {
+            let r = check_case(rust, &v["body"]).unwrap();
+            assert!(r.is_err(), "{fixture} / {}: accepted", v["name"]);
+            checked += 1;
+        }
+        if let Some(resp) = f.get("response") {
+            let name = c["rust_response"].as_str().unwrap();
+            let r = check_response(name, resp).unwrap();
+            assert!(r.is_ok(), "{fixture} response: {r:?}");
+        }
+    }
+    assert!(checked >= 60, "{checked} cases");
+}
+
+#[test]
+fn signed_envelopes_verify_and_a_changed_byte_does_not() {
+    for c in registry().iter().filter(|c| c["kind"] == "signed-envelope") {
+        let fixture = c["fixture"].as_str().unwrap();
+        let f = read(&dir().join(fixture));
+        let key_set: KeySet = serde_json::from_value(f["key_set"].clone()).unwrap();
+        let env: SignedEnvelope = serde_json::from_value(f["envelope"].clone()).unwrap();
+        let device = f["device_id"].as_str().unwrap();
+        let now = rd_agent_core::ts::parse(f["now"].as_str().unwrap()).unwrap();
+        let trusted = rd_agent_core::removal::TrustedClock::restore(
+            rd_agent_core::removal::TrustedTime { high: now },
+            std::time::Duration::ZERO,
+        )
+        .trusted_now(std::time::Duration::ZERO);
+        // The payload deserialises into the agent's type.
+        let payload = STANDARD.decode(&env.payload_b64).unwrap();
+        let doc: FamilyRulesDocument =
+            serde_json::from_slice(&payload).unwrap_or_else(|e| panic!("{fixture}: payload: {e}"));
+        assert_eq!(doc.device_id, device, "{fixture}");
+        // The verifier accepts it as signed…
+        let mut store = FamilyRulesStore::new(
+            key_set.clone(),
+            device.to_owned(),
+            Box::new(MemoryFloor::default()),
+        );
+        store
+            .apply(&env, trusted)
+            .unwrap_or_else(|e| panic!("{fixture}: refused: {e}"));
+        // …and refuses it with one byte changed.
+        let mut bytes = payload.clone();
+        let mid = bytes.len() / 2;
+        bytes[mid] ^= 0x01;
+        let tampered = SignedEnvelope {
+            payload_b64: STANDARD.encode(&bytes),
+            ..env.clone()
+        };
+        let mut store =
+            FamilyRulesStore::new(key_set, device.to_owned(), Box::new(MemoryFloor::default()));
+        assert!(store.apply(&tampered, trusted).is_err(), "{fixture}");
+    }
+}
+
+#[test]
+fn shared_vectors_are_read_by_a_test_on_each_side() {
+    for c in registry().iter().filter(|c| c["kind"] == "vectors") {
+        let fixture = c["fixture"].as_str().unwrap();
+        let rust = repo_root().join(c["rust_test"].as_str().unwrap());
+        let src = std::fs::read_to_string(&rust).unwrap_or_else(|e| panic!("{fixture}: {e}"));
+        assert!(
+            src.contains(fixture),
+            "{} does not read {fixture}",
+            rust.display()
+        );
+        match c["ts_test"].as_str() {
+            Some(ts) => {
+                let src = std::fs::read_to_string(repo_root().join(ts))
+                    .unwrap_or_else(|e| panic!("{fixture}: {ts}: {e}"));
+                assert!(src.contains(fixture), "{ts} does not read {fixture}");
+            }
+            None => assert!(
+                c["ts_reason"].as_str().is_some_and(|r| !r.is_empty()),
+                "{fixture}: a device-only fixture says why"
+            ),
+        }
+    }
+}
+
+#[test]
+fn what_the_agent_builds_is_what_the_contract_takes() {
+    // The OK-117 producer validates before sending; the fixture's first two bodies are its
+    // two shapes, so a drift between producer and contract shows up on both sides.
+    let f = read(&dir().join("usage.v1.json"));
+    let detail: UsageV1 = serde_json::from_value(f["valid"][0]["body"].clone()).unwrap();
+    assert!(detail.days[0].apps.is_some());
+    let teen: UsageV1 = serde_json::from_value(f["valid"][1]["body"].clone()).unwrap();
+    for d in &teen.days {
+        assert!(d.apps.is_none() && d.sites.is_none() && d.videos.is_none());
+    }
+}
