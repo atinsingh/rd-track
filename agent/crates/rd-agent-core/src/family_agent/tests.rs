@@ -718,11 +718,58 @@ fn ac2_a_newly_applied_revision_is_heartbeaten_at_once() {
     let hb = h.heartbeats();
     assert_eq!(hb.len(), 2);
     assert_eq!(hb[1]["applied_policy_revision"], 42);
+    // Sprint 5 fix: the out-of-cycle heartbeat says so (`trigger: 'state_change'`, its own
+    // rate bucket on the server); the regular one is `interval`. The first one follows the
+    // first document applied at start (no revision → 41): a state change too.
+    assert_eq!(hb[0]["trigger"], "state_change");
+    assert_eq!(hb[1]["trigger"], "state_change");
     // A re-issue of the same revision is not a state change.
     h.clock.advance(Duration::from_secs(1));
     h.agent.refresh_now();
     h.agent.run_due();
     assert_eq!(h.heartbeats().len(), 2);
+    // The next regular heartbeat, 60 s later, is `interval` again.
+    h.clock.advance(Duration::from_secs(60));
+    h.agent.run_due();
+    let hb = h.heartbeats();
+    assert_eq!(hb.len(), 3);
+    assert_eq!(hb[2]["trigger"], "interval");
+    // A restart with revision 42 cached and 42 on the server changes nothing: `interval`.
+    h.restart();
+    h.pass();
+    assert_eq!(h.heartbeats().last().unwrap()["trigger"], "interval");
+}
+
+#[test]
+fn a_revision_applied_from_the_heartbeat_answer_is_reported_as_a_state_change() {
+    let mut h = harness();
+    h.pass();
+    h.server().revision = 43; // the long-poll's NOTIFY was lost
+    h.clock.advance(Duration::from_secs(60));
+    h.agent.run_due(); // interval heartbeat → names 43 → fetch → applied
+    h.agent.run_due(); // the state change is reported at once
+    let hb = h.heartbeats();
+    let triggers: Vec<&str> = hb.iter().map(|b| b["trigger"].as_str().unwrap()).collect();
+    assert_eq!(triggers, ["state_change", "interval", "state_change"]);
+    assert_eq!(hb[2]["applied_policy_revision"], 43);
+}
+
+#[test]
+fn every_heartbeat_body_is_one_the_heartbeat_v1_contract_takes() {
+    use crate::contract::Validate;
+    let mut h = harness();
+    h.pass();
+    {
+        let mut s = h.server();
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.agent.sync_once();
+    h.agent.run_due();
+    for b in h.heartbeats() {
+        let parsed: crate::api::FamilyHeartbeat = serde_json::from_value(b.clone()).unwrap();
+        parsed.validate().unwrap();
+    }
 }
 
 // ── OK-117: usage.v1 from the family loop ────────────────────────────────────────────────

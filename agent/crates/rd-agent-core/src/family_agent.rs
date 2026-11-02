@@ -212,6 +212,8 @@ pub struct FamilyAgent {
     fetch_failures: u32,
     child_day: Option<NaiveDate>,
     legacy_heartbeat: bool,
+    /// The next heartbeat reports a state change (a newly applied revision).
+    state_change: bool,
     disconnected: bool,
     online: bool,
     last_heartbeat_ok: bool,
@@ -273,6 +275,7 @@ impl FamilyAgent {
             fetch_failures: 0,
             child_day: None,
             legacy_heartbeat: false,
+            state_change: false,
             disconnected: false,
             online: true,
             last_heartbeat_ok: false,
@@ -581,9 +584,12 @@ impl FamilyAgent {
         let before = self.applied_revision();
         match self.guard.on_envelope(&env, mono) {
             Ok(state) => {
-                // A state change is reported at once, not at the next 60 s tick (arch §5.3).
+                // A state change is reported at once, not at the next 60 s tick (arch §5.3),
+                // as `trigger: 'state_change'`: the server counts it in its own bucket, not
+                // against the 2-a-minute interval limit (OK-156 AC3).
                 if self.applied_revision() != before {
                     self.next_heartbeat = mono;
+                    self.state_change = true;
                 }
                 self.fetch_failures = 0;
                 self.last_error = None;
@@ -638,7 +644,11 @@ impl FamilyAgent {
             schema: "heartbeat.v1".into(),
             minor: None,
             client_version: crate::AGENT_VERSION.into(),
-            trigger: HeartbeatTrigger::Interval,
+            trigger: if self.state_change {
+                HeartbeatTrigger::StateChange
+            } else {
+                HeartbeatTrigger::Interval
+            },
             applied_policy_revision: Some(self.applied_revision()),
             revision_floor: Some(self.rules().revision_floor()),
             extension_state: Default::default(),
@@ -668,6 +678,8 @@ impl FamilyAgent {
 
     fn heartbeat(&mut self) {
         let body = self.heartbeat_body();
+        // Reported (or tried): the next one is a regular interval heartbeat.
+        self.state_change = false;
         let mut r = if self.legacy_heartbeat {
             self.api.post_heartbeat(&self.legacy_body(&body))
         } else {
