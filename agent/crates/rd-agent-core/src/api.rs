@@ -1042,6 +1042,10 @@ pub struct ApiClient {
     transport: Arc<dyn HttpTransport>,
     credential: Option<String>,
     signer: Option<Arc<crate::device_key::DeviceSigner>>,
+    /// The wall clock signatures are dated with (`Utc::now()` when unset).
+    wall: Option<Arc<dyn crate::clock::Clock>>,
+    /// Where the server's clock is learned to (else the signer's).
+    server_clock: Option<Arc<crate::device_key::ServerClock>>,
 }
 
 impl std::fmt::Debug for ApiClient {
@@ -1064,6 +1068,8 @@ impl ApiClient {
             transport,
             credential: None,
             signer: None,
+            wall: None,
+            server_clock: None,
         }
     }
 
@@ -1071,6 +1077,30 @@ impl ApiClient {
     pub fn with_signer(mut self, signer: Arc<crate::device_key::DeviceSigner>) -> Self {
         self.signer = Some(signer);
         self
+    }
+
+    /// Dates signatures with `clock`'s wall clock (the agent's clock; tests use a fake one).
+    pub fn with_clock(mut self, clock: Arc<dyn crate::clock::Clock>) -> Self {
+        self.wall = Some(clock);
+        self
+    }
+
+    /// Learns the server's clock into `clock` from every response (D1). Without it, a client
+    /// with a signer learns into the signer's.
+    pub fn with_server_clock(mut self, clock: Arc<crate::device_key::ServerClock>) -> Self {
+        self.server_clock = Some(clock);
+        self
+    }
+
+    /// Where the server's clock is learned to, if anywhere.
+    pub fn server_clock(&self) -> Option<&Arc<crate::device_key::ServerClock>> {
+        self.server_clock
+            .as_ref()
+            .or_else(|| self.signer.as_ref().map(|s| s.server_clock()))
+    }
+
+    fn wall_now(&self) -> DateTime<Utc> {
+        self.wall.as_ref().map_or_else(Utc::now, |c| c.wall())
     }
 
     /// The request signer, if any.
@@ -2015,5 +2045,150 @@ mod tests {
         )
         .unwrap();
         assert!(!t.requests()[3].headers.iter().any(|(k, _)| k == "x-ok-sig"));
+    }
+
+    // ----- D1 (CR2b-1): the signature clock -------------------------------------------------
+
+    /// The `t=` of a request's `x-ok-sig`.
+    fn sig_t(req: &HttpRequest) -> i64 {
+        let h = req
+            .headers
+            .iter()
+            .find(|(k, _)| k == "x-ok-sig")
+            .map(|(_, v)| v.clone())
+            .expect("signed");
+        h.split_once(",s=").unwrap().0[2..].parse().unwrap()
+    }
+
+    fn http_date(t: DateTime<Utc>) -> String {
+        t.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+    }
+
+    /// The server is 2 hours ahead of this computer's wall clock.
+    fn skewed() -> (crate::clock::FakeClock, DateTime<Utc>) {
+        let server = Utc.with_ymd_and_hms(2026, 11, 2, 12, 0, 0).unwrap();
+        (
+            crate::clock::FakeClock::new(server - chrono::TimeDelta::hours(2)),
+            server,
+        )
+    }
+
+    #[test]
+    fn d1_the_offset_is_learned_from_the_date_of_any_response_public_refused_or_not() {
+        let (clock, server) = skewed();
+        let sc = Arc::new(crate::device_key::ServerClock::in_memory());
+        let t = FakeTransport::new();
+        let api = ApiClient::new("http://s.test", t.clone())
+            .with_clock(Arc::new(clock.clone()))
+            .with_server_clock(sc.clone());
+        // The link request (public) teaches it.
+        t.push_with_headers(
+            201,
+            serde_json::to_vec(&json!({"request_id": "r", "user_code": "ABCD-EFGH",
+                "poll_secret": "p", "approve_url": "http://s.test/connect", "expires_at": "2026-11-02T12:05:00Z"}))
+            .unwrap(),
+            &[("date", &http_date(server))],
+        );
+        api.create_link_request(&LinkRequestCreate {
+            device_name: "laptop".into(),
+            os: Os::Linux,
+            install_fingerprint: None,
+        })
+        .unwrap();
+        assert_eq!(sc.offset_s(), 7200);
+        // An error answer teaches it too (the server moved on by 30 s meanwhile).
+        t.push_with_headers(
+            404,
+            serde_json::to_vec(&json!({"error": {"code": "not_found"}})).unwrap(),
+            &[("Date", &http_date(server + chrono::TimeDelta::seconds(30)))],
+        );
+        assert!(api
+            .poll_link_token("r", &LinkTokenRequest { poll_secret: "p".into() })
+            .is_err());
+        assert_eq!(sc.offset_s(), 7230);
+        // A response without a (parsable) Date leaves it.
+        t.push_with_headers(404, b"{}".to_vec(), &[("date", "yesterday")]);
+        let _ = api.poll_link_token("r", &LinkTokenRequest { poll_secret: "p".into() });
+        assert_eq!(sc.offset_s(), 7230);
+    }
+
+    #[test]
+    fn d1_a_signature_refused_with_server_time_is_signed_again_once_with_the_servers_clock() {
+        use crate::device_key::{DeviceKey, DeviceSigner};
+        let (clock, server) = skewed();
+        let t = FakeTransport::new();
+        let signer = Arc::new(DeviceSigner::new(DeviceKey::generate()));
+        let api = ApiClient::new("http://s.test", t.clone())
+            .with_credential("c")
+            .with_clock(Arc::new(clock.clone()))
+            .with_signer(signer.clone());
+        // No Date header: the refusal's own `server_time` is what teaches the offset.
+        t.push(
+            401,
+            json!({"error": {"code": "unauthenticated", "message": "Request signature missing or invalid"},
+                   "server_time": crate::ts::format(&server)}),
+        );
+        t.push(
+            200,
+            json!({"server_time": crate::ts::format(&server), "policy_revision": 1, "credential_status": "active"}),
+        );
+        let r = api.post_heartbeat(&json!({"schema": "heartbeat.v1"}));
+        assert!(r.is_ok(), "{r:?}");
+        let reqs = t.requests();
+        assert_eq!(reqs.len(), 2, "refused, then sent once more");
+        assert_eq!(sig_t(&reqs[0]), (server - chrono::TimeDelta::hours(2)).timestamp());
+        assert_eq!(sig_t(&reqs[1]), server.timestamp());
+        assert_eq!(reqs[0].body, reqs[1].body);
+        assert_eq!(signer.offset_s(), 7200);
+
+        // Refused although the time was right: not sent again (the key is wrong, not the clock).
+        t.push(
+            401,
+            json!({"error": {"code": "unauthenticated"}, "server_time": crate::ts::format(&server)}),
+        );
+        let r = api.post_heartbeat(&json!({}));
+        assert_eq!(
+            r.unwrap_err(),
+            ApiError::Http { status: 401, code: Some("unauthenticated".into()) }
+        );
+        assert_eq!(t.requests().len(), 3);
+
+        // Refused twice with the clock moving each time: one more try only, never a loop.
+        clock.jump_wall(chrono::TimeDelta::hours(-3));
+        for later in [600, 1200] {
+            t.push(
+                401,
+                json!({"error": {"code": "unauthenticated"},
+                       "server_time": crate::ts::format(&(server + chrono::TimeDelta::seconds(later)))}),
+            );
+        }
+        assert!(api.post_heartbeat(&json!({})).is_err());
+        assert_eq!(t.requests().len(), 5);
+
+        // `device_revoked` is never retried.
+        t.push(401, json!({"error": {"code": "device_revoked"}, "server_time": "2030-01-01T00:00:00Z"}));
+        assert_eq!(api.post_heartbeat(&json!({})).unwrap_err(), ApiError::DeviceRevoked);
+        assert_eq!(t.requests().len(), 6);
+    }
+
+    #[test]
+    fn d1_the_offset_survives_a_restart() {
+        use crate::clock::Clock;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("server-clock.json");
+        let (clock, server) = skewed();
+        let sc = crate::device_key::ServerClock::open(&path);
+        assert_eq!(sc.offset_s(), 0);
+        sc.observe(server, clock.wall());
+        let again = crate::device_key::ServerClock::open(&path);
+        assert_eq!(again.offset_s(), 7200);
+        // A second of jitter is not written; a real change is.
+        again.observe(server, clock.wall() + chrono::TimeDelta::seconds(1));
+        assert_eq!(crate::device_key::ServerClock::open(&path).offset_s(), 7200);
+        again.observe(server, clock.wall() + chrono::TimeDelta::seconds(60));
+        assert_eq!(crate::device_key::ServerClock::open(&path).offset_s(), 7140);
+        // An unreadable file starts at 0.
+        std::fs::write(&path, b"nonsense").unwrap();
+        assert_eq!(crate::device_key::ServerClock::open(&path).offset_s(), 0);
     }
 }

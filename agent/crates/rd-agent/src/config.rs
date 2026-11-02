@@ -87,6 +87,11 @@ impl Paths {
     pub fn requests_store(&self) -> PathBuf {
         self.root.join("requests.sqlite")
     }
+    /// The offset from this computer's clock to the server's, for request signatures only
+    /// (D1, CR2b-1): learned from every response, kept across restarts.
+    pub fn server_clock(&self) -> PathBuf {
+        self.root.join("server-clock.json")
+    }
     /// Family mode: what the sync loop last reported, for `rd-agent status`.
     pub fn family_status(&self) -> PathBuf {
         self.root.join("family-status.json")

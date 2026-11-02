@@ -33,8 +33,14 @@ impl FakeTransport {
         self.push_raw(status, serde_json::to_vec(&body).unwrap());
     }
     pub fn push_raw(&self, status: u16, body: Vec<u8>) {
+        self.push_with_headers(status, body, &[]);
+    }
+    pub fn push_with_headers(&self, status: u16, body: Vec<u8>, headers: &[(&str, &str)]) {
         self.state().queue.push_back(Ok(HttpResponse {
-            headers: Vec::new(),
+            headers: headers
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
             status,
             body,
         }));

@@ -111,8 +111,13 @@ fn reply_with(s: &mut TcpStream, status: u16, body: Option<Value>, headers: &[(&
     let body = body
         .map(|b| serde_json::to_vec(&b).unwrap())
         .unwrap_or_default();
+    // Every answer carries the server's clock as an HTTP `Date`, as Node's does (D1).
+    let date = chrono::Utc::now()
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
     let extra: String = headers
         .iter()
+        .chain([("date", date.as_str())].iter())
         .map(|(k, v)| format!("{k}: {v}\r\n"))
         .collect();
     let reason = match status {
@@ -181,10 +186,13 @@ fn handle(mut s: TcpStream, state: Arc<(Mutex<State>, Condvar)>, device_key: Ver
     });
     if valid.is_none() {
         m.lock().unwrap().unsigned += 1;
+        // D1: a signature refusal carries the server's clock.
         return reply(
             &mut s,
             401,
-            Some(json!({"error": {"code": "unauthenticated"}})),
+            Some(
+                json!({"error": {"code": "unauthenticated"}, "server_time": chrono::Utc::now().to_rfc3339()}),
+            ),
         );
     }
     if m.lock().unwrap().revoked {
@@ -474,6 +482,77 @@ fn ac3_device_revoked_stops_the_loop_with_the_message() {
     assert_eq!(st["applied_policy_revision"], 41);
     assert_eq!(st["protection"], "on");
     assert!(agent.rules_in_force().is_some());
+}
+
+/// This computer's clock, `behind` the real one (and the stub's).
+struct BehindClock {
+    real: rd_agent_core::clock::SystemClock,
+    behind: chrono::TimeDelta,
+}
+
+impl rd_agent_core::clock::Clock for BehindClock {
+    fn wall(&self) -> chrono::DateTime<chrono::Utc> {
+        self.real.wall() - self.behind
+    }
+    fn monotonic(&self) -> Duration {
+        self.real.monotonic()
+    }
+}
+
+/// D1 (CR2b-1) over real HTTP: a family device whose clock is 2 hours off starts cold (nothing
+/// learned yet). Its first signed call is refused with `server_time` (and a `Date`), it signs
+/// again once and goes on; the offset is kept on disk, so a restart is never refused.
+#[test]
+fn d1_a_cold_start_2_hours_off_is_refused_once_then_signs_right_and_remembers_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, creds, identity, vk) = device(dir.path(), "http://placeholder");
+    let stub = start_stub(vk);
+    let identity = DeviceIdentity {
+        server_url: stub.url.clone(),
+        ..identity
+    };
+    let open = |paths: &Paths| {
+        family::open_with(
+            paths,
+            &FileCredentialStore::new(paths.secrets()),
+            &identity,
+            "cred".into(),
+            Arc::new(rd_agent::http::UreqTransport::new()),
+            Arc::new(BehindClock {
+                real: rd_agent_core::clock::SystemClock::new(),
+                behind: chrono::TimeDelta::hours(2),
+            }),
+            Default::default(),
+        )
+        .unwrap()
+    };
+    drop(creds);
+    let run = |paths: &Paths, secs: u64| {
+        let mut agent = open(paths);
+        let stop = AtomicBool::new(false);
+        family::run(
+            &mut agent,
+            paths,
+            &stop,
+            &FamilyRun {
+                duration: Some(Duration::from_secs(secs)),
+                ..FamilyRun::default()
+            },
+        )
+    };
+    assert_eq!(run(&paths, 2), FamilyExit::Stopped);
+    let st = status(&paths);
+    assert_eq!(st["applied_policy_revision"], 41);
+    assert_eq!(st["last_heartbeat_ok"], true);
+    assert_eq!(st["connected"], true);
+    assert_eq!(stub.get(|s| s.unsigned), 1, "refused once, then signed right");
+    assert!(stub.get(|s| !s.heartbeats.is_empty()));
+    assert!(paths.server_clock().exists(), "the offset is kept");
+
+    // A restart on the same clock: never refused.
+    assert_eq!(run(&paths, 1), FamilyExit::Stopped);
+    assert_eq!(stub.get(|s| s.unsigned), 1);
+    assert_eq!(status(&paths)["last_heartbeat_ok"], true);
 }
 
 /// OK-125 over real HTTP: `rd-agent ask` (another process's call) posts `device-request.v1`;

@@ -951,6 +951,27 @@ mod tests {
     }
 
     #[test]
+    fn d1_enrolment_keeps_the_servers_clock_from_the_answers_date() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path().join("data"));
+        let creds = crate::credentials::FileCredentialStore::new(paths.secrets());
+        // The server is 2 hours ahead of this computer.
+        let date = (Utc::now() + chrono::TimeDelta::hours(2))
+            .format("%a, %d %b %Y %H:%M:%S GMT")
+            .to_string();
+        let t = Canned::default();
+        t.0.lock().unwrap().push_back(Ok(HttpResponse {
+            headers: vec![("date".into(), date)],
+            status: 201,
+            body: serde_json::to_vec(&family_enrolled()).unwrap(),
+        }));
+        let api = ApiClient::new("https://x.test", Arc::new(t));
+        enroll_linked_with(&api, &paths, &creds, "ABCD", None, false, Lang::En).unwrap();
+        let offset = rd_agent_core::device_key::ServerClock::open(paths.server_clock()).offset_s();
+        assert!((7198..=7200).contains(&offset), "{offset}");
+    }
+
+    #[test]
     fn ok157_ac3_an_expired_or_refused_code_is_explained_and_nothing_is_stored() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::new(dir.path().join("data"));
