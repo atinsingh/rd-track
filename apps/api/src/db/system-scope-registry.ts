@@ -23,6 +23,7 @@ export const SYSTEM_SCOPE_REASONS: Readonly<Record<string, SystemScopeReason>> =
   'rules.run': { owner: 'Track (removed by OK-404 Track trim)', files: [], job: true },
   'organizations.purge': { owner: 'E3 account closure', files: ['jobs/runner.ts'], job: true },
   'audit.purge': { owner: 'NFR-9 (rd_audit_purge, 1-year audit retention)', files: [], job: true },
+  'family.incident_containment': { owner: 'NFR-26 incident containment, arch §6.6/§8.4 (OK-163a service; the operator path is E4)', files: ['modules/family/removal.ts'] },
   'family.teen_switch': { owner: 'CR1-4 / counsel F1 (revision bump when a child reaches the category tier)', files: ['modules/family/revision.ts'], job: true },
   // ── Legacy Track paths in the API process, until their stories rebuild them ──
   'legacy.platform_console': { owner: 'E3/E4 operator console on withGrantScope (OK-404)', files: ['modules/platform/routes.ts'] },

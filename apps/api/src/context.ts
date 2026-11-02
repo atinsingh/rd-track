@@ -27,6 +27,11 @@ export interface UserActor {
   displayName: string;
   sessionId: string;
   mfaVerified: boolean;
+  /**
+   * When this session last proved who the person is (sign-in, MFA): step-up (RC14-2) needs it
+   * within the last 5 minutes. Absent for API tokens and for sessions from before migration 051.
+   */
+  authenticatedAt?: Date | null;
   /** Set when the call came with an API token (F5): the user is the token's creator. */
   token?: { id: string; name: string; kind: 'organization' | 'personal'; scopes: string[] };
 }

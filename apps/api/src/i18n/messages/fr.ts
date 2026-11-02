@@ -235,6 +235,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'error.stale_revision': 'Ces règles ont été modifiées depuis que vous les avez ouvertes. Rechargez pour voir la dernière version.',
   'error.rule_conflict': 'Une application ne peut pas être à la fois bloquée et toujours permise.',
   'error.not_family': 'Ceci est réservé aux familles.',
+  'error.step_up_required': 'Pour votre sécurité, reconnectez-vous pour faire ceci.',
   'notify.family.new_request.title': 'Il y a une nouvelle demande dans Openkin',
   'notify.family.new_request.body': 'Ouvrez Openkin pour la consulter et y répondre.',
   'notify.family.needs_attention.title': 'Openkin a besoin de votre attention',

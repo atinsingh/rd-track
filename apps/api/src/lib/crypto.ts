@@ -139,6 +139,22 @@ export function verifyTotp(secretBase32: string, code: string, at = Date.now()):
   });
 }
 
+// ───────── Removal codes (OK-163a; RFC 6238, HMAC-SHA-256, 8 digits, 600 s) ─────────
+
+/** The parent removal code's TOTP step counter at `at` (600-s steps since the epoch). */
+export function removalCounter(at: Date): number {
+  return Math.floor(at.getTime() / 600_000);
+}
+
+/** The 8-digit removal code of `counter` for a device's 32-byte removal secret. Never logged. */
+export function removalCode(secret: Buffer, counter: number): string {
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(counter));
+  const h = createHmac('sha256', secret).update(msg).digest();
+  const offset = h[h.length - 1]! & 0x0f;
+  return String((h.readUInt32BE(offset) & 0x7fffffff) % 100_000_000).padStart(8, '0');
+}
+
 // ───────── Ed25519 policy signing ─────────
 
 export function signEd25519(privateKey: KeyObject, data: Buffer): Buffer {

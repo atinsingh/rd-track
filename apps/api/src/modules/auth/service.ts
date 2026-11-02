@@ -72,13 +72,16 @@ export async function login(
   return { token, response: { mfa_required: needsMfa, mfa_enrolled: user.mfa_enabled } };
 }
 
-/** A new browser session; returns the cookie value (only its hash is stored). */
+/**
+ * A new browser session; returns the cookie value (only its hash is stored). Every new session
+ * follows a proof of who the person is, so it starts authenticated now (step-up, RC14-2).
+ */
 export async function createSession(deps: Deps, q: Queryable, userId: string, orgId: string, mfaVerified: boolean): Promise<string> {
   const token = randomToken();
   const expires = new Date(deps.now().getTime() + deps.config.sessionTtlHours * 3600_000);
   await q.query(
-    `INSERT INTO user_sessions (user_id, organization_id, token_hash, mfa_verified, expires_at) VALUES ($1, $2, $3, $4, $5)`,
-    [userId, orgId, sha256Hex(token), mfaVerified, expires.toISOString()],
+    `INSERT INTO user_sessions (user_id, organization_id, token_hash, mfa_verified, expires_at, authenticated_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [userId, orgId, sha256Hex(token), mfaVerified, expires.toISOString(), deps.now().toISOString()],
   );
   return token;
 }
@@ -99,6 +102,7 @@ export async function authenticateUser(deps: Deps, q: Queryable, token: string):
     display_name: string;
     org_kind: 'family' | 'business';
     locale: string | null;
+    authenticated_at: Date | null;
   }>(
     q,
     'SELECT * FROM rd_auth_session($1, $2)',
@@ -113,6 +117,7 @@ export async function authenticateUser(deps: Deps, q: Queryable, token: string):
     displayName: r.display_name,
     sessionId: r.session_id,
     mfaVerified: r.mfa_verified,
+    authenticatedAt: r.authenticated_at ? new Date(r.authenticated_at) : null,
     orgKind: r.org_kind,
     locale: r.locale,
   };
@@ -140,7 +145,7 @@ export async function verifyMfa(deps: Deps, q: Queryable, actor: UserActor, code
     requestId,
   });
   if (!ok) throw errors.unauthenticated('The code is not valid');
-  await q.query('UPDATE user_sessions SET mfa_verified = true WHERE id = $1', [actor.sessionId]);
+  await q.query('UPDATE user_sessions SET mfa_verified = true, authenticated_at = $2 WHERE id = $1', [actor.sessionId, deps.now().toISOString()]);
 }
 
 export async function startMfaEnrollment(deps: Deps, q: Queryable, actor: UserActor): Promise<MfaEnrollResponse> {
@@ -172,7 +177,7 @@ export async function confirmMfaEnrollment(deps: Deps, q: Queryable, actor: User
     throw errors.validation('The code is not valid');
   }
   await q.query('UPDATE users SET mfa_enabled = true WHERE id = $1', [actor.userId]);
-  await q.query('UPDATE user_sessions SET mfa_verified = true WHERE id = $1', [actor.sessionId]);
+  await q.query('UPDATE user_sessions SET mfa_verified = true, authenticated_at = $2 WHERE id = $1', [actor.sessionId, deps.now().toISOString()]);
   await audit(q, {
     organizationId: actor.organizationId,
     actor,
@@ -184,14 +189,40 @@ export async function confirmMfaEnrollment(deps: Deps, q: Queryable, actor: User
   return issueRecoveryCodes(deps, q, actor.organizationId, actor.userId);
 }
 
-export async function authenticateDevice(q: Queryable, credential: string): Promise<(DeviceActor & CallerOrg) | 'revoked' | null> {
-  const r = await one<{ device_id: string; user_id: string; organization_id: string; credential_status: string; user_status: string; org_kind: 'family' | 'business'; locale: string | null }>(
-    q,
-    'SELECT * FROM rd_auth_device($1)',
-    [sha256Hex(credential)],
-  );
+/** How long a device whose credential ended still fetches its signed lifecycle (arch §6.6). */
+export const LIFECYCLE_DELIVERY_MS = 7 * 86_400_000;
+/** The signed states a device keeps fetching after its credential ended (arch §6.6, ADR-0016). */
+const DELIVERED_STATES = ['ended', 'released', 'paused'];
+
+/**
+ * A device credential → the device. A credential that is not active is `'revoked'`, except
+ * that with `lifecycleDelivery` (the `family-rules` route) a device whose signed state is
+ * `ended`, `released` or `paused` still gets it for 7 days, so it can verify why it stopped
+ * (a bare 401 never releases anything on the device).
+ */
+export async function authenticateDevice(
+  q: Queryable,
+  credential: string,
+  opts: { lifecycleDelivery?: boolean; now?: Date } = {},
+): Promise<(DeviceActor & CallerOrg) | 'revoked' | null> {
+  const r = await one<{
+    device_id: string;
+    user_id: string;
+    organization_id: string;
+    credential_status: string;
+    user_status: string;
+    org_kind: 'family' | 'business';
+    locale: string | null;
+    lifecycle_state: string;
+    lifecycle_at: Date | null;
+  }>(q, 'SELECT * FROM rd_auth_device($1)', [sha256Hex(credential)]);
   if (!r) return null;
-  if (r.credential_status !== 'active' || r.user_status !== 'active') return 'revoked';
+  const delivered =
+    opts.lifecycleDelivery === true &&
+    DELIVERED_STATES.includes(r.lifecycle_state) &&
+    r.lifecycle_at !== null &&
+    (opts.now ?? new Date()).getTime() - new Date(r.lifecycle_at).getTime() <= LIFECYCLE_DELIVERY_MS;
+  if ((r.credential_status !== 'active' && !delivered) || r.user_status !== 'active') return 'revoked';
   return { kind: 'device', deviceId: r.device_id, userId: r.user_id, organizationId: r.organization_id, orgKind: r.org_kind, locale: r.locale };
 }
 

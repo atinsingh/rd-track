@@ -29,6 +29,7 @@ function fill(url: string): string {
 const BODIES: Record<string, unknown> = {
   'PATCH /v1/family/children/:id': { display_name: 'Renamed' },
   'PUT /v1/family/children/:id/rules': { rules: {}, version: 0 },
+  'PUT /v1/family/devices/:id/removal-protection': { state: 'off' }, // OK-163a
   'POST /v1/devices/link-requests/:id/approve': { child_id: '00000000-0000-4000-8000-000000000000' },
 };
 

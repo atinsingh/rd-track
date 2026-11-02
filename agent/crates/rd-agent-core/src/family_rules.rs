@@ -224,7 +224,7 @@ pub struct FamilyRules {
 /// Lifecycle of the device's enrollment (§6.6): a device stops only on a verified `ended`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lifecycle {
-    /// `active`, `ending`, `ended` or `paused`.
+    /// `active`, `ending`, `ended`, `paused` or `released` (misuse suspension, OK-163a).
     pub state: String,
     /// When an `ending` state ends.
     #[serde(
@@ -318,6 +318,22 @@ pub struct FamilyRulesDocument {
     pub facts: serde_json::Value,
     /// Today's bonus.
     pub bonus: Bonus,
+    /// Removal protection on this device: `on` or `off` (OK-163a; absent before it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removal_protection: Option<String>,
+    /// An open parent approval for this device (≤ `issued_at` + 10 min).
+    #[serde(
+        default,
+        with = "crate::ts::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removal_allowed_until: Option<DateTime<Utc>>,
+    /// Which removal secret the parent codes use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removal_secret_version: Option<i64>,
+    /// The first day of the month of the child's 18th birthday.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protection_until: Option<chrono::NaiveDate>,
 }
 
 /// The floor: the newest document accepted, as `(revision, issued_at)` plus the SHA-256 of its
@@ -382,21 +398,27 @@ impl RevisionFloorStore for FileFloor {
         }
     }
     fn store(&mut self, floor: &Floor) -> Result<(), String> {
-        use std::io::Write;
-        let tmp = self.path.with_extension("tmp");
         let bytes = serde_json::to_vec(floor).map_err(|e| e.to_string())?;
-        let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
-        f.write_all(&bytes).map_err(|e| e.to_string())?;
-        f.sync_all().map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
-        if let Some(dir) = self.path.parent() {
-            // Best effort: not every platform can open a directory to sync it.
-            if let Ok(d) = std::fs::File::open(dir) {
-                let _ = d.sync_all();
-            }
-        }
-        Ok(())
+        write_atomic(&self.path, &bytes)
     }
+}
+
+/// Replaces the file at `path` atomically: write a sibling, `fsync`, rename, `fsync` the
+/// directory (the floor here, the trusted time in [`crate::removal`]).
+pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let tmp = path.with_extension("tmp");
+    let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    f.write_all(bytes).map_err(|e| e.to_string())?;
+    f.sync_all().map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        // Best effort: not every platform can open a directory to sync it.
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+    }
+    Ok(())
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -805,6 +827,42 @@ mod tests {
         p["something_new"] = json!({ "x": 1 });
         let mut s = store();
         assert!(s.apply(&sign_with(&key(1), "k1", &p), at(2, 13)).is_ok());
+    }
+
+    // ── OK-163a: the removal-protection fields and `released` ──
+    #[test]
+    fn accepts_the_removal_fields_and_the_released_state() {
+        let mut p = payload(41, at(2, 12));
+        p["lifecycle"] = json!({ "state": "released" });
+        p["removal_protection"] = json!("on");
+        p["removal_allowed_until"] = json!("2026-11-02T12:10:00Z");
+        p["removal_secret_version"] = json!(1);
+        p["protection_until"] = json!("2032-05-01");
+        let mut s = store();
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), at(2, 12))
+            .unwrap()
+            .clone();
+        assert_eq!(doc.lifecycle.state, "released");
+        assert_eq!(doc.removal_protection.as_deref(), Some("on"));
+        assert_eq!(
+            doc.removal_allowed_until,
+            Some(
+                Utc.with_ymd_and_hms(2026, 11, 2, 12, 10, 0)
+                    .single()
+                    .unwrap()
+            )
+        );
+        assert_eq!(doc.removal_secret_version, Some(1));
+        assert_eq!(
+            doc.protection_until,
+            chrono::NaiveDate::from_ymd_opt(2032, 5, 1)
+        );
+        // A document without them (an older server) still verifies: all absent.
+        let mut s = store();
+        let old = s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        assert_eq!(old.removal_protection, None);
+        assert_eq!(old.protection_until, None);
     }
 
     // ── AC2 ──

@@ -42,6 +42,16 @@ fn check(f: &Fixture) {
     assert_eq!(doc.device_id, f.device_id);
     assert!(doc.revision >= 1);
     assert_eq!(store.applied_policy_revision(), doc.revision);
+    // OK-163a: every document the server signs carries the removal-protection fields, and the
+    // release table reads them (with no trusted time past the document, it holds as signed).
+    assert!(matches!(
+        doc.removal_protection.as_deref(),
+        Some("on") | Some("off")
+    ));
+    assert!(doc.removal_secret_version.is_some());
+    let until = doc.protection_until.expect("protection_until");
+    assert_eq!(chrono::Datelike::day(&until), 1);
+    let _ = rd_agent_core::removal::protection_state(&doc, doc.issued_at);
 
     let bytes = STANDARD
         .decode(&f.envelope.payload_b64)

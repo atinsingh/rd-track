@@ -1,0 +1,323 @@
+import { randomBytes } from 'node:crypto';
+import {
+  REMOVAL_CODE_NEXT_WITHIN_S,
+  REMOVAL_CODE_STEP_S,
+  REMOVAL_WINDOW_MS,
+  STEP_UP_MAX_AGE_MS,
+  type DeviceEventsRequest,
+  type RemovalApprovalResponse,
+  type RemovalCodeResponse,
+  type RemovalProtectionResponse,
+  type RemovalStartedRequest,
+} from '@openkin/contracts';
+import type { DeviceActor, Deps, UserActor } from '../../context';
+import { many, one, withTx, type Queryable } from '../../db/pool';
+import { withScope } from '../../db/tenant-scope';
+import { forEachOrganization } from '../../jobs/system-jobs';
+import { decryptSecret, encryptSecret, removalCode, removalCounter } from '../../lib/crypto';
+import { AppError, errors } from '../../lib/errors';
+import { audit, type AuditEntry } from '../audit/service';
+import { consentStatus } from '../consent';
+import { notify } from '../engine/notify';
+import { assertFamily } from './service';
+import { bumpRevision } from './revision';
+
+/**
+ * Removal protection, the server core (OK-163a; PRD FR-7, FR-7b, FR-87; ADR-0016; architecture
+ * §6.6, §16.1; recheck RC14-1, RC14-2, RC14-7, RC14-9). The server keeps each device's
+ * protection state and its encrypted removal secret, signs them into `family-rules.v1`
+ * (`signedRulesForDevice`), and lets a parent — with step-up — approve one removal, show a
+ * one-time code or switch protection. It also issues the release states: `ended` after an
+ * approved removal, `released` for a misuse suspension, `paused` (never `released`) for incident
+ * containment. Codes and secrets are never logged, audited or returned twice.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STEP_MS = REMOVAL_CODE_STEP_S * 1000;
+/** A removal attempt may be reported late (an offline device), never from the future. */
+const EVENT_FUTURE_MS = 10 * 60_000;
+const EVENT_PAST_MS = 31 * 86_400_000;
+
+// ───────────── the secret ─────────────
+
+/**
+ * Creates (or rotates) a device's 32-byte removal secret, stored encrypted; returns it for the
+ * one enrolment response and nothing else. The first one also sets the device's protection from
+ * `REMOVAL_PROTECTION_DEFAULT` (RC14-9). Rotating raises `removal_secret_version`.
+ */
+export async function issueRemovalSecret(deps: Pick<Deps, 'config'>, q: Queryable, deviceId: string): Promise<Buffer> {
+  const secret = randomBytes(32);
+  const sealed = Buffer.from(encryptSecret(deps.config.appEncryptionKey, secret.toString('base64')), 'utf8');
+  const r = await one<{ id: string }>(
+    q,
+    `UPDATE devices SET removal_secret_enc = $2, removal_secret_version = coalesce(removal_secret_version, 0) + 1,
+       removal_protection = CASE WHEN removal_secret_version IS NULL THEN $3 ELSE removal_protection END
+     WHERE id = $1 RETURNING id`,
+    [deviceId, sealed, deps.config.removalProtectionDefault],
+  );
+  if (!r) throw errors.notFound('Device');
+  return secret;
+}
+
+function openSecret(deps: Pick<Deps, 'config'>, sealed: Buffer): Buffer {
+  return Buffer.from(decryptSecret(deps.config.appEncryptionKey, sealed.toString('utf8')), 'base64');
+}
+
+// ───────────── the parent's side ─────────────
+
+/** 403 `step_up_required` unless this session authenticated within the last 5 minutes (RC14-2). */
+export function assertStepUp(deps: Pick<Deps, 'now'>, actor: UserActor): void {
+  const at = actor.authenticatedAt;
+  if (actor.token || !at || deps.now().getTime() - at.getTime() > STEP_UP_MAX_AGE_MS) {
+    throw new AppError(403, 'step_up_required', 'Sign in again to do this.', { message_key: 'error.step_up_required' });
+  }
+}
+
+interface DeviceRow {
+  id: string;
+  user_id: string;
+  name: string;
+  os: string;
+  credential_status: string;
+  lifecycle_state: string;
+  removal_protection: 'on' | 'off';
+  removal_secret_enc: Buffer | null;
+}
+
+/** One of this family's children's devices (another family's, or no such device: 404). */
+async function familyDevice(q: Queryable, actor: UserActor, id: string): Promise<DeviceRow> {
+  await assertFamily(q, actor);
+  if (!UUID.test(id)) throw errors.notFound('Device');
+  const d = await one<DeviceRow>(
+    q,
+    `SELECT d.id, d.user_id, d.name, d.os, d.credential_status, d.lifecycle_state, d.removal_protection, d.removal_secret_enc
+     FROM devices d JOIN users u ON u.id = d.user_id
+     WHERE d.id = $1 AND d.organization_id = $2 AND u.org_role = 'child' FOR UPDATE OF d`,
+    [id, actor.organizationId],
+  );
+  if (!d) throw errors.notFound('Device');
+  return d;
+}
+
+function assertNotEnded(d: DeviceRow): void {
+  if (d.lifecycle_state === 'ended' || d.lifecycle_state === 'released' || d.credential_status !== 'active') {
+    throw errors.conflict('device_ended', 'Openkin is already off on this device.');
+  }
+}
+
+/** The family's other parents: told when a code is shown or protection is turned off. */
+async function tellCoParents(q: Queryable, actor: UserActor, deviceId: string, kind: string): Promise<void> {
+  const others = await many<{ id: string }>(
+    q,
+    `SELECT id FROM users WHERE organization_id = $1 AND org_role IN ('org_admin', 'super_admin') AND status = 'active' AND id <> $2`,
+    [actor.organizationId, actor.userId],
+  );
+  // Generic text only (OK-107): the template says something changed in Openkin; no child data.
+  await notify(q, actor.organizationId, others.map((o) => o.id), {
+    kind,
+    category: 'security',
+    title: kind,
+    body: kind,
+    emailTemplate: 'account_security',
+    ref: { type: 'device', id: deviceId },
+  });
+}
+
+/**
+ * `POST /v1/family/devices/:id/removal-approvals` (FR-87 (a)): opens one 10-minute removal window
+ * on this device only. Its next signed rules carry `removal_allowed_until`; the revision bump
+ * wakes its held sync.
+ */
+export async function approveRemoval(deps: Deps, q: Queryable, actor: UserActor, deviceId: string, requestId?: string): Promise<RemovalApprovalResponse> {
+  const d = await familyDevice(q, actor, deviceId);
+  assertStepUp(deps, actor);
+  assertNotEnded(d);
+  const now = deps.now();
+  const expires = new Date(now.getTime() + REMOVAL_WINDOW_MS);
+  await q.query(
+    `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via) VALUES ($1, $2, $3, $4, $5, 'app')`,
+    [actor.organizationId, d.id, actor.userId, now.toISOString(), expires.toISOString()],
+  );
+  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.removal_approved', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId, metadata: { expires_at: expires.toISOString() } });
+  await bumpRevision(q, actor.organizationId, 'removal');
+  return { device_id: d.id, approved_at: now.toISOString(), expires_at: expires.toISOString() };
+}
+
+/**
+ * `POST /v1/family/devices/:id/removal-code` (FR-87 (b)): the current step's code, the same
+ * all through the step; with under 2 minutes left, the next step's too. Each view is audited
+ * with the actor (never the code) and the co-parent is told. A shown step is recorded as a
+ * `via: 'code'` approval, which `removal-started` accepts once (RC14-7).
+ */
+export async function showRemovalCode(deps: Deps, q: Queryable, actor: UserActor, deviceId: string, requestId?: string): Promise<RemovalCodeResponse> {
+  const d = await familyDevice(q, actor, deviceId);
+  assertStepUp(deps, actor);
+  assertNotEnded(d);
+  // iOS has no code entry (ADR-0016 rev 1); `devices.os` admits no iOS device yet (E8).
+  if (!d.removal_secret_enc) throw errors.conflict('no_removal_code', 'This device has no parent code.');
+  const secret = openSecret(deps, d.removal_secret_enc);
+  const now = deps.now();
+  const counter = removalCounter(now);
+  const end = (counter + 1) * STEP_MS;
+  const shown = [counter];
+  const out: RemovalCodeResponse = { code: removalCode(secret, counter), counter, expires_at: new Date(end).toISOString() };
+  if (end - now.getTime() < REMOVAL_CODE_NEXT_WITHIN_S * 1000) {
+    out.next = { code: removalCode(secret, counter + 1), counter: counter + 1, expires_at: new Date(end + STEP_MS).toISOString() };
+    shown.push(counter + 1);
+  }
+  for (const c of shown) {
+    // The device accepts the code during its step, then starts the uninstall within one window.
+    await q.query(
+      `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, counter)
+       VALUES ($1, $2, $3, $4, $5, 'code', $6) ON CONFLICT (device_id, counter) WHERE via = 'code' DO NOTHING`,
+      [actor.organizationId, d.id, actor.userId, now.toISOString(), new Date((c + 1) * STEP_MS + REMOVAL_WINDOW_MS).toISOString(), c],
+    );
+  }
+  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.removal_code_viewed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId, metadata: { counters: shown } });
+  await tellCoParents(q, actor, d.id, 'removal_code_viewed');
+  return out;
+}
+
+/**
+ * `PUT /v1/family/devices/:id/removal-protection` (step-up, RC14-2). While the family's consent
+ * is revoked or rejected the server keeps it `off` (RC14-1): turning it on is 409.
+ */
+export async function setRemovalProtection(
+  deps: Deps,
+  q: Queryable,
+  actor: UserActor,
+  deviceId: string,
+  state: 'on' | 'off',
+  requestId?: string,
+): Promise<RemovalProtectionResponse> {
+  const d = await familyDevice(q, actor, deviceId);
+  assertStepUp(deps, actor);
+  assertNotEnded(d);
+  if (state === 'on' && ['revoked', 'rejected'].includes(await consentStatus(q, actor.organizationId))) {
+    throw errors.conflict('consent_not_verified', 'Removal protection stays off while consent is not verified.');
+  }
+  await q.query('UPDATE devices SET removal_protection = $2 WHERE id = $1', [d.id, state]);
+  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.removal_protection_changed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId, metadata: { from: d.removal_protection, to: state } });
+  if (state === 'off' && d.removal_protection !== 'off') await tellCoParents(q, actor, d.id, 'removal_protection_off');
+  await bumpRevision(q, actor.organizationId, 'removal');
+  return { device_id: d.id, removal_protection: state };
+}
+
+// ───────────── the device's side ─────────────
+
+/**
+ * `POST /v1/device/removal-started` (RC14-7): the device starts an approved uninstall — through
+ * an open approval, or through the code of a step a parent was shown and not yet used. The
+ * device is then `ended (removed_with_approval)`: its next `family-rules` is a signed `ended`
+ * (served for 7 days, family-rules only) and its credential is revoked (the FR-20 path).
+ */
+export async function removalStarted(deps: Deps, q: Queryable, device: DeviceActor, body: RemovalStartedRequest, requestId?: string): Promise<{ state: 'ended'; reason: 'removed_with_approval' }> {
+  const now = deps.now().toISOString();
+  const d = await one<{ last_removal_counter: string | null }>(q, 'SELECT last_removal_counter FROM devices WHERE id = $1 FOR UPDATE', [device.deviceId]);
+  const approval =
+    body.via === 'approval'
+      ? await one<{ id: string }>(
+          q,
+          `SELECT id FROM device_removal_approvals WHERE device_id = $1 AND via = 'app' AND started_at IS NULL AND expires_at > $2
+           ORDER BY expires_at DESC LIMIT 1 FOR UPDATE`,
+          [device.deviceId, now],
+        )
+      : d && (d.last_removal_counter === null || Number(d.last_removal_counter) < body.counter)
+        ? await one<{ id: string }>(
+            q,
+            `SELECT id FROM device_removal_approvals WHERE device_id = $1 AND via = 'code' AND counter = $2 AND started_at IS NULL AND expires_at > $3 FOR UPDATE`,
+            [device.deviceId, body.counter, now],
+          )
+        : null;
+  if (!approval) throw errors.conflict('no_removal_approval', 'No parent approval is open for this device.');
+  await q.query('UPDATE device_removal_approvals SET started_at = $2 WHERE id = $1', [approval.id, now]);
+  await q.query(
+    `UPDATE devices SET lifecycle_state = 'ended', lifecycle_reason = 'removed_with_approval', lifecycle_at = $2,
+       credential_status = 'revoked', revoked_at = $2, last_removal_counter = CASE WHEN $3::bigint IS NULL THEN last_removal_counter ELSE $3::bigint END
+     WHERE id = $1`,
+    [device.deviceId, now, body.via === 'code' ? body.counter : null],
+  );
+  await audit(q, { organizationId: device.organizationId, actor: device, action: 'device.removal_started', targetType: 'device', targetId: device.deviceId, targetUserId: device.userId, requestId, metadata: { via: body.via } });
+  await bumpRevision(q, device.organizationId, 'lifecycle');
+  return { state: 'ended', reason: 'removed_with_approval' };
+}
+
+/**
+ * `POST /v1/device/events`: `removal_attempt {kind, at}` is stored as is (kind and time only).
+ * The parent alert (FR-38 case (d)) is OK-163b.
+ */
+export async function recordDeviceEvents(deps: Deps, q: Queryable, device: DeviceActor, body: DeviceEventsRequest): Promise<{ accepted: number }> {
+  const now = deps.now().getTime();
+  const bad = body.events.flatMap((e, i) => {
+    const t = Date.parse(e.at);
+    return t > now + EVENT_FUTURE_MS || t < now - EVENT_PAST_MS ? [{ path: `events.${i}.at`, message: 'out of the accepted window' }] : [];
+  });
+  if (bad.length) throw errors.validation('An event time is out of the accepted window.', bad);
+  for (const e of body.events) {
+    await q.query(`INSERT INTO device_removal_events (organization_id, device_id, kind, at) VALUES ($1, $2, $3, $4)`, [device.organizationId, device.deviceId, e.kind, e.at]);
+  }
+  return { accepted: body.events.length };
+}
+
+// ───────────── release states issued by the operator side ─────────────
+
+type OperatorActor = AuditEntry['actor'];
+
+/**
+ * A misuse suspension (FR-9; the operator path is OK-308, this is its service and test
+ * fixture): each device first gets a signed `released` (its next `family-rules`), and only then
+ * is its credential suspended. `released` is issued for this, and for nothing else.
+ */
+export async function suspendForMisuse(deps: Deps, q: Queryable, r: { organizationId: string; deviceIds?: string[]; actor: OperatorActor; requestId?: string }): Promise<number> {
+  const now = deps.now().toISOString();
+  const devices = await many<{ id: string; user_id: string }>(
+    q,
+    `SELECT d.id, d.user_id FROM devices d JOIN organizations o ON o.id = d.organization_id
+     WHERE d.organization_id = $1 AND o.kind = 'family' AND d.credential_status = 'active' AND ($2::uuid[] IS NULL OR d.id = ANY($2::uuid[]))`,
+    [r.organizationId, r.deviceIds ?? null],
+  );
+  for (const d of devices) {
+    await q.query(`UPDATE devices SET lifecycle_state = 'released', lifecycle_reason = 'misuse', lifecycle_at = $2 WHERE id = $1`, [d.id, now]);
+    await audit(q, { organizationId: r.organizationId, actor: r.actor, action: 'device.released', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId: r.requestId });
+  }
+  for (const d of devices) {
+    await q.query(`UPDATE devices SET credential_status = 'suspended' WHERE id = $1`, [d.id]);
+    await audit(q, { organizationId: r.organizationId, actor: r.actor, action: 'device.suspended', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId: r.requestId, metadata: { reason: 'misuse' } });
+  }
+  if (devices.length) await bumpRevision(q, r.organizationId, 'lifecycle');
+  return devices.length;
+}
+
+/**
+ * Incident containment (NFR-26, arch §6.6 and §8.4) for one family or for every family
+ * (`'*'`): a signed `paused` and a suspended credential. Never `released`: protection stays.
+ * Returns the number of families contained.
+ */
+export async function containIncident(deps: Deps, scope: string, actor: OperatorActor = { kind: 'system' }): Promise<number> {
+  const contain = (orgId: string) =>
+    withTx(deps.pool, async (q) => {
+      const now = deps.now().toISOString();
+      const devices = await many<{ id: string; user_id: string }>(
+        q,
+        `UPDATE devices d SET lifecycle_state = 'paused', lifecycle_reason = 'incident', lifecycle_at = $2, credential_status = 'suspended'
+         FROM organizations o WHERE o.id = d.organization_id AND o.kind = 'family' AND d.organization_id = $1 AND d.credential_status = 'active'
+         RETURNING d.id, d.user_id`,
+        [orgId, now],
+      );
+      for (const d of devices) {
+        await audit(q, { organizationId: orgId, actor, action: 'device.suspended', targetType: 'device', targetId: d.id, targetUserId: d.user_id, metadata: { reason: 'incident' } });
+      }
+      if (devices.length) await bumpRevision(q, orgId, 'lifecycle');
+    });
+  if (scope !== '*') {
+    await withScope(scope, () => contain(scope));
+    return 1;
+  }
+  return forEachOrganization(
+    deps.pool,
+    'family.incident_containment',
+    `SELECT DISTINCT d.organization_id FROM devices d JOIN organizations o ON o.id = d.organization_id WHERE o.kind = 'family' AND d.credential_status = 'active'`,
+    [],
+    contain,
+  );
+}

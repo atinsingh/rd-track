@@ -289,7 +289,7 @@ export async function verifyWithRecoveryCode(deps: Deps, q: Queryable, actor: Us
     requestId,
   });
   if (!used) throw errors.unauthenticated('That recovery code is not valid or was already used');
-  await q.query('UPDATE user_sessions SET mfa_verified = true WHERE id = $1', [actor.sessionId]);
+  await q.query('UPDATE user_sessions SET mfa_verified = true, authenticated_at = $2 WHERE id = $1', [actor.sessionId, deps.now().toISOString()]);
   const left = (await one<{ n: number }>(q, 'SELECT count(*)::int AS n FROM mfa_recovery_codes WHERE user_id = $1 AND used_at IS NULL', [actor.userId]))!.n;
   await securityNotice(
     q,

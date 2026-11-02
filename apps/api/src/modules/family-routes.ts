@@ -1,4 +1,13 @@
-import { USAGE_LIMITS, childCreate, childUpdate, deviceSyncQuery, familyRulesPut } from '@openkin/contracts';
+import {
+  USAGE_LIMITS,
+  childCreate,
+  childUpdate,
+  deviceEventsRequest,
+  deviceSyncQuery,
+  familyRulesPut,
+  removalProtectionPut,
+  removalStartedRequest,
+} from '@openkin/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
@@ -6,6 +15,7 @@ import { withTx } from '../db/pool';
 import { deviceOf, userOf, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import * as f from './family/service';
+import * as removal from './family/removal';
 import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
 
@@ -53,8 +63,44 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     f.transparency(deps, pool, userOf(req), id(req), req.headers['accept-language']),
   );
 
+  // Removal protection (OK-163a, ADR-0016, arch §16.1): a parent, with step-up (≤ 5 min).
+  app.post<{ Params: { id: string } }>('/v1/family/devices/:id/removal-approvals', user, async (req, reply) =>
+    reply.code(201).send(await withTx(pool, (tx) => removal.approveRemoval(deps, tx, userOf(req), id(req), req.id))),
+  );
+  // The code is never logged: no route logs a body (app.ts), and the audit row holds no code.
+  app.post<{ Params: { id: string } }>(
+    '/v1/family/devices/:id/removal-code',
+    {
+      config: {
+        auth: 'user',
+        // Per session (the auth hook runs first); a rate-limited view writes nothing.
+        rateLimit: { max: deps.config.removalCodeRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => req.user?.sessionId ?? req.ip },
+      },
+    },
+    async (req) => withTx(pool, (tx) => removal.showRemovalCode(deps, tx, userOf(req), id(req), req.id)),
+  );
+  app.put<{ Params: { id: string } }>('/v1/family/devices/:id/removal-protection', user, async (req) => {
+    const { state } = parse(removalProtectionPut, req.body);
+    return withTx(pool, (tx) => removal.setRemovalProtection(deps, tx, userOf(req), id(req), state, req.id));
+  });
+
   // The child's computer: its rules, signed like its policy. 404 for anyone but a child.
-  app.get('/v1/device/family-rules', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req) => f.signedRulesForDevice(deps, deviceOf(req)));
+  // `lifecycleDelivery`: a device that was ended, released or paused still fetches that signed
+  // state (arch §6.6), and nothing else.
+  app.get('/v1/device/family-rules', { config: { auth: 'device', vpc: 'rule_delivery', lifecycleDelivery: true } }, async (req) =>
+    f.signedRulesForDevice(deps, deviceOf(req)),
+  );
+
+  // The device starts an approved uninstall (RC14-7): an open approval or a shown code's step.
+  app.post('/v1/device/removal-started', { config: { auth: 'device', vpc: true } }, async (req) => {
+    const body = parse(removalStartedRequest, req.body);
+    return withTx(pool, (tx) => removal.removalStarted(deps, tx, deviceOf(req), body, req.id));
+  });
+  // Device events other than usage: `removal_attempt` (kind and time only; alerts are OK-163b).
+  app.post('/v1/device/events', { config: { auth: 'device', vpc: true } }, async (req) => {
+    const body = parse(deviceEventsRequest, req.body);
+    return withTx(pool, (tx) => removal.recordDeviceEvents(deps, tx, deviceOf(req), body));
+  });
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
   app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {

@@ -34,6 +34,10 @@ const iso = z.iso.datetime({ offset: true });
 export const FAMILY_RULES_V1_MINOR = 0;
 const localDate = z.iso.date();
 
+/** Device lifecycle states in the signed document (arch §6.6; `released` since v1.2.1). */
+export const LIFECYCLE_STATES = ['active', 'ending', 'ended', 'paused', 'released'] as const;
+export type LifecycleState = (typeof LIFECYCLE_STATES)[number];
+
 export const SIGNED_PAYLOAD_TYPES = ['family-rules', 'category-map', 'signed-list', 'key-rotation', 'lifecycle'] as const;
 
 /**
@@ -57,7 +61,8 @@ export const familyRulesPayloadV1 = z.strictObject({
   /** issued_at + 8 days: past it the device is stale (ADR-0008, R2-6). */
   not_after: iso,
   server_time: iso,
-  lifecycle: z.strictObject({ state: z.enum(['active', 'ending', 'ended', 'paused']), ends_at: iso.optional(), reason: z.string().max(40).optional() }),
+  /** `released`: a misuse suspension only, issued before the credential is suspended (ADR-0016 rev 1). */
+  lifecycle: z.strictObject({ state: z.enum(LIFECYCLE_STATES), ends_at: iso.optional(), reason: z.string().max(40).optional() }),
   /** The resolved rules, with active grants unioned. */
   rules: familyRulesSchema,
   /** Never blocked, counted or reported (FR-77). */
@@ -79,6 +84,15 @@ export const familyRulesPayloadV1 = z.strictObject({
   facts: z.strictObject({ budget: z.strictObject({ daily_minutes: z.strictObject(Object.fromEntries(WEEKDAYS.map((d) => [d, z.int().min(0).max(1440).nullable()])) as Record<Weekday, z.ZodNullable<z.ZodInt>>) }) }),
   /** Today's bonus minutes in the child's timezone (OK-123 writes bonuses). */
   bonus: z.strictObject({ local_date: localDate, minutes: z.int().min(0) }),
+  // ── Removal protection (OK-163a, ADR-0016, arch §16.1): additive and optional within v1. ──
+  /** The parent's per-device switch; forced `'off'` while consent is revoked or rejected (RC14-1). */
+  removal_protection: z.enum(['on', 'off']).optional(),
+  /** Only on this device's document, while a parent approval is open: ≤ `issued_at` + 10 min. */
+  removal_allowed_until: iso.optional(),
+  /** Which `removal_secret` the device's parent codes use. */
+  removal_secret_version: z.int().min(0).optional(),
+  /** The first day of the month of the child's 18th birthday: protection lifts on this date, offline too. */
+  protection_until: localDate.optional(),
 });
 export type FamilyRulesPayloadV1 = z.infer<typeof familyRulesPayloadV1>;
 

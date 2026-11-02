@@ -150,6 +150,8 @@ describe('Batch 1 exit (§10.4)', () => {
       'link-requests/:id': open.request_id,
       'support-grants/:id': grant.rows[0].id,
       'notifications/:id': note.rows[0].id,
+      // OK-163a: the removal-protection routes take a device id.
+      'devices/:id': lees.devices.ada!.id,
     };
     const fill = (url: string) =>
       url.replace(/\/([a-z-]+)\/:([a-z_]+)/gi, (_m, seg: string, param: string) => {
@@ -161,6 +163,7 @@ describe('Batch 1 exit (§10.4)', () => {
       'PATCH /v1/family/children/:id': { display_name: 'Renamed' },
       'PUT /v1/family/children/:id/rules': { rules: {}, version: 0 },
       'POST /v1/devices/link-requests/:id/approve': { child_id: seeded.morenos.children.maya },
+      'PUT /v1/family/devices/:id/removal-protection': { state: 'off' },
     };
     const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && (r.audience === 'family' || r.audience === 'shared') && r.method !== 'HEAD');
     expect(routes.length).toBeGreaterThanOrEqual(10);

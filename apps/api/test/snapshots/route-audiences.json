@@ -743,11 +743,23 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "POST /v1/device/events": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "POST /v1/device/heartbeat": {
   "audience": "shared",
   "auth": "device",
   "family": "allowed",
   "business": "allowed"
+ },
+ "POST /v1/device/removal-started": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
  },
  "POST /v1/device/usage": {
   "audience": "family",
@@ -774,6 +786,18 @@
   "business": "allowed"
  },
  "POST /v1/family/children": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "POST /v1/family/devices/:id/removal-approvals": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "POST /v1/family/devices/:id/removal-code": {
   "audience": "family",
   "auth": "user",
   "family": "allowed",
@@ -906,6 +930,12 @@
   "business": "allowed"
  },
  "PUT /v1/family/children/:id/rules": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "PUT /v1/family/devices/:id/removal-protection": {
   "audience": "family",
   "auth": "user",
   "family": "allowed",

@@ -27,6 +27,12 @@ declare module 'fastify' {
      * before the handler.
      */
     vpc?: boolean | 'rule_delivery';
+    /**
+     * Device routes only (arch §6.6, OK-163a): also serves a device whose credential is no
+     * longer active when its signed state is `ended`, `released` or `paused`, for 7 days, so it
+     * can fetch and verify that state. `GET /v1/device/family-rules` only.
+     */
+    lifecycleDelivery?: boolean;
   }
   interface FastifyRequest {
     user?: UserActor;

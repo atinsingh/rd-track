@@ -14,6 +14,7 @@ import {
   ruleConflict,
   jurisdictionToRegion,
   localDateOf,
+  protectionUntil,
   regionToJurisdiction,
   type ChildDTO,
   type ChildCardDTO,
@@ -603,6 +604,22 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     [device.organizationId],
   );
   const categoryMap = await one<{ v: number }>(q, 'SELECT coalesce(max(version), 0)::int AS v FROM category_map');
+  // Removal protection (OK-163a, ADR-0016, arch §16.1): this device's own state only.
+  const dev = await one<{ removal_protection: 'on' | 'off'; removal_secret_version: number | null; lifecycle_state: FamilyRulesPayloadV1['lifecycle']['state']; lifecycle_reason: string | null; birth_year: number; birth_month: number }>(
+    q,
+    `SELECT d.removal_protection, d.removal_secret_version, d.lifecycle_state, d.lifecycle_reason, c.birth_year, c.birth_month
+     FROM devices d JOIN child_profiles c ON c.user_id = d.user_id WHERE d.id = $1`,
+    [device.deviceId],
+  );
+  if (!dev) throw errors.notFound('Family rules');
+  // An open parent approval (via the app; a shown code never reaches the signed rules).
+  const approval = await one<{ until: Date | null }>(
+    q,
+    `SELECT max(expires_at) AS until FROM device_removal_approvals WHERE device_id = $1 AND via = 'app' AND started_at IS NULL AND expires_at > $2`,
+    [device.deviceId, now.toISOString()],
+  );
+  // RC14-1 (ADR-0004, ADR-0016 rev 2): consent revoked or rejected keeps the rules, protection off.
+  const consentLost = ['revoked', 'rejected'].includes(await consentStatus(q, device.organizationId));
   const payload: FamilyRulesPayloadV1 = {
     type: 'family-rules',
     schema: 'family-rules.v1',
@@ -615,7 +632,7 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     issued_at: now.toISOString(),
     not_after: new Date(now.getTime() + RULES_VALID_MS).toISOString(),
     server_time: now.toISOString(),
-    lifecycle: { state: 'active' },
+    lifecycle: { state: dev.lifecycle_state, ...(dev.lifecycle_reason ? { reason: dev.lifecycle_reason } : {}) },
     rules,
     protected_domains: [...new Set(shield.flatMap((r) => (r.domain ? [r.domain] : [])))].sort(),
     protected_apps: [...new Set(shield.flatMap((r) => (r.app_id ? [r.app_id] : [])))].sort(),
@@ -627,6 +644,10 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     facts: { budget: { daily_minutes: rules.daily_budget } },
     // Bonuses are written by answered requests (OK-123).
     bonus: { local_date: localDateOf(now, tierChild.timezone || 'UTC'), minutes: 0 },
+    removal_protection: consentLost ? 'off' : dev.removal_protection,
+    ...(approval?.until ? { removal_allowed_until: new Date(approval.until).toISOString() } : {}),
+    removal_secret_version: dev.removal_secret_version ?? 0,
+    protection_until: protectionUntil(dev.birth_year, dev.birth_month),
   };
   const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
   const key = deps.config.policySigningKey;

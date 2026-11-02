@@ -235,6 +235,7 @@ export const en = {
   'error.stale_revision': 'These rules changed since you opened them. Reload to see the latest.',
   'error.rule_conflict': 'An app can’t be both blocked and always allowed.',
   'error.not_family': 'This is only for families.',
+  'error.step_up_required': 'For your security, sign in again to do this.',
   'notify.family.new_request.title': 'There’s a new request in Openkin',
   'notify.family.new_request.body': 'Open Openkin to see it and answer.',
   'notify.family.needs_attention.title': 'Openkin needs your attention',

@@ -1,9 +1,10 @@
 import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import type { Deps } from '../../src/context';
 import { withTx } from '../../src/db/pool';
-import { withSystemScope } from '../../src/db/tenant-scope';
+import { withScope, withSystemScope } from '../../src/db/tenant-scope';
 import { childEmail } from '../../src/email/sender';
 import { hashPassword, randomToken, sha256Hex } from '../../src/lib/crypto';
+import { issueRemovalSecret } from '../../src/modules/family/removal';
 import { createOrganization } from '../../src/modules/platform/routes';
 
 /**
@@ -125,11 +126,13 @@ export interface EnrolledDevice {
   /** The device's own key pair (OK-111 stores the public half on the device row). */
   deviceKey: { publicKey: KeyObject; privateKey: KeyObject };
   keySet: TestKeySet;
+  /** The 32-byte removal secret (OK-163a), as the enrolment response returns it, once. */
+  removalSecret: Buffer;
 }
 
 /** An active device with a credential for `child`, made without the link flow (OK-101a AC6). */
 export async function enrollDevice(
-  deps: Pick<Deps, 'pool' | 'now'>,
+  deps: Pick<Deps, 'pool' | 'now' | 'config'>,
   child: { id: string; orgId?: string },
   keySet: TestKeySet = { keys: [] },
   opts: { name?: string; os?: 'windows' | 'macos' | 'linux' } = {},
@@ -147,7 +150,11 @@ export async function enrollDevice(
     if (!r.rows[0]) throw new Error('enrollDevice: no such child');
     return r.rows[0];
   });
-  return { id: id.id, credential, childId: child.id, orgId: id.organization_id, deviceKey, keySet };
+  // TODO(OK-111): the family enrolment route calls issueRemovalSecret in its own transaction and
+  // returns the secret once, in the enrolment response, for the device's service, daemon or
+  // Keystore only. Until then this fixture is the only caller.
+  const removalSecret = await withScope(id.organization_id, () => withTx(deps.pool, (tx) => issueRemovalSecret(deps, tx, id.id)));
+  return { id: id.id, credential, childId: child.id, orgId: id.organization_id, deviceKey, keySet, removalSecret };
 }
 
 let usageSeq = 0;

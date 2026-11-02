@@ -77,13 +77,15 @@ function narrowScope(organizationId: string) {
   store.org = organizationId;
 }
 
-export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
+export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?: NodeJS.WritableStream } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger
       ? {
           level: process.env.LOG_LEVEL ?? 'info',
-          // Never log credentials, cookies or bodies (security §9, SCR-11).
+          // Never log credentials, cookies or bodies (security §9, SCR-11): no request or
+          // response body is logged, so a removal code or secret (OK-163a) never is either.
           redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+          ...(opts.logStream ? { stream: opts.logStream } : {}),
         }
       : false,
     genReqId: (req) => {
@@ -134,7 +136,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
       const h = req.headers.authorization ?? '';
       const m = /^Device\s+([A-Za-z0-9_-]{20,200})$/.exec(h);
       if (!m) throw new AppError(401, 'unauthenticated', 'Device credential required');
-      const d = await authenticateDevice(deps.pool, m[1]!);
+      const d = await authenticateDevice(deps.pool, m[1]!, { lifecycleDelivery: cfg.lifecycleDelivery === true, now: deps.now() });
       if (d === 'revoked') throw new AppError(401, 'device_revoked', 'This device has been revoked');
       if (!d) throw new AppError(401, 'unauthenticated', 'Unknown device credential');
       assertAudience(cfg.audience, d, req.headers['accept-language']);

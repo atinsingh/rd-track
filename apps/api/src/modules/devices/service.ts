@@ -97,6 +97,9 @@ export async function enroll(
   await assertLicensedForTracking(q, codeRow.organization_id, codeRow.user_id, deps.now());
 
   const credential = randomToken(32);
+  // TODO(OK-111): this is Track's enrolment. The family enrolment that replaces it for a child's
+  // device calls family/removal.ts issueRemovalSecret here, in this transaction, and returns the
+  // secret once in its response (ADR-0016: for the service, daemon or Keystore only; never logged).
   const dev = await one<{ id: string }>(
     q,
     `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash)

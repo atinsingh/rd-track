@@ -48,6 +48,8 @@ describe('organization export', () => {
     expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toContain('credential_hash');
     // CR2-17: no secret hash of a device leaves in an export.
     expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toMatch(/uninstall_nonce_hash|_hash/);
+    // OK-163a: nor its removal secret (encrypted; the version number is not secret).
+    expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toMatch(/removal_secret_enc/);
     expect(files.get('work_sessions.csv')!.toString().split('\r\n')).toHaveLength(3); // header, one session, trailing newline
     expect(files.get('README.txt')!.toString()).toContain('Not included: computer activity, app names and screenshots');
     const note = (await org.admin.get('/v1/me/notifications')).body.items.find((n: { kind: string }) => n.kind === 'data_export_ready');

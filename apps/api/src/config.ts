@@ -33,6 +33,14 @@ export interface Config {
   cookieSecure: boolean;
   /** Login / MFA attempts per IP per minute. */
   authRateLimitPerMinute: number;
+  /**
+   * `removal_protection` of a newly enrolled family device (OK-163a, RC14-9;
+   * `REMOVAL_PROTECTION_DEFAULT`, default `off` until counsel's LQ-10 answer). The column
+   * default is `off` too.
+   */
+  removalProtectionDefault: 'on' | 'off';
+  /** Parent removal-code views per session per minute (OK-163a). */
+  removalCodeRateLimitPerMinute: number;
   /** Public URL of the web app, used in emails and billing redirects. */
   webUrl: string;
   email: { provider: 'console' | 'ses' | 'memory'; from: string; region: string };
@@ -83,6 +91,12 @@ function signingKey(env: Config['env']): Config['policySigningKey'] {
   return { keyId: process.env.POLICY_SIGNING_KEY_ID ?? 'dev-1', privateKey, publicKeyB64 };
 }
 
+function onOff(name: string, fallback: 'on' | 'off'): 'on' | 'off' {
+  const v = process.env[name] ?? fallback;
+  if (v !== 'on' && v !== 'off') throw new Error(`${name} must be 'on' or 'off'`);
+  return v;
+}
+
 export function loadConfig(overrides: Partial<Config> = {}): Config {
   const env = (process.env.NODE_ENV as Config['env']) ?? 'development';
   const keyB64 =
@@ -107,6 +121,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     sessionTtlHours: Number(process.env.SESSION_TTL_HOURS ?? 12),
     cookieSecure: env === 'production',
     authRateLimitPerMinute: Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE ?? 10),
+    removalProtectionDefault: onOff('REMOVAL_PROTECTION_DEFAULT', 'off'),
+    removalCodeRateLimitPerMinute: Number(process.env.REMOVAL_CODE_RATE_LIMIT_PER_MINUTE ?? 10),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
     agentDownloads: {
       baseUrl: process.env.AGENT_DOWNLOAD_BASE_URL?.replace(/\/$/, '') || null,
