@@ -602,11 +602,19 @@ fn ok125_ask_then_the_answer_and_the_signed_bonus_arrive_after_the_wake() {
     .unwrap();
     assert!(matches!(out, AskOutcome::Sent(_)), "{out:?}");
     assert_eq!(out.message(lang), "Asked. Your parent will see it now.");
+    let mut posted = stub.get(|s| s.posts.clone());
+    assert_eq!(posted.len(), 1);
+    // D2: an id per request; D3: the child's date, from the running loop's status.
+    let id = posted[0]
+        .as_object_mut()
+        .unwrap()
+        .remove("client_request_id")
+        .unwrap();
+    assert!(uuid::Uuid::parse_str(id.as_str().unwrap()).is_ok());
     assert_eq!(
-        stub.get(|s| s.posts.clone()),
-        vec![
-            json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "Finishing my build"})
-        ]
+        posted[0],
+        json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15,
+               "note": "Finishing my build", "local_date": today()})
     );
 
     // Ana says yes: the answer bumps the revision with the bonus and wakes the child's inbox.

@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rd_agent_core::api::{AccountType, ApiClient, DeviceRequestV1};
+use rd_agent_core::api::{AccountType, ApiClient, DeviceRequestKind, DeviceRequestV1};
 use rd_agent_core::clock::{Clock, SystemClock};
 use rd_agent_core::family_agent::{
     FamilyAgent, FamilyAgentConfig, FamilyAgentDeps, FileEnvelopeCache,
@@ -323,10 +323,31 @@ pub fn ask_with(
         .and_then(|s| s["lang"].as_str())
         .map_or(Lang::En, Lang::from_tag);
     let allowed = last.as_ref().and_then(|s| s["requests_allowed"].as_bool());
-    let out =
-        rd_agent_core::family_requests::ask(&api, &mut store, req, allowed, chrono::Utc::now());
+    // The running loop's trusted time and the child's date (CR1b-10, D3), when its status is
+    // fresh; else the wall clock and no date (the server judges the day).
+    let age = std::fs::metadata(paths.family_status())
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .filter(|a| *a <= STATUS_FRESH);
+    let fresh = last.as_ref().filter(|_| age.is_some());
+    let now = fresh
+        .and_then(|s| s["trusted_now"].as_str())
+        .and_then(rd_agent_core::ts::parse)
+        .and_then(|t| Some(t + chrono::TimeDelta::from_std(age?).ok()?))
+        .unwrap_or_else(chrono::Utc::now);
+    let mut req = req.clone();
+    if req.kind == DeviceRequestKind::MoreTime && req.local_date.is_none() {
+        req.local_date = fresh
+            .and_then(|s| s["child_local_date"].as_str())
+            .map(str::to_owned);
+    }
+    let out = rd_agent_core::family_requests::ask(&api, &mut store, &req, allowed, now);
     Ok((out, lang))
 }
+
+/// A one-off `rd-agent ask` trusts the loop's status written at most this long ago.
+const STATUS_FRESH: Duration = Duration::from_secs(60);
 
 /// What the loop last reported (`family-status.json`), if it ran.
 pub fn load_status(paths: &Paths) -> Option<serde_json::Value> {

@@ -411,12 +411,18 @@ impl FamilyAgent {
     // ----- requests (OK-125) ----------------------------------------------------------------
 
     /// Asks the parents now (more time, or a site): see [`crate::family_requests::ask`].
-    pub fn ask(&mut self, req: crate::api::DeviceRequestV1) -> AskOutcome {
+    pub fn ask(&mut self, mut req: crate::api::DeviceRequestV1) -> AskOutcome {
         if self.disconnected {
             return AskOutcome::Revoked;
         }
+        // D3: more time is asked for the child's today (trusted time, `child.timezone`).
+        if req.kind == crate::api::DeviceRequestKind::MoreTime && req.local_date.is_none() {
+            req.local_date = self
+                .child_local_date()
+                .map(|d| d.format("%Y-%m-%d").to_string());
+        }
         let allowed = self.rules_in_force().map(|r| r.allow_requests);
-        let now = self.clock.wall();
+        let now = self.queue_now();
         let Some(desk) = self.requests.as_mut() else {
             return AskOutcome::Failed("no_store".into());
         };
@@ -427,6 +433,16 @@ impl FamilyAgent {
             _ => self.set_online(true),
         }
         out
+    }
+
+    /// The time the request queue ages on (CR1b-10): trusted time, or the wall clock before the
+    /// first verified document.
+    fn queue_now(&self) -> DateTime<Utc> {
+        if self.guard.anchored() {
+            self.trusted_now()
+        } else {
+            self.clock.wall()
+        }
     }
 
     /// Today's time from the signed rules and bonus only (FR-22, FR-36): `None` before a
@@ -446,11 +462,12 @@ impl FamilyAgent {
     /// Sends queued requests and reads the answers when due.
     fn requests_due(&mut self) {
         let mono = self.clock.monotonic();
-        let now = self.clock.wall();
+        let now = self.queue_now();
+        let today = self.child_local_date();
         let Some(desk) = self.requests.as_mut() else {
             return;
         };
-        let report = desk.run_due(&self.api, mono, now, None);
+        let report = desk.run_due(&self.api, mono, now, today);
         if report.revoked {
             self.on_revoked();
         } else if let Some(reached) = report.reached {

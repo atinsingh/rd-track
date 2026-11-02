@@ -113,6 +113,17 @@ fn posts(t: &FakeTransport) -> Vec<Value> {
         .collect()
 }
 
+/// The body without its `client_request_id` (D2), which must be a UUID.
+fn without_id(body: &Value) -> Value {
+    let mut b = body.clone();
+    let id = b
+        .as_object_mut()
+        .and_then(|o| o.remove("client_request_id"))
+        .expect("a client_request_id");
+    uuid::Uuid::parse_str(id.as_str().unwrap()).unwrap();
+    b
+}
+
 #[test]
 fn ac1_asking_posts_device_request_v1_and_says_asked() {
     let (api, t, _) = setup();
@@ -132,7 +143,7 @@ fn ac1_asking_posts_device_request_v1_and_says_asked() {
     let p = posts(&t);
     assert_eq!(p.len(), 1);
     assert_eq!(
-        p[0],
+        without_id(&p[0]),
         json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "Finishing my build"})
     );
     // The body is one the contract takes.
@@ -154,7 +165,7 @@ fn ac1_an_unblock_request_names_the_site_only() {
         t0(),
     );
     assert_eq!(
-        posts(&t)[0],
+        without_id(&posts(&t)[0]),
         json!({"schema": "device-request.v1", "kind": "unblock_site", "target": "scratch.mit.edu"})
     );
 }

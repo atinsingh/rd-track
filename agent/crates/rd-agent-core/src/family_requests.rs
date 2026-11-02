@@ -165,6 +165,9 @@ impl AskOutcome {
             ApiError::Http { status, .. } if *status >= 500 || *status == 408 => return None,
             ApiError::DeviceRevoked => AskOutcome::Revoked,
             ApiError::Http { status: 429, .. } => AskOutcome::RateLimited,
+            ApiError::Http { status: 422, code } if code.as_deref() == Some("request_stale") => {
+                AskOutcome::Stale
+            }
             ApiError::Http { status: 422, .. } => AskOutcome::ProtectedTarget,
             ApiError::Http { status: 400, .. } => AskOutcome::Invalid,
             ApiError::Http { status, code } => match (status, code.as_deref()) {
@@ -429,6 +432,11 @@ fn ask_inner(
     if req.kind == DeviceRequestKind::MoreTime && store.time_request_queued().unwrap_or(false) {
         return AskOutcome::AlreadyOpen;
     }
+    // D2: the id is made before the first try and queued with the request, so a resend after a
+    // lost 201 is the same request to the server.
+    let mut req = req.clone();
+    req.client_request_id.get_or_insert_with(uuid::Uuid::new_v4);
+    let req = &req;
     match api.create_device_request(req) {
         Ok(created) => AskOutcome::Sent(created),
         Err(e) => AskOutcome::from_error(&e).unwrap_or_else(|| match store.enqueue(req, now) {
@@ -699,7 +707,7 @@ impl RequestDesk {
         api: &ApiClient,
         mono: Duration,
         now: DateTime<Utc>,
-        _today: Option<NaiveDate>,
+        today: Option<NaiveDate>,
     ) -> DeskReport {
         let mut report = DeskReport::default();
         if mono >= self.next_change_check {
@@ -713,7 +721,7 @@ impl RequestDesk {
             }
         }
         if self.pending > 0 && mono >= self.next_flush {
-            self.flush(api, mono, now, &mut report);
+            self.flush(api, mono, now, today, &mut report);
         }
         if !report.revoked && (self.fetch_due || mono >= self.next_poll) {
             let r = self.fetch(api, mono);
@@ -727,6 +735,7 @@ impl RequestDesk {
         api: &ApiClient,
         mono: Duration,
         now: DateTime<Utc>,
+        today: Option<NaiveDate>,
         report: &mut DeskReport,
     ) {
         match self.store.prune(now) {
@@ -736,6 +745,16 @@ impl RequestDesk {
         }
         let queued = self.store.queued().unwrap_or_default();
         for q in queued {
+            // D3: more time asked on an earlier day of the child's is not sent (an approval
+            // would credit today); the child is told why.
+            let earlier_day = q.request.kind == DeviceRequestKind::MoreTime
+                && matches!((q.request.asked_on(), today), (Some(asked), Some(t)) if asked < t);
+            if earlier_day {
+                log::info!("dropped a time request from an earlier day");
+                let _ = self.store.remove(q.id);
+                record(&mut self.store, &AskOutcome::Stale, now);
+                continue;
+            }
             match api.create_device_request(&q.request) {
                 Ok(created) => {
                     report.saw(&Ok(()));
