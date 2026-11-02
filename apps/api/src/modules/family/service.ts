@@ -46,7 +46,7 @@ import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
-import { childForTier, shapeTodayCards, tierAt, tierChildOf } from '../visibility';
+import { childForTier, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
 import { erasePerson } from '../lifecycle/person';
 import { endAccess } from '../org/service';
 
@@ -451,10 +451,19 @@ interface TodayHead {
   kind: string;
   name: string;
   parent_tz: string | null;
-  children: { child_id: string; display_name: string; color: string; timezone: string; jurisdiction: string; category_tier_from: string }[];
+  children: {
+    child_id: string;
+    display_name: string;
+    color: string;
+    timezone: string;
+    jurisdiction: string;
+    category_tier_from: string;
+    birth_year: number;
+    birth_month: number;
+  }[];
   docs: { child_id: string | null; document: PartialFamilyRules }[];
-  /** Open requests (OK-122): id, kind and time only. */
-  requests: { id: string; child_id: string; kind: string; created_at: string }[];
+  /** Open requests (OK-122), shaped per tier by `visibility.shapeOpenRequest`. */
+  requests: (OpenRequestRow & { child_id: string })[];
   /** Bonus minutes per child and local date, around today (OK-123). */
   bonuses: { child_id: string; local_date: string; minutes: number }[];
 }
@@ -470,13 +479,14 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
     q,
     `SELECT o.kind, o.name, (SELECT timezone FROM users WHERE id = $2) AS parent_tz,
        coalesce((SELECT json_agg(json_build_object('child_id', u.id, 'display_name', u.display_name, 'color', c.color, 'timezone', u.timezone,
-                  'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text) ORDER BY c.created_at, c.birth_year, c.birth_month, u.display_name)
+                  'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text, 'birth_year', c.birth_year, 'birth_month', c.birth_month) ORDER BY c.created_at, c.birth_year, c.birth_month, u.display_name)
                  FROM users u JOIN child_profiles c ON c.user_id = u.id
                  WHERE u.organization_id = o.id AND u.org_role = 'child' AND u.status = 'active'), '[]'::json) AS children,
        coalesce((SELECT json_agg(json_build_object('child_id', r.child_user_id, 'document', r.document)) FROM family_rules r WHERE r.organization_id = o.id), '[]'::json) AS docs,
        -- Open requests (OK-122), for every tier: past their expiry they are no longer open, even
        -- before the expiry job (OK-123) marks them.
-       coalesce((SELECT json_agg(json_build_object('id', t.id, 'child_id', t.child_id, 'kind', t.kind, 'created_at', t.created_at) ORDER BY t.created_at, t.id)
+       coalesce((SELECT json_agg(json_build_object('id', t.id, 'child_id', t.child_id, 'kind', t.kind, 'created_at', t.created_at,
+                  'minutes', t.minutes, 'note', t.note, 'target', t.target) ORDER BY t.created_at, t.id)
                  FROM time_requests t WHERE t.organization_id = o.id AND t.status IN ('open', 'talking') AND t.expires_at > $3), '[]'::json) AS requests,
        -- Bonuses (OK-123) around today; each child's own local date is picked below.
        coalesce((SELECT json_agg(json_build_object('child_id', b.child_id, 'local_date', b.local_date::text, 'minutes', b.minutes))
@@ -508,8 +518,7 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
     const routine = routineAt(rules.routines, local.date, local.weekday, local.minutes);
     const paused_until = rules.pause_until && Date.parse(rules.pause_until) > now.getTime() ? rules.pause_until : null;
     const state: ChildCardDTO['state'] = !mine.length ? 'no_devices' : paused_until ? 'paused' : routine ? 'routine' : time_left === 0 ? 'limit_reached' : 'normal';
-    return {
-      ...card,
+    const common = {
       display_name: c.display_name,
       color: c.color,
       budget: { weekday: local.weekday, minutes: budgetMinutes, bonus_minutes: bonus },
@@ -524,8 +533,14 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
         online: Boolean(d.last_seen_at && now.getTime() - Date.parse(d.last_seen_at) < ONLINE_WINDOW_MS),
         last_seen_at: d.last_seen_at ? new Date(d.last_seen_at).toISOString() : null,
       })),
-      open_requests: head.requests.filter((r) => r.child_id === c.child_id).map((r) => ({ id: r.id, kind: r.kind, created_at: new Date(r.created_at).toISOString() })),
+      age: ageOn(c.birth_year, c.birth_month, now),
     };
+    // Under-13: minutes, note and target as asked; a teen: kind and minutes only (Today is a
+    // summary surface; the Requests screen shows the request as asked).
+    const requests = head.requests.filter((r) => r.child_id === c.child_id);
+    return card.tier === 'category'
+      ? { ...card, ...common, open_requests: requests.map((r) => shapeOpenRequest(r, 'category')) }
+      : { ...card, ...common, open_requests: requests.map((r) => shapeOpenRequest(r, 'detail')) };
   });
   return { date: localDateOf(now, head.parent_tz || 'UTC'), family_name: head.name, children };
 }

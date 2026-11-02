@@ -271,15 +271,17 @@ describe('OK-122 AC8 teens and under-13s', () => {
 });
 
 describe('OK-122 Today lists the open requests (OK-120 open_requests)', () => {
-  it('names each open request by id, kind and time only, for every tier', async () => {
+  // Updated for the OK-121 follow-up: an under-13's open request now carries its minutes and
+  // note on Today; a teen's keeps id, kind and time (and minutes) only.
+  it('names each open request on Today; a teen’s never with its note or target', async () => {
     const m = await ask(maya, moreTime(15, 'secret note'));
     const s = await ask(sam, unblock('reddit.com'));
     const today = await ana.get('/v1/family/today');
     expect(today.status).toBe(200);
     const card = (id: string) => today.body.children.find((c: { child_id: string }) => c.child_id === id);
-    expect(card(a.children[0]!.id).open_requests).toEqual([{ id: m.body.id, kind: 'more_time', created_at: env.clock.iso() }]);
+    expect(card(a.children[0]!.id).open_requests).toEqual([{ id: m.body.id, kind: 'more_time', created_at: env.clock.iso(), minutes: 15, note: 'secret note' }]);
     expect(card(a.children[1]!.id).open_requests).toEqual([{ id: s.body.id, kind: 'unblock_site', created_at: env.clock.iso() }]);
-    expect(JSON.stringify(today.body)).not.toMatch(/reddit|secret note/);
+    expect(JSON.stringify(card(a.children[1]!.id))).not.toMatch(/reddit/);
     // Past its expiry it is no longer open (the session would not last until midnight).
     await env.sys.query(`UPDATE time_requests SET expires_at = created_at + interval '1 minute'`);
     env.clock.advance(2 * 60_000);

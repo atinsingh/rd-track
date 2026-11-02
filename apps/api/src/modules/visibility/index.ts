@@ -10,6 +10,8 @@ import {
   type ChildDayDTO,
   type FamilyExportDTO,
   type NotificationShapedDTO,
+  type OpenRequestCategoryDTO,
+  type OpenRequestDetailDTO,
   type ProductCategory,
   type RequestDecision,
   type RequestDTO,
@@ -358,6 +360,30 @@ export function shapeNotification(row: NotificationRow, tier: Tier, shield: Shie
   if (tier === 'category') return { tier, ...base, vars: { child_name, category: row.ref?.category } };
   const app = row.ref?.app;
   return { tier, ...base, vars: { child_name, app: app && !isProtectedApp(app, shield) ? app : undefined, minutes: row.ref?.minutes } };
+}
+
+/** An open request as Today's head query reads it (OK-122; OK-121 follow-up). */
+export interface OpenRequestRow {
+  id: string;
+  kind: string;
+  created_at: string;
+  minutes: number | null;
+  note: string | null;
+  target: string | null;
+}
+
+/**
+ * An open request on a Today card, by tier. Under-13: the minutes, the note and the target. A
+ * teen: the kind and the minutes only — Today is a summary surface, and a note or a target could
+ * name an app or a site (the Requests screen shows the request as asked, `shapeRequest`).
+ */
+export function shapeOpenRequest(row: OpenRequestRow, tier: 'detail'): OpenRequestDetailDTO;
+export function shapeOpenRequest(row: OpenRequestRow, tier: 'category'): OpenRequestCategoryDTO;
+export function shapeOpenRequest(row: OpenRequestRow, tier: Tier): OpenRequestDetailDTO | OpenRequestCategoryDTO;
+export function shapeOpenRequest(row: OpenRequestRow, tier: Tier): OpenRequestDetailDTO | OpenRequestCategoryDTO {
+  const base = { id: row.id, kind: row.kind, created_at: new Date(row.created_at).toISOString(), ...(row.minutes !== null ? { minutes: row.minutes } : {}) };
+  if (tier === 'category') return base;
+  return { ...base, ...(row.note !== null ? { note: row.note } : {}), ...(row.target !== null ? { target: row.target } : {}) };
 }
 
 /**

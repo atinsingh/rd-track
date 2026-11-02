@@ -76,11 +76,39 @@ export interface ChildCardCommon {
   paused_until: string | null;
   /** One entry per active device: online if seen within 10 minutes, else when it was last seen. */
   devices_line: { device_id: string; name: string; os: string; online: boolean; last_seen_at: string | null }[];
-  /** Requests waiting for an answer (OK-122 writes them). */
-  open_requests: { id: string; kind: string; created_at: string }[];
+  /**
+   * Whole years, from the birth month and year (the day is never asked for). The server always
+   * sends it; optional in the type so the change is additive for clients and their fixtures.
+   */
+  age?: number;
+}
+/**
+ * A request waiting for an answer, on Today (OK-122, OK-121 follow-up). Under-13: `minutes` (more
+ * time), and the child's `note` and `target` (unblock) as asked. Optional fields are left out.
+ */
+export interface OpenRequestDetailDTO {
+  id: string;
+  kind: string;
+  created_at: string;
+  minutes?: number;
+  note?: string;
+  target?: string;
+}
+/**
+ * A teen's request on Today: the kind and the minutes only. The note and the target could name an
+ * app or a site, so this summary surface leaves them out; the Requests screen shows the request
+ * as asked (PRD §5.9, `RequestDTO`).
+ */
+export interface OpenRequestCategoryDTO {
+  id: string;
+  kind: string;
+  created_at: string;
+  minutes?: number;
 }
 /** A child's card on Today: `top_apps` (≤ 3) for the detail tier, `categories` (≤ 3) for a teen. */
-export type ChildCardDTO = (TodayCardDetailDTO & ChildCardCommon) | (TodayCardCategoryDTO & ChildCardCommon);
+export type ChildCardDTO =
+  | (TodayCardDetailDTO & ChildCardCommon & { open_requests: OpenRequestDetailDTO[] })
+  | (TodayCardCategoryDTO & ChildCardCommon & { open_requests: OpenRequestCategoryDTO[] });
 
 /** `GET /v1/family/today` (FR-31). */
 export interface TodayDTO {
