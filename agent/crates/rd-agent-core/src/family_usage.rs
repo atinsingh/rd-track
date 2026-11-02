@@ -666,6 +666,19 @@ impl UsageStore {
         Ok(out)
     }
 
+    /// The screen time counted on `date` (stored minutes, protected time excluded).
+    pub fn day_total_ms(&self, date: NaiveDate) -> Result<i64, UsageError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT total_ms FROM days WHERE local_date = ?1",
+                params![date_key(date)],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .unwrap_or(0))
+    }
+
     /// How many days wait to be sent.
     pub fn pending_count(&self) -> Result<u64, UsageError> {
         Ok(self.conn.query_row(
@@ -1091,6 +1104,14 @@ impl UsageUploader {
         if let Err(e) = self.store.clear() {
             log::error!("usage: {e}");
         }
+    }
+
+    /// Whole minutes counted on this computer on `date` (what was flushed to the store).
+    pub fn used_minutes(&self, date: NaiveDate) -> Option<u32> {
+        self.store
+            .day_total_ms(date)
+            .ok()
+            .map(|ms| u32::try_from(ms.max(0) / 60_000).unwrap_or(u32::MAX))
     }
 
     /// What `rd-agent status` shows.

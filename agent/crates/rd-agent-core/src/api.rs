@@ -23,7 +23,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::events::Envelope;
-use crate::platform::{HttpRequest, HttpTransport, Method, Permissions};
+use crate::platform::{HttpRequest, HttpResponse, HttpTransport, Method, Permissions};
 use crate::policy::{PinnedKey, SignedPolicy};
 
 /// Maximum serialized size of an ingestion batch (1 MiB).
@@ -1100,6 +1100,28 @@ impl ApiClient {
         body: Option<Vec<u8>>,
         authenticated: bool,
     ) -> Result<T, ApiError> {
+        let resp = self.exchange(method, url, body, authenticated, &[])?;
+        Self::decode(&resp)
+    }
+
+    fn decode<T: DeserializeOwned>(resp: &HttpResponse) -> Result<T, ApiError> {
+        let body = if resp.body.is_empty() {
+            b"{}".as_slice()
+        } else {
+            &resp.body
+        };
+        serde_json::from_slice(body).map_err(|e| ApiError::Decode(e.to_string()))
+    }
+
+    /// One call: a 2xx response as it came (headers included), anything else as an error.
+    fn exchange(
+        &self,
+        method: Method,
+        url: String,
+        body: Option<Vec<u8>>,
+        authenticated: bool,
+        extra_headers: &[(&str, &str)],
+    ) -> Result<HttpResponse, ApiError> {
         let mut headers = vec![
             ("accept".to_owned(), "application/json".to_owned()),
             (
@@ -1109,6 +1131,9 @@ impl ApiClient {
         ];
         if body.is_some() {
             headers.push(("content-type".to_owned(), "application/json".to_owned()));
+        }
+        for (k, v) in extra_headers {
+            headers.push(((*k).to_owned(), (*v).to_owned()));
         }
         if authenticated {
             let cred = self.credential.as_ref().ok_or(ApiError::NotEnrolled)?;
@@ -1130,12 +1155,7 @@ impl ApiClient {
             })
             .map_err(|e| ApiError::Transport(e.0))?;
         if (200..300).contains(&resp.status) {
-            let body = if resp.body.is_empty() {
-                b"{}".as_slice()
-            } else {
-                &resp.body
-            };
-            return serde_json::from_slice(body).map_err(|e| ApiError::Decode(e.to_string()));
+            return Ok(resp);
         }
         let code = error_code(&resp.body);
         if resp.status == 401 && code.as_deref() == Some("device_revoked") {
@@ -1270,7 +1290,12 @@ impl ApiClient {
         &self,
         req: &DeviceRequestV1,
     ) -> Result<DeviceRequestCreated, ApiError> {
-        todo!("{req:?}")
+        self.call(
+            Method::Post,
+            self.url("/device/requests"),
+            Some(Self::json(req)?),
+            true,
+        )
     }
 
     /// `GET /v1/device/requests` (OK-160) with the last `ETag` as `If-None-Match`: `None` on
@@ -1279,7 +1304,15 @@ impl ApiClient {
         &self,
         etag: Option<&str>,
     ) -> Result<Option<(DeviceRequestList, Option<String>)>, ApiError> {
-        todo!("{etag:?}")
+        let inm: Vec<(&str, &str)> = etag.map(|e| ("if-none-match", e)).into_iter().collect();
+        match self.exchange(Method::Get, self.url("/device/requests"), None, true, &inm) {
+            Ok(resp) => {
+                let list = Self::decode(&resp)?;
+                Ok(Some((list, resp.header("etag").map(str::to_owned))))
+            }
+            Err(ApiError::Http { status: 304, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// `GET /v1/device/sync?revision=` (long-poll ≤ 25 s): `Some` on a change, `None` on 304.

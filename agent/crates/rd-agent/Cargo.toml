@@ -58,6 +58,7 @@ objc2-core-graphics.workspace = true
 [dev-dependencies]
 base64.workspace = true
 ed25519-dalek.workspace = true
+chrono-tz.workspace = true
 tempfile.workspace = true
 
 [lints]

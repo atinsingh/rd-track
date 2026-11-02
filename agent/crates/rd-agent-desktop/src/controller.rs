@@ -332,6 +332,7 @@ impl Controller {
             // A family device: the sync loop, never Track capture (OK-115b AC4). Its tray (the
             // child's home, E2) is not built yet; the loop runs in the background.
             let mut agent = family::open(&self.paths, self.creds.as_ref(), &identity, credential)?;
+            crate::tray::use_family_menu(&app, agent.lang());
             self.family_stop
                 .store(false, std::sync::atomic::Ordering::Relaxed);
             lock(&self.inner).phase = Some(Phase::Running);
@@ -387,6 +388,30 @@ impl Controller {
             lock(&self.inner).phase = Some(Phase::Stopping);
         }
         Ok(())
+    }
+
+    /// Family device (OK-125 AC1): asks for `minutes` more minutes now, beside the running loop;
+    /// the words to show ("Asked. Your parent will see it now.", or why not).
+    pub fn ask_more_time(&self, minutes: u32) -> String {
+        let req = rd_agent_core::family_requests::more_time(minutes, None);
+        let asked = setup::load_for_run(&self.paths, self.creds.as_ref()).and_then(
+            |(identity, credential)| {
+                family::ask(
+                    &self.paths,
+                    self.creds.as_ref(),
+                    &identity,
+                    credential,
+                    &req,
+                )
+            },
+        );
+        match asked {
+            Ok((out, lang)) => out.message(lang).to_owned(),
+            Err(e) => {
+                log::warn!("asking for more time: {e}");
+                self.lang().messages().ask_failed.to_owned()
+            }
+        }
     }
 
     /// Sends a command to the runtime.

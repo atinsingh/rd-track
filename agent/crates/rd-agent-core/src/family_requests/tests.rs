@@ -534,10 +534,27 @@ fn ac5_every_new_string_renders_in_french_and_differs_from_english() {
         (en.answer_from, fr.answer_from),
         (en.answer_not_now, fr.answer_not_now),
         (en.answer_expired, fr.answer_expired),
+        (en.menu_ask_more, fr.menu_ask_more),
     ] {
         assert_ne!(e, f);
     }
     let a = answer_status(&serde_json::from_value(approved()).unwrap(), Lang::Fr);
     assert_eq!(a.message, "Ton parent a dit oui : +15 min");
     assert_eq!(a.detail.as_deref(), Some("+15 min de Ana"));
+}
+
+/// Regression: an ask by another process between two change checks is not lost (the loop runs
+/// every 100 ms, the check once a second).
+#[test]
+fn another_process_asking_between_two_checks_is_still_noticed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("requests.sqlite");
+    let (api, _, _) = setup();
+    let mut desk = RequestDesk::new(RequestStore::open(&path).unwrap(), Duration::ZERO);
+    desk.run_due(&api, Duration::from_millis(1000), t0());
+    let mut other = RequestStore::open(&path).unwrap();
+    ask(&api, &mut other, &more_time(15, None), Some(true), t0());
+    desk.run_due(&api, Duration::from_millis(1100), t0());
+    desk.run_due(&api, Duration::from_millis(2100), t0());
+    assert_eq!(desk.status(Lang::En).last_ask.unwrap().code, "sent");
 }

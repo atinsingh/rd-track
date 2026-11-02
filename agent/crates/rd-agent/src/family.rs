@@ -16,13 +16,15 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rd_agent_core::api::{AccountType, ApiClient};
+use rd_agent_core::api::{AccountType, ApiClient, DeviceRequestV1};
 use rd_agent_core::clock::{Clock, SystemClock};
 use rd_agent_core::family_agent::{
     FamilyAgent, FamilyAgentConfig, FamilyAgentDeps, FileEnvelopeCache,
 };
+use rd_agent_core::family_requests::{AskOutcome, RequestStore};
 use rd_agent_core::family_rules::{FamilyRulesStore, FileFloor};
 use rd_agent_core::family_usage::{UsageConfig, UsageStore, UsageUploader};
+use rd_agent_core::i18n::Lang;
 use rd_agent_core::identity::DeviceIdentity;
 use rd_agent_core::platform::{secret_names, CredentialStore, ForegroundApp, HttpTransport};
 use rd_agent_core::policy::decode_b64;
@@ -129,6 +131,14 @@ pub fn open_with(
             None
         }
     };
+    // OK-125: an unreadable requests store means the child can't ask here; the rules apply.
+    let requests = match RequestStore::open(&paths.requests_store()) {
+        Ok(store) => Some(store),
+        Err(e) => {
+            log::error!("asking for more time is off: {e}");
+            None
+        }
+    };
     Ok(FamilyAgent::new(
         config,
         FamilyAgentDeps {
@@ -139,7 +149,7 @@ pub fn open_with(
             account_type: account_type(),
             seed: rand::random(),
             usage,
-            requests: None,
+            requests,
         },
     ))
 }
@@ -264,6 +274,55 @@ fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     f.write_all(bytes)?;
     drop(f);
     std::fs::rename(tmp, path)
+}
+
+/// Asks the parents now (OK-125): `rd-agent ask` and the tray, beside the running loop.
+pub fn ask(
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    identity: &DeviceIdentity,
+    credential: String,
+    req: &DeviceRequestV1,
+) -> Result<(AskOutcome, Lang), String> {
+    ask_with(
+        paths,
+        creds,
+        identity,
+        credential,
+        req,
+        Arc::new(http::UreqTransport::new()),
+    )
+}
+
+/// [`ask`] with a given transport. The child's language and the signed `allow_requests` come
+/// from what the loop last reported (`family-status.json`); without it, English and the
+/// server's answer.
+pub fn ask_with(
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    identity: &DeviceIdentity,
+    credential: String,
+    req: &DeviceRequestV1,
+    transport: Arc<dyn HttpTransport>,
+) -> Result<(AskOutcome, Lang), String> {
+    if !identity.is_family() {
+        return Err("this device is not a family device".into());
+    }
+    let signer = setup::load_signer(creds)?
+        .ok_or("the device key is missing; connect this computer again")?;
+    let api = ApiClient::new(&identity.server_url, transport)
+        .with_credential(credential)
+        .with_signer(Arc::new(signer));
+    let mut store = RequestStore::open(&paths.requests_store()).map_err(|e| e.to_string())?;
+    let last = load_status(paths);
+    let lang = last
+        .as_ref()
+        .and_then(|s| s["lang"].as_str())
+        .map_or(Lang::En, Lang::from_tag);
+    let allowed = last.as_ref().and_then(|s| s["requests_allowed"].as_bool());
+    let out =
+        rd_agent_core::family_requests::ask(&api, &mut store, req, allowed, chrono::Utc::now());
+    Ok((out, lang))
 }
 
 /// What the loop last reported (`family-status.json`), if it ran.

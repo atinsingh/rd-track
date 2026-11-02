@@ -3414,6 +3414,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "chrono-tz",
  "clap",
  "ctrlc",
  "ed25519-dalek",

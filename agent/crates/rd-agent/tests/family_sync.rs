@@ -24,6 +24,7 @@ use rd_agent_core::policy::PinnedKey;
 use serde_json::{json, Value};
 
 const DEVICE: &str = "6f1c2c1e-0000-4000-8000-000000000001";
+const REQUEST: &str = "11111111-2222-4333-8444-555555555555";
 
 fn server_key() -> SigningKey {
     SigningKey::from_bytes(&[7; 32])
@@ -37,6 +38,17 @@ struct State {
     fetches: usize,
     unsigned: usize,
     heartbeats: Vec<Value>,
+    /// OK-125: the signed bonus for the child's today.
+    bonus: u32,
+    /// What `GET /v1/device/requests` lists, and its ETag.
+    requests: Vec<Value>,
+    etag: String,
+    /// The bodies of `POST /v1/device/requests`.
+    posts: Vec<Value>,
+    /// The `If-None-Match` of each `GET /v1/device/requests`.
+    if_none_match: Vec<Option<String>>,
+    /// Wake the held long-poll with `{inbox: true}`.
+    inbox: bool,
 }
 
 struct Stub {
@@ -55,7 +67,15 @@ impl Stub {
     }
 }
 
-fn document(revision: i64) -> Value {
+/// The child's today in Toronto (the signed bonus's `local_date`).
+fn today() -> String {
+    chrono::Utc::now()
+        .with_timezone(&chrono_tz::America::Toronto)
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
+fn document(revision: i64, bonus: u32) -> Value {
     let now = chrono::Utc::now();
     let ts =
         |t: chrono::DateTime<chrono::Utc>| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
@@ -75,7 +95,7 @@ fn document(revision: i64) -> Value {
         "protected_domains": [], "protected_apps": [], "category_map_version": 1, "signed_lists": {},
         "resolver": {"endpoint_id": "family-default"},
         "child": {"tier": "detail", "language": "en-CA", "timezone": "America/Toronto", "adults": [{"name": "Ana"}]},
-        "facts": {"budget": {}}, "bonus": {"local_date": "2026-11-02", "minutes": 0},
+        "facts": {"budget": {}}, "bonus": {"local_date": today(), "minutes": bonus},
         "removal_protection": "on", "removal_secret_version": 1
     });
     let bytes = serde_json::to_vec(&payload).unwrap();
@@ -84,17 +104,26 @@ fn document(revision: i64) -> Value {
 }
 
 fn reply(s: &mut TcpStream, status: u16, body: Option<Value>) {
+    reply_with(s, status, body, &[]);
+}
+
+fn reply_with(s: &mut TcpStream, status: u16, body: Option<Value>, headers: &[(&str, &str)]) {
     let body = body
         .map(|b| serde_json::to_vec(&b).unwrap())
         .unwrap_or_default();
+    let extra: String = headers
+        .iter()
+        .map(|(k, v)| format!("{k}: {v}\r\n"))
+        .collect();
     let reason = match status {
         200 => "OK",
+        201 => "Created",
         304 => "Not Modified",
         401 => "Unauthorized",
         _ => "Error",
     };
     let head = format!(
-        "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n{extra}connection: close\r\n\r\n",
         body.len()
     );
     let _ = s.write_all(head.as_bytes());
@@ -168,7 +197,7 @@ fn handle(mut s: TcpStream, state: Arc<(Mutex<State>, Condvar)>, device_key: Ver
     if path.starts_with("/v1/device/family-rules") {
         let mut st = m.lock().unwrap();
         st.fetches += 1;
-        let doc = document(st.revision);
+        let doc = document(st.revision, st.bonus);
         drop(st);
         reply(&mut s, 200, Some(doc));
     } else if let Some(q) = path.strip_prefix("/v1/device/sync?revision=") {
@@ -176,10 +205,12 @@ fn handle(mut s: TcpStream, state: Arc<(Mutex<State>, Condvar)>, device_key: Ver
         let st = m.lock().unwrap();
         let (st, _) = cv
             .wait_timeout_while(st, Duration::from_secs(3), |st| {
-                st.revision <= from && !st.revoked && !st.offline
+                st.revision <= from && !st.revoked && !st.offline && !st.inbox
             })
             .unwrap();
         let (rev, revoked) = (st.revision, st.revoked);
+        let mut st = st;
+        let inbox = std::mem::take(&mut st.inbox);
         drop(st);
         if revoked {
             reply(
@@ -187,11 +218,11 @@ fn handle(mut s: TcpStream, state: Arc<(Mutex<State>, Condvar)>, device_key: Ver
                 401,
                 Some(json!({"error": {"code": "device_revoked"}})),
             )
-        } else if rev > from {
+        } else if rev > from || inbox {
             reply(
                 &mut s,
                 200,
-                Some(json!({"policy_revision": rev, "inbox": false})),
+                Some(json!({"policy_revision": rev, "inbox": inbox})),
             )
         } else {
             reply(&mut s, 304, None)
@@ -209,6 +240,37 @@ fn handle(mut s: TcpStream, state: Arc<(Mutex<State>, Condvar)>, device_key: Ver
                 json!({"server_time": chrono::Utc::now().to_rfc3339(), "policy_revision": rev, "credential_status": "active"}),
             ),
         );
+    } else if path == "/v1/device/requests" && method == "POST" {
+        let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        m.lock().unwrap().posts.push(v);
+        let now = chrono::Utc::now();
+        reply(
+            &mut s,
+            201,
+            Some(
+                json!({"id": REQUEST, "kind": "more_time", "status": "open", "minutes": 15,
+                "created_at": now.to_rfc3339(), "expires_at": (now + chrono::TimeDelta::hours(1)).to_rfc3339()}),
+            ),
+        );
+    } else if path == "/v1/device/requests" {
+        let inm = headers
+            .iter()
+            .find(|(k, _)| k == "if-none-match")
+            .map(|(_, v)| v.clone());
+        let mut st = m.lock().unwrap();
+        st.if_none_match.push(inm.clone());
+        let (items, etag) = (st.requests.clone(), st.etag.clone());
+        drop(st);
+        if inm.as_deref() == Some(etag.as_str()) {
+            reply_with(&mut s, 304, None, &[("etag", &etag)]);
+        } else {
+            reply_with(
+                &mut s,
+                200,
+                Some(json!({"items": items})),
+                &[("etag", &etag)],
+            );
+        }
     } else {
         reply(&mut s, 404, Some(json!({"error": {"code": "not_found"}})));
     }
@@ -412,4 +474,117 @@ fn ac3_device_revoked_stops_the_loop_with_the_message() {
     assert_eq!(st["applied_policy_revision"], 41);
     assert_eq!(st["protection"], "on");
     assert!(agent.rules_in_force().is_some());
+}
+
+/// OK-125 over real HTTP: `rd-agent ask` (another process's call) posts `device-request.v1`;
+/// the parent's answer wakes the held long-poll; the loop reads the list with the ETag and the
+/// signed bonus grows the day's budget; offline, the request waits on disk and goes on reconnect.
+#[test]
+fn ok125_ask_then_the_answer_and_the_signed_bonus_arrive_after_the_wake() {
+    use rd_agent_core::family_requests::{more_time, AskOutcome};
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, creds, identity, vk) = device(dir.path(), "http://placeholder");
+    let stub = start_stub(vk);
+    let identity = DeviceIdentity {
+        server_url: stub.url.clone(),
+        ..identity
+    };
+    config::save_identity(&paths.identity(), &identity).unwrap();
+    stub.set(|s| s.etag = "\"e1\"".into());
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let creds: Arc<dyn CredentialStore> = Arc::new(creds);
+    let runner = {
+        let (paths, stop, creds, identity) =
+            (paths.clone(), stop.clone(), creds.clone(), identity.clone());
+        std::thread::spawn(move || {
+            let mut agent = family::open(&paths, creds.as_ref(), &identity, "cred".into()).unwrap();
+            family::run(&mut agent, &paths, &stop, &FamilyRun::default())
+        })
+    };
+    wait_for("revision 41", Duration::from_secs(10), || {
+        status(&paths)["applied_policy_revision"] == 41
+    });
+    let budget0 = status(&paths)["budget"]["effective_budget"].clone();
+    assert_eq!(status(&paths)["budget"]["bonus_minutes"], 0);
+
+    // Maya asks (a one-off `rd-agent ask`, beside the running loop).
+    let (out, lang) = family::ask(
+        &paths,
+        creds.as_ref(),
+        &identity,
+        "cred".into(),
+        &more_time(15, Some("Finishing my build")),
+    )
+    .unwrap();
+    assert!(matches!(out, AskOutcome::Sent(_)), "{out:?}");
+    assert_eq!(out.message(lang), "Asked. Your parent will see it now.");
+    assert_eq!(
+        stub.get(|s| s.posts.clone()),
+        vec![
+            json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "Finishing my build"})
+        ]
+    );
+
+    // Ana says yes: the answer bumps the revision with the bonus and wakes the child's inbox.
+    std::thread::sleep(Duration::from_millis(300));
+    let item = json!({"id": REQUEST, "child_id": "00000000-0000-4000-8000-0000000000bb",
+        "kind": "more_time", "minutes": 15, "status": "approved", "note": "Finishing my build",
+        "created_at": chrono::Utc::now().to_rfc3339(), "expires_at": (chrono::Utc::now() + chrono::TimeDelta::hours(1)).to_rfc3339(),
+        "answer": {"decision": "approve", "minutes": 15}, "answered_by_name": "Ana",
+        "answered_at": chrono::Utc::now().to_rfc3339()});
+    stub.set(|s| {
+        s.requests = vec![item];
+        s.etag = "\"e2\"".into();
+        s.bonus = 15;
+        s.revision = 42;
+        s.inbox = true;
+    });
+    let took = wait_for("the answer and the bonus", Duration::from_secs(5), || {
+        let st = status(&paths);
+        st["requests"]["latest"]["status"] == "approved" && st["budget"]["bonus_minutes"] == 15
+    });
+    assert!(took < Duration::from_secs(5));
+    let st = status(&paths);
+    assert_eq!(st["requests"]["message"], "Your parent said yes: +15 min");
+    assert_eq!(st["requests"]["latest"]["detail"], "+15 min from Ana");
+    if let Some(b0) = budget0.as_u64() {
+        assert_eq!(st["budget"]["effective_budget"], b0 + 15);
+    }
+    // The reads sent the ETag back once they had one.
+    let inm = stub.get(|s| s.if_none_match.clone());
+    assert_eq!(inm[0], None);
+    assert!(
+        inm.iter().any(|v| v.as_deref() == Some("\"e1\"")),
+        "{inm:?}"
+    );
+
+    // Offline: the next ask waits on disk and goes when the server is back.
+    stub.set(|s| s.offline = true);
+    let (out, _) = family::ask(
+        &paths,
+        creds.as_ref(),
+        &identity,
+        "cred".into(),
+        &more_time(30, None),
+    )
+    .unwrap();
+    assert_eq!(out, AskOutcome::Queued);
+    wait_for(
+        "the queued request in the status",
+        Duration::from_secs(5),
+        || status(&paths)["requests"]["pending"] == 1,
+    );
+    stub.set(|s| s.offline = false);
+    wait_for("the queued request sent", Duration::from_secs(60), || {
+        stub.get(|s| s.posts.len()) == 2
+    });
+    assert_eq!(stub.get(|s| s.posts[1]["minutes"].clone()), 30);
+    wait_for("the queue empty", Duration::from_secs(5), || {
+        status(&paths)["requests"]["pending"] == 0
+    });
+
+    stop.store(true, Ordering::Relaxed);
+    assert_eq!(runner.join().unwrap(), FamilyExit::Stopped);
+    assert_eq!(stub.get(|s| s.unsigned), 0, "every call was signed");
 }

@@ -527,7 +527,8 @@ fn ac4_the_family_loop_never_calls_a_track_route() {
             r.url.contains("/v1/device/family-rules")
                 || r.url.contains("/v1/device/sync")
                 || r.url.contains("/v1/device/heartbeat")
-                || r.url.contains("/v1/device/usage"),
+                || r.url.contains("/v1/device/usage")
+                || r.url.contains("/v1/device/requests"),
             "unexpected {}",
             r.url
         );
@@ -987,16 +988,17 @@ fn ok125_ac1_ac3_asking_offline_queues_then_sends_on_reconnect() {
     );
     assert_eq!(h.agent.status().requests.unwrap().pending, 1);
     h.run_for(Duration::from_secs(30), Duration::from_secs(1));
+    // While offline the queue backs off: at most a couple of tries in 30 s.
+    let offline_calls = h.t.requests().len();
     h.server().offline = false;
     h.run_for(Duration::from_secs(90), Duration::from_secs(1));
-    let posts: Vec<Value> =
-        h.t.requests()
-            .iter()
-            .filter(|r| {
-                r.url.ends_with("/v1/device/requests") && r.method == crate::platform::Method::Post
-            })
-            .map(|r| serde_json::from_slice(r.body.as_deref().unwrap()).unwrap())
-            .collect();
+    let posts: Vec<Value> = h.t.requests()[offline_calls..]
+        .iter()
+        .filter(|r| {
+            r.url.ends_with("/v1/device/requests") && r.method == crate::platform::Method::Post
+        })
+        .map(|r| serde_json::from_slice(r.body.as_deref().unwrap()).unwrap())
+        .collect();
     assert_eq!(posts.len(), 1, "sent once, on reconnect");
     assert_eq!(posts[0]["note"], "Finishing my build");
     let r = h.agent.status().requests.unwrap();

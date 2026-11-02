@@ -232,6 +232,7 @@ pub struct FamilyAgent {
     last_error: Option<String>,
     usage: Option<UsageUploader>,
     category_map: CategoryMap,
+    requests: Option<RequestDesk>,
 }
 
 impl std::fmt::Debug for FamilyAgent {
@@ -294,6 +295,7 @@ impl FamilyAgent {
             last_error: None,
             usage: deps.usage,
             category_map: CategoryMap::default(),
+            requests: deps.requests.map(|s| RequestDesk::new(s, now)),
             clock: deps.clock,
         };
         agent.child_day = agent.child_local_date();
@@ -400,9 +402,9 @@ impl FamilyAgent {
                 .then(|| self.lang().messages().family_disconnected.to_owned()),
             usage: self.usage.as_ref().map(UsageUploader::status),
             lang: self.lang(),
-            requests_allowed: None,
-            budget: None,
-            requests: None,
+            requests_allowed: self.rules_in_force().map(|r| r.allow_requests),
+            budget: self.budget(),
+            requests: self.requests.as_ref().map(|d| d.status(self.lang())),
         }
     }
 
@@ -410,7 +412,50 @@ impl FamilyAgent {
 
     /// Asks the parents now (more time, or a site): see [`crate::family_requests::ask`].
     pub fn ask(&mut self, req: crate::api::DeviceRequestV1) -> AskOutcome {
-        todo!("{req:?}")
+        if self.disconnected {
+            return AskOutcome::Revoked;
+        }
+        let allowed = self.rules_in_force().map(|r| r.allow_requests);
+        let now = self.clock.wall();
+        let Some(desk) = self.requests.as_mut() else {
+            return AskOutcome::Failed("no_store".into());
+        };
+        let out = desk.ask(&self.api, &req, allowed, now);
+        match out {
+            AskOutcome::Revoked => self.on_revoked(),
+            AskOutcome::Queued => {}
+            _ => self.set_online(true),
+        }
+        out
+    }
+
+    /// Today's time from the signed rules and bonus only (FR-22, FR-36): `None` before a
+    /// document. A parent's yes in the request list adds nothing until the signed bonus comes.
+    pub fn budget(&self) -> Option<BudgetStatus> {
+        let rules = self.rules_in_force()?;
+        let date = self.child_local_date()?;
+        let used = self.usage.as_ref().and_then(|u| u.used_minutes(date));
+        Some(crate::family_requests::budget_for(
+            rules,
+            self.current_document(),
+            date,
+            used,
+        ))
+    }
+
+    /// Sends queued requests and reads the answers when due.
+    fn requests_due(&mut self) {
+        let mono = self.clock.monotonic();
+        let now = self.clock.wall();
+        let Some(desk) = self.requests.as_mut() else {
+            return;
+        };
+        let report = desk.run_due(&self.api, mono, now);
+        if report.revoked {
+            self.on_revoked();
+        } else if let Some(reached) = report.reached {
+            self.set_online(reached);
+        }
     }
 
     // ----- usage (OK-117) -------------------------------------------------------------------
@@ -537,6 +582,9 @@ impl FamilyAgent {
         if !self.disconnected {
             self.usage_due();
         }
+        if !self.disconnected {
+            self.requests_due();
+        }
     }
 
     /// A long-poll to run now (possibly on another thread): a client and the revision to ask
@@ -557,6 +605,9 @@ impl FamilyAgent {
                 if let Some(a) = answer {
                     if a.inbox {
                         log::debug!("the child's inbox has news");
+                        if let Some(d) = self.requests.as_mut() {
+                            d.wake();
+                        }
                     }
                     if a.policy_revision > self.applied_revision() {
                         log::info!("rules changed to revision {}; fetching", a.policy_revision);
@@ -612,6 +663,11 @@ impl FamilyAgent {
                 if self.applied_revision() != before {
                     self.next_heartbeat = mono;
                     self.state_change = true;
+                    // An answer bumps the revision with the bonus (OK-123): read it too, in
+                    // case its inbox wake was missed.
+                    if let Some(d) = self.requests.as_mut() {
+                        d.wake();
+                    }
                 }
                 self.fetch_failures = 0;
                 self.last_error = None;
@@ -785,6 +841,9 @@ impl FamilyAgent {
                 let mono = self.clock.monotonic();
                 if let Some(u) = self.usage.as_mut() {
                     u.reconnected(mono);
+                }
+                if let Some(d) = self.requests.as_mut() {
+                    d.reconnected(mono);
                 }
             }
         }

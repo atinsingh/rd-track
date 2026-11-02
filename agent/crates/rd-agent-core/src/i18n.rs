@@ -259,6 +259,7 @@ messages! {
     answer_from: "+{minutes} min from {name}" => "+{minutes} min de {name}",
     answer_not_now: "Not now" => "Pas maintenant",
     answer_expired: "Your parent didn't answer in time." => "Ton parent n’a pas répondu à temps.",
+    menu_ask_more: "Ask for {minutes} more minutes" => "Demander {minutes} minutes de plus",
 }
 
 #[cfg(test)]

@@ -83,6 +83,10 @@ impl Paths {
     pub fn usage_store(&self) -> PathBuf {
         self.root.join("usage.sqlite")
     }
+    /// Family mode: requests waiting to be sent, the last ask and the last answers (OK-125).
+    pub fn requests_store(&self) -> PathBuf {
+        self.root.join("requests.sqlite")
+    }
     /// Family mode: what the sync loop last reported, for `rd-agent status`.
     pub fn family_status(&self) -> PathBuf {
         self.root.join("family-status.json")

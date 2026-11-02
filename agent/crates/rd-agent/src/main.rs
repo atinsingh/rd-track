@@ -7,6 +7,8 @@
 //! rd-agent run --project <id>            # native collectors (Windows, macOS)
 //! rd-agent run --project <id> --simulate # simulated platform (any OS, CI)
 //! rd-agent status
+//! rd-agent ask --minutes 15 --note "Finishing my build"   # family device: ask for more time
+//! rd-agent ask --site scratch.mit.edu                     # … or to unblock a site
 //! rd-agent chrome-extension://<id>/     # started by a browser: the extension's native host
 //! ```
 
@@ -98,6 +100,22 @@ enum Cmd {
         #[arg(long)]
         stdin_control: bool,
     },
+    /// Family device: ask your parent for more time today (or to unblock a site). Sent now,
+    /// or kept and sent when the computer is back online; the answer shows in `status`.
+    Ask {
+        /// 15, 30 or 60 more minutes today.
+        #[arg(long, value_parser = ["15", "30", "60"], required_unless_present = "site", conflicts_with = "site")]
+        minutes: Option<String>,
+        /// A site to unblock (its domain, e.g. scratch.mit.edu).
+        #[arg(long)]
+        site: Option<String>,
+        /// A note for your parent (at most 140 characters).
+        #[arg(long)]
+        note: Option<String>,
+        /// Print JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Show enrollment, session and outbox status.
     Status {
         /// Print JSON.
@@ -160,6 +178,12 @@ fn main() -> ExitCode {
                 stdin_control,
             },
         ),
+        Cmd::Ask {
+            minutes,
+            site,
+            note,
+            json,
+        } => ask(&paths, minutes, site, note, json),
         Cmd::Status { json } => status(&paths, json),
     };
     match result {
@@ -459,6 +483,85 @@ fn spawn_stdin_control(handle: AgentHandle) {
     });
 }
 
+/// `rd-agent ask` (OK-125): one request now, beside the running family loop. Exit 0 when sent
+/// or kept for later, 2 when the server (or the signed rules) said no, 3 when this device is no
+/// longer connected, 1 on any other failure.
+fn ask(
+    paths: &Paths,
+    minutes: Option<String>,
+    site: Option<String>,
+    note: Option<String>,
+    json: bool,
+) -> Result<ExitCode, String> {
+    use rd_agent_core::family_requests::{more_time, unblock_site, AskOutcome};
+    let creds = credential_store(paths);
+    let (identity, credential) = setup::load_for_run(paths, creds.as_ref())?;
+    let req = match (minutes, site) {
+        (Some(m), _) => more_time(
+            m.parse().map_err(|_| "--minutes is 15, 30 or 60")?,
+            note.as_deref(),
+        ),
+        (None, Some(site)) => unblock_site(&site, note.as_deref()),
+        (None, None) => return Err("pass --minutes 15|30|60 or --site <domain>".into()),
+    };
+    let (out, lang) = family::ask(paths, creds.as_ref(), &identity, credential, &req)?;
+    let message = out.message(lang);
+    if json {
+        let v = serde_json::json!({
+            "code": out.code(),
+            "message": message,
+            "request_id": match &out { AskOutcome::Sent(c) => Some(c.id.to_string()), _ => None },
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("{message}");
+    }
+    Ok(match out {
+        AskOutcome::Sent(_) | AskOutcome::Queued => ExitCode::SUCCESS,
+        AskOutcome::Revoked => ExitCode::from(3),
+        AskOutcome::Failed(_) => ExitCode::from(1),
+        _ => ExitCode::from(2),
+    })
+}
+
+/// The family lines of `rd-agent status`: today's time from the signed rules and bonus, and the
+/// latest request ("Your parent said yes: +15 min · +15 min from Ana").
+fn print_family_requests(f: &serde_json::Value) {
+    let b = &f["budget"];
+    if b.is_object() {
+        let mins = |v: &serde_json::Value| {
+            v.as_u64()
+                .map_or("no limit".to_owned(), |m| format!("{m} min"))
+        };
+        let mut line = format!("Today:          {}", mins(&b["daily_minutes"]));
+        if b["bonus_minutes"].as_u64().unwrap_or(0) > 0 {
+            line.push_str(&format!(
+                " + {} min bonus = {}",
+                b["bonus_minutes"],
+                mins(&b["effective_budget"])
+            ));
+        }
+        if let Some(left) = b["time_left_minutes"].as_u64() {
+            line.push_str(&format!(" · {left} min left"));
+        }
+        println!("{line}");
+    }
+    let r = &f["requests"];
+    if let Some(msg) = r["message"].as_str() {
+        let detail = r["latest"]["detail"]
+            .as_str()
+            .map(|d| format!(" · {d}"))
+            .unwrap_or_default();
+        println!("Requests:       {msg}{detail}");
+    }
+    if let Some(n) = r["pending"].as_u64().filter(|n| *n > 0) {
+        println!("                {n} waiting to be sent");
+    }
+}
+
 fn status(paths: &Paths, json: bool) -> Result<ExitCode, String> {
     let identity = config::load_identity(&paths.identity())?;
     let creds = credential_store(paths);
@@ -513,6 +616,7 @@ fn status(paths: &Paths, json: bool) -> Result<ExitCode, String> {
                 "offline"
             })
         );
+        print_family_requests(&f);
     }
     match &identity {
         None => println!("Enrollment:     not enrolled"),

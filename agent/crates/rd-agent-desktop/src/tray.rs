@@ -2,12 +2,12 @@
 //! on macOS a title with the elapsed time), left click toggles the popover, right
 //! click (or any click on Linux) opens the menu.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rd_agent_core::events::StopReason;
-use rd_agent_core::i18n::Lang;
+use rd_agent_core::i18n::{fill, Lang};
 use rd_agent_core::runtime::Command;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -23,6 +23,9 @@ const TRAY_ID: &str = "openkin";
 /// tray icon while the popover is open first blurs it; without this the same click
 /// would immediately show it again.
 static LAST_BLUR_HIDE_MS: AtomicU64 = AtomicU64::new(0);
+
+/// A family device: the menu is the child's minimal one (OK-125), not Track's.
+static FAMILY_MENU: AtomicBool = AtomicBool::new(false);
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -48,12 +51,41 @@ fn icon(state: TrayState) -> Option<Image<'static>> {
 /// The tray menu in `lang`.
 fn menu(app: &AppHandle, lang: Lang) -> tauri::Result<Menu<tauri::Wry>> {
     let m = lang.messages();
+    if FAMILY_MENU.load(Ordering::Relaxed) {
+        // The minimal "Ask for more time" of OK-125 AC1; the child's home is E2 (OK-202).
+        let ask = |n: &str| {
+            MenuItem::with_id(
+                app,
+                format!("ask{n}"),
+                fill(m.menu_ask_more, &[("minutes", n)]),
+                true,
+                None::<&str>,
+            )
+        };
+        let (a15, a30, a60) = (ask("15")?, ask("30")?, ask("60")?);
+        let open = MenuItem::with_id(app, "open", m.menu_open, true, None::<&str>)?;
+        let sep = PredefinedMenuItem::separator(app)?;
+        return Menu::with_items(app, &[&a15, &a30, &a60, &sep, &open]);
+    }
     let open = MenuItem::with_id(app, "open", m.menu_open, true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", m.menu_pause, true, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop", m.menu_stop, true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", m.menu_quit, true, None::<&str>)?;
     Menu::with_items(app, &[&open, &pause, &stop, &sep, &quit])
+}
+
+/// A family device (OK-125): the menu offers "Ask for 15, 30 or 60 more minutes".
+pub fn use_family_menu(app: &AppHandle, lang: Lang) {
+    FAMILY_MENU.store(true, Ordering::Relaxed);
+    relabel(app, lang);
+}
+
+/// Shows `text` as the tray's tooltip (the answer to an ask, until the next update).
+pub fn say(app: &AppHandle, text: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(text));
+    }
 }
 
 /// Rewrites the tray menu after the language changed.
@@ -87,6 +119,16 @@ pub fn create(app: &AppHandle, lang: Lang) -> tauri::Result<()> {
                     .send(Command::Stop(StopReason::User));
             }
             "quit" => crate::quit(app.clone()),
+            id if id.starts_with("ask") => {
+                let Ok(minutes) = id["ask".len()..].parse::<u32>() else {
+                    return;
+                };
+                let (app, ctl) = (app.clone(), app.state::<Arc<Controller>>().inner().clone());
+                // The call may wait on the network: never on the menu's thread.
+                let _ = std::thread::Builder::new()
+                    .name("rd-agent-ask".into())
+                    .spawn(move || say(&app, &ctl.ask_more_time(minutes)));
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
