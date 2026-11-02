@@ -153,7 +153,7 @@ describe('a refused answer (AC3, AC5, AC7; DoD 8)', () => {
     expect(outcomeOfError(e)).toEqual({ kind: 'other', name: 'Marc', answer: '+30 min' });
   });
   it('410 request_expired → expired', () => {
-    expect(outcomeOfError(new ApiError(410, 'request_expired', 'This request expired before you answered.', null))).toEqual({ kind: 'expired' });
+    expect(outcomeOfError(new ApiError(410, 'request_expired', 'This request expired before you answered.', null))).toEqual({ kind: 'expired', late: true });
   });
   it('a network failure or a 5xx changes nothing (null: the buttons stay)', () => {
     expect(outcomeOfError(new ApiError(0, 'network_error', 'Failed to fetch', null))).toBeNull();

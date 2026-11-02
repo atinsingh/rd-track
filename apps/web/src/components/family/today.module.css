@@ -321,15 +321,3 @@
   font-size: 17px;
   cursor: pointer;
 }
-
-/* Requests and alerts, until OK-124 */
-.requestRow {
-  display: flex;
-  flex-direction: column;
-  min-height: var(--row-min);
-  padding: 11px 16px;
-  justify-content: center;
-}
-.requestRow[aria-current='true'] {
-  background: var(--tint-soft);
-}

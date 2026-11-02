@@ -4,6 +4,10 @@ import type {
   ChildTodayDTO,
   TodayDTO,
   ChildTransparencyDTO,
+  FamilyRequestsQuery,
+  RequestAnswer,
+  RequestDTO,
+  RequestList,
   FamilyRulesDTO,
   FamilyDevicesResponse,
   RemovalApprovalResponse,
@@ -553,6 +557,13 @@ export const rd = {
         devices: c.devices_line.map((d) => ({ id: d.device_id, name: d.name, os: d.os, last_seen_at: d.last_seen_at, online: d.online })),
       };
     },
+    /** The children's requests, newest first (OK-122/OK-123; the Requests screen, OK-124). */
+    requests: (query: FamilyRequestsQuery = {}, signal?: AbortSignal) => get<RequestList>('/v1/family/requests', { query: { ...query }, signal }),
+    /**
+     * Answer a request (FR-36): the first parent's answer wins. 409 `already_answered` (details:
+     * who answered and what) and 410 `request_expired` are the refusals the screen shows.
+     */
+    answerRequest: (id: string, body: RequestAnswer) => post<RequestDTO>(`/v1/family/requests/${enc(id)}/answer`, body),
     transparency: (id: string, signal?: AbortSignal) => get<ChildTransparencyDTO>(`/v1/family/children/${enc(id)}/transparency`, { signal }),
     /** Removal protection (OK-164): each child's devices and their protection. */
     devices: (signal?: AbortSignal) => get<FamilyDevicesResponse>('/v1/family/devices', { signal }),
