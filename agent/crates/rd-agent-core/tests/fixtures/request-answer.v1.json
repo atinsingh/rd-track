@@ -1,0 +1,49 @@
+{
+  "note": "OK-123 a parent's answer: the body of POST /v1/family/requests/:id/answer (architecture §5.2, §6.4; FR-36), consumed by the web Requests screen (OK-124). `valid` bodies parse with the zod schema `requestAnswer` (packages/contracts/src/requests.ts); the server then checks them against the request's kind: an `approve` of `more_time` needs `minutes` (15, 30 or 60: the parent's choice, not necessarily what was asked), an `approve` of `unblock_site` takes no minutes, and a `not_now` never does — a mismatch is 400 `validation_failed` at `minutes`. `invalid` bodies answer 400 `validation_failed` at `path`. `response` is a 200 (a RequestDTO, the same shape as the device read, device-request-list.v1.json). `already_answered` is the 409 when another parent answered first: `details` names who and what, `answer` already in the reader's language. `expired` is the 410. 'Talk about it' (`talk`, FR-35b) joins the decisions later, additively. Read by packages/contracts/test/requests.test.ts and apps/api/test/request-answers.test.ts.",
+  "valid": [
+    { "name": "+15 min with a note", "kind": "more_time", "body": { "decision": "approve", "minutes": 15, "note": "Then dinner!" } },
+    { "name": "+30 min", "kind": "more_time", "body": { "decision": "approve", "minutes": 30 } },
+    { "name": "+60 min", "kind": "more_time", "body": { "decision": "approve", "minutes": 60 } },
+    { "name": "not now, with a note", "kind": "more_time", "body": { "decision": "not_now", "note": "Homework first." } },
+    { "name": "allow a site", "kind": "unblock_site", "body": { "decision": "approve" } },
+    { "name": "not now for a site, no note", "kind": "unblock_site", "body": { "decision": "not_now" } }
+  ],
+  "invalid": [
+    { "name": "no decision", "path": "decision", "body": { "minutes": 15 } },
+    { "name": "an unknown decision", "path": "decision", "body": { "decision": "maybe" } },
+    { "name": "minutes not in the set", "path": "minutes", "body": { "decision": "approve", "minutes": 20 } },
+    { "name": "minutes with not now", "path": "minutes", "body": { "decision": "not_now", "minutes": 15 } },
+    { "name": "a note over 140 characters", "path": "note", "body": { "decision": "not_now", "note": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
+    { "name": "a control character in the note", "path": "note", "body": { "decision": "not_now", "note": "line one\nline two" } },
+    { "name": "an unknown field", "path": "child_id", "body": { "decision": "approve", "minutes": 15, "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1" } }
+  ],
+  "kind_mismatch": [
+    { "name": "approve more time without minutes", "kind": "more_time", "path": "minutes", "body": { "decision": "approve" } },
+    { "name": "approve a site with minutes", "kind": "unblock_site", "path": "minutes", "body": { "decision": "approve", "minutes": 15 } }
+  ],
+  "response": {
+    "id": "6f1c2c1e-0000-4000-8000-0000000000a3",
+    "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1",
+    "kind": "more_time",
+    "minutes": 15,
+    "note": "Finishing my build",
+    "status": "approved",
+    "created_at": "2026-10-26T13:00:00.000Z",
+    "expires_at": "2026-10-27T04:00:00.000Z",
+    "answer": { "decision": "approve", "minutes": 15 },
+    "note_from_parent": "Then dinner!",
+    "answered_by_name": "Ana",
+    "answered_at": "2026-10-26T13:02:00.000Z"
+  },
+  "already_answered": {
+    "error": {
+      "code": "already_answered",
+      "message": "Ana already answered: +15 min",
+      "request_id": "req-1",
+      "details": { "answered_by_name": "Ana", "answer": "+15 min", "decision": "approve", "minutes": 15, "answered_at": "2026-10-26T13:02:00.000Z" }
+    }
+  },
+  "expired": {
+    "error": { "code": "request_expired", "message": "This request expired before you answered.", "request_id": "req-2" }
+  }
+}
