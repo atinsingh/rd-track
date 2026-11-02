@@ -24,6 +24,7 @@ const dev = (over: Partial<FamilyDeviceDTO> = {}): FamilyDeviceDTO => ({
   os: 'macos',
   removal_protection: 'on',
   protection: 'protected',
+  effective: 'on',
   turned_off_at: null,
   parent_code: true,
   removal_allowed_until: null,

@@ -174,8 +174,16 @@ function currentLocation(): string {
   return window.location.pathname + window.location.search;
 }
 
+/**
+ * Set while the parent signs out (FLAKE-1; OK-149): the session is ending on purpose, so a 401
+ * from a request the page already had in flight is expected and must not start a second
+ * navigation (`/login?next=…`) racing the sign-out's own. Never cleared: the page is left.
+ */
+let signingOut = false;
+
 function redirectForAuth(code: string): void {
   if (typeof window === 'undefined') return;
+  if (signingOut) return;
   const here = currentLocation();
   if (here.startsWith('/login')) return;
   const next = encodeURIComponent(here);
@@ -184,6 +192,21 @@ function redirectForAuth(code: string): void {
   if (code === 'unauthenticated') window.location.assign(`/login?next=${next}`);
   else if (code === 'mfa_required') window.location.assign(`/login/mfa?next=${next}`);
   /* eslint-enable @next/next/no-location-assign-relative-destination */
+}
+
+/**
+ * Sign out (FLAKE-1): set the "signing out" flag first, so no in-flight 401 redirects, end the
+ * session, then navigate to /login — the one navigation, even when the logout call fails. A
+ * full navigation drops every bit of the old session's state.
+ */
+export async function signOutAndLeave(): Promise<void> {
+  signingOut = true;
+  try {
+    await rd.auth.logout();
+  } finally {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('/login');
+  }
 }
 
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
@@ -725,6 +748,10 @@ export function describeError(e: ApiError): string {
       return t('error.inactive');
     case 'network_error':
       return t('error.network');
+    case 'consent_required':
+      // DEF-UAT-2G-02: the protection switch refused while consent isn't confirmed.
+      if ((e.details as { message_key?: string } | undefined)?.message_key === 'error.removal_protection_consent_required') return t('rp.locked');
+      return e.message || t('error.generic');
     default:
       return e.message || t('error.generic');
   }

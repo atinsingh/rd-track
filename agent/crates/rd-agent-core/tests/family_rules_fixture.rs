@@ -21,6 +21,15 @@ struct Fixture {
     envelope: SignedEnvelope,
 }
 
+/// Trusted time reading `t` (CC-5: `apply` checks `not_after` on trusted time only).
+fn trusted(t: DateTime<Utc>) -> rd_agent_core::removal::TrustedNow {
+    rd_agent_core::removal::TrustedClock::restore(
+        rd_agent_core::removal::TrustedTime { high: t },
+        std::time::Duration::ZERO,
+    )
+    .trusted_now(std::time::Duration::ZERO)
+}
+
 fn load(path: &Path) -> Fixture {
     let raw = std::fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
@@ -36,7 +45,7 @@ fn check(f: &Fixture) {
         Box::new(MemoryFloor::default()),
     );
     let doc = store
-        .apply(&f.envelope, now)
+        .apply(&f.envelope, trusted(now))
         .expect("the CI-signed document verifies")
         .clone();
     assert_eq!(doc.doc_type, "family-rules");
@@ -71,7 +80,7 @@ fn check(f: &Fixture) {
         );
         assert_eq!(
             fresh
-                .apply(&forged, now)
+                .apply(&forged, trusted(now))
                 .expect_err("a changed byte is refused"),
             FamilyRulesError::InvalidSignature,
             "byte {i} changed"
@@ -112,7 +121,7 @@ fn a_removed_childs_device_verifies_the_signed_lifecycle_only_ended_and_protecti
         Box::new(MemoryFloor::default()),
     );
     let doc = store
-        .apply(&ended.envelope, now)
+        .apply(&ended.envelope, trusted(now))
         .expect("the CI-signed lifecycle-only document verifies")
         .clone();
     assert!(doc.is_lifecycle_only());

@@ -1,8 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  REMOVAL_CODE_NEXT_WITHIN_S,
+  REMOVAL_CODE_EDGE_S,
   REMOVAL_CODE_STEP_S,
   REMOVAL_WINDOW_MS,
+  effectiveProtection,
+  showsNextCode,
+  type DeviceProtectionReport,
   STEP_UP_MAX_AGE_MS,
   type DeviceEventsRequest,
   type FamilyDevicesResponse,
@@ -18,7 +21,9 @@ import { forEachOrganization } from '../../jobs/system-jobs';
 import { decryptSecret, encryptSecret, removalCode, removalCounter } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { audit, type AuditEntry } from '../audit/service';
-import { consentRefusal, consentStatus } from '../consent';
+import { consentStatus } from '../consent';
+import { readerLang } from './service';
+import { dbNow, signingNow } from './clock';
 import { notify } from '../engine/notify';
 import { assertFamily } from './service';
 import { bumpRevision } from './revision';
@@ -35,6 +40,8 @@ import { bumpRevision } from './revision';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STEP_MS = REMOVAL_CODE_STEP_S * 1000;
+/** A shown step is accepted on the device up to 120 s into the next step (CC-4). */
+const EDGE_MS = REMOVAL_CODE_EDGE_S * 1000;
 /**
  * A removal attempt may be reported late (an offline device: at most 7 days, the delivery
  * window), and a device clock may run a little fast (5 minutes); anything else is 422.
@@ -46,21 +53,42 @@ const EVENT_PAST_MS = 7 * 86_400_000;
 
 /**
  * Creates (or rotates) a device's 32-byte removal secret, stored encrypted; returns it for the
- * one enrolment response and nothing else. The first one also sets the device's protection from
- * `REMOVAL_PROTECTION_DEFAULT` (RC14-9). Rotating raises `removal_secret_version`.
+ * one enrolment response and nothing else. Rotating raises `removal_secret_version`. It never
+ * touches `removal_protection` (code counsel v1.2 CC-3): a device enrolled before migration 051
+ * that is given its first secret (a re-enrolment, a backfill, a support script) keeps its state.
  */
 export async function issueRemovalSecret(deps: Pick<Deps, 'config'>, q: Queryable, deviceId: string): Promise<Buffer> {
   const secret = randomBytes(32);
   const sealed = Buffer.from(encryptSecret(deps.config.appEncryptionKey, secret.toString('base64')), 'utf8');
   const r = await one<{ id: string }>(
     q,
-    `UPDATE devices SET removal_secret_enc = $2, removal_secret_version = coalesce(removal_secret_version, 0) + 1,
-       removal_protection = CASE WHEN removal_secret_version IS NULL THEN $3 ELSE removal_protection END
-     WHERE id = $1 RETURNING id`,
-    [deviceId, sealed, deps.config.removalProtectionDefault],
+    `UPDATE devices SET removal_secret_enc = $2, removal_secret_version = coalesce(removal_secret_version, 0) + 1 WHERE id = $1 RETURNING id`,
+    [deviceId, sealed],
   );
   if (!r) throw errors.notFound('Device');
   return secret;
+}
+
+/**
+ * A family child's device being enrolled (OK-163a AC2, AC3; RC14-9; code counsel v1.2 CC-3):
+ * `REMOVAL_PROTECTION_DEFAULT` applies **here and only here**, in the enrolment transaction,
+ * with an audit row `removal_protection.default_applied` (system actor), so "who turned this
+ * on?" always has an answer; then its first removal secret. Returns the secret, once.
+ */
+export async function enrolFamilyDevice(deps: Pick<Deps, 'config'>, q: Queryable, device: { id: string; organizationId: string; userId: string }, requestId?: string): Promise<Buffer> {
+  const to = deps.config.removalProtectionDefault;
+  await q.query('UPDATE devices SET removal_protection = $2 WHERE id = $1', [device.id, to]);
+  await audit(q, {
+    organizationId: device.organizationId,
+    actor: { kind: 'system' },
+    action: 'removal_protection.default_applied',
+    targetType: 'device',
+    targetId: device.id,
+    targetUserId: device.userId,
+    requestId,
+    metadata: { from: null, to, reason: 'default' },
+  });
+  return issueRemovalSecret(deps, q, device.id);
 }
 
 function openSecret(deps: Pick<Deps, 'config'>, sealed: Buffer): Buffer {
@@ -145,8 +173,9 @@ async function tellCoParents(
  * locks the switch. Deliberately holds no removal attempt: no screen here names what a child
  * tried (AC6).
  */
-export async function listFamilyDevices(deps: Pick<Deps, 'now'>, q: Queryable, actor: UserActor): Promise<FamilyDevicesResponse> {
+export async function listFamilyDevices(deps: Pick<Deps, 'now' | 'dbNow'>, q: Queryable, actor: UserActor): Promise<FamilyDevicesResponse> {
   await assertFamily(q, actor);
+  const now = await dbNow(deps, q);
   const locked = ['revoked', 'rejected'].includes(await consentStatus(q, actor.organizationId));
   const rows = await many<{
     id: string;
@@ -155,13 +184,14 @@ export async function listFamilyDevices(deps: Pick<Deps, 'now'>, q: Queryable, a
     name: string;
     os: string;
     removal_protection: 'on' | 'off';
+    protection_state: DeviceProtectionReport | null;
     has_secret: boolean;
     allowed_until: Date | null;
     last_to: string | null;
     last_at: Date | null;
   }>(
     q,
-    `SELECT d.id, u.id AS child_id, u.display_name AS child_name, d.name, d.os, d.removal_protection,
+    `SELECT d.id, u.id AS child_id, u.display_name AS child_name, d.name, d.os, d.removal_protection, d.protection_state,
             d.removal_secret_enc IS NOT NULL AS has_secret,
             (SELECT max(a.expires_at) FROM device_removal_approvals a
               WHERE a.device_id = d.id AND a.via = 'app' AND a.started_at IS NULL AND a.expires_at > $2) AS allowed_until,
@@ -176,7 +206,7 @@ export async function listFamilyDevices(deps: Pick<Deps, 'now'>, q: Queryable, a
      ) l ON true
      WHERE d.organization_id = $1 AND d.credential_status = 'active' AND d.lifecycle_state = 'active'
      ORDER BY c.created_at, u.display_name, d.name, d.id`,
-    [actor.organizationId, deps.now().toISOString()],
+    [actor.organizationId, now.toISOString()],
   );
   return {
     protection_locked: locked ? 'consent' : null,
@@ -191,6 +221,8 @@ export async function listFamilyDevices(deps: Pick<Deps, 'now'>, q: Queryable, a
         os: r.os,
         removal_protection: on ? 'on' : 'off',
         protection: on ? 'protected' : turnedOff ? 'turned_off' : 'not_protected',
+        // CC-2: what holds — the signed switch and the device's own report (heartbeat).
+        effective: effectiveProtection(on ? 'on' : 'off', r.protection_state),
         turned_off_at: turnedOff && r.last_at ? new Date(r.last_at).toISOString() : null,
         // iOS has no code entry (FR-7b); `devices.os` admits no iOS device yet (E8).
         parent_code: r.has_secret && r.os !== 'ios',
@@ -209,7 +241,8 @@ export async function approveRemoval(deps: Deps, q: Queryable, actor: UserActor,
   const d = await familyDevice(q, actor, deviceId);
   assertStepUp(deps, actor);
   assertNotEnded(d);
-  const now = deps.now();
+  // CC-1: the approval's time is the database's, as the signed rules' `issued_at` is.
+  const now = await signingNow(deps, q, 'removal_approval');
   const expires = new Date(now.getTime() + REMOVAL_WINDOW_MS);
   await q.query(
     `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via) VALUES ($1, $2, $3, $4, $5, 'app')`,
@@ -233,21 +266,23 @@ export async function showRemovalCode(deps: Deps, q: Queryable, actor: UserActor
   // iOS has no code entry (ADR-0016 rev 1); `devices.os` admits no iOS device yet (E8).
   if (!d.removal_secret_enc) throw errors.conflict('no_removal_code', 'This device has no parent code.');
   const secret = openSecret(deps, d.removal_secret_enc);
-  const now = deps.now();
+  const now = await signingNow(deps, q, 'removal_code');
   const counter = removalCounter(now);
   const end = (counter + 1) * STEP_MS;
   const shown = [counter];
   const out: RemovalCodeResponse = { code: removalCode(secret, counter), counter, expires_at: new Date(end).toISOString() };
-  if (end - now.getTime() < REMOVAL_CODE_NEXT_WITHIN_S * 1000) {
+  // CC-4: the next step's code from the moment the device accepts it (the last 120 s).
+  if (showsNextCode(now)) {
     out.next = { code: removalCode(secret, counter + 1), counter: counter + 1, expires_at: new Date(end + STEP_MS).toISOString() };
     shown.push(counter + 1);
   }
   for (const c of shown) {
-    // The device accepts the code during its step, then starts the uninstall within one window.
+    // The device accepts the code during its step and up to 120 s into the next (CC-4), then
+    // starts the uninstall within one window of that.
     await q.query(
       `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, counter)
        VALUES ($1, $2, $3, $4, $5, 'code', $6) ON CONFLICT (device_id, counter) WHERE via = 'code' DO NOTHING`,
-      [actor.organizationId, d.id, actor.userId, now.toISOString(), new Date((c + 1) * STEP_MS + REMOVAL_WINDOW_MS).toISOString(), c],
+      [actor.organizationId, d.id, actor.userId, now.toISOString(), new Date((c + 1) * STEP_MS + EDGE_MS + REMOVAL_WINDOW_MS).toISOString(), c],
     );
   }
   await audit(q, { organizationId: actor.organizationId, actor, action: 'family.removal_code_viewed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId, metadata: { counters: shown } });
@@ -267,12 +302,15 @@ export async function setRemovalProtection(
   deviceId: string,
   state: 'on' | 'off',
   requestId?: string,
+  acceptLanguage?: string,
 ): Promise<RemovalProtectionResponse> {
   const d = await familyDevice(q, actor, deviceId);
   assertStepUp(deps, actor);
   assertNotEnded(d);
   if (state === 'on' && ['revoked', 'rejected'].includes(await consentStatus(q, actor.organizationId))) {
-    throw consentRefusal(null, undefined);
+    // DEF-UAT-2G-02: in the parent's language, and about consent, not about connecting a device.
+    const l = await readerLang(q, actor.userId, acceptLanguage);
+    throw new AppError(403, 'consent_required', l.t('error.removal_protection_consent_required'), { message_key: 'error.removal_protection_consent_required' });
   }
   await q.query('UPDATE devices SET removal_protection = $2 WHERE id = $1', [d.id, state]);
   await audit(q, { organizationId: actor.organizationId, actor, action: 'family.removal_protection_changed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId, metadata: { from: d.removal_protection, to: state } });
@@ -299,7 +337,8 @@ export async function setRemovalProtection(
  * with the code) and is 409.
  */
 export async function removalStarted(deps: Deps, q: Queryable, device: DeviceActor, body: RemovalStartedRequest, requestId?: string): Promise<{ state: 'ended'; reason: 'removed_with_approval' }> {
-  const now = deps.now().toISOString();
+  // CC-1: approval windows are on the database's clock, as they were written.
+  const now = (await signingNow(deps, q, 'removal_started')).toISOString();
   const d = await one<{ last_removal_counter: string | null; removal_secret_enc: Buffer | null }>(
     q,
     'SELECT last_removal_counter, removal_secret_enc FROM devices WHERE id = $1 FOR UPDATE',

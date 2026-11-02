@@ -252,18 +252,18 @@ describe('OK-163a AC7 the parent code', () => {
     expect(JSON.stringify(a)).not.toContain(r1.body.code);
   });
 
-  it('with under 2 minutes left in the step it also returns the next step’s code', async () => {
+  it('with 2 minutes or less left in the step it also returns the next step’s code (CC-4: from when the device accepts it)', async () => {
     const d = await freshDevice();
-    // Forward to the next point with exactly 2 minutes left in a step, then sign in (step-up).
+    // Forward to a point with 2 min 1 s left in a step, then sign in (step-up).
     let counter = removalCounter(env.clock.now());
-    if ((counter + 1) * 600_000 - 120_000 < env.clock.t) counter += 1;
+    if ((counter + 1) * 600_000 - 121_000 < env.clock.t) counter += 1;
     const stepEnd = (counter + 1) * 600_000;
-    env.clock.t = stepEnd - 120_000;
+    env.clock.t = stepEnd - 121_000;
     const c = await ana();
-    const at120 = await c.post(`/v1/family/devices/${d.id}/removal-code`);
-    expect(at120.status).toBe(200);
-    expect(at120.body.next).toBeUndefined();
-    env.clock.t = stepEnd - 119_000;
+    const at121 = await c.post(`/v1/family/devices/${d.id}/removal-code`);
+    expect(at121.status).toBe(200);
+    expect(at121.body.next).toBeUndefined();
+    env.clock.t = stepEnd - 120_000;
     const r = await c.post(`/v1/family/devices/${d.id}/removal-code`);
     expect(r.body.next).toEqual({ code: removalCode(d.removalSecret, counter + 1), counter: counter + 1, expires_at: new Date(stepEnd + 600_000).toISOString() });
   });
@@ -345,9 +345,9 @@ describe('OK-163a AC9 release states', () => {
       expect(p.removal_protection, status).toBe('off');
       const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
       const r = await c.put(`/v1/family/devices/${d.id}/removal-protection`, { state: 'on' });
-      // CR1v-2: the documented gated code, with its EN/FR message key.
+      // CR1v-2: the documented gated code; DEF-UAT-2G-02: with the protection message's EN/FR key.
       expect(r.status, status).toBe(403);
-      expect(r.body.error).toMatchObject({ code: 'consent_required', details: { message_key: 'error.consent_required' } });
+      expect(r.body.error).toMatchObject({ code: 'consent_required', details: { message_key: 'error.removal_protection_consent_required' } });
       expect((await rules(d)).removal_protection).toBe('off');
     }
   });
@@ -657,7 +657,8 @@ describe('CR2v-4 removal-started {via: code} carries the code itself', () => {
   it('a shown code after its window is refused (mutant M3)', async () => {
     const d = await enrollDevice(env.deps, fam.children[0]!);
     const shown = await showCode(d);
-    env.clock.t = (shown.counter + 1) * 600_000 + 10 * 60_000;
+    // Its step, the 120-s edge the device still accepts it in (CC-4), then one 10-minute window.
+    env.clock.t = (shown.counter + 1) * 600_000 + 120_000 + 10 * 60_000;
     expect((await started(d, { via: 'code', counter: shown.counter, code: shown.code })).statusCode).toBe(409);
     expect((await device(d.id)).lifecycle_state).toBe('active');
   });

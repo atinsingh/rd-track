@@ -74,7 +74,7 @@ Option 2. **PRD FR-7 (SG)** covers visibility and release; **FR-7b (M)** covers 
 **Parent override (FR-87):**
 - **(a) Approval in the parent app.** The signed rules carry `removal_allowed_until` (≤ 10 minutes ahead) for that device only, with the approval's `issued_at`.
 - **(b) A one-time parent code typed on the device** (desktop and Android). It's an 8-digit TOTP (RFC 6238, HMAC-SHA-256, 10-minute step) derived from a per-device `removal_secret`. Rev 1 hardening:
-  - **only the current step is accepted**; with under 2 minutes left in a step, the parent app also shows the next step's code;
+  - **only the current step is accepted**; with under 2 minutes left in a step, the parent app also shows the next step's code; (**v1.2 counsel, CC-4:** also the previous step in the first 120 s of a step and the next step in the last 120 s, see the implementation decisions below);
   - a code is accepted once (the device records the last accepted counter);
   - **lockout:** 5 wrong codes lock entry for 15 minutes, using a persisted failure counter and a **monotonic** lock (uptime plus the stored server time, keeping the highest timestamp ever seen), so a clock change or a reboot can't clear it;
   - **secret storage:** the secret is created at enrolment, stored encrypted on the server, and on the device only in the SYSTEM or root store (Windows DPAPI LocalMachine with an ACL for SYSTEM only; a macOS System keychain item owned by root) or in the Android Keystore; never in a per-user keyring. On desktop, enrolment for the secret runs in the service or daemon, not in the user-session app.
@@ -123,6 +123,13 @@ The contract stays at v1 because the fields are additive and optional, and verif
 - An approval's window is bounded by the approval's own `issued_at` (`removal_allowed_issued_at`), never by a later document's (CR1v-5).
 - An `ended`, `released` or `paused` device receives a lifecycle-only signed document: no rules, lists or budgets (CR2v-3, CR2v-6).
 - During incident containment (`paused`) a parent can neither approve a removal nor show a code: containment is global and short, and the misuse path (FR-9) stays open. Accepted as is (CR2v-5).
+
+**Implementation decisions (v1.2 code counsel, 2026-11-02; `04-code-counsel-v1.2.md` CC-1 – CC-5).**
+- **CC-1, one signing clock:** `approved_at`, `removal_allowed_until` and `issued_at` come from the database clock in the signing transaction, `issued_at = max(db_now, approved_at)`; the signer refuses (503 `signer_clock_skew`, an error log and a counter) when its own clock is more than 60 s off the database's.
+- **CC-2, the effective state:** the device reports `protection {state, reason}` in its heartbeat; the parent's list adds `effective` (`on`, `waiting`, `off`, `unsupported`), and "Protected" (parent) or "Only a parent…" (child) appears only for `on`.
+- **CC-3, the default:** `REMOVAL_PROTECTION_DEFAULT` applies at enrolment only, with an audit row `removal_protection.default_applied`; a secret issued to an existing device never changes its protection; the variable is pinned to `on` in every deploy config.
+- **CC-4, the code window:** the device accepts step N, N − 1 in the first 120 s of N and N + 1 in the last 120 s of N; single use (above the highest accepted counter) and the 5-try lockout are unchanged; the server shows and accepts the same window (shared vectors).
+- **CC-5, one façade:** `RemovalGuard` (`rd-agent-core`) owns the call order (verify → trusted time → latch → state), verifies `not_after` on trusted time only, persists trusted time on `tick()`, stores a wrong code before returning, and keeps one atomic, versioned state file; every client runs `removal-scenarios.v1.json`.
 
 On iOS, rows (a), (b) and (d) also call `revokeAuthorization`; rows (c) and (e) don't (rev 3, RC14-4). Each client has a lab test for each row, and a contract test asserts that a bare 401 leaves protection on; verifier fixtures assert that a wall clock moved forward 16 days, or past the 18th birthday, with no new document, releases nothing.
 

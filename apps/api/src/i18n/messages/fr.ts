@@ -231,6 +231,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'family.never.contacts': 'Tes contacts, tes photos ou tes fichiers.',
   'error.not_available': 'Cette fonction n’est pas offerte aux familles.',
   'error.consent_required': 'Nous n’avons pas pu confirmer que vous êtes le parent. Aucun appareil ne peut se connecter tant que ce n’est pas fait.',
+  'error.removal_protection_consent_required': 'La protection contre le retrait ne peut pas être activée tant que votre consentement n’est pas confirmé.',
   'error.protected_resource': 'C’est une ligne d’aide. Openkin garde les lignes d’aide ouvertes pour tous les enfants.',
   'error.stale_revision': 'Ces règles ont été modifiées depuis que vous les avez ouvertes. Rechargez pour voir la dernière version.',
   'error.rule_conflict': 'Une application ne peut pas être à la fois bloquée et toujours permise.',

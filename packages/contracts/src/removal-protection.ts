@@ -7,7 +7,8 @@ import type { LifecycleState } from './family-device';
  *
  * A child can't remove Openkin from a protected device without a parent: an approval in the
  * parent app (`removal_allowed_until` in the signed rules, this device only, 10 minutes) or a
- * one-time parent code (TOTP, RFC 6238, HMAC-SHA-256, 8 digits, 600-s step, current step only).
+ * one-time parent code (TOTP, RFC 6238, HMAC-SHA-256, 8 digits, 600-s step; the current step,
+ * and the neighbouring step at the 120-s edges, CC-4).
  * Protection lifts by itself only on what a child can't forge — the rows of `protectionState`.
  */
 
@@ -18,8 +19,39 @@ export const REMOVAL_WINDOW_MS = 10 * 60_000;
 /** The parent code's TOTP step (RFC 6238 `X`), in seconds. */
 export const REMOVAL_CODE_STEP_S = 600;
 export const REMOVAL_CODE_DIGITS = 8;
-/** With less than this left in a step, the parent app also shows the next step's code. */
-export const REMOVAL_CODE_NEXT_WITHIN_S = 120;
+/**
+ * The edge of a step (code counsel v1.2 CC-4): with this much or less left in a step the parent
+ * app also shows the next step's code, and the device accepts it; during this much of a new
+ * step the device still accepts the previous step's code.
+ */
+export const REMOVAL_CODE_EDGE_S = 120;
+/** With this much or less left in a step, the parent app also shows the next step's code. */
+export const REMOVAL_CODE_NEXT_WITHIN_S = REMOVAL_CODE_EDGE_S;
+
+/** The TOTP step counter of `at` (600-s steps since the Unix epoch). */
+export function removalCodeCounter(at: Date | number): number {
+  return Math.floor((typeof at === 'number' ? at : at.getTime()) / (REMOVAL_CODE_STEP_S * 1000));
+}
+
+/**
+ * The steps whose code a device accepts at `at` (CC-4; ADR-0016, arch §16.1 v1.2.5): the
+ * current step N, plus N − 1 during the first 120 s of N and N + 1 during the last 120 s of N.
+ * The device's `at` is `max(trusted, wall)`; a code is still accepted once (above the highest
+ * accepted counter) and the lockout is unchanged. Shared vectors: `removal-code.v1.json`
+ * `acceptance`.
+ */
+export function acceptedCodeCounters(at: Date | number): number[] {
+  const ms = typeof at === 'number' ? at : at.getTime();
+  const n = removalCodeCounter(ms);
+  const into = ms - n * REMOVAL_CODE_STEP_S * 1000;
+  const edge = REMOVAL_CODE_EDGE_S * 1000;
+  return [...(into < edge && n > 0 ? [n - 1] : []), n, ...(into >= REMOVAL_CODE_STEP_S * 1000 - edge ? [n + 1] : [])];
+}
+
+/** Whether the parent app shows the next step's code at `at` (the same edge the device accepts). */
+export function showsNextCode(at: Date | number): boolean {
+  return acceptedCodeCounters(at).includes(removalCodeCounter(at) + 1);
+}
 /** A showing of a code or an approval needs a parent authentication at most this old (step-up). */
 export const STEP_UP_MAX_AGE_MS = 5 * 60_000;
 /** No server: protection lapses this long after the last verified document's `not_after` (row c). */
@@ -76,6 +108,52 @@ export interface StepUpResponse {
  */
 export type DeviceProtection = 'protected' | 'not_protected' | 'turned_off';
 
+/** What a device last said in its heartbeat (`protection.state`, RC14-3; `devices.protection_state`). */
+export const DEVICE_PROTECTION_REPORTS = ['on', 'off', 'unsupported'] as const;
+export type DeviceProtectionReport = (typeof DEVICE_PROTECTION_REPORTS)[number];
+
+/**
+ * The **effective** protection (code counsel v1.2 CC-2; ADR-0016 "What the child is told"):
+ * - `on`: the parent wants it on (the signed `removal_protection`) and the device says it holds;
+ * - `waiting`: the parent wants it on, but the device hasn't confirmed (no report yet, an agent
+ *   from before OK-163, or a report of `off`);
+ * - `unsupported`: the device says it can't hold protection (e.g. the Play fallback, RK-19);
+ * - `off`: the signed switch is off (the parent's toggle, or consent revoked or rejected).
+ * "Protected" lines, for the parent and for the child, appear only for `on`.
+ */
+export type EffectiveProtection = 'on' | 'waiting' | 'off' | 'unsupported';
+
+export function effectiveProtection(signed: 'on' | 'off', reported: DeviceProtectionReport | null | undefined): EffectiveProtection {
+  if (reported === 'unsupported') return 'unsupported';
+  if (signed !== 'on') return 'off';
+  return reported === 'on' ? 'on' : 'waiting';
+}
+
+/** The `protection {state, reason}` a device reports in its heartbeat (RC14-3, CC-2). */
+export const deviceProtectionReport = z.strictObject({ state: z.enum(DEVICE_PROTECTION_REPORTS), reason: z.string().regex(/^[a-z0-9_]{1,40}$/).optional() });
+
+/**
+ * The child's line about removal (FR-7; ADR-0016 rev 3–4, "What the child is told"; CC-2): from
+ * the **effective** state, never from the platform and account type alone. Returns the line's
+ * catalogue key; `admin` adds the admin-escape line on a computer's OS admin account.
+ */
+export type ChildProtectionLine = 'child.protection.computer' | 'child.protection.android' | 'child.protection.ios' | 'child.protection.told';
+export function childProtectionLine(effective: EffectiveProtection, os: string, accountType: 'standard' | 'admin' | null = null): { line: ChildProtectionLine; admin: boolean } {
+  const computer = os !== 'android' && os !== 'ios';
+  const admin = computer && accountType === 'admin';
+  if (effective !== 'on' || admin) return { line: 'child.protection.told', admin };
+  return { line: os === 'android' ? 'child.protection.android' : os === 'ios' ? 'child.protection.ios' : 'child.protection.computer', admin: false };
+}
+
+/** The EN text of each child line (the native apps carry their own catalogues; tests and docs read these). */
+export const CHILD_PROTECTION_LINES_EN: Record<ChildProtectionLine | 'child.protection.admin', string> = {
+  'child.protection.computer': 'Only a parent can remove Openkin from your account. An adult with this computer’s admin password can also remove it.',
+  'child.protection.android': 'Only a parent can remove Openkin.',
+  'child.protection.ios': 'Removing Openkin needs your parent’s approval in Family Sharing.',
+  'child.protection.told': 'Your parent is told if Openkin is removed.',
+  'child.protection.admin': 'An adult with this computer’s admin password can remove Openkin.',
+};
+
 /** One row of `GET /v1/family/devices`. Never what a child tried (OK-164 AC6). */
 export interface FamilyDeviceDTO {
   id: string;
@@ -85,7 +163,10 @@ export interface FamilyDeviceDTO {
   os: string;
   /** The switch the device's signed rules carry (`off` while consent is revoked or rejected). */
   removal_protection: 'on' | 'off';
+  /** The parent's view of the switch (what they asked for). */
   protection: DeviceProtection;
+  /** What actually holds (CC-2): the signed switch and the device's own heartbeat report. */
+  effective: EffectiveProtection;
   /** When a parent last turned it off, while it stays off. */
   turned_off_at: string | null;
   /** Whether "Show a one-time parent code" is offered (a removal secret, not iOS). */

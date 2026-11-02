@@ -195,8 +195,21 @@ export function groupOf(groups: NavGroup[], href: string | null): NavGroupKey | 
   return groups.find((g) => g.items.some((i) => i.href === href))?.key ?? null;
 }
 
+/**
+ * Pages that belong to a section whose path doesn't prefix theirs (DEF-UAT-2G-03): Removal
+ * protection opens from the Rules page's "Protection" row, so Rules is selected, not Today.
+ */
+const SECTION_OF: Readonly<Record<string, string>> = { '/family/protection': '/family/rules' };
+
+/** The path that decides the selected row: the page's section when it has one. */
+export function sectionPath(pathname: string): string {
+  for (const [page, section] of Object.entries(SECTION_OF)) if (pathname === page || pathname.startsWith(`${page}/`)) return section;
+  return pathname;
+}
+
 /** Longest nav href that prefixes the path, so /team/123 highlights "Team". */
 export function activeHref(groups: NavGroup[], pathname: string): string | null {
+  pathname = sectionPath(pathname);
   let best: string | null = null;
   for (const g of groups)
     for (const i of g.items) {

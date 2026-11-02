@@ -231,6 +231,7 @@ export const en = {
   'family.never.contacts': 'Your contacts, photos or files.',
   'error.not_available': 'This isn’t available for families.',
   'error.consent_required': 'We couldn’t confirm you’re the parent. No device can connect until we do.',
+  'error.removal_protection_consent_required': 'Removal protection can’t be turned on while your consent isn’t confirmed.',
   'error.protected_resource': 'This is a help line. Openkin keeps help lines open for every child.',
   'error.stale_revision': 'These rules changed since you opened them. Reload to see the latest.',
   'error.rule_conflict': 'An app can’t be both blocked and always allowed.',

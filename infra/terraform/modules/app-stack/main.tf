@@ -39,6 +39,10 @@ locals {
     STRIPE_PRICE_PRO_ANNUAL       = var.stripe_price_pro_annual
     AGENT_DOWNLOAD_BASE_URL       = var.agent_download_base_url
     AGENT_VERSION                 = var.agent_version
+    # Removal protection for newly enrolled family devices (ADR-0016 rev 4, owner decision
+    # 2026-11-02; code counsel v1.2 CC-3): pinned, never left to the code default. Applies at
+    # enrolment only; existing devices keep their state.
+    REMOVAL_PROTECTION_DEFAULT    = "on"
   }, var.extra_app_environment)
 
   web_environment = {

@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::policy::decode_b64;
+use crate::removal::TrustedNow;
 
 /// The payload `type` of a family rules document (domain separation from Track's policy).
 pub const FAMILY_RULES_TYPE: &str = "family-rules";
@@ -618,12 +619,17 @@ impl FamilyRulesStore {
     /// revision is a rollback; the same revision with a later `issued_at` is a refresh (a new
     /// `not_after`, or inputs that changed without a revision bump); the same pair must be the
     /// same bytes (a replay of the document in force, or a re-fetch after a lost cache).
+    ///
+    /// `not_after` is checked on **trusted** time (code counsel v1.2 CC-5, Batch 1 counsel F7),
+    /// never on the wall clock: [`TrustedNow`] is read from a [`crate::removal::TrustedClock`].
+    /// The runtime goes through [`crate::removal_guard::RemovalGuard`], which also keeps the
+    /// call order (verify → trusted time → latch → protection state).
     pub fn apply(
         &mut self,
         env: &SignedEnvelope,
-        now: DateTime<Utc>,
+        now: TrustedNow,
     ) -> Result<&FamilyRulesDocument, FamilyRulesError> {
-        let (doc, bytes) = verify_family_rules(&self.keys, &self.device_id, env, now)?;
+        let (doc, bytes) = verify_family_rules(&self.keys, &self.device_id, env, now.get())?;
         let floor = self.floor.load().map_err(FamilyRulesError::Floor)?;
         let next = Floor {
             revision: doc.revision,
@@ -855,6 +861,15 @@ mod tests {
         sign_with(&key(1), "k1", &payload(revision, issued))
     }
 
+    /// Trusted time reading `t` (a clock anchored there): what `apply` checks `not_after` against.
+    fn tn(t: DateTime<Utc>) -> TrustedNow {
+        crate::removal::TrustedClock::restore(
+            crate::removal::TrustedTime { high: t },
+            std::time::Duration::ZERO,
+        )
+        .trusted_now(std::time::Duration::ZERO)
+    }
+
     fn store() -> FamilyRulesStore {
         FamilyRulesStore::new(key_set(), DEVICE, Box::new(MemoryFloor::default()))
     }
@@ -883,7 +898,9 @@ mod tests {
         p["schema"] = json!("family-rules.v1.3");
         p["something_new"] = json!({ "x": 1 });
         let mut s = store();
-        assert!(s.apply(&sign_with(&key(1), "k1", &p), at(2, 13)).is_ok());
+        assert!(s
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
+            .is_ok());
     }
 
     // ── OK-163a: the removal-protection fields and `released` ──
@@ -897,7 +914,7 @@ mod tests {
         p["protection_until"] = json!("2032-05-01");
         let mut s = store();
         let doc = s
-            .apply(&sign_with(&key(1), "k1", &p), at(2, 12))
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 12)))
             .unwrap()
             .clone();
         assert_eq!(doc.lifecycle.state, "released");
@@ -917,7 +934,7 @@ mod tests {
         );
         // A document without them (an older server) still verifies: all absent.
         let mut s = store();
-        let old = s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        let old = s.apply(&signed(42, at(2, 12)), tn(at(2, 13))).unwrap();
         assert_eq!(old.removal_protection, None);
         assert_eq!(old.protection_until, None);
     }
@@ -942,10 +959,10 @@ mod tests {
     #[test]
     fn a_lifecycle_only_ended_document_verifies_and_releases_protection() {
         let mut s = store();
-        s.apply(&signed(41, at(2, 12)), at(2, 12)).unwrap();
+        s.apply(&signed(41, at(2, 12)), tn(at(2, 12))).unwrap();
         let p = lifecycle_only(42, at(2, 13), "ended");
         let doc = s
-            .apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
             .unwrap()
             .clone();
         assert!(doc.is_lifecycle_only());
@@ -962,12 +979,12 @@ mod tests {
         let mut full = payload(41, at(2, 12));
         full["removal_protection"] = json!("on");
         full["protection_until"] = json!("2032-05-01");
-        s.apply(&sign_with(&key(1), "k1", &full), at(2, 12))
+        s.apply(&sign_with(&key(1), "k1", &full), tn(at(2, 12)))
             .unwrap();
         let mut p = lifecycle_only(42, at(2, 13), "paused");
         p["removal_protection"] = json!("on");
         let doc = s
-            .apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
             .unwrap()
             .clone();
         assert_eq!(doc.lifecycle.state, "paused");
@@ -986,7 +1003,7 @@ mod tests {
             let p = lifecycle_only(42, at(2, 13), state);
             assert!(
                 matches!(
-                    s.apply(&sign_with(&key(1), "k1", &p), at(2, 13)),
+                    s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13))),
                     Err(FamilyRulesError::Invalid(_))
                 ),
                 "{state}"
@@ -1000,7 +1017,9 @@ mod tests {
         p["removal_allowed_until"] = json!("2026-11-02T12:10:00Z");
         p["removal_allowed_issued_at"] = json!("2026-11-02T12:00:00Z");
         let mut s = store();
-        let doc = s.apply(&sign_with(&key(1), "k1", &p), at(2, 12)).unwrap();
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 12)))
+            .unwrap();
         assert_eq!(doc.removal_allowed_issued_at, Some(at(2, 12)));
     }
 
@@ -1008,16 +1027,16 @@ mod tests {
     #[test]
     fn rejects_an_unknown_key_id_and_keeps_the_last_good_document() {
         let mut s = store();
-        s.apply(&signed(41, at(2, 12)), at(2, 13)).unwrap();
+        s.apply(&signed(41, at(2, 12)), tn(at(2, 13))).unwrap();
         let forged = sign_with(&key(9), "k9", &payload(42, at(2, 12)));
         assert_eq!(
-            s.apply(&forged, at(2, 13)).unwrap_err(),
+            s.apply(&forged, tn(at(2, 13))).unwrap_err(),
             FamilyRulesError::UnknownKey("k9".into())
         );
         // Signed by an unpinned key under a pinned id.
         let imposter = sign_with(&key(9), "k1", &payload(42, at(2, 12)));
         assert_eq!(
-            s.apply(&imposter, at(2, 13)).unwrap_err(),
+            s.apply(&imposter, tn(at(2, 13))).unwrap_err(),
             FamilyRulesError::InvalidSignature
         );
         assert_eq!(s.current().unwrap().revision, 41);
@@ -1032,7 +1051,7 @@ mod tests {
         bytes[i] ^= 0x01;
         env.payload_b64 = STANDARD.encode(&bytes);
         assert_eq!(
-            s.apply(&env, at(2, 13)).unwrap_err(),
+            s.apply(&env, tn(at(2, 13))).unwrap_err(),
             FamilyRulesError::InvalidSignature
         );
         assert!(s.current().is_none());
@@ -1044,7 +1063,7 @@ mod tests {
         p["type"] = json!("policy");
         let mut s = store();
         assert_eq!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
                 .unwrap_err(),
             FamilyRulesError::WrongType("policy".into())
         );
@@ -1056,13 +1075,13 @@ mod tests {
         p["schema"] = json!("family-rules.v2");
         let mut s = store();
         assert_eq!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
                 .unwrap_err(),
             FamilyRulesError::UnsupportedSchema("family-rules.v2".into())
         );
         p["schema"] = json!("family-rules.v10");
         assert!(matches!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13)),
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13))),
             Err(FamilyRulesError::UnsupportedSchema(_))
         ));
     }
@@ -1073,7 +1092,7 @@ mod tests {
         p["device_id"] = json!("someone-else");
         let mut s = store();
         assert_eq!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
                 .unwrap_err(),
             FamilyRulesError::WrongDevice
         );
@@ -1084,10 +1103,10 @@ mod tests {
         let mut s = store();
         let env = signed(42, at(2, 12));
         assert_eq!(
-            s.apply(&env, at(10, 13)).unwrap_err(),
+            s.apply(&env, tn(at(10, 13))).unwrap_err(),
             FamilyRulesError::Expired
         );
-        assert!(s.apply(&env, at(10, 11)).is_ok());
+        assert!(s.apply(&env, tn(at(10, 11))).is_ok());
     }
 
     // ── AC3 rotation ──
@@ -1095,7 +1114,7 @@ mod tests {
     fn accepts_a_document_signed_by_the_pinned_next_key() {
         let mut s = store();
         let env = sign_with(&key(2), "k2", &payload(42, at(2, 12)));
-        assert_eq!(s.apply(&env, at(2, 13)).unwrap().revision, 42);
+        assert_eq!(s.apply(&env, tn(at(2, 13))).unwrap().revision, 42);
     }
 
     fn rotation(current: &str, next: Option<(&str, u8)>, issued: DateTime<Utc>) -> SignedEnvelope {
@@ -1110,7 +1129,7 @@ mod tests {
     fn after_a_rotation_the_old_key_signs_nothing_new_but_its_documents_hold_until_not_after() {
         let mut s = store();
         let old = signed(41, at(2, 12));
-        s.apply(&old, at(2, 13)).unwrap();
+        s.apply(&old, tn(at(2, 13))).unwrap();
         // Rotation (signed by the current key): k2 becomes current, k3 is the new next.
         s.rotate(&rotation("k2", Some(("k3", 3)), at(3, 9)), at(3, 9))
             .unwrap();
@@ -1129,29 +1148,29 @@ mod tests {
         );
         // A document the old key signed before the rotation: accepted until its not_after…
         let mut fresh = store_with(s.key_set().clone());
-        assert!(fresh.apply(&old, at(9, 12)).is_ok());
+        assert!(fresh.apply(&old, tn(at(9, 12))).is_ok());
         let mut fresh = store_with(s.key_set().clone());
         assert_eq!(
-            fresh.apply(&old, at(10, 13)).unwrap_err(),
+            fresh.apply(&old, tn(at(10, 13))).unwrap_err(),
             FamilyRulesError::Expired
         );
         // …but one it signs after the rotation is refused.
         let late = signed(43, at(4, 12));
         assert_eq!(
-            s.apply(&late, at(4, 13)).unwrap_err(),
+            s.apply(&late, tn(at(4, 13))).unwrap_err(),
             FamilyRulesError::RetiredKey
         );
         // The new current key and the new next key are accepted.
         assert!(s
             .apply(
                 &sign_with(&key(2), "k2", &payload(43, at(4, 12))),
-                at(4, 13)
+                tn(at(4, 13))
             )
             .is_ok());
         assert!(s
             .apply(
                 &sign_with(&key(3), "k3", &payload(44, at(4, 12))),
-                at(4, 13)
+                tn(at(4, 13))
             )
             .is_ok());
     }
@@ -1175,9 +1194,9 @@ mod tests {
     #[test]
     fn rejects_a_revision_below_the_floor() {
         let mut s = store();
-        s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        s.apply(&signed(42, at(2, 12)), tn(at(2, 13))).unwrap();
         assert_eq!(
-            s.apply(&signed(41, at(2, 14)), at(2, 15)).unwrap_err(),
+            s.apply(&signed(41, at(2, 14)), tn(at(2, 15))).unwrap_err(),
             FamilyRulesError::Rollback {
                 floor: 42,
                 received: 41
@@ -1190,17 +1209,20 @@ mod tests {
     fn accepts_an_identical_replay_of_the_document_in_force() {
         let mut s = store();
         let env = signed(42, at(2, 12));
-        s.apply(&env, at(2, 13)).unwrap();
-        assert!(s.apply(&env, at(2, 14)).is_ok());
+        s.apply(&env, tn(at(2, 13))).unwrap();
+        assert!(s.apply(&env, tn(at(2, 14))).is_ok());
     }
 
     // ── CR1-4 / CR2-2 / counsel F1: documents are ordered by (revision, issued_at) ──
     #[test]
     fn accepts_the_same_revision_with_a_later_issued_at_and_extends_not_after() {
         let mut s = store();
-        s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        s.apply(&signed(42, at(2, 12)), tn(at(2, 13))).unwrap();
         let refreshed = signed(42, at(3, 12));
-        assert_eq!(s.apply(&refreshed, at(3, 13)).unwrap().issued_at, at(3, 12));
+        assert_eq!(
+            s.apply(&refreshed, tn(at(3, 13))).unwrap().issued_at,
+            at(3, 12)
+        );
         assert_eq!(s.current_envelope().unwrap(), &refreshed);
         // Fresh until 11 Nov 12:00, not 10 Nov.
         assert!(!s.is_stale(at(10, 20)));
@@ -1210,9 +1232,9 @@ mod tests {
     #[test]
     fn refuses_the_same_revision_with_an_older_issued_at() {
         let mut s = store();
-        s.apply(&signed(42, at(3, 12)), at(3, 13)).unwrap();
+        s.apply(&signed(42, at(3, 12)), tn(at(3, 13))).unwrap();
         assert_eq!(
-            s.apply(&signed(42, at(2, 12)), at(3, 14)).unwrap_err(),
+            s.apply(&signed(42, at(2, 12)), tn(at(3, 14))).unwrap_err(),
             FamilyRulesError::OlderIssue(42)
         );
         assert_eq!(s.current().unwrap().issued_at, at(3, 12));
@@ -1221,11 +1243,11 @@ mod tests {
     #[test]
     fn refuses_other_bytes_with_the_same_revision_and_issued_at() {
         let mut s = store();
-        s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        s.apply(&signed(42, at(2, 12)), tn(at(2, 13))).unwrap();
         let mut p = payload(42, at(2, 12));
         p["rules"]["allow_requests"] = json!(false);
         assert_eq!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(2, 14))
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 14)))
                 .unwrap_err(),
             FamilyRulesError::ReplayMismatch(42)
         );
@@ -1235,7 +1257,7 @@ mod tests {
     fn a_quiet_family_stays_fresh_across_nine_days_of_refreshes() {
         let mut s = store();
         for day in 2..=11 {
-            s.apply(&signed(42, at(day, 12)), at(day, 13)).unwrap();
+            s.apply(&signed(42, at(day, 12)), tn(at(day, 13))).unwrap();
             assert!(!s.is_stale(at(day, 13)), "day {day}");
         }
         assert!(!s.is_stale(at(12, 12)));
@@ -1247,16 +1269,16 @@ mod tests {
         let path = dir.path().join("revision-floor");
         let first = signed(42, at(2, 12));
         let mut s = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
-        s.apply(&first, at(2, 13)).unwrap();
+        s.apply(&first, tn(at(2, 13))).unwrap();
         // The cache file is gone; the floor survives. The same document fetched again (same
         // digest) or a fresh one at the floor's revision restores the rules.
         let mut again = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
         assert!(again.current().is_none());
-        assert_eq!(again.apply(&first, at(2, 14)).unwrap().revision, 42);
+        assert_eq!(again.apply(&first, tn(at(2, 14))).unwrap().revision, 42);
         let mut third = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
         assert_eq!(
             third
-                .apply(&signed(42, at(2, 15)), at(2, 16))
+                .apply(&signed(42, at(2, 15)), tn(at(2, 16)))
                 .unwrap()
                 .revision,
             42
@@ -1264,7 +1286,7 @@ mod tests {
         // …but never an older one.
         let mut fourth = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
         assert_eq!(
-            fourth.apply(&first, at(2, 17)).unwrap_err(),
+            fourth.apply(&first, tn(at(2, 17))).unwrap_err(),
             FamilyRulesError::OlderIssue(42)
         );
     }
@@ -1276,7 +1298,7 @@ mod tests {
         std::fs::write(&path, "not a floor").unwrap();
         let mut s = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
         assert!(matches!(
-            s.apply(&signed(1, at(2, 12)), at(2, 13)),
+            s.apply(&signed(1, at(2, 12)), tn(at(2, 13))),
             Err(FamilyRulesError::Floor(_))
         ));
         assert!(s.current().is_none());
@@ -1289,7 +1311,7 @@ mod tests {
         let mut p = payload(42, at(2, 12));
         p["not_after"] = json!("2099-01-01T00:00:00.000Z");
         assert_eq!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
                 .unwrap_err(),
             FamilyRulesError::ValidityTooLong
         );
@@ -1297,12 +1319,12 @@ mod tests {
             &(at(2, 12) + chrono::TimeDelta::days(8) + chrono::TimeDelta::seconds(1))
         ));
         assert_eq!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
                 .unwrap_err(),
             FamilyRulesError::ValidityTooLong
         );
         // Exactly eight days (what the server issues) is accepted.
-        assert!(s.apply(&signed(42, at(2, 12)), at(2, 13)).is_ok());
+        assert!(s.apply(&signed(42, at(2, 12)), tn(at(2, 13))).is_ok());
     }
 
     #[test]
@@ -1313,11 +1335,11 @@ mod tests {
         ks.keys[1].status = KeyStatus::Current;
         // Issued before retirement: accepted while now <= retired_at + 8 days.
         let mut s = store_with(ks.clone());
-        assert!(s.apply(&signed(41, at(2, 23)), at(3, 1)).is_ok());
+        assert!(s.apply(&signed(41, at(2, 23)), tn(at(3, 1))).is_ok());
         // A document issued after retirement, or presented after the window: refused.
         let mut s = store_with(ks.clone());
         assert_eq!(
-            s.apply(&signed(41, at(3, 1)), at(3, 2)).unwrap_err(),
+            s.apply(&signed(41, at(3, 1)), tn(at(3, 2))).unwrap_err(),
             FamilyRulesError::RetiredKey
         );
         // A compromised retired key back-dating a document with a far not_after: refused, so
@@ -1326,12 +1348,12 @@ mod tests {
         let mut p = payload(41, at(2, 23));
         p["not_after"] = json!("2099-01-01T00:00:00.000Z");
         assert_eq!(
-            s.apply(&sign_with(&key(1), "k1", &p), at(20, 0))
+            s.apply(&sign_with(&key(1), "k1", &p), tn(at(20, 0)))
                 .unwrap_err(),
             FamilyRulesError::ValidityTooLong
         );
         assert_eq!(
-            s.apply(&signed(41, at(2, 23)), at(11, 1)).unwrap_err(),
+            s.apply(&signed(41, at(2, 23)), tn(at(11, 1))).unwrap_err(),
             FamilyRulesError::Expired
         );
     }
@@ -1354,12 +1376,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("revision-floor");
         let mut s = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
-        s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        s.apply(&signed(42, at(2, 12)), tn(at(2, 13))).unwrap();
         // A new process with no cached document still refuses an older one.
         let mut again = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
         assert_eq!(again.revision_floor(), 42);
         assert_eq!(
-            again.apply(&signed(40, at(2, 14)), at(2, 15)).unwrap_err(),
+            again
+                .apply(&signed(40, at(2, 14)), tn(at(2, 15)))
+                .unwrap_err(),
             FamilyRulesError::Rollback {
                 floor: 42,
                 received: 40
@@ -1373,7 +1397,7 @@ mod tests {
         let path = dir.path().join("revision-floor");
         let env = signed(42, at(2, 12));
         let mut s = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
-        s.apply(&env, at(2, 13)).unwrap();
+        s.apply(&env, tn(at(2, 13))).unwrap();
         let mut again = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
         assert_eq!(again.restore(&env).unwrap().revision, 42);
         assert!(again.is_stale(at(11, 0)));
@@ -1389,8 +1413,8 @@ mod tests {
     fn stores_a_newer_document_raises_the_floor_and_reports_the_applied_revision() {
         let mut s = store();
         assert_eq!(s.applied_policy_revision(), 0);
-        s.apply(&signed(41, at(2, 12)), at(2, 13)).unwrap();
-        s.apply(&signed(42, at(2, 14)), at(2, 15)).unwrap();
+        s.apply(&signed(41, at(2, 12)), tn(at(2, 13))).unwrap();
+        s.apply(&signed(42, at(2, 14)), tn(at(2, 15))).unwrap();
         assert_eq!(s.applied_policy_revision(), 42);
         assert_eq!(s.revision_floor(), 42);
         assert_eq!(s.current_envelope().unwrap(), &signed(42, at(2, 14)));

@@ -67,4 +67,11 @@ describe('the family tab bar (OK-162 AC3, AC7: narrow screens)', () => {
     expect(current('/me/settings')).toEqual(['/me/settings']);
     expect(current('/admin/data')).toEqual([]);
   });
+  it('DEF-UAT-2G-03: Removal protection belongs to Rules (its row lives there), in the tab bar and the sidebar', () => {
+    const current = (p: string) => familyTabs(p).filter((t) => t.current).map((t) => t.href);
+    expect(current('/family/protection')).toEqual(['/family/rules']);
+    const groups = familyNav([{ id: 'c1', display_name: 'Maya' }]);
+    expect(activeHref(groups, '/family/protection')).toBe('/family/rules');
+    expect(groupOf(groups, activeHref(groups, '/family/protection'))).toBe('family');
+  });
 });

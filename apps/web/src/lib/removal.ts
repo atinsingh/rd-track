@@ -10,11 +10,20 @@ import { formatRelative, formatTime } from './time';
  * Nothing here ever names what a child tried (AC6): the DTO holds no attempt.
  */
 
-/** The device's line on the Protection screen, per platform and state (FR-7b says what each can't do). */
+/**
+ * The device's line on the Protection screen, per platform and state (FR-7b says what each can't
+ * do). "Protected" only for the **effective** state `on` (code counsel v1.2 CC-2): the parent's
+ * switch is on and the device has said it holds; `waiting` and `unsupported` say so instead.
+ */
 export function deviceDetail(t: Translate, d: FamilyDeviceDTO, tz: string, now: number = Date.now()): string {
   const name = d.child_name;
   let line: string;
-  if (d.protection === 'protected') {
+  if (d.protection === 'protected' && d.effective === 'waiting') {
+    // CC-2: on, but the device hasn't confirmed it holds: never "Protected" yet.
+    line = t('rp.detail.waiting', { device: d.name, name });
+  } else if (d.protection === 'protected' && d.effective === 'unsupported') {
+    line = t('rp.detail.unsupported', { name });
+  } else if (d.protection === 'protected') {
     line =
       d.os === 'ios'
         ? t('rp.detail.ios')

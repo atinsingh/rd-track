@@ -1,26 +1,276 @@
 {
-  "note": "OK-163a shared parent-code vectors (ADR-0016, arch §16.1): TOTP per RFC 6238 with HMAC-SHA-256, 8 digits. Read by apps/api/test/removal-code.test.ts and rd-agent-core tests/removal_vectors.rs. Values computed independently (Python hmac); the rfc6238 rows are the RFC's own SHA-256 appendix B vectors (30-s step).",
+  "note": "OK-163a shared parent-code vectors (ADR-0016, arch §16.1): TOTP per RFC 6238 with HMAC-SHA-256, 8 digits. Read by apps/api/test/removal-code.test.ts and rd-agent-core tests/removal_vectors.rs. Values computed independently (Python hmac); the rfc6238 rows are the RFC's own SHA-256 appendix B vectors (30-s step). CC-4 (code counsel v1.2): `edge_seconds`, `acceptance` (the steps a device accepts at a time: the current one, the previous during the first 120 s, the next during the last 120 s) and `verify` (code entry on max(trusted, wall), single use above the last accepted counter) are run by packages/contracts (acceptedCodeCounters), apps/api/test/removal-code.test.ts and rd-agent-core.",
   "algorithm": "HMAC-SHA-256",
   "digits": 8,
   "step_seconds": 600,
   "vectors": [
-    { "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "time": "2026-11-02T12:00:00Z", "unix": 1793620800, "counter": 2989368, "code": "30147633" },
-    { "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "time": "2026-11-02T12:09:59Z", "unix": 1793621399, "counter": 2989368, "code": "30147633" },
-    { "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "time": "2026-11-02T12:10:00Z", "unix": 1793621400, "counter": 2989369, "code": "06324818" },
-    { "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "time": "2026-11-02T12:19:59Z", "unix": 1793621999, "counter": 2989369, "code": "06324818" },
-    { "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "time": "2026-11-02T12:28:00Z", "unix": 1793622480, "counter": 2989370, "code": "27083288" },
-    { "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "time": "2027-01-01T00:00:00Z", "unix": 1798761600, "counter": 2997936, "code": "06582802" },
-    { "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "time": "2026-11-02T12:00:00Z", "unix": 1793620800, "counter": 2989368, "code": "19131626" },
-    { "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "time": "2026-11-02T12:10:00Z", "unix": 1793621400, "counter": 2989369, "code": "15593448" },
-    { "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "time": "2026-11-02T12:28:00Z", "unix": 1793622480, "counter": 2989370, "code": "21864535" },
-    { "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "time": "2027-01-01T00:00:00Z", "unix": 1798761600, "counter": 2997936, "code": "23363009" }
+    {
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "time": "2026-11-02T12:00:00Z",
+      "unix": 1793620800,
+      "counter": 2989368,
+      "code": "30147633"
+    },
+    {
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "time": "2026-11-02T12:09:59Z",
+      "unix": 1793621399,
+      "counter": 2989368,
+      "code": "30147633"
+    },
+    {
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "time": "2026-11-02T12:10:00Z",
+      "unix": 1793621400,
+      "counter": 2989369,
+      "code": "06324818"
+    },
+    {
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "time": "2026-11-02T12:19:59Z",
+      "unix": 1793621999,
+      "counter": 2989369,
+      "code": "06324818"
+    },
+    {
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "time": "2026-11-02T12:28:00Z",
+      "unix": 1793622480,
+      "counter": 2989370,
+      "code": "27083288"
+    },
+    {
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "time": "2027-01-01T00:00:00Z",
+      "unix": 1798761600,
+      "counter": 2997936,
+      "code": "06582802"
+    },
+    {
+      "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "time": "2026-11-02T12:00:00Z",
+      "unix": 1793620800,
+      "counter": 2989368,
+      "code": "19131626"
+    },
+    {
+      "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "time": "2026-11-02T12:10:00Z",
+      "unix": 1793621400,
+      "counter": 2989369,
+      "code": "15593448"
+    },
+    {
+      "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "time": "2026-11-02T12:28:00Z",
+      "unix": 1793622480,
+      "counter": 2989370,
+      "code": "21864535"
+    },
+    {
+      "secret_hex": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "time": "2027-01-01T00:00:00Z",
+      "unix": 1798761600,
+      "counter": 2997936,
+      "code": "23363009"
+    }
   ],
   "rfc6238": [
-    { "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132", "unix": 59, "counter": 1, "code": "46119246" },
-    { "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132", "unix": 1111111109, "counter": 37037036, "code": "68084774" },
-    { "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132", "unix": 1111111111, "counter": 37037037, "code": "67062674" },
-    { "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132", "unix": 1234567890, "counter": 41152263, "code": "91819424" },
-    { "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132", "unix": 2000000000, "counter": 66666666, "code": "90698825" },
-    { "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132", "unix": 20000000000, "counter": 666666666, "code": "77737706" }
+    {
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "unix": 59,
+      "counter": 1,
+      "code": "46119246"
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "unix": 1111111109,
+      "counter": 37037036,
+      "code": "68084774"
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "unix": 1111111111,
+      "counter": 37037037,
+      "code": "67062674"
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "unix": 1234567890,
+      "counter": 41152263,
+      "code": "91819424"
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "unix": 2000000000,
+      "counter": 66666666,
+      "code": "90698825"
+    },
+    {
+      "secret_hex": "3132333435363738393031323334353637383930313233343536373839303132",
+      "unix": 20000000000,
+      "counter": 666666666,
+      "code": "77737706"
+    }
+  ],
+  "edge_seconds": 120,
+  "acceptance": [
+    {
+      "time": "2026-11-02T12:00:00Z",
+      "counters": [
+        2989367,
+        2989368
+      ]
+    },
+    {
+      "time": "2026-11-02T12:01:59Z",
+      "counters": [
+        2989367,
+        2989368
+      ]
+    },
+    {
+      "time": "2026-11-02T12:02:00Z",
+      "counters": [
+        2989368
+      ]
+    },
+    {
+      "time": "2026-11-02T12:05:00Z",
+      "counters": [
+        2989368
+      ]
+    },
+    {
+      "time": "2026-11-02T12:07:59Z",
+      "counters": [
+        2989368
+      ]
+    },
+    {
+      "time": "2026-11-02T12:08:00Z",
+      "counters": [
+        2989368,
+        2989369
+      ]
+    },
+    {
+      "time": "2026-11-02T12:09:59Z",
+      "counters": [
+        2989368,
+        2989369
+      ]
+    },
+    {
+      "time": "2026-11-02T12:10:00Z",
+      "counters": [
+        2989368,
+        2989369
+      ]
+    }
+  ],
+  "verify": [
+    {
+      "name": "the current step",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:05:00Z",
+      "wall": "2026-11-02T12:05:00Z",
+      "code_counter": 2989368,
+      "expect": {
+        "ok": 2989368
+      }
+    },
+    {
+      "name": "the previous step during the first 120 s (read late over the phone)",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:01:30Z",
+      "wall": "2026-11-02T12:01:30Z",
+      "code_counter": 2989367,
+      "expect": {
+        "ok": 2989367
+      }
+    },
+    {
+      "name": "the previous step at exactly 120 s in: refused",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:02:00Z",
+      "wall": "2026-11-02T12:02:00Z",
+      "code_counter": 2989367,
+      "expect": {
+        "err": "wrong"
+      }
+    },
+    {
+      "name": "the next step during the last 120 s (the parent read the next code early)",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:08:00Z",
+      "wall": "2026-11-02T12:08:00Z",
+      "code_counter": 2989369,
+      "expect": {
+        "ok": 2989369
+      }
+    },
+    {
+      "name": "the next step just before the last 120 s: refused",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:07:59Z",
+      "wall": "2026-11-02T12:07:59Z",
+      "code_counter": 2989369,
+      "expect": {
+        "err": "wrong"
+      }
+    },
+    {
+      "name": "two steps back: refused",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:00:30Z",
+      "wall": "2026-11-02T12:00:30Z",
+      "code_counter": 2989366,
+      "expect": {
+        "err": "wrong"
+      }
+    },
+    {
+      "name": "the previous step after the current one was used: used",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:00:30Z",
+      "wall": "2026-11-02T12:00:30Z",
+      "code_counter": 2989367,
+      "last_counter": 2989368,
+      "expect": {
+        "err": "used"
+      }
+    },
+    {
+      "name": "the current step after the next one was used: used",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:09:00Z",
+      "wall": "2026-11-02T12:09:00Z",
+      "code_counter": 2989368,
+      "last_counter": 2989369,
+      "expect": {
+        "err": "used"
+      }
+    },
+    {
+      "name": "the edge is on max(trusted, wall): 8 h asleep, the previous step's code just after the change",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T04:01:00Z",
+      "wall": "2026-11-02T12:01:00Z",
+      "code_counter": 2989367,
+      "expect": {
+        "ok": 2989367
+      }
+    },
+    {
+      "name": "a wall clock moved back is floored by trusted time",
+      "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "trusted": "2026-11-02T12:05:00Z",
+      "wall": "2026-11-02T11:00:00Z",
+      "code_counter": 2989338,
+      "expect": {
+        "err": "wrong"
+      }
+    }
   ]
 }

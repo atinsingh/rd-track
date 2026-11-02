@@ -396,3 +396,28 @@ reaches real families:
 
 Each one is small now. Each one is expensive once three native clients have copied the wiring. CC-6 to CC-13 belong
 to the named stories. CC-6 (the events contract) must land in OK-163b before OK-221 sends its first event.
+
+---
+
+## Resolution (2026-11-02)
+
+The five "fix now" items are fixed, each test first (the red run recorded in `04-implementation-notes.md`, "Counsel and UAT fixes (v1.2)"). Not committed; the lead commits. CC-6 to CC-13 are recorded under their stories in `03-stories.md` (v1.2.5); CC-14 to CC-16 stay "consider".
+
+| ID | Disposition | Where / proving test |
+|---|---|---|
+| CC-1 | **Fixed** | `apps/api/src/modules/family/clock.ts` (`signingNow`: the database's `clock_timestamp()` in the signing transaction; > 60 s off → 503 `signer_clock_skew`, an error log line, `signer_clock_skew_total{route}`); used by `signedRules` (with `issued_at = max(db_now, approved_at)`), the approval, the code route and `removal-started`. Tests: `removal-counsel-v12.test.ts` › CC-1 (two instances ±500 ms → the device's release table says `removal_allowed`; max with a later approval; the 60 s guard both ways with the log and the counter; the real database clock). ADR-0016 implementation decisions; arch §16.1 v1.2.5. |
+| CC-2 | **Fixed** | `heartbeatRequest.protection {state, reason}` → `devices.protection_state`; `FamilyDeviceDTO.effective` (`on`, `waiting`, `off`, `unsupported`; `effectiveProtection`); the web line "Waiting for {device} to confirm protection…", the `unsupported` line, the Android parity line; `childProtectionLine` for OK-129 and the native apps. Tests: API › CC-2 (heartbeat, each effective value); contracts › CC-2; web `removal.test.ts` › CC-2; e2e `removal-protection.spec.ts` (waiting → protected after the device reports). Deviation: the code row and the Rules summary still follow the switch (CC-7 gates the code). |
+| CC-3 | **Fixed** | `enrolFamilyDevice` (default + audit `removal_protection.default_applied`, system actor) in the enrolment route, the seed and the fixture; `issueRemovalSecret` no longer touches `removal_protection`. Pinned `on` in `infra/terraform/modules/app-stack/main.tf`, `.github/workflows/ci.yml` (api, batch1-exit, web-e2e), `tests/e2e/global-setup.ts`, `apps/api/.env.example` (already); logged at startup. Tests: API › CC-3 (a pre-051 device gets a secret and stays `off`, also on rotation; the enrolment's audit row). |
+| CC-4 | **Fixed** | Rust `accepted_counters` and `RemovalCodeVerifier::verify` (±1 step at the 120-s edges, single use, lockout unchanged); TS `acceptedCodeCounters` / `showsNextCode`; the server shows the next code at ≤ 120 s left and keeps a shown step's row until step + 120 s + 10 min. Shared vectors `removal-code.v1.json` gain `edge_seconds`, `acceptance` (8) and `verify` (10), run by Rust (`removal_vectors.rs`), contracts and `apps/api` (`removal-code.test.ts`). ADR-0016 updated. Not done: the sheet's simplification (one code plus "If it says the code is wrong, use this one") is left to the OK-164 follow-up. |
+| CC-5 | **Fixed** | `rd-agent-core/src/removal_guard.rs`: `RemovalGuard` (`open`, `on_envelope`, `state`, `verify_code`, `tick`), `GuardState` `"v": 1` in one atomic file (`FileGuardState`), `FamilyRulesStore::apply` takes a `TrustedNow` (callers updated). Scenario vectors `removal-scenarios.v1.json` (9 scenarios) run by `tests/removal_scenarios.rs`; four mutants (no persist before the code result, no persist on tick, `not_after` not on trusted time, no trusted time in the file) each fail it. Not done: the heartbeat's `clock_skew_s` and `applied_revision` alert (CC-11, OK-207/OK-151). |
+| CC-6 | Next story | OK-163b (noted; a prerequisite for OK-221 and OK-511 events) |
+| CC-7 | Next story | OK-111 (the server route), OK-220, OK-221, OK-511 (noted) |
+| CC-8 | Next story | OK-163b, OK-207 (noted) |
+| CC-9 | Next story | OK-163b (noted) |
+| CC-10 | Next story | OK-164 follow-up, with the auth epic (noted) |
+| CC-11 | Next story | OK-163b (counters), OK-151 and the E4 ops story (gauges and pages) (noted) |
+| CC-12 | Next story | OK-220, OK-221, OK-511 (noted) |
+| CC-13 | Next story | OK-511 (noted) |
+| CC-14 – CC-16 | Consider | Unchanged; CC-15's monotonic source is for the native ports of `RemovalGuard` (noted under OK-511). |
+
+The slice 2g UAT findings fixed with these: DEF-UAT-2G-01 (consent → revision bump), DEF-UAT-2G-02 (the toggle's 403, localised and about consent), DEF-UAT-2G-03 (Rules selected on Removal protection) and FLAKE-1 (sign-out); see `05-functional-tests.md` §4.1 and `06-uat-scripts.md` §4.2.

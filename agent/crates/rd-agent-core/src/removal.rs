@@ -10,7 +10,8 @@
 //! * [`ProtectionLatch`]: row (d) is final (v1.2 review CR2v-1): once trusted time reaches the
 //!   earliest `protection_until` ever verified, no later document protects the device again.
 //! * [`RemovalCodeVerifier`]: the parent code (TOTP, RFC 6238, HMAC-SHA-256, 8 digits, 600-s
-//!   step, current step only), accepted once (the last accepted counter), with a 5-try /
+//!   step; the current step, and the neighbouring step during the 120 s at each edge, CC-4),
+//!   accepted once (above the highest accepted counter), with a 5-try /
 //!   15-minute lockout on trusted time. The step is that of `max(trusted, wall)` (CR1v-3,
 //!   CR2v-2), so a device that slept still accepts the parent's current code.
 //!
@@ -249,6 +250,20 @@ pub struct TrustedTime {
     pub high: DateTime<Utc>,
 }
 
+/// A reading of trusted time (code counsel v1.2 CC-5): what [`crate::family_rules::FamilyRulesStore::apply`]
+/// checks a document's `not_after` against. It can only be read from a [`TrustedClock`], so a
+/// caller can't pass the wall clock: a child who sets the date a year forward must not make
+/// every fresh document look expired (and then lapse protection on uptime while online).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TrustedNow(DateTime<Utc>);
+
+impl TrustedNow {
+    /// The time it reads.
+    pub fn get(self) -> DateTime<Utc> {
+        self.0
+    }
+}
+
 /// Trusted time: the highest verified `issued_at`, plus the monotonic time elapsed since it was
 /// seen. After a restart it resumes from the persisted high-water mark, so time spent powered
 /// off does not count, and nothing the child does to the wall clock moves it.
@@ -273,6 +288,11 @@ impl TrustedClock {
             self.anchor = issued_at;
             self.anchor_mono = mono;
         }
+    }
+
+    /// Trusted now at monotonic `mono`, as the reading a document is verified against.
+    pub fn trusted_now(&self, mono: Duration) -> TrustedNow {
+        TrustedNow(self.now(mono))
     }
 
     /// Trusted now at monotonic `mono`.
@@ -333,6 +353,27 @@ pub fn code_counter(t: DateTime<Utc>) -> u64 {
     u64::try_from(t.timestamp().div_euclid(CODE_STEP_SECONDS)).unwrap_or(0)
 }
 
+/// The edge of a step, in seconds (code counsel v1.2 CC-4).
+pub const CODE_EDGE_SECONDS: i64 = 120;
+
+/// The steps whose code the device accepts at `t` (code counsel v1.2 CC-4): the current step
+/// N, plus N − 1 during the first 120 s of N (a code read out just before the change) and N + 1
+/// during the last 120 s of N (the parent app shows the next code then). `t` is
+/// `max(trusted, wall)`. The current step comes first. Shared vectors: `removal-code.v1.json`
+/// `acceptance`; the TypeScript reference is `acceptedCodeCounters` (`packages/contracts`).
+pub fn accepted_counters(t: DateTime<Utc>) -> Vec<u64> {
+    let n = code_counter(t);
+    let into = t.timestamp().rem_euclid(CODE_STEP_SECONDS);
+    let mut out = vec![n];
+    if into < CODE_EDGE_SECONDS && n > 0 {
+        out.insert(0, n - 1);
+    }
+    if into >= CODE_STEP_SECONDS - CODE_EDGE_SECONDS {
+        out.push(n + 1);
+    }
+    out
+}
+
 /// The 8-digit parent code of `counter` (RFC 4226 truncation over HMAC-SHA-256).
 pub fn removal_code(secret: &[u8], counter: u64) -> String {
     let h = hmac_sha256(secret, &counter.to_be_bytes());
@@ -391,9 +432,9 @@ pub struct CodeEntryState {
 pub enum CodeError {
     /// Too many wrong codes: entry is locked until then (trusted time).
     Locked(DateTime<Utc>),
-    /// Not the current step's code.
+    /// Not the code of an accepted step (the current one, or its neighbour at a 120-s edge).
     Wrong,
-    /// The current step's code, already used.
+    /// An accepted step's code, at or below the highest counter already accepted.
     Used,
 }
 
@@ -435,18 +476,30 @@ impl RemovalCodeVerifier {
             self.state.locked_until = None;
             self.state.failures = 0;
         }
-        let counter = code_counter(trusted_now.max(wall_now));
-        let right = code.len() == CODE_DIGITS as usize
-            && code.bytes().all(|b| b.is_ascii_digit())
-            && same_code(code, &removal_code(&self.secret, counter));
-        let refusal = if !right {
-            CodeError::Wrong
-        } else if self.state.last_counter.is_some_and(|last| counter <= last) {
-            CodeError::Used
+        // CC-4: the current step, and the neighbouring one at the 120-s edges. Every candidate
+        // is compared (in constant time each), so timing says nothing about which matched.
+        let well_formed =
+            code.len() == CODE_DIGITS as usize && code.bytes().all(|b| b.is_ascii_digit());
+        let matched = accepted_counters(trusted_now.max(wall_now))
+            .into_iter()
+            .fold(None, |hit, c| {
+                let same = well_formed && same_code(code, &removal_code(&self.secret, c));
+                if same {
+                    Some(c)
+                } else {
+                    hit
+                }
+            });
+        let refusal = if let Some(counter) = matched {
+            if self.state.last_counter.is_some_and(|last| counter <= last) {
+                CodeError::Used
+            } else {
+                self.state.last_counter = Some(counter);
+                self.state.failures = 0;
+                return Ok(counter);
+            }
         } else {
-            self.state.last_counter = Some(counter);
-            self.state.failures = 0;
-            return Ok(counter);
+            CodeError::Wrong
         };
         self.state.failures += 1;
         if self.state.failures >= MAX_CODE_FAILURES {
@@ -627,10 +680,10 @@ mod tests {
     }
 
     #[test]
-    fn only_the_current_step_is_accepted_and_only_once() {
+    fn mid_step_only_the_current_step_is_accepted_and_only_once() {
         let now = at("2026-11-02T12:05:00Z");
         let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
-        // The previous and the next step's codes are refused.
+        // Mid-step (CC-4: away from the 120-s edges) the previous and the next codes are refused.
         assert_eq!(v.verify("06324818", now, now), Err(CodeError::Wrong));
         assert_eq!(
             v.verify(&removal_code(&SECRET, 2_989_367), now, now),

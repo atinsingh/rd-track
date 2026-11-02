@@ -49,6 +49,8 @@ const serverEnv = (): NodeJS.ProcessEnv => ({
   EMAIL_PROVIDER: 'console',
   BILLING_PROVIDER: 'manual',
   MFA_REQUIRED_FOR_ADMINS: 'false',
+  // Pinned as in every deploy config (code counsel v1.2 CC-3).
+  REMOVAL_PROTECTION_DEFAULT: 'on',
   // Every test signs in through the form; three projects in parallel exceed the default 10/min.
   AUTH_RATE_LIMIT_PER_MINUTE: '1000',
   PUBLIC_API_URL: `http://127.0.0.1:${API_PORT}`,

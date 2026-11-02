@@ -83,7 +83,7 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   );
   app.put<{ Params: { id: string } }>('/v1/family/devices/:id/removal-protection', user, async (req) => {
     const { state } = parse(removalProtectionPut, req.body);
-    return withTx(pool, (tx) => removal.setRemovalProtection(deps, tx, userOf(req), id(req), state, req.id));
+    return withTx(pool, (tx) => removal.setRemovalProtection(deps, tx, userOf(req), id(req), state, req.id, req.headers['accept-language']));
   });
 
   // The child's computer: its rules, signed like its policy. 404 for anyone but a child.

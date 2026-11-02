@@ -11,8 +11,12 @@ import { forEachOrganization } from '../../jobs/system-jobs';
  * child reaching the category tier (`runTeenSwitch`). Every bump goes through this helper (or
  * that trigger), which also wakes the family's held syncs at commit.
  */
-/** `removal`: a removal approval or protection switch; `lifecycle`: a signed lifecycle change (OK-163a). */
-export type RevisionReason = 'rules' | 'child' | 'teen_switch' | 'removal' | 'lifecycle';
+/**
+ * `removal`: a removal approval or protection switch; `lifecycle`: a signed lifecycle change
+ * (OK-163a); `consent`: a consent decision, which changes the signed `removal_protection`
+ * (RC14-1; DEF-UAT-2G-01).
+ */
+export type RevisionReason = 'rules' | 'child' | 'teen_switch' | 'removal' | 'lifecycle' | 'consent';
 
 export async function bumpRevision(q: Queryable, orgId: string, _reason: RevisionReason): Promise<number> {
   const r = await one<{ policy_revision: number }>(q, 'UPDATE organizations SET policy_revision = policy_revision + 1 WHERE id = $1 RETURNING policy_revision', [orgId]);

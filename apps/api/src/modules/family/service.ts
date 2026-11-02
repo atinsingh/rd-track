@@ -36,6 +36,7 @@ import {
 import type { z } from 'zod';
 import type { DeviceActor, Deps, UserActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
+import { signingNow } from './clock';
 import { bumpRevision } from './revision';
 import { childEmail } from '../../email/sender';
 import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang, type ServerMessageKey } from '../../i18n';
@@ -520,7 +521,7 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
 // ───────────── what the child is told ─────────────
 
 /** The reader's language: their own or their family's choice, else their browser's, else English. */
-async function readerLang(q: Queryable, userId: string, acceptLanguage?: string): Promise<Lang> {
+export async function readerLang(q: Queryable, userId: string, acceptLanguage?: string): Promise<Lang> {
   const chosen = (await localesOf(q, [userId], { withoutDefault: true })).get(userId);
   if (chosen) return lang(chosen);
   const preferred = (acceptLanguage ?? '')
@@ -605,8 +606,8 @@ async function lifecycleOnly(
   q: Queryable,
   device: DeviceActor,
   dev: { lifecycle_state: FamilyRulesLifecycleV1['lifecycle']['state']; lifecycle_reason: string | null; removal_protection: 'on' | 'off'; removal_secret_version: number | null; protection_until: string | null },
+  now: Date,
 ): Promise<FamilyRulesResponse> {
-  const now = deps.now();
   const consentLost = ['revoked', 'rejected'].includes(await consentStatus(q, device.organizationId));
   return sign(deps, {
     type: 'family-rules',
@@ -625,6 +626,9 @@ async function lifecycleOnly(
 }
 
 async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promise<FamilyRulesResponse> {
+  // CC-1: one clock for what is signed — the database's, read first so that the snapshot can't
+  // hold an approval stamped after it; refused when this instance's clock is more than 60 s off.
+  const dbTime = await signingNow(deps, q, 'family_rules');
   // Removal protection (OK-163a, ADR-0016, arch §16.1): this device's own state only.
   // `protection_until` never moves later (CR2v-1): the child's stored date (053), else its own copy.
   const dev = await one<{
@@ -642,7 +646,7 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
   );
   if (!dev) throw errors.notFound('Family rules');
   if (dev.lifecycle_state === 'ended' || dev.lifecycle_state === 'released' || dev.lifecycle_state === 'paused') {
-    return lifecycleOnly(deps, q, device, { ...dev, lifecycle_state: dev.lifecycle_state });
+    return lifecycleOnly(deps, q, device, { ...dev, lifecycle_state: dev.lifecycle_state }, dbTime);
   }
   const child = await one<{ locale: string | null }>(
     q,
@@ -652,7 +656,6 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
   );
   if (!child) throw errors.notFound('Family rules');
   const tierChild = await childForTier(q, device.userId);
-  const now = deps.now();
   const { rules } = await rulesForChild(q, device.organizationId, device.userId);
   const shield = await protectedFor(q, [tierChild.jurisdiction]);
   const adults = await many<{ name: string }>(
@@ -668,8 +671,11 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     q,
     `SELECT expires_at AS until, approved_at FROM device_removal_approvals WHERE device_id = $1 AND via = 'app' AND started_at IS NULL AND expires_at > $2
      ORDER BY expires_at DESC LIMIT 1`,
-    [device.deviceId, now.toISOString()],
+    [device.deviceId, dbTime.toISOString()],
   );
+  // CC-1, belt and braces: a document is never older than the approval it carries, or the
+  // device would ignore the approval (CR1v-5) and no later wake would bring it back.
+  const now = approval && new Date(approval.approved_at) > dbTime ? new Date(approval.approved_at) : dbTime;
   // RC14-1 (ADR-0004, ADR-0016 rev 2): consent revoked or rejected keeps the rules, protection off.
   const consentLost = ['revoked', 'rejected'].includes(await consentStatus(q, device.organizationId));
   const payload: FamilyRulesPayloadV1 = {
