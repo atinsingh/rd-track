@@ -2,7 +2,7 @@
 
 **Version:** v1.0 · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web`
 **Chain:** brief goal → PRD goal → FR/NFR → architecture section and ADR → story → test (unit, integration, e2e) → UAT script.
-**Inputs:** [brief.md](brief.md) and [00-brief-summary.md](00-brief-summary.md) §4 · [01-prd.md](01-prd.md) v1.3.1 (v1.4.2 for the §4 regeneration of 2026-11-02) · [02-architecture.md](02-architecture.md) v1.1.1 (v1.2.2) and [02-adrs/](02-adrs/) · [03-stories.md](03-stories.md) v1.1 (v1.2.2) · the test sources · [05-functional-tests.md](05-functional-tests.md) §2 (e2e results) · [06-uat-scripts.md](06-uat-scripts.md) §3–§4 (UAT mapping and dry-run results).
+**Inputs:** [brief.md](brief.md) and [00-brief-summary.md](00-brief-summary.md) §4 · [01-prd.md](01-prd.md) v1.3.1 (v1.4.3 for the §4 regeneration of 2026-11-02) · [02-architecture.md](02-architecture.md) v1.1.1 (v1.2.4) and [02-adrs/](02-adrs/) · [03-stories.md](03-stories.md) v1.1 (v1.2.4) · the test sources · [05-functional-tests.md](05-functional-tests.md) §2 (e2e results) · [06-uat-scripts.md](06-uat-scripts.md) §3–§4 (UAT mapping and dry-run results).
 
 Everything in §4 is **generated** by [`scripts/gen-traceability.py`](scripts/gen-traceability.py), which greps the IDs out of the documents and the test files. Nothing in the tables is typed by hand. To regenerate it, run this from the repository root and replace §4 with the output:
 
@@ -88,7 +88,7 @@ The e2e suite already exercises NFR-15, NFR-16 and NFR-21 on the pre-SDLC screen
 
 **Flagged — claimed built with no unit/integration test or passing e2e found:** FR-3.
 
-Tests scanned: 569 (unit 162, integration 376, e2e 31).
+Tests scanned: 671 (unit 195, integration 443, e2e 33).
 
 ### Goal roll-up (generated)
 
@@ -156,7 +156,7 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | FR-4 | — | — | — | UAT-19 (pass) |
 | FR-5 | `today-types.test.ts` (1): OK-120 ChildCardDTO › compiles only if a teen’s card cannot carry apps, sites or<br>`visibility-types.test.ts` (1): OK-105a AC2 typed DTO unions › compiles only if no category variant can carry a  | `db-guard.test.ts` (12): OK-105b AC1 teen detail is refused by the database › refuses Sam’s apps, sites, <br>`today.test.ts` (8): OK-120 AC1 the Today call › returns the date, the family name and one card per c<br>+2 file(s) | — | UAT-02 (pass), UAT-03 (pass), UAT-04 (FAIL step), UAT-09 (pass), UAT-20 (pass), UAT-23 (pending), UAT-28 (pending), UAT-30 (pending) |
 | FR-6 | — | `audiences.test.ts` (11): OK-102 route audiences › AC1: a route registered without an audience stops the A<br>`family.test.ts` (15): family signup › creates a family on the Family plan, with a parent who isn’t tra<br>+1 file(s) | `track-routes.spec.ts` › Track routes for a family › the API answers 403 not_available to a par **[pass]**<br>`track-routes.spec.ts` › Track routes for a family › opening a Track page lands a family parent **[pass]** | UAT-06 (pass), UAT-08 (pass), UAT-10 (pass), UAT-20 (pass) |
-| FR-7 | — | — | — | — |
+| FR-7 | `removal.test.ts` (18): runWithStepUp (AC3: on 403 step_up_required, confirm, then retry once) › runs th | `family-devices.test.ts` (7): OK-164 GET /v1/family/devices › lists this family's children's devices only, by <br>`removal-protection.test.ts` (44): OK-163a AC1 the schema (migration 051) › devices gain the removal columns; the c | `removal-protection.spec.ts` › Removal protection (OK-164) › turn on through "Confirm it’s you", allo **[?]**<br>`removal-protection.spec.ts` › Removal protection (OK-164) › Rules › Removal protection shows the sum **[?]** | — |
 | FR-8 | — | — | — | — |
 | FR-9 | — | — | — | — |
 | FR-13 | — | — | `batch2.fixme.spec.ts` › Add a child (OK-141, slice 2e) › Québec hint, under-18 limit, then Con **[fixme]** | UAT-19 (pass) |
@@ -168,7 +168,7 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | FR-23 | — | — | — | — |
 | FR-25 | — | — | — | UAT-05 (pass), UAT-16 (pass) |
 | FR-26 | — | — | — | UAT-05 (pass) |
-| FR-29 | `family_rules.rs` (25): parses_family_rules_v1_without_user_project_or_settings | `family-rules-sync.test.ts` (15): OK-113 AC1/AC2 the signed payload › is an envelope signed by the current key, ho<br>`family_rules_fixture.rs` (2): verifies_the_ci_signed_fixture_from_the_api | — | UAT-04 (FAIL step), UAT-07 (pass), UAT-14 (pass), UAT-15 (pass), UAT-20 (pass), UAT-27 (pending) |
+| FR-29 | `family_rules.rs` (30): parses_family_rules_v1_without_user_project_or_settings | `family-rules-sync.test.ts` (16): OK-113 AC1/AC2 the signed payload › is an envelope signed by the current key, ho<br>`family_rules_fixture.rs` (3): verifies_the_ci_signed_fixture_from_the_api | — | UAT-04 (FAIL step), UAT-07 (pass), UAT-14 (pass), UAT-15 (pass), UAT-20 (pass), UAT-27 (pending) |
 | FR-30 | — | — | — | UAT-29 (pending) |
 | FR-31 | `today-types.test.ts` (1): OK-120 ChildCardDTO › compiles only if a teen’s card cannot carry apps, sites or | `today.test.ts` (8): OK-120 AC1 the Today call › returns the date, the family name and one card per c | `i18n.spec.ts` › French › OK-121 AC8 (Batch 2): durations follow the fr-CA format ("1 h **[fixme]**<br>`today.spec.ts` › Today › a parent signs in and sees one card per child, with Sam (a tee **[pass]**<br>`today.spec.ts` › Today › the Today data behind the screen: app cards for Maya, category **[pass]**<br>`today.spec.ts` › Today › OK-121 (Batch 2): Maya’s card lists up to three apps with time **[fixme]** | UAT-02 (pass), UAT-23 (pending) |
 | FR-32 | — | — | `batch2.fixme.spec.ts` › A child’s day (OK-131, slice 2b) › under-13: Maya’s day lists apps wit **[fixme]**<br>`batch2.fixme.spec.ts` › A child’s day (OK-131, slice 2b) › teen: Sam’s day shows categories on **[fixme]** | UAT-30 (pending) |
@@ -182,12 +182,12 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | FR-44 | — | — | `batch2.fixme.spec.ts` › Activity (OK-137, OK-138, slice 2d) › under-13: Maya’s activity has We **[fixme]**<br>`batch2.fixme.spec.ts` › Activity (OK-137, OK-138, slice 2d) › teen: Sam’s activity is by categ **[fixme]** | UAT-30 (pending) |
 | FR-45 | — | — | — | UAT-29 (pending) |
 | FR-47 | — | — | — | UAT-30 (pending) |
-| FR-48 | — | `batch1-exit.test.ts` (7): Batch 1 exit (§10.4) › 1. rules to the device channel: a parent PUT wakes a held<br>`seed.test.ts` (8): OK-119 AC1 the Moreno family › has Ana and Marc, Maya (12, CA-QC, French), Leo ( | `batch2.fixme.spec.ts` › Requests and alerts (OK-124, OK-135) › answer Maya’s time request with **[fixme]** | UAT-01 (pass) |
+| FR-48 | — | `batch1-exit.test.ts` (7): Batch 1 exit (§10.4) › 1. rules to the device channel: a parent PUT wakes a held<br>`seed.test.ts` (9): OK-119 AC1 the Moreno family › has Ana and Marc, Maya (12, CA-QC, French), Leo ( | `batch2.fixme.spec.ts` › Requests and alerts (OK-124, OK-135) › answer Maya’s time request with **[fixme]** | UAT-01 (pass) |
 | FR-70 | — | `usage-ingest.test.ts` (18): OK-116a AC1 a valid body for Maya (detail tier) › upserts the day per child, dev | — | UAT-08 (pass) |
 | FR-77 | — | `db-guard.test.ts` (12): OK-105b AC1 teen detail is refused by the database › refuses Sam’s apps, sites, <br>`protected.test.ts` (8): OK-106 AC1 the seeded list › holds, for CA and CA-QC, the crisis and health line<br>+1 file(s) | `rules-protected.spec.ts` › Rules: protected resources › saving a block list with kidshelpphone.ca **[pass]** | UAT-05 (pass), UAT-06 (pass), UAT-07 (pass), UAT-20 (pass), UAT-24 (pending), UAT-29 (pending), UAT-30 (pending) |
 | FR-78 | — | — | `batch2.fixme.spec.ts` › Connect devices (OK-145, OK-109b, slice 2f) › approve a link code for  **[fixme]** | UAT-21 (pending) |
 | FR-79 | — | `consent.test.ts` (14): OK-108 the [VPC] routes › are every device route a family reaches, and link appr<br>`family.test.ts` (15): family signup › creates a family on the Family plan, with a parent who isn’t tra | — | UAT-01 (pass), UAT-12 (pass), UAT-13 (pass), UAT-20 (pass), UAT-21 (pending) |
-| FR-87 | — | — | — | — |
+| FR-87 | `removal.test.ts` (18): runWithStepUp (AC3: on 403 step_up_required, confirm, then retry once) › runs th | `family-devices.test.ts` (7): OK-164 GET /v1/family/devices › lists this family's children's devices only, by <br>`removal-protection.test.ts` (44): OK-163a AC1 the schema (migration 051) › devices gain the removal columns; the c<br>+1 file(s) | `removal-protection.spec.ts` › Removal protection (OK-164) › turn on through "Confirm it’s you", allo **[?]**<br>`removal-protection.spec.ts` › Removal protection (OK-164) › Rules › Removal protection shows the sum **[?]** | — |
 
 ### C. Epic-1 stretch FRs (PRD Should; after the core is green)
 
@@ -210,23 +210,23 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | NFR | Stories (**built**) | Tests found (unit / int / e2e) | Status |
 |---|---|---|---|
 | NFR-1 | **OK-102**, **OK-104**, **OK-116a** | 5 / 55 / 2 | built and tested (Batch 1) |
-| NFR-2 | **OK-105a**, **OK-105b**, **OK-116b**, **OK-119**, OK-138, OK-152 | 2 / 48 / 2 | partly built (Batch 1) |
+| NFR-2 | **OK-105a**, **OK-105b**, **OK-116b**, **OK-119**, OK-138, OK-152 | 2 / 49 / 2 | partly built (Batch 1) |
 | NFR-3 | OK-161, OK-132, OK-144a, OK-148 | 0 / 0 / 0 | planned Batch 2 |
 | NFR-4 | **OK-107**, **OK-159**, OK-151 | 1 / 21 / 0 | partly built (Batch 1) |
 | NFR-5 | OK-149, OK-150a | 5 / 0 / 4 | planned Batch 2 |
 | NFR-6 | **OK-101a**, **OK-101b**, **OK-102**, **OK-103**, OK-155 | 0 / 60 / 2 | partly built (Batch 1) |
-| NFR-7 | OK-111, OK-157, **OK-113**, **OK-115a**, OK-115b | 25 / 17 / 0 | partly built (Batch 1) |
+| NFR-7 | OK-111, OK-157, **OK-113**, **OK-115a**, OK-115b | 30 / 19 / 0 | partly built (Batch 1) |
 | NFR-8 | **OK-102** | 0 / 26 / 2 | built and tested (Batch 1) |
 | NFR-9 | **OK-108**, OK-109a, **OK-112**, OK-123, OK-132, OK-140, OK-142a, OK-142b, OK-144a, OK-158, OK-163a | 6 / 41 / 2 | partly built (Batch 1) |
 | NFR-10 | **OK-120**, OK-153 | 1 / 8 / 3 | partly built (Batch 1) |
-| NFR-11 | OK-156, **OK-113**, OK-115b, OK-122, OK-123, OK-160, OK-125, OK-126, OK-153 | 0 / 15 / 1 | partly built (Batch 1) |
+| NFR-11 | OK-156, **OK-113**, OK-115b, OK-122, OK-123, OK-160, OK-125, OK-126, OK-153 | 0 / 16 / 1 | partly built (Batch 1) |
 | NFR-14 | OK-115b, OK-121, OK-149 | 0 / 0 / 4 | planned Batch 2 |
 | NFR-15 | OK-109b, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-144b, OK-158, OK-145, OK-149, OK-150a | 0 / 0 / 19 | planned Batch 2 |
 | NFR-16 | **OK-107**, **OK-159**, OK-109b, OK-157, OK-114, OK-121, OK-124, OK-127, OK-128, OK-129, OK-131, OK-135, OK-137, OK-141, OK-144b, OK-158, OK-145, OK-149, OK-150a | 1 / 21 / 17 | partly built (Batch 1) |
 | NFR-17 | **OK-108**, OK-161, OK-146 | 0 / 29 / 0 | partly built (Batch 1) |
 | NFR-18 | OK-140, OK-154 | 0 / 0 / 0 | later |
-| NFR-21 | OK-109b, OK-114, OK-121, OK-124, OK-134, OK-149, OK-162 | 0 / 0 / 15 | planned Batch 2 |
-| NFR-22 | OK-162, OK-164, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | 10 / 0 / 20 | planned Batch 2 |
+| NFR-21 | OK-109b, OK-114, OK-121, OK-124, OK-134, OK-149, OK-162 | 0 / 0 / 17 | planned Batch 2 |
+| NFR-22 | OK-162, OK-164, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | 32 / 0 / 22 | planned Batch 2 |
 | NFR-23 | **OK-105b**, OK-151 | 0 / 23 / 0 | partly built (Batch 1) |
 | NFR-24 | OK-118, OK-126, OK-150a | 0 / 0 / 0 | planned Batch 2 |
 | NFR-25 | **OK-103**, **OK-104**, OK-118 | 5 / 31 / 0 | partly built (Batch 1) |
@@ -247,10 +247,10 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | OK-107 | 0 | 11 | 0 | UAT-17, UAT-18, UAT-20 |
 | OK-108 | 0 | 29 | 0 | UAT-01, UAT-12, UAT-13, UAT-20 |
 | OK-112 | 6 | 27 | 1 | UAT-05, UAT-14, UAT-16, UAT-20 |
-| OK-113 | 0 | 15 | 0 | UAT-04, UAT-07, UAT-14, UAT-15, UAT-20 |
-| OK-115a | 25 | 2 | 0 | UAT-15, UAT-20 |
+| OK-113 | 0 | 16 | 0 | UAT-04, UAT-07, UAT-14, UAT-15, UAT-20 |
+| OK-115a | 30 | 3 | 0 | UAT-15, UAT-20 |
 | OK-116a | 0 | 18 | 0 | UAT-08, UAT-20 |
 | OK-116b | 0 | 11 | 0 | UAT-03, UAT-06, UAT-20 |
-| OK-119 | 0 | 15 | 0 | UAT-01, UAT-06, UAT-20 |
+| OK-119 | 0 | 16 | 0 | UAT-01, UAT-06, UAT-20 |
 | OK-120 | 1 | 8 | 3 | UAT-02, UAT-04, UAT-20 |
 | OK-159 | 1 | 12 | 0 | UAT-17, UAT-18, UAT-20 |

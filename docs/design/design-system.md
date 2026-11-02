@@ -1,6 +1,6 @@
 # Openkin design system: Apple Human Interface Guidelines
 
-**Status:** adopted 2026-11-02 (owner decision; ADR-0017). **Rev 1 (2026-11-02, after `01-prd-v1.4-review.md`):** platform controls on Android and Windows (§0), contrast fixes (tint ratio, dark-mode filled buttons, progress, badges, lamp), bottom primary actions and the 1024 px sidebar (NFR-21), self-hosted Inter, and the status bar and home indicator as canvas-only; decisions in `sdlc-openkin/01-prd-v1.4-resolutions.md` (V14-15, V14-16, V14-18 – V14-21). **Rev 2 (2026-11-02, after `sdlc-openkin/01-prd-v1.4-recheck.md`, RC14-6, RC14-8, RC14-10):** the missing dark values (`success`, `tint.pressed`, `on-tint`, `lamp`, `label.tertiary`), matching the shipped `apps/web/src/styles/tokens.css`; the standard-account computer line on Can't remove; the macOS "managed" notice.
+**Status:** adopted 2026-11-02 (owner decision; ADR-0017). **Rev 1 (2026-11-02, after `01-prd-v1.4-review.md`):** platform controls on Android and Windows (§0), contrast fixes (tint ratio, dark-mode filled buttons, progress, badges, lamp), bottom primary actions and the 1024 px sidebar (NFR-21), self-hosted Inter, and the status bar and home indicator as canvas-only; decisions in `sdlc-openkin/01-prd-v1.4-resolutions.md` (V14-15, V14-16, V14-18 – V14-21). **Rev 2 (2026-11-02, after `sdlc-openkin/01-prd-v1.4-recheck.md`, RC14-6, RC14-8, RC14-10):** the missing dark values (`success`, `tint.pressed`, `on-tint`, `lamp`, `label.tertiary`), matching the shipped `apps/web/src/styles/tokens.css`; the standard-account computer line on Can't remove; the macOS "managed" notice. **Rev 3 (2026-11-02, PRD v1.4.3, owner decision, Q-19 closed):** the Android Can't remove surface is Openkin's guard sheet (§5).
 **Applies to:**
 - the parent app (the PWA in R1, and the native app later);
 - the child phone app;
@@ -218,12 +218,12 @@ Off: `background: #E5E5EA`; the knob moves to `left: 2px`. The off track is 1.26
 - Every child surface says what the parent can see.
 - Numbers: "3 h 10", "25 min".
 
-## 5. Removal protection surfaces (PRD v1.4.2, FR-7, FR-7b, FR-87)
+## 5. Removal protection surfaces (PRD v1.4.3, FR-7, FR-7b, FR-87)
 
 These screens are part of the canvas:
 - **Protection** (parent onboarding): per-device protection status and the step that turns it on. On a Mac, setup explains the macOS "managed" notice that the child's browser profile shows, to the parent and in the child's words (rev 2, PRD FR-7b).
 - **Can't remove** (child), per platform (rev 1):
   - **computer, standard account:** Openkin's sheet, "Only a parent can remove Openkin from your account. An adult with this computer's admin password can also remove it." (rev 2, PRD FR-7), with "Ask a parent" and "Enter parent code". The line is shown only while the device's effective protection state is on; otherwise the sheet says "Your parent is told if Openkin is removed.";
-  - **Android:** no guard sheet over Settings (PRD FR-7b, Q-19). The system shows Openkin's device-admin warning, "Only a parent should turn this off. Your parent will be told."; in the Openkin app, "Your parent is told if Openkin is removed" with "Ask a parent" and "Enter parent code";
+  - **Android (rev 3, PRD v1.4.3, Q-19 closed: parity):** Openkin's guard sheet covers the Settings or package-installer screen about Openkin (device-admin deactivation, App info, the uninstall prompt, and Openkin's accessibility, usage access and VPN switches): "Only a parent can remove Openkin", with "Ask a parent" and "Enter parent code", and a line telling the child that their parent can see they tried (PRD FR-7b, FR-59). The child's home line is "Only a parent can remove Openkin." while the device's effective protection state is on; otherwise "Your parent is told if Openkin is removed." Uses Android platform controls inside the HIG layout and tokens (§0);
   - **iOS:** Apple's own prompt, plus an Openkin explanation, "Removing Openkin needs your parent's approval in Family Sharing", with **"Ask a parent" only: no parent-code entry on iOS**. After a lapse, or with protection turned off, Apple's gate stays and the explanation reads "Ask a parent in Family Sharing to approve removing Openkin" (rev 2, PRD FR-7b).
 - **Allow removal** (parent): approve a removal for 10 minutes, or show a one-time code (not for iOS devices). Both ask the parent to confirm it is them first (step-up); the allow action is a filled bottom button.

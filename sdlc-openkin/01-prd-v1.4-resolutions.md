@@ -124,3 +124,23 @@ OK-511 gains the release test of §16.1 (signed `ended` and `released`, lapse, 1
 ## New owner and counsel questions
 - **Q-19:** Should the Android guard match Openkin's label on Settings screens (on device, never stored or sent) so that it can cover deactivation? **Default: no.** Android stays a speed bump plus an alert. This blocks nothing in E1.
 - **LQ-10:** counsel and PIA sign-off on removal protection. It gates OK-220, OK-221 and OK-511.
+
+## Owner decisions 2026-11-02 (after v1.4.2)
+
+The owner, in conversation on 2026-11-02, after PRD v1.4.2: *"Android should have parity, parent can control the removal and only under age less 18 kids should be subjected to avoid lawyer part."* Applied in PRD v1.4.3, architecture v1.2.4, ADR-0016 rev 4, stories v1.2.4 and design-system.md rev 3. These supersede the Q-19 default and the LQ-10 gate recorded above under V14-5, V14-17 and "New owner and counsel questions"; that text is kept as history.
+
+**Q-19 = yes: Android parity.**
+- Android removal protection works like the computers': a child can't remove Openkin or turn off its device admin, accessibility service, usage access or VPN without a parent. The parent allows it with an in-app approval (10 minutes) or the one-time parent code typed on the device (FR-87).
+- **Mechanism:** Openkin's device admin plus the accessibility guard of FR-59. The guard detects Settings or package-installer screens about **Openkin itself** by matching Openkin's own app label or package name in the accessibility nodes of those system screens (`com.android.settings`, `com.google.android.packageinstaller` / `com.android.packageinstaller`, and the OEM equivalents listed in the device lab), and covers them with the sheet "Only a parent can remove Openkin" (Ask a parent / Enter parent code).
+- **A narrow, recorded exception** to FR-59, REC-6 and counsel R-7 ("no text extraction"): the only text compared is Openkin's own label or package, and only on those system screens; the comparison happens on the device; nothing read is stored, logged or sent; no other app's screen text is read; a code-review checklist item and a unit test with fake accessibility trees enforce it.
+- **Release rules are unchanged** (signed `ended`/`released`, `removal_protection: 'off'`, the lapse, `protection_until` at 18). While protection is off, the guard stands down.
+- **Residual paths stay as listed** (safe mode, factory reset, adb, Developer options), detected by silence and the permission heartbeat.
+- **Device Owner stays dropped.**
+- **RK-19 (Play policy) stays a risk:** a Play pre-review before the R2 build; if Play refuses, the fallback is the v1.4.2 design (device admin, its warning, an immediate alert).
+- Q-19 is closed in the PRD's owner-questions table.
+
+**Protection applies only to children under 18, and LQ-10 no longer gates.**
+- Removal protection applies only to child profiles of a minor (FR-3 already refuses 18+). It lifts at `protection_until` (the first day of the month of the 18th birthday), which is built and monotonic.
+- The owner accepts the legal risk: LQ-10 is no longer a gate on OK-220, OK-221 and OK-511, or on turning protection on.
+- LQ-10 stays as a **non-blocking advisory**: counsel review of removal protection before launch in Québec, where teens 14+ have their own consent rights under Law 25; non-blocking by owner decision 2026-11-02. Play policy stays RK-19.
+- `REMOVAL_PROTECTION_DEFAULT` now defaults to **`on`** for new devices (`apps/api/src/config.ts`, `apps/api/.env.example`). The database column default stays `'off'`; enrolment always writes the flag's value, so the column default is only a safe fallback.

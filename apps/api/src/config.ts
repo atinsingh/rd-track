@@ -35,8 +35,9 @@ export interface Config {
   authRateLimitPerMinute: number;
   /**
    * `removal_protection` of a newly enrolled family device (OK-163a, RC14-9;
-   * `REMOVAL_PROTECTION_DEFAULT`, default `off` until counsel's LQ-10 answer). The column
-   * default is `off` too.
+   * `REMOVAL_PROTECTION_DEFAULT`, default `on` by owner decision 2026-11-02; LQ-10 is a
+   * non-blocking advisory). Enrolment always writes this value; the column default `off`
+   * is only a safe fallback.
    */
   removalProtectionDefault: 'on' | 'off';
   /** Parent removal-code views per session per minute (OK-163a). */
@@ -123,7 +124,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     sessionTtlHours: Number(process.env.SESSION_TTL_HOURS ?? 12),
     cookieSecure: env === 'production',
     authRateLimitPerMinute: Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE ?? 10),
-    removalProtectionDefault: onOff('REMOVAL_PROTECTION_DEFAULT', 'off'),
+    removalProtectionDefault: onOff('REMOVAL_PROTECTION_DEFAULT', 'on'),
     removalCodeRateLimitPerMinute: Number(process.env.REMOVAL_CODE_RATE_LIMIT_PER_MINUTE ?? 10),
     deviceEventsRateLimitPerMinute: Number(process.env.DEVICE_EVENTS_RATE_LIMIT_PER_MINUTE ?? 30),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),

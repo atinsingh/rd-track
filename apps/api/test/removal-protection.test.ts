@@ -133,9 +133,9 @@ describe('OK-163a AC2 and AC3 the removal secret (RC14-9 default from configurat
     expect((await device(pc.id)).removal_secret_enc.equals(row.removal_secret_enc)).toBe(false);
   });
 
-  it('new devices take removal_protection from REMOVAL_PROTECTION_DEFAULT, which defaults to off', async () => {
-    expect(loadConfig().removalProtectionDefault).toBe('off');
-    expect(loadConfig({ removalProtectionDefault: 'on' }).removalProtectionDefault).toBe('on');
+  it('new devices take removal_protection from REMOVAL_PROTECTION_DEFAULT, which defaults to on (owner decision 2026-11-02)', async () => {
+    expect(loadConfig().removalProtectionDefault).toBe('on');
+    expect(loadConfig({ removalProtectionDefault: 'off' }).removalProtectionDefault).toBe('off');
     expect((await device(mac.id)).removal_protection).toBe('on'); // this env sets 'on'
     const prev = process.env.REMOVAL_PROTECTION_DEFAULT;
     process.env.REMOVAL_PROTECTION_DEFAULT = 'sometimes';
