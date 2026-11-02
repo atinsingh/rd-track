@@ -281,10 +281,12 @@ const USAGE_RE = new RegExp(`\\b(${USAGE_TABLES.join('|')})\\b`);
 const ALLOWED_DIRS = ['modules/visibility/', 'modules/usage/', 'db/migrations/'];
 /** Files that name the tables only to refuse them (the raw-export refusal, OK-105b). */
 const NAMES_TO_REFUSE = ['modules/lifecycle/tables.ts'];
+/** The seed reads them only to assert they hold nothing forbidden (OK-119 end-of-seed checks). */
+const PRIVACY_ASSERTIONS = ['seed/families.ts'];
 
 /** One message per source line outside visibility and usage that names a usage table (OK-105a). */
 export function lintUsageTableUse(file: string, source: string): string[] {
-  if (ALLOWED_DIRS.some((d) => file.startsWith(d)) || NAMES_TO_REFUSE.includes(file)) return [];
+  if (ALLOWED_DIRS.some((d) => file.startsWith(d)) || NAMES_TO_REFUSE.includes(file) || PRIVACY_ASSERTIONS.includes(file)) return [];
   return source.split('\n').flatMap((line, i) => {
     const m = USAGE_RE.exec(line);
     return m ? [`${file}:${i + 1}: ${m[1]} is read outside the visibility and usage modules`] : [];

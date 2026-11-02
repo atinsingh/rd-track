@@ -481,3 +481,26 @@ web 33, Rust `rd-agent-core` 170.
 **Deviations:** none beyond OK-116a's.
 
 **Existing tests changed:** `usage-ingest.test.ts` (OK-116a, this batch) — the leak check excludes `request_id`.
+
+---
+
+## OK-119 — Seed data v1: the Moreno family through ingestion
+
+**Tests added (written first)** — `apps/api/test/seed.test.ts`
+- AC1 "has Ana and Marc, Maya (12, CA-QC, French), Leo (9, CA) and Sam (15, CA, teen), a seeded consent and two computers"; "posted 7 days of usage for each computer through the ingestion route" (7 distinct dates each; the ingestion drop counters moved, which raw SQL would not do).
+- AC2 "posts Sam's apps, a kidshelpphone.ca visit and a sexual-health site visit for Maya…" (the exported `MORENO_USAGE`) "…and stores 0 detail rows for Sam and 0 protected rows"; "the seed's own end-of-seed assertions fail on a planted detail row for Sam" (row planted with the guard trigger disabled).
+- AC3 "a second, smaller family exists with its own child, computer and usage, and is invisible to the Morenos" (Ana → Ada's id → 404).
+- AC4 "a second run leaves the same row counts" (usage tables, organizations, users, profiles, devices, consent, rules).
+
+**Red → green.** Red: the file failed to import `src/seed/families` (shown by moving the module away after the first draft; the red run was not captured before the module existed). One failure after the code: the children list is ordered by birth date within one creation transaction (the test now compares sorted). Green: **324 passed (46 files)**. Also run for real: `DATABASE_URL=…/openkin_seed npx tsx src/seed.ts` twice on an empty database — same counts (21 screen-time rows, 35 app rows, 28 site rows).
+
+**Decisions**
+- `src/seed/families.ts`: `seedFamilies(deps, app)` (used by `src/seed.ts`, the tests and the Batch 1 exit test) creates or finds "The Morenos" (slug `the-morenos`; the board's "The Morenos") and "The Lees", parents with `DEMO_PASSWORD`, children (direct SQL, as the fixture does; the tier trigger sets `category_tier_from`), a `seeded` verified consent through `recordConsent`, rules (family document, a Saturday/Sunday override for Sam, a weekday override for Maya, a block for Leo), and device rows; each run renews the device credentials (hash only stored) and posts the last 7 local days through `app.inject('POST /v1/device/usage')`. Then `assertSeedPrivacy`.
+- Leo has no computer (so Today shows `no_devices`, OK-120 AC4).
+- `src/seed.ts` now only migrates, builds the app and calls `seedFamilies` (the old Track-era seeding helpers and the `app_usage` rows are gone).
+- The `seed.dev` system-scope reason may be named in `seed/families.ts`; the usage-table lint lets `seed/families.ts` name usage tables only for its privacy assertions.
+- `apps/api/README.md` documents the seed (DoD); the root README line is updated.
+
+**Deviations:** dates are relative to the clock (the last 7 days in Toronto), not fixed to the board's "Saturday, Oct 31".
+
+**Existing tests changed:** none.

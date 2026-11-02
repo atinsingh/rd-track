@@ -27,7 +27,7 @@ export const SYSTEM_SCOPE_REASONS: Readonly<Record<string, SystemScopeReason>> =
   'legacy.platform_console': { owner: 'E3/E4 operator console on withGrantScope (OK-404)', files: ['modules/platform/routes.ts'] },
   'legacy.deployment_key': { owner: 'Track MDM (removed by OK-404 Track trim)', files: ['modules/branding/service.ts'] },
   // ── Development and tests ──
-  'seed.dev': { owner: 'OK-119 seed', files: ['seed.ts'] },
+  'seed.dev': { owner: 'OK-119 seed', files: ['seed.ts', 'seed/families.ts'] },
   'test.fixture': { owner: 'OK-101a fixture factory (refused in production)', files: [] },
 };
 

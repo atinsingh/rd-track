@@ -73,7 +73,7 @@ cp apps/api/.env.example apps/api/.env               # STORAGE=local needs no Mi
 ```
 
 ```bash
-pnpm db:seed                                         # migrates + "The Moreno family"
+pnpm db:seed                                         # migrates + "The Morenos" and "The Lees" (apps/api/README.md)
 ```
 
 Then run each of these in its own terminal:
