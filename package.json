@@ -11,6 +11,12 @@
     "dev:worker": "pnpm --filter @openkin/api dev:worker",
     "dev:web": "pnpm --filter @openkin/web dev",
     "db:migrate": "pnpm --filter @openkin/api db:migrate",
-    "db:seed": "pnpm --filter @openkin/api db:seed"
+    "db:seed": "pnpm --filter @openkin/api db:seed",
+    "e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "e2e:report": "playwright show-report tests/e2e/.out/report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.63.0"
   }
 }

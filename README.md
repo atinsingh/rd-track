@@ -134,5 +134,9 @@ pnpm --filter @openkin/web test
 ```
 
 ```bash
+pnpm e2e                                    # parent web E2E (Playwright: desktop, iPhone 14, Pixel 7); seeds its own DB, see sdlc-openkin/05-functional-tests.md
+```
+
+```bash
 cd agent && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```

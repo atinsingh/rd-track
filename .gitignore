@@ -11,3 +11,6 @@ agent/target/
 # Parallel agent worktrees
 .claude/worktrees/
 apps/api/test/.out/
+
+# Playwright E2E output
+tests/e2e/.out/
