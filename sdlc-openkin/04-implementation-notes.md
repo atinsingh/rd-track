@@ -1413,3 +1413,157 @@ Device requests: more time and unblock a site (FR-34, FR-35, FR-28, FR-39, FR-77
 - The 90-day retention (§4.4) and the `requests.expire` job belong to OK-123 and the retention job.
 
 **Sprint 5 server counts:** API **644 passed + 1 todo (66 files)**, up from 609 (64 files); contracts **142**, up from 130. API, contracts and web typecheck are green; the migration lint and the Batch 1 exit test are green (both run in the suite). No Rust code changed.
+
+# OK-121 (Batch 2, sprint 6)
+
+**Story:** Today screen (FR-31, FR-5, NFR-14, NFR-15, NFR-16, NFR-21, NFR-22; board `ParentToday.dc.html`). Web only; no server, contract or Rust change.
+
+**What changed**
+- `apps/web/src/lib/today.ts` (pure, unit-tested): the time left and what follows it (`"25 min" "left of 3 h"`; a teen's line ends with his categories, `"left of 2 h · Social, Video, Games"`), the meter (`max`, `now`, `usedPct`, `valueText` "25 minutes left of 3 hours"), app lines ("Minecraft 1 h 10"), category names, the status line ("12 · MacBook online", or when the last device was seen), the state line (routine, pause, "Out of time for today", "Almost out" under 15 min, never by colour alone), the request banner rows, the header date (`weekday long, month short, day`: "Saturday, Oct 31" / "samedi 31 oct."), and `onBecameVisible` (one call per hidden → visible).
+- `components/family/TodayView.tsx` + `today.module.css`: one view for the live Today and the cached one (OK-149). Header (large title = family name, the date above it); the banner, a `<section>` named by a visually hidden `<h2>` "Waiting for you", one row per open request with the lamp dot, title, note in quotes and a filled **Answer** link to `/family/requests?request=<id>`; one card per child (avatar initial on the child's colour, name as the card-wide link to the child's day, status line, Teen badge for the category tier, chevron, time left, state, `role="meter"` with `aria-valuemin/max/now/valuetext` and a name, up to three app chips for the detail tier only); the no-devices card ("No devices yet. Add Leo's computer to see today here." + **Connect devices** → `/family/connect`, no meter); the empty-family card; `TodayError` ("That didn't work. Try again in a moment." + **Retry**, `role="alert"`).
+- `app/(app)/family/page.tsx`: `GET /v1/family/today` once on load (replacing the per-child `rd.family.today(id)` calls, each of which fetched the whole Today), `GET /v1/family/children` for the ages, and `onBecameVisible(document, reload)`; offline in-page (`useOnline`), Answer becomes a disabled button.
+- `components/shell/OfflineToday.tsx`: renders `TodayView` with `offline` (Answer disabled; the same cards as online, Maya's apps included).
+- `app/(app)/family/requests/page.tsx` + `RequestsWaiting.tsx`: Requests and alerts, read-only until OK-124: the open requests from Today's DTO, the one Answer named marked `aria-current`, footer "You'll be able to answer here soon." Added to `lib/routes.ts`, so the OK-150a harness covers it.
+- Catalogue: 45 new EN/FR keys (`fam.today.*`, `fam.category.*`, `fam.requests.*`, `dur.long.*`).
+
+**Red → green**
+- Red (commit `43c20f8`): unit `lib/today.test.ts` and `components/family/today.test.tsx` failed to load (no `./today`, `./TodayView`, `./RequestsWaiting`); Playwright `today.spec.ts` against the old page: **30 failed, 3 passed** (a child's name opening their day), 3 skipped.
+- Green (commit `524c6c1`): web unit **328 passed (26 files)**, from 284 (24); `today.spec.ts` **33 passed, 3 skipped** (the 360×780 check is phone-only; the server-request test writes one row in desktop only).
+- Test fixes on the way: the date regex (unit tests run in en-GB); the visibility test now sets Maya's state to `normal` with 7 min left (the seed had her out of time, so the card rightly said "Out of time for today"); the banner route handler tolerates the page navigating away mid-answer.
+- Updated deliberately: `offline.test.tsx` (the offline card now says "50 min left of 2 h" and keeps Maya's apps; Sam's card still has no list item), `pwa.spec.ts` offline test (asserts the meters, Maya's apps, Sam without items, Leo's empty state), `batch2.fixme.spec.ts` (OK-131's fixmes open the child's day from the name link, no more "Open Maya").
+
+**E2E coverage (`tests/e2e/specs/today.spec.ts`, desktop Chromium, iPhone 14, Pixel 7)**: header date per locale; Maya's card (status line, time left, meter attributes, the three apps); Sam's category line and the DOM sweep; Leo's empty state and its link; the name link; French (fr-CA date, durations, categories, "Ado", meter text, 0 i18n warnings, axe); the banner with minutes and note, Answer → Requests and alerts with the request current, axe with the banner shown; **NFR-21** Answer ≥ 44 px and in the bottom 40 % at 360×780; keyboard only (Tab to Answer, focus outline, Enter); a screenshot attached (shared DoD 6); visibility → exactly one GET and the new time left without a reload; 500 → error + Retry → cards; a real `time_requests` row (desktop only, removed after) shown by the server's `open_requests`.
+
+**Decisions**
+- **Answer on phones (AC8 vs the board).** The board puts Answer inline in the top banner; AC8 and NFR-21 put it in the bottom 40 % at 360×780. Below 1024 px the first request's Answer is a full-width filled button docked above the tab bar (`position: fixed`), with a spacer under the last card; at ≥ 1024 px it sits inline in the banner row. The request text stays at the top, as on the board.
+- **Teens on Today.** A teen's unblock target and note are never rendered on Today ("Sam asks to unblock a site"); FR-5 and the OK-150a sweep (a note could name an app). Under-13s show both when the server sends them.
+- **Refresh** on `visibilitychange` only (not also `focus`), so a return is exactly one GET (AC6). Data stays on screen while it reloads.
+- **The meter** fills with the time used (as the board's 86 %) in the child's colour, and its value is the time left (`aria-valuenow` = minutes left, `aria-valuemax` = budget + bonus).
+- **Teen badge** kept on the category card (not on the board, which has no teen); it explains why the card has categories.
+
+**Server gaps (reported, not changed)**
+1. `ChildCardCommon.open_requests` carries `{id, kind, created_at}` only. AC4's copy needs the **minutes** and the **note** ("Maya asks for 15 more minutes" "Finishing my Minecraft build…"), and an unblock request its **target**. The web reads them when present (`TodayRequest` adds optional `minutes`, `note`, `target`) and otherwise says "Maya asks for more time"; adding them to the card (detail tier only for `note`/`target`, or shaped by tier) completes AC4 with no web change.
+2. The card has no **age** (AC1's "12 ·"). The page takes it from `GET /v1/family/children`; offline (only Today is cached) the status line has no age. An `age` on `ChildCardCommon` would remove the second call.
+3. `GET /v1/family/requests` (architecture §5.2) doesn't exist yet; `/family/requests` reads Today's DTO until OK-124.
+
+**Deviations**
+- `/family/requests` is a read-only placeholder (not in OK-121's scope) so the banner's link lands on a real page; OK-124 replaces it.
+- The old Today description line and the "Add a child" header button are gone (not on the board); Add a child stays on the empty-family card and the Family tab.
+- `lib/offline.ts asChildToday` and `ChildBits` `BudgetMeter`/`NowLines` are no longer used by Today (the child page still uses the latter); left for OK-131.
+- Also updated: `a11y.spec.ts` (Today waits for Sam's meter, not the old `img`), `i18n.spec.ts` (Today's French copy is the new cards'; the OK-121 AC8 `test.fixme` on fr-CA durations is now a real test: "… restantes sur … h").
+
+**Verification:** web unit 328/328; web typecheck, lint and `next build` green; full `pnpm e2e` (private DB `openkin_e2e_s6web`, API 4291, web 3291): **357 passed, 0 failed, 33 skipped** — desktop Chromium 121 passed / 9 skipped, iPhone 14 118 / 12, Pixel 7 118 / 12 (the skips are the other stories' `test.fixme`s and project-specific skips). The OK-150a harness passes on `/family` and `/family/requests` in EN and FR on all three profiles, with the teen DOM sweep on `/family`.
+
+# OK-117
+
+Rust agent: the minimal `usage.v1` producer (Batch 2, sprint 6). Module `rd-agent-core/src/family_usage.rs`, wired into the family loop (`family_agent.rs`) and `rd-agent run` (`family.rs`, `main.rs`).
+
+**What it does**
+- **Collects** only the foreground app while one is in front (a locked screen is not screen time), sampled once a second by `family::run_with_foreground`. For the **detail tier only**, it also takes the registrable domain the browser extension reports; a teen's domain is never asked for (`wants_domains()` is false) and is dropped before it reaches memory. Input counts and screen capture never start on a family device.
+- **Counts** milliseconds per child-local day (`child.timezone` of the signed document, on trusted time), per app and per domain, in `usage.sqlite` in the data directory. A gap over 5 s between samples (sleep, a stalled loop) counts nothing. Protected apps and domains (FR-77, from the signed document; a subdomain is protected too) are not counted at all, not even in the total. Nothing is counted before a document, or while the lifecycle is not `active`.
+- **Sends** every 5 minutes, at once on reconnect (the first call that reaches the server after a transport failure), and on the way out: each day changed since its last acknowledgement, ≤ 8 days back, ≤ 9 days and ≤ 5,000 items a request. Each day carries `total_minutes` and `categories` for every tier. The detail tier adds `apps` (≤ 300) and `sites` (≤ 500, with minutes and visits). The category tier has **no `apps`, `sites` or `videos` key at all** (FR-5; the tier comes from the signed `child.tier`, and any value other than `detail` is treated as the category tier). Minutes are rounded to the nearest minute and clamped to 1,440. The body is validated against the contract (`contract.rs`) before sending, and a body that fails is never sent.
+- **seq** (counsel F4): raised and persisted in `usage.sqlite` **before** each upload, so it never goes back, across restarts and failed uploads. Revocation keeps it.
+- **Answers** (`USAGE_ERROR_CLASSES`):
+  - 200: every day of the batch is acknowledged at the version sent. More use later makes the day pending again, and the whole day is resent as a snapshot. A day in `rejected_days` with `date_window` is dropped for good; one with `stale_snapshot` is acknowledged. `rejected_items` are logged by path and counted.
+  - 5xx, 429, 408, a timeout or no network: backoff 30 s × 2ⁿ, capped at 15 min, with ±20 % jitter. A 200 resets it.
+  - 403 `consent_required`: hold. The days are kept (≤ 8 days, pruned) and nothing is retried on a timer; the next 200 heartbeat releases the hold and sends at once.
+  - 413: one day per request from then on, one a minute (the route's limit is 1 a minute per credential). A single-day 413 is dropped.
+  - 400: the snapshot sent is marked sent, so the same snapshot is not resent. A day is tried at most 3 times, then dropped (AC3).
+  - 401 `device_revoked`: uploads stop and the store's days are cleared (AC5), and the loop disconnects as before.
+- **Status:** `family-status.json` gains `usage {seq, pending_days, accepted_days, rejected_days, rejected_items, dropped_days, held, last_error}`.
+
+**Red → green.**
+- `family_usage` unit tests: 15 of 16 failed with `post_usage` stubbed (the one that passed is the jitter test, where every answer fails anyway); then 16 of 16 passed.
+- Family-loop tests: 6 of 7 failed with no-op `record_foreground`, `wants_domains` and `stop`; then 7 of 7 passed. The one that passed red was the revoke test, where nothing had been counted.
+
+**Tests added (Rust):**
+- `contract.rs`: 3 tests (canonical domain and app id, versions, dates, titles).
+- `family_usage/tests.rs`: 16 tests covering AC1 to AC5, the jitter, and the seq after a failure.
+- `family_agent/tests.rs`: 7 tests:
+  - the 5-minute cadence and the child's local date;
+  - the signed category tier;
+  - detail-tier domains;
+  - reconnect;
+  - revocation;
+  - the consent hold released by a heartbeat;
+  - the upload on stop.
+
+**E2E** (`scripts/e2e-agent.sh`, family phase): `rd-agent run --simulate --foreground-app com.mojang.minecraft --duration 45` on the enrolled family device. It asserts all of these:
+- the agent's status shows `accepted_days ≥ 1`, with `rejected_days`, `rejected_items`, `dropped_days` and `pending_days` all 0;
+- the database holds a `screen_time_days` row with `seq ≥ 1` and ≥ 1 minute, a `usage_app_days` row for the app, and a `usage_category_days` row;
+- no usage request answered 4xx. The API log is joined by `reqId`, because the response line carries no URL; a grep for the URL would always find 0.
+
+Run: `usage: seq=1 accepted_days=1 rejected_days=0 rejected_items=0 dropped=0 pending=0 db_days=1 db_minutes=1 db_app_rows=1 db_category_rows=1 4xx=0`.
+
+**Deviations and follow-ups**
+- **No signed category map on the device yet.** No device route serves one; the map is E2, ADR-0011. Until then every minute is `other` in `categories`, and `apps[].category` is left out, so the server fills it from its own `category_map` (§5.4 rule 7). The `CategoryMap` hook takes the signed map when it exists. Effect: a teen's Today shows "Other" only until then.
+- **"SQLite outbox" (AC4)** is a dedicated SQLite store, `usage.sqlite`, not the Track event outbox. Usage is a set of whole-day snapshots, not a stream of events, so the store keeps per-day counters with an acknowledged version.
+- **Idle time is not subtracted.** A foreground app counts as screen time while it is in front. Idle detection needs the OS idle reading without input counts (E2).
+- The "count it in the heartbeat" part of the `drop` class is not done: `heartbeat.v1` has no field for it. Drops are logged by path and shown in `rd-agent status`.
+- The Linux build has no native foreground collector, so family mode on Linux counts nothing unless `--simulate` is passed. Windows and macOS use the native foreground source (`BrowserAware`).
+- No titles, blocked attempts or limit events are produced (E2), although the Rust types carry the whole contract.
+
+# OK-118 (Batch 2, sprint 6)
+
+Cross-language contract tests (zod ↔ Rust) and the FR-1 no-stealth schema test.
+
+**The mechanism**
+- **Registry** `agent/crates/rd-agent-core/tests/fixtures/contracts.json`. Every `*.v1.json` fixture in that directory has exactly one entry, giving its `kind`, its zod export and its Rust type. Two tests read the registry: `packages/contracts/test/contract-fixtures.test.ts` (zod) and `agent/crates/rd-agent-core/tests/contract_fixtures.rs` (Rust). Each fails on an unregistered fixture, a missing fixture, a zod name that is not an exported schema, or a Rust name with no type in `check_case` / `check_response`.
+  - `cases`: valid bodies (and `protected` ones) are accepted by zod and by serde plus `Validate`; invalid bodies are refused by both, and zod refuses each at the fixture's path. The response is parsed by `zod_response` and deserialised by the Rust response type. Rust also checks that every valid body round-trips.
+  - `signed-envelope`: the API-signed `family-rules` payload parses with `familyRulesDocumentV1` and the signature verifies, in node with Ed25519 and in the Rust `FamilyRulesStore` with the fixture's key set. One changed byte is refused on both sides.
+  - `vectors`: the named test on each side reads the fixture. `removal-scenarios` is device-only and says why.
+- **Covered today:** `heartbeat.v1`, `device-request.v1`, `usage.v1` (new fixture: 5 valid bodies, 21 invalid, 1 response), `family-rules.v1`, `family-rules-ended.v1`, `removal-protection.v1`, `removal-code.v1` and `removal-scenarios.v1`.
+- **Rust types made strict**, matching the contract (`deny_unknown_fields` plus `Validate`):
+  - `FamilyHeartbeat` is now the whole `heartbeat.v1`: `minor`; `trigger`; nullable `applied_policy_revision` and `revision_floor` (present but nullable); typed `extension_state` (Chrome and Edge, install state, `alive`); nullable `account_type`; `going_offline`; `resolver_errors`; and a fractional `clock_skew_s`, still sent as an integer when whole.
+  - Before, the fixture's own bodies did not deserialise: `null` revisions, a `-421.5` skew, and unknown keys were accepted.
+  - `DeviceRequestV1` and `DeviceRequestCreated` are new, ready for OK-125.
+  - `ProtectionReport` is strict.
+- **JSON Schema (AC1, AC4)** — `packages/contracts/src/json-schema.ts`:
+  - `FAMILY_WIRE_CONTRACTS` lists 15 contracts: heartbeat, device-request and usage with their responses; family-rules and its lifecycle-only variant; the sync query; link create, approve and token; family enrol; the rules PUT; and the resolver's input and output.
+  - They are exported with `z.toJSONSchema` (draft 2020-12, input side). CI writes them to `JSON_SCHEMA_OUT` and uploads them as the `json-schema` artifact.
+  - `test/json-schema.test.ts` compares each with its snapshot in `packages/contracts/json-schema/`. `breakingChanges` fails, naming the path, on any of:
+    - a removed property;
+    - a newly required property;
+    - a changed type, `const` or `pattern`;
+    - a removed enum value;
+    - a tightened bound;
+    - a removed union arm.
+  - Additive changes pass. `UPDATE_JSON_SCHEMA=1` accepts them into the snapshot.
+- **FR-1 no stealth (AC6)** — `test/no-stealth.test.ts`:
+  - Scans the property names, at every depth, in the JSON Schema of every zod export of `family`, `family-device`, `heartbeat`, `device-requests` and `removal-protection`, plus the link and enrol bodies and `FAMILY_WIRE_CONTRACTS` (51 schemas, including the resolver's input and output).
+  - The pattern is `/hid(e|den)|stealth|invisible|rename|app_name|icon|silent/i`.
+  - The signed document (both variants) is also scanned for notice-suppressing names: `/notice|notif|tray|banner|remind|quiet|mute|suppress|dismiss|snooze|visib|show|display/i`.
+  - Allow-list: `test/no-stealth-allow-list.json`, currently empty. Each entry needs a reason, and a stale entry fails the test.
+  - A probe schema proves the check catches `hide_tray_icon` and a nested `silent`.
+- **CI:** a new job "Contracts (zod ↔ Rust)" runs the three zod test files and `cargo test -p rd-agent-core --test contract_fixtures --test family_rules_fixture --test removal_vectors`, and uploads the JSON Schemas. **Making it a required check on `main` is the owner's step** (the comment in `ci.yml` names it).
+- `@openkin/contracts` gains `@types/node` as a dev dependency, for the tests' `node:fs` and `node:crypto`; the lockfile change is 3 lines.
+
+**Red → green.**
+- The JSON Schema test had 16 of 19 red (no snapshots; one assertion bug on a discriminated union, fixed), then 19 of 19 green after `UPDATE_JSON_SCHEMA=1`.
+- The registry guard was proven by dropping an unregistered `answer.v1.json` in. Rust failed with `fixtures without an entry … ["answer.v1.json"]`, and zod failed with the same message. Both were green again after removing it.
+- One zod assertion was fixed on the way: an unknown key is reported at `''` and by its own name, as `device-requests.test.ts` does.
+
+**For the concurrent server work** (answers, device-requests read): a new fixture, such as `answer.v1.json`, fails both checks until three things exist:
+1. its entry in `contracts.json`;
+2. its zod export, added to `FAMILY_WIRE_CONTRACTS` with a snapshot via `UPDATE_JSON_SCHEMA=1`;
+3. a Rust type in `contract_fixtures.rs` (`check_case`, and `check_response` for its answer).
+
+That is the intended gate; adding the entries is the whole of the merge work.
+
+**Deviations**
+- **AC2:** fixtures are validated by the zod schemas directly; there is no JSON Schema validator such as ajv. The exported JSON Schema is derived from those same schemas and is checked for breaking changes.
+- **AC3** (CI signs, the Rust verifier accepts, one byte changed is refused) is covered by the registry's `signed-envelope` kind on the API-written fixtures, and as before by the Batch 1 exit job.
+- **AC5** (a release job fails when production doesn't accept the client's contract version) is not built: there is no client release job yet. Stub it when the release pipeline exists (E2).
+- **AC1's "sync and the link/enroll bodies"** are exported and snapshotted, but have no shared fixture and no Rust check, because the agent's types for them predate the registry. Next: fixtures for `link-request` and `enroll`.
+
+# Sprint 5 fix: heartbeat `trigger`
+
+- The out-of-cycle heartbeat after a newly applied revision now sends `trigger: 'state_change'`, and every regular heartbeat sends `'interval'`. The server counts state changes in their own rate bucket (OK-156 AC3).
+- The first document applied at start (no revision, then N) is a state change too. A restart with the same revision cached is not.
+- **Red → green:** 2 of 2 new assertions failed, then passed. The first draft of the test assumed the start-up heartbeat was `interval`; it is a state change, and the test was corrected.
+
+**Sprint 6 Rust counts:**
+- `cargo test --workspace`: **361 passed**. rd-agent-core lib 279, up from 251; `contract_fixtures` 6, new; rd-agent 36; other integration suites 40.
+- `cargo clippy --workspace --all-targets -D warnings` and `cargo fmt --check` are clean.
+- Contracts: **181 passed (20 files)**, including 15 + 19 + 5 new. The contracts, API and web typechecks are green.
+- `./scripts/e2e-agent.sh` is green on its Track and Family phases, including usage.

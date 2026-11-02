@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "heartbeat.v1"
+    },
+    "minor": {
+      "default": 0,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "client_version": {
+      "type": "string",
+      "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}(?:[-+][0-9A-Za-z.-]{1,40})?$"
+    },
+    "trigger": {
+      "default": "interval",
+      "type": "string",
+      "enum": [
+        "interval",
+        "state_change"
+      ]
+    },
+    "applied_policy_revision": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "revision_floor": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extension_state": {
+      "type": "object",
+      "properties": {
+        "chrome": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "installed_enabled",
+                "installed_disabled",
+                "missing"
+              ]
+            },
+            "alive": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "state",
+            "alive"
+          ],
+          "additionalProperties": false
+        },
+        "edge": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "installed_enabled",
+                "installed_disabled",
+                "missing"
+              ]
+            },
+            "alive": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "state",
+            "alive"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "account_type": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "standard",
+            "admin"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "going_offline": {
+      "default": false,
+      "type": "boolean"
+    },
+    "resolver_errors": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000
+    },
+    "protection": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off",
+            "unsupported"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "clock_skew_s": {
+      "type": "number",
+      "minimum": -1000000000,
+      "maximum": 1000000000
+    }
+  },
+  "required": [
+    "schema",
+    "client_version",
+    "applied_policy_revision",
+    "revision_floor",
+    "extension_state",
+    "account_type"
+  ],
+  "additionalProperties": false
+}

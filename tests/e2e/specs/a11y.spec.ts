@@ -13,7 +13,7 @@ async function seriousViolations(page: Page) {
 test.describe('Accessibility (axe)', () => {
   test('Today has no serious or critical violations', async ({ page }) => {
     await signIn(page, SEED.ana);
-    await expect(page.getByRole('region', { name: 'Sam' }).getByRole('img', { name: /today/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Sam' }).getByRole('meter', { name: /time left today/ })).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
   });
 

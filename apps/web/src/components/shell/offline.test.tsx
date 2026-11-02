@@ -95,15 +95,18 @@ describe('Today offline, from the cached Today (AC4, AC5)', () => {
     expect(text(out)).toContain('Showing Today as of 16:05.');
     expect(out.indexOf('Showing Today')).toBeLessThan(out.indexOf('<h1'));
   });
-  it('has one card per child, named by the child, with the time used against the budget', () => {
+  it('has one card per child, named by the child, with the time left against the budget (the online cards, OK-121)', () => {
     expect(out).toMatch(/<section[^>]*aria-label="Maya"/);
     expect(out).toMatch(/<section[^>]*aria-label="Sam"/);
-    expect(text(out)).toMatch(/1\s?h\s?10m? of 2\s?h( 00m)? today/);
+    expect(text(out)).toContain('50 min left of 2 h');
+    expect(out).toMatch(/role="meter"/);
   });
   it('marks the teen and shows no app, site or title for him (FR-5)', () => {
     const samCard = out.slice(out.indexOf('aria-label="Sam"'));
     expect(text(samCard)).toContain('Teen');
-    expect(out).not.toContain('Minecraft');
+    expect(samCard).not.toMatch(/<li/);
+    // Maya (under 13) keeps her apps offline too, as online (OK-121).
+    expect(text(out.slice(out.indexOf('aria-label="Maya"'), out.indexOf('aria-label="Sam"')))).toContain('Minecraft 40 min');
   });
   it('keeps the navigation: a Main landmark with Today · Rules · Places · Family, Today current', () => {
     expect(out).toMatch(/<nav[^>]*aria-label="Main"/);

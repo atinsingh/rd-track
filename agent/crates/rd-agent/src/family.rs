@@ -6,7 +6,9 @@
 //! Files (the service's data directory, `0700`): `rules-floor.json` (the revision floor),
 //! `family-rules.json` (the last verified envelope), `removal-guard.json` (the guard's one state
 //! file) and `family-status.json` (what `rd-agent status` prints). Secrets (the device key, the
-//! credential, the removal secret) stay in the credential store.
+//! credential, the removal secret) stay in the credential store. `usage.sqlite` holds the
+//! per-day usage counters and the usage `seq` (OK-117): app ids and names with minutes per
+//! day, and for the detail tier the domains; never a title, path or URL.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,8 +22,9 @@ use rd_agent_core::family_agent::{
     FamilyAgent, FamilyAgentConfig, FamilyAgentDeps, FileEnvelopeCache,
 };
 use rd_agent_core::family_rules::{FamilyRulesStore, FileFloor};
+use rd_agent_core::family_usage::{UsageConfig, UsageStore, UsageUploader};
 use rd_agent_core::identity::DeviceIdentity;
-use rd_agent_core::platform::{secret_names, CredentialStore, HttpTransport};
+use rd_agent_core::platform::{secret_names, CredentialStore, ForegroundApp, HttpTransport};
 use rd_agent_core::policy::decode_b64;
 use rd_agent_core::removal_guard::{FileGuardState, RemovalGuard};
 
@@ -113,6 +116,19 @@ pub fn open_with(
     let api = ApiClient::new(&identity.server_url, transport)
         .with_credential(credential)
         .with_signer(Arc::new(signer));
+    // OK-117: an unreadable usage store disables usage, never the rules.
+    let usage = match UsageStore::open(&paths.usage_store()) {
+        Ok(store) => Some(UsageUploader::new(
+            store,
+            UsageConfig::default(),
+            rand::random(),
+            clock.monotonic(),
+        )),
+        Err(e) => {
+            log::error!("usage is off: {e}");
+            None
+        }
+    };
     Ok(FamilyAgent::new(
         config,
         FamilyAgentDeps {
@@ -122,19 +138,35 @@ pub fn open_with(
             cache: Box::new(FileEnvelopeCache::new(paths.rules_cache())),
             account_type: account_type(),
             seed: rand::random(),
+            usage,
         },
     ))
 }
 
 /// Runs the loop until `stop`, the duration, or 401 `device_revoked`. The status file is kept
-/// current; the guard is ticked by the loop (and once more on the way out).
+/// current; the guard is ticked by the loop (and once more on the way out). No usage is
+/// counted (see [`run_with_foreground`]).
 pub fn run(
     agent: &mut FamilyAgent,
     paths: &Paths,
     stop: &AtomicBool,
     opts: &FamilyRun,
 ) -> FamilyExit {
+    run_with_foreground(agent, paths, stop, opts, None)
+}
+
+/// [`run`], sampling the foreground app once a second for `usage.v1` (OK-117): only the app's
+/// identifier and name, and — for the detail tier, when the browser extension reports one —
+/// the active tab's registrable domain. Input counts and screen capture are never started.
+pub fn run_with_foreground(
+    agent: &mut FamilyAgent,
+    paths: &Paths,
+    stop: &AtomicBool,
+    opts: &FamilyRun,
+    mut foreground: Option<&mut dyn ForegroundApp>,
+) -> FamilyExit {
     let started = Instant::now();
+    let mut last_sample: Option<Instant> = None;
     let (tx, rx) = mpsc::channel();
     let mut in_flight = false;
     let mut last_status: Option<Instant> = None;
@@ -142,6 +174,12 @@ pub fn run(
     let exit = loop {
         if stop.load(Ordering::Relaxed) || opts.duration.is_some_and(|d| started.elapsed() >= d) {
             break FamilyExit::Stopped;
+        }
+        if let Some(fg) = foreground.as_deref_mut() {
+            if last_sample.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+                last_sample = Some(Instant::now());
+                sample_foreground(agent, fg);
+            }
         }
         agent.run_due();
         if agent.is_stopped() {
@@ -177,12 +215,28 @@ pub fn run(
             last_status = Some(Instant::now());
         }
     };
+    if exit == FamilyExit::Stopped {
+        agent.stop();
+    }
     write_status(agent, paths);
     if exit == FamilyExit::Disconnected {
         let msg = agent.status().message.unwrap_or_default();
         log::warn!("{msg}");
     }
     exit
+}
+
+/// One foreground sample: the app in front and, for the detail tier only, the tab's domain.
+fn sample_foreground(agent: &mut FamilyAgent, fg: &mut dyn ForegroundApp) {
+    let now = chrono::Utc::now();
+    let wants = agent.wants_domains();
+    fg.want_domains(wants.then_some(now));
+    let app = fg.current();
+    let domain = match (&app, wants) {
+        (Some(a), true) => fg.active_domain(a, now),
+        _ => None,
+    };
+    agent.record_foreground(app.as_ref(), domain);
 }
 
 fn write_status(agent: &mut FamilyAgent, paths: &Paths) {

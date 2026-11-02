@@ -143,6 +143,13 @@ test.describe('Offline Today (AC4, AC5)', () => {
     await expect(main.getByRole('heading', { level: 1, name: SEED.family })).toBeVisible();
     for (const name of ['Maya', 'Sam', 'Leo']) await expect(main.getByRole('region', { name })).toBeVisible();
     await expect(main.getByRole('region', { name: 'Sam' }).getByText('Teen', { exact: true })).toBeVisible();
+    // The same cards as online (OK-121): Maya's apps with time and her meter, Sam's meter and no app.
+    const maya = main.getByRole('region', { name: 'Maya' });
+    await expect(maya.getByRole('meter')).toBeVisible();
+    await expect(maya.getByRole('list', { name: 'Apps today' }).getByRole('listitem').first()).toBeVisible();
+    await expect(main.getByRole('region', { name: 'Sam' }).getByRole('meter')).toBeVisible();
+    await expect(main.getByRole('region', { name: 'Sam' }).getByRole('listitem')).toHaveCount(0);
+    await expect(main.getByRole('region', { name: 'Leo' }).getByText('No devices yet. Add Leo’s computer to see today here.')).toBeVisible();
     const body = await page.locator('body').innerText();
     for (const s of SEED.samDetail) expect(body, `"${s}" (Sam's detail) must not render`).not.toContain(s);
     // Nothing on the page can write.

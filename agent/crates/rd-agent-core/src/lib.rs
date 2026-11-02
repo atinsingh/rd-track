@@ -15,6 +15,8 @@
 //! | [`browser`] | Website domains from the approved browser extension (Pro) |
 //! | [`screenshot`] | Randomised screenshot slots and the capture/upload pipeline |
 //! | [`policy`] | Signed policy verification, typed settings, work hours |
+//! | [`family_usage`] | Family mode: the `usage.v1` producer (per-day app minutes, SQLite store, `seq`) |
+//! | [`contract`] | The checks the zod contracts make, mirrored for the wire types (OK-118) |
 //! | [`family_rules`] | The signed `family-rules.v1` document: key set, floor, verify and store |
 //! | [`removal`] | Removal protection: the release table, trusted time, the parent code |
 //! | [`removal_guard`] | The one device-side façade for removal protection, with its state file |
@@ -35,11 +37,13 @@ pub mod api;
 pub mod apps;
 pub mod browser;
 pub mod clock;
+pub mod contract;
 pub mod describe;
 pub mod device_key;
 pub mod events;
 pub mod family_agent;
 pub mod family_rules;
+pub mod family_usage;
 pub mod i18n;
 pub mod identity;
 pub mod limits;
