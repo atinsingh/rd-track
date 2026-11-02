@@ -545,7 +545,11 @@ fn d1_a_cold_start_2_hours_off_is_refused_once_then_signs_right_and_remembers_it
     assert_eq!(st["applied_policy_revision"], 41);
     assert_eq!(st["last_heartbeat_ok"], true);
     assert_eq!(st["connected"], true);
-    assert_eq!(stub.get(|s| s.unsigned), 1, "refused once, then signed right");
+    assert_eq!(
+        stub.get(|s| s.unsigned),
+        1,
+        "refused once, then signed right"
+    );
     assert!(stub.get(|s| !s.heartbeats.is_empty()));
     assert!(paths.server_clock().exists(), "the offset is kept");
 

@@ -185,7 +185,11 @@ impl ServerClock {
         if (offset - self.saved_s.load(Ordering::Relaxed)).abs() < OFFSET_SAVE_STEP_S {
             return;
         }
-        let body = serde_json::to_vec(&SavedOffset { v: 1, offset_s: offset }).unwrap_or_default();
+        let body = serde_json::to_vec(&SavedOffset {
+            v: 1,
+            offset_s: offset,
+        })
+        .unwrap_or_default();
         match crate::family_rules::write_atomic(path, &body) {
             Ok(()) => self.saved_s.store(offset, Ordering::Relaxed),
             Err(e) => log::warn!("could not keep the server clock offset: {e}"),

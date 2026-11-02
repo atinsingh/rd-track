@@ -169,7 +169,9 @@ fn answer(
 ) -> Option<Result<HttpResponse, crate::platform::TransportError>> {
     {
         if s.offline {
-            return Some(Err(crate::platform::TransportError("connection refused".into())));
+            return Some(Err(crate::platform::TransportError(
+                "connection refused".into(),
+            )));
         }
         if s.check_sig_time && sig_t(req).is_none_or(|t| (t - now.timestamp()).abs() > 300) {
             s.refused += 1;
@@ -198,7 +200,8 @@ fn answer(
             }
             return match s.sync_revision.take() {
                 Some(r) => respond(200, json!({"policy_revision": r, "inbox": false})),
-                None => Some(Ok(HttpResponse { headers: Vec::new(),
+                None => Some(Ok(HttpResponse {
+                    headers: Vec::new(),
                     status: 304,
                     body: vec![],
                 })),
@@ -1107,8 +1110,8 @@ fn ok125_ac4_the_signed_allow_requests_off_never_asks_the_server() {
 // ── D1 (CR2b-1): a computer whose clock is far off still signs ───────────────────────────
 
 #[test]
-fn d1_a_cold_start_with_the_wall_clock_2_hours_off_recovers_after_one_refusal_and_never_locks_out(
-) {
+fn d1_a_cold_start_with_the_wall_clock_2_hours_off_recovers_after_one_refusal_and_never_locks_out()
+{
     let mut h = harness();
     {
         let mut s = h.server();
@@ -1118,7 +1121,11 @@ fn d1_a_cold_start_with_the_wall_clock_2_hours_off_recovers_after_one_refusal_an
     // Cold: nothing learned yet. The first signed call is refused with `server_time`, signed
     // again once with the server's clock, and everything after it goes through.
     h.pass();
-    assert_eq!(h.server().refused, 1, "only the first signed call is refused");
+    assert_eq!(
+        h.server().refused,
+        1,
+        "only the first signed call is refused"
+    );
     assert_eq!(h.agent.applied_revision(), 41);
     assert!(h.agent.status().last_heartbeat_ok);
     assert_eq!(h.server_clock.offset_s(), 7200);

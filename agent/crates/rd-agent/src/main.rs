@@ -352,7 +352,7 @@ fn run(paths: &Paths, args: RunArgs) -> Result<ExitCode, String> {
             outbox,
             device_credential: credential,
             seed: Some(seed),
-            signer: setup::load_signer(creds.as_ref())?.map(Arc::new),
+            signer: setup::load_signer(paths, creds.as_ref())?.map(Arc::new),
         },
     )
     .map_err(|e| e.to_string())?;

@@ -370,7 +370,7 @@ impl Controller {
                 outbox,
                 device_credential: credential,
                 seed: None,
-                signer: setup::load_signer(self.creds.as_ref())?.map(Arc::new),
+                signer: setup::load_signer(&self.paths, self.creds.as_ref())?.map(Arc::new),
             },
         )
         .map_err(|e| e.to_string())?;

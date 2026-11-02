@@ -97,7 +97,7 @@ pub fn open_with(
         .signing_keys
         .clone()
         .ok_or("this device is not a family device")?;
-    let signer = setup::load_signer(creds)?
+    let signer = setup::load_signer(paths, creds)?
         .ok_or("the device key is missing; connect this computer again")?;
     let secret = creds
         .get(secret_names::REMOVAL_SECRET)
@@ -115,8 +115,11 @@ pub fn open_with(
         clock.monotonic(),
     )
     .map_err(|e| e.to_string())?;
+    // D1: the signer dates requests on `clock` corrected by the server's clock as last learned
+    // (`server-clock.json`, kept across restarts; see `setup::load_signer`).
     let api = ApiClient::new(&identity.server_url, transport)
         .with_credential(credential)
+        .with_clock(clock.clone())
         .with_signer(Arc::new(signer));
     // OK-117: an unreadable usage store disables usage, never the rules.
     let usage = match UsageStore::open(&paths.usage_store()) {
@@ -308,7 +311,7 @@ pub fn ask_with(
     if !identity.is_family() {
         return Err("this device is not a family device".into());
     }
-    let signer = setup::load_signer(creds)?
+    let signer = setup::load_signer(paths, creds)?
         .ok_or("the device key is missing; connect this computer again")?;
     let api = ApiClient::new(&identity.server_url, transport)
         .with_credential(credential)

@@ -9,7 +9,7 @@ use rd_agent_core::api::{
     ApiClient, ApiError, EmailCodeRequest, EnrollRequest, FamilyEnrollRequest, LinkRequestCreate,
     LinkTokenRequest, LinkTokenResponse, Os,
 };
-use rd_agent_core::device_key::{DeviceKey, DeviceSigner};
+use rd_agent_core::device_key::{DeviceKey, DeviceSigner, ServerClock};
 use rd_agent_core::family_rules::KeySet;
 use rd_agent_core::i18n::{fill, Lang};
 use rd_agent_core::identity::DeviceIdentity;
@@ -422,6 +422,12 @@ pub fn enroll_linked_with(
     if is_enrolled(paths, creds)? && !force {
         return Err(m.signin_already.to_owned());
     }
+    // D1: the enrolment answer's `Date` teaches this computer's offset to the server's clock,
+    // kept for the first signed call (a clock hours off is then never refused).
+    let api = api
+        .clone()
+        .with_server_clock(Arc::new(ServerClock::open(paths.server_clock())));
+    let api = &api;
     let key = DeviceKey::generate();
     let resp = api
         .enroll_family(&FamilyEnrollRequest {
@@ -516,14 +522,24 @@ pub fn enroll_linked_with(
 
 /// The signer of a family device: its key from the credential store; `None` for a Track
 /// device (no key). A family identity without its key is an error (re-connect the computer).
-pub fn load_signer(creds: &dyn CredentialStore) -> Result<Option<DeviceSigner>, String> {
+/// It signs on the server's clock as last learned (`server-clock.json`, D1) and keeps learning
+/// it into the same file.
+pub fn load_signer(
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+) -> Result<Option<DeviceSigner>, String> {
     match creds
         .get(secret_names::DEVICE_KEY)
         .map_err(|e| e.to_string())?
     {
         None => Ok(None),
         Some(seed) => DeviceKey::from_seed(&seed)
-            .map(|k| Some(DeviceSigner::new(k)))
+            .map(|k| {
+                Some(
+                    DeviceSigner::new(k)
+                        .with_server_clock(Arc::new(ServerClock::open(paths.server_clock()))),
+                )
+            })
             .ok_or_else(|| "the device key is corrupt; connect this computer again".into()),
     }
 }
@@ -921,7 +937,9 @@ mod tests {
         let (loaded, credential) = load_for_run(&paths, &creds).unwrap();
         assert_eq!(loaded, id);
         assert_eq!(credential, "the-credential");
-        let signer = load_signer(&creds).unwrap().expect("a family device signs");
+        let signer = load_signer(&paths, &creds)
+            .unwrap()
+            .expect("a family device signs");
         assert_eq!(signer.public_key_b64(), key.public_key_b64());
 
         // Connecting again needs --force; a forced re-enrolment makes a new key.
@@ -1026,7 +1044,7 @@ mod tests {
         assert!(!id.is_family());
         assert_eq!(id.policy_signing_key.key_id, "dev-1");
         assert_eq!(id.dashboard_url.as_deref(), Some("https://x.test/"));
-        assert!(load_signer(&creds).unwrap().is_some());
+        assert!(load_signer(&paths, &creds).unwrap().is_some());
         assert!(creds.get(secret_names::REMOVAL_SECRET).unwrap().is_none());
     }
 }

@@ -1013,6 +1013,20 @@ pub fn error_code(body: &[u8]) -> Option<String> {
         .map(|s| s.chars().take(100).collect())
 }
 
+/// A refused signature is signed again only when what the refusal taught moved the offset by
+/// at least this much (otherwise the clock was not the problem).
+const SIGNATURE_RETRY_MIN_SHIFT_S: i64 = 2;
+
+/// The server's clock in an error answer (D1: a signature refusal is `{error, server_time}`;
+/// also read from `error.details.server_time`).
+fn server_time_of(body: &[u8]) -> Option<DateTime<Utc>> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    v.get("server_time")
+        .or_else(|| v.get("error")?.get("details")?.get("server_time"))
+        .and_then(|t| t.as_str())
+        .and_then(crate::ts::parse)
+}
+
 fn percent_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -1168,26 +1182,39 @@ impl ApiClient {
         if authenticated {
             let cred = self.credential.as_ref().ok_or(ApiError::NotEnrolled)?;
             headers.push(("authorization".to_owned(), format!("Device {cred}")));
-            if let Some(signer) = &self.signer {
-                headers.push((
-                    crate::device_key::SIGNATURE_HEADER.to_owned(),
-                    signer.header(method.as_str(), &url, body.as_deref(), Utc::now()),
-                ));
+        }
+        let signer = self.signer.as_ref().filter(|_| authenticated);
+        let mut req = HttpRequest {
+            method,
+            url,
+            headers,
+            body,
+        };
+        let mut resp = self.send_signed(&req, signer)?;
+        let mut code = error_code(&resp.body);
+        // D1: a signature refused because this computer's clock is off is signed again, once,
+        // with the server's clock the refusal taught (its `server_time`, or its `Date`).
+        if let Some(signer) = signer {
+            let used = signer.offset_s();
+            if resp.status == 401 && code.as_deref() != Some("device_revoked") {
+                if let Some(server) = server_time_of(&resp.body) {
+                    signer.observe_server_time(server, self.wall_now());
+                }
+                if (signer.offset_s() - used).abs() >= SIGNATURE_RETRY_MIN_SHIFT_S {
+                    log::info!(
+                        "the request signature was refused: this computer's clock is {} s off the server's; signing again",
+                        signer.offset_s()
+                    );
+                    req.headers
+                        .retain(|(k, _)| k != crate::device_key::SIGNATURE_HEADER);
+                    resp = self.send_signed(&req, Some(signer))?;
+                    code = error_code(&resp.body);
+                }
             }
         }
-        let resp = self
-            .transport
-            .send(HttpRequest {
-                method,
-                url,
-                headers,
-                body,
-            })
-            .map_err(|e| ApiError::Transport(e.0))?;
         if (200..300).contains(&resp.status) {
             return Ok(resp);
         }
-        let code = error_code(&resp.body);
         if resp.status == 401 && code.as_deref() == Some("device_revoked") {
             return Err(ApiError::DeviceRevoked);
         }
@@ -1200,6 +1227,35 @@ impl ApiClient {
             status: resp.status,
             code,
         })
+    }
+
+    /// Sends `req`, signed now by `signer` when given, and learns the server's clock from the
+    /// answer's `Date`, whatever its status (D1).
+    fn send_signed(
+        &self,
+        req: &HttpRequest,
+        signer: Option<&Arc<crate::device_key::DeviceSigner>>,
+    ) -> Result<HttpResponse, ApiError> {
+        let mut req = req.clone();
+        if let Some(signer) = signer {
+            req.headers.push((
+                crate::device_key::SIGNATURE_HEADER.to_owned(),
+                signer.header(
+                    req.method.as_str(),
+                    &req.url,
+                    req.body.as_deref(),
+                    self.wall_now(),
+                ),
+            ));
+        }
+        let resp = self
+            .transport
+            .send(req)
+            .map_err(|e| ApiError::Transport(e.0))?;
+        if let (Some(clock), Some(date)) = (self.server_clock(), resp.header("date")) {
+            clock.observe_http_date(date, self.wall_now());
+        }
+        Ok(resp)
     }
 
     fn json<T: Serialize>(v: &T) -> Result<Vec<u8>, ApiError> {
@@ -2103,12 +2159,22 @@ mod tests {
             &[("Date", &http_date(server + chrono::TimeDelta::seconds(30)))],
         );
         assert!(api
-            .poll_link_token("r", &LinkTokenRequest { poll_secret: "p".into() })
+            .poll_link_token(
+                "r",
+                &LinkTokenRequest {
+                    poll_secret: "p".into()
+                }
+            )
             .is_err());
         assert_eq!(sc.offset_s(), 7230);
         // A response without a (parsable) Date leaves it.
         t.push_with_headers(404, b"{}".to_vec(), &[("date", "yesterday")]);
-        let _ = api.poll_link_token("r", &LinkTokenRequest { poll_secret: "p".into() });
+        let _ = api.poll_link_token(
+            "r",
+            &LinkTokenRequest {
+                poll_secret: "p".into(),
+            },
+        );
         assert_eq!(sc.offset_s(), 7230);
     }
 
@@ -2136,7 +2202,10 @@ mod tests {
         assert!(r.is_ok(), "{r:?}");
         let reqs = t.requests();
         assert_eq!(reqs.len(), 2, "refused, then sent once more");
-        assert_eq!(sig_t(&reqs[0]), (server - chrono::TimeDelta::hours(2)).timestamp());
+        assert_eq!(
+            sig_t(&reqs[0]),
+            (server - chrono::TimeDelta::hours(2)).timestamp()
+        );
         assert_eq!(sig_t(&reqs[1]), server.timestamp());
         assert_eq!(reqs[0].body, reqs[1].body);
         assert_eq!(signer.offset_s(), 7200);
@@ -2149,7 +2218,10 @@ mod tests {
         let r = api.post_heartbeat(&json!({}));
         assert_eq!(
             r.unwrap_err(),
-            ApiError::Http { status: 401, code: Some("unauthenticated".into()) }
+            ApiError::Http {
+                status: 401,
+                code: Some("unauthenticated".into())
+            }
         );
         assert_eq!(t.requests().len(), 3);
 
@@ -2166,8 +2238,14 @@ mod tests {
         assert_eq!(t.requests().len(), 5);
 
         // `device_revoked` is never retried.
-        t.push(401, json!({"error": {"code": "device_revoked"}, "server_time": "2030-01-01T00:00:00Z"}));
-        assert_eq!(api.post_heartbeat(&json!({})).unwrap_err(), ApiError::DeviceRevoked);
+        t.push(
+            401,
+            json!({"error": {"code": "device_revoked"}, "server_time": "2030-01-01T00:00:00Z"}),
+        );
+        assert_eq!(
+            api.post_heartbeat(&json!({})).unwrap_err(),
+            ApiError::DeviceRevoked
+        );
         assert_eq!(t.requests().len(), 6);
     }
 
