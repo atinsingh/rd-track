@@ -1,7 +1,7 @@
-import { test as base, expect, type APIRequestContext, type BrowserContext, type Cookie, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { ROUTES, type RouteEntry } from '../../../apps/web/src/lib/routes';
 import { API_PORT, BASE_URL } from '../env';
-import { SEED, signIn } from '../helpers';
+import { SEED } from '../helpers';
 import { RAW_KEY, i18nWarnings, seriousViolations } from '../quality';
 
 /**
@@ -19,20 +19,14 @@ import { RAW_KEY, i18nWarnings, seriousViolations } from '../quality';
 const OWN = new Set([new URL(BASE_URL).origin, `http://127.0.0.1:${API_PORT}`]);
 const API = `http://127.0.0.1:${API_PORT}`;
 
-/** One sign-in per worker: each test adds the parent's session cookie to its fresh context. */
-const test = base.extend<object, { parentCookies: Cookie[] }>({
-  parentCookies: [
-    async ({ browser }, use) => {
-      const context = await browser.newContext({ baseURL: BASE_URL });
-      const page = await context.newPage();
-      await signIn(page, SEED.ana);
-      const cookies = await context.cookies();
-      await context.close();
-      await use(cookies);
-    },
-    { scope: 'worker' },
-  ],
-});
+/**
+ * Signs the page's context in as Ana through the web app's own sign-in call (the form is tested
+ * in auth.spec.ts): the session cookie lands in the context's jar, as the form would leave it.
+ */
+async function signInAsParent(page: Page) {
+  const r = await page.request.post('/v1/auth/login', { headers: { 'x-rd-csrf': '1' }, data: { email: SEED.ana, password: SEED.password } });
+  expect(r.ok(), await r.text()).toBe(true);
+}
 
 /** Fills `{maya}`, `{sam}` (seeded children), `{uuid}` and `{link}` (a fresh link request's `?request=…&n=…`). */
 async function concrete(path: string, request: APIRequestContext): Promise<string> {
@@ -74,8 +68,8 @@ async function settled(page: Page) {
   await expect(page.getByRole('status').filter({ hasText: /^(Loading|Chargement)/ })).toHaveCount(0, { timeout: 15_000 });
 }
 
-async function visit(page: Page, context: BrowserContext, entry: RouteEntry, cookies: Cookie[]) {
-  if (entry.audience === 'parent') await context.addCookies(cookies);
+async function visit(page: Page, entry: RouteEntry) {
+  if (entry.audience === 'parent') await signInAsParent(page);
   const path = await concrete(entry.path ?? entry.route, page.request);
   await page.goto(path);
   await settled(page);
@@ -85,17 +79,18 @@ for (const lang of ['en', 'fr'] as const) {
   test.describe(`Quality gate, ${lang === 'en' ? 'English' : 'French'} (OK-150a)`, () => {
     test.use({ locale: lang === 'en' ? 'en-CA' : 'fr-CA' });
     for (const entry of ROUTES) {
-      test(`${entry.route}: axe, catalogue and own origins only`, async ({ page, context, parentCookies }) => {
+      test(`${entry.route}: axe, catalogue and own origins only`, async ({ page, context }) => {
         const seen = origins(context);
         const warnings = i18nWarnings(page);
-        await visit(page, context, entry, parentCookies);
+        await visit(page, entry);
 
-        expect(await seriousViolations(page), `axe on ${page.url()}`).toEqual([]);
-        expect(warnings, 'missing catalogue keys').toEqual([]);
+        // Soft: one run reports every problem the page has.
+        expect.soft(await seriousViolations(page), `axe on ${page.url()}`).toEqual([]);
+        expect.soft(warnings, 'missing catalogue keys').toEqual([]);
         const text = await page.locator('body').innerText();
-        expect(text, 'a raw catalogue key').not.toMatch(RAW_KEY);
-        if (lang === 'fr') await expect(page.locator('html')).toHaveAttribute('lang', /^fr/);
-        expect([...seen].filter((o) => !OWN.has(o)), 'requests to another origin (NFR-5)').toEqual([]);
+        expect.soft(text, 'a raw catalogue key').not.toMatch(RAW_KEY);
+        if (lang === 'fr') await expect.soft(page.locator('html')).toHaveAttribute('lang', /^fr/);
+        expect.soft([...seen].filter((o) => !OWN.has(o)), 'requests to another origin (NFR-5)').toEqual([]);
       });
     }
   });
@@ -103,8 +98,8 @@ for (const lang of ['en', 'fr'] as const) {
 
 test.describe('Teen DOM sweep (OK-150a AC3, FR-5)', () => {
   for (const path of ROUTES.flatMap((r) => r.teen ?? [])) {
-    test(`${path} shows none of Sam’s seeded detail`, async ({ page, context, parentCookies }) => {
-      await context.addCookies(parentCookies);
+    test(`${path} shows none of Sam’s seeded detail`, async ({ page }) => {
+      await signInAsParent(page);
       await page.goto(await concrete(path, page.request));
       await settled(page);
       // The page has Sam on it (not an empty state that would pass by accident).

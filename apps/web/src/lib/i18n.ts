@@ -16,8 +16,24 @@ export type Translate = (key: MessageKey, vars?: Vars) => string;
 
 const fill = (s: string, vars?: Vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s);
 
+const warned = new Set<string>();
+
+/**
+ * A key missing from a catalogue falls back to English and logs "[i18n] missing <lang> key
+ * <key>" once (OK-150a AC2): the Playwright harness fails a page on that warning.
+ */
+function missing(lang: AppLanguage, key: string) {
+  const id = `${lang}:${key}`;
+  if (warned.has(id)) return;
+  warned.add(id);
+  console.warn(`[i18n] missing ${lang} key ${key}`);
+}
+
 export function translate(lang: AppLanguage, key: MessageKey, vars?: Vars): string {
-  return fill(CATALOGUES[lang][key] ?? en[key], vars);
+  const own = CATALOGUES[lang][key];
+  if (own !== undefined) return fill(own, vars);
+  missing(lang, key);
+  return fill(en[key] ?? key, vars);
 }
 
 /** In the current language; for helpers outside components (nav labels, formatting). */
