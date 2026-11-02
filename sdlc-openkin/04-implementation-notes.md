@@ -1146,3 +1146,142 @@ Rust agent: sync loop, signed requests and Track stop (FR-29, NFR-7, NFR-11, NFR
 **Deviations**
 - The removal secret is stored in the same credential store as the device key (the user's keychain in the tray, a `0600` file in the CLI). §16.1 wants it in a service-only store (DPAPI LocalMachine, the System keychain); that arrives with the desktop service and daemon (OK-220, OK-221).
 - The tray runs the family loop in the background with no family UI (child home is E2); a disconnect shows as the tray's error line.
+
+# OK-109b
+
+The `/connect` approval page with the attestation (FR-18, FR-78, NFR-15, NFR-16, NFR-21). There is no board; the tokens and voice come from `ConnectDevices.dc.html` and the copy from PRD P1 step 4. Web only: no server change.
+
+**Tests added (written first)**
+- Unit: `apps/web/src/lib/connect.test.ts` (12) covers:
+  - the spoken code ("A B C D E F G H");
+  - when Approve is on: a child of the request is picked, the statement is ticked, and "I'm in front of it" is ticked when `network_matches` is false;
+  - picking a different child un-ticks the statement;
+  - the approve body carries `{child_id, attestation:{confirmed:true, statement_version}}`;
+  - the 410 and 403 mapping.
+- Unit: `apps/web/src/components/family/connect.test.tsx` (11) covers:
+  - the question "Is this code ABCD-EFGH?" and "Only approve if it is on the screen in front of you.";
+  - the code as `role="img"` with the spaced label;
+  - the radio group "Whose computer is this?";
+  - the statement, shown only once a child is picked;
+  - AC2's question, the four outcomes, and French.
+- E2E: `tests/e2e/specs/connect.spec.ts` (6 per project):
+  - keyboard-only approval for Maya. Sign-in is by keyboard, the radio group by arrow keys, the statement by Space and Approve by Enter. The focus ring and target size are checked, and axe runs before and after. The app's token call then returns the enrolment code once;
+  - the other-network question;
+  - refusal (the token call returns 403 `link_denied`);
+  - a code that expires while the page is open. SQL sets `expires_at`, and the 410 reads "This code expired. Start again on Maya's computer.";
+  - 403 `consent_required`, played back with `page.route` because the seed has consent;
+  - French.
+
+**Red → green.** Red: the unit files failed on missing modules, and on desktop all 6 e2e tests failed (no question, no statement, no Approve). Green: unit 23/23; e2e 18/18 across the three projects.
+
+**Decisions**
+- The family branch is new: `FamilyApproval` in the page, `ApprovalForm` and `ApprovalOutcome` in `components/family/ConnectApproval.tsx`, and the rules in `lib/connect.ts`. The employee (Track) flow is unchanged; only its family code paths were removed.
+- The picker uses the request's own `children[]` (OK-109a AC2), not a second API call.
+- The keys are `fam.approve.*`, because `/family/connect` already uses `fam.connect.*`. The consent copy is OK-146's `fam.consent.required` with the child's name.
+- "Is this code {code}?" is one catalogue string, and the tiles go where `{code}` is, so no sentence is put together from pieces.
+- **E2E rate limit:** the API allows 20 new link codes a minute per address. The specs give each simulated computer its own `X-Forwarded-For` on 127.0.0.0/24; the API trusts one proxy hop. They act as separate computers on one home network: the limit applies per computer, and the network check still matches.
+
+---
+
+# OK-114
+
+The Rules screen (thin): tabs, the daily budget and a child override (FR-21, FR-22, NFR-15, NFR-16, NFR-21, NFR-22; board `Rules.dc.html`). The existing Rules form was extended, not rewritten. The budget section is new. Routines, apps, websites, pause and requests stay below it unchanged; OK-127 to OK-129 restyle them.
+
+**Tests added (written first)**
+- Unit: `apps/web/src/lib/rules.test.ts` (19) covers:
+  - catalogue durations ("2 h", "1 h 30", "1 h 05", "25 min", and the same in FR), and "No limit" and "None";
+  - the value for each weekday. A child's `null` is kept as no limit, not read as "not set";
+  - which days differ, and setting or resetting one weekday. The field is removed once no weekday is left;
+  - the bar scale;
+  - save problems: a 409 is stale, a network error or 5xx is failed, and a 422 is shown as the server words it;
+  - the tab keys.
+- Unit: `apps/web/src/components/family/rules.test.tsx` (14) covers:
+  - the tablist: named "Whose rules", a roving `tabindex` and `aria-controls`;
+  - the bars, with text values;
+  - the "differs" badge, announced in full;
+  - one Reset to family per differing day, described by the day;
+  - the editor's seven selects, labelled with the full weekday;
+  - the teen tab, French, and `SaveProblem`.
+- E2E: `tests/e2e/specs/rules.spec.ts` (6 per project) replaces the two Rules fixmes:
+  - the journey (AC1–AC3), with persistence after a reload, axe, and an API check of the saved document;
+  - keyboard only: arrows, Home and End between the tabs; then Edit, a select set with End, Save, Reset to family and Save. The focus ring is checked, and the targets are at least 44 px on phones;
+  - a stale save: Marc saves first from his own session, Ana gets 409, then Reload; nothing is overwritten;
+  - a network failure and a 503, with the edits kept;
+  - Sam's tab (AC8);
+  - French (AC6). The weekday is compared with the fr-CA formatter's own output.
+- Each project edits its own child (Ana edits Maya, Marc edits Leo, Jin edits Ada) and restores the weekend first.
+
+**Red → green.** Red: the unit files failed on missing modules. On desktop, 5 e2e tests failed and 1 was skipped (no tablist, no budget editor). Green: unit 33/33; e2e 18/18. With the new page, `hig`, `pwa`, `a11y`, `rules-protected` and `removal-protection` stay green.
+
+**Decisions and deviations**
+- **Fix:** the old editor read a child's partial `daily_budget` as the whole budget. Maya sets Mon–Fri only, so Saturday was `undefined` on her tab. `dayBudget` now merges one weekday at a time.
+- The tab is in the URL (`?child=<id>`). Once a tab's form is opened it stays mounted, so switching tabs keeps unsaved edits. Saving Everyone updates the base of the children's tabs at once.
+- The page title is now "Rules", as on the board; `hig.spec` and `rules-protected.spec` follow.
+- **Deviation (AC1 tab order):** the tabs follow the API's child order (`created_at`, then birth year). The seed creates the three children in one transaction, so they read Sam, Maya, Leo instead of Maya, Leo, Sam. The test asserts the API's order. To fix it, either stagger `created_at` in seed v2 (OK-147), or have the server order children by creation sequence.
+- **Server gap (AC4 wording):** the 409 does not say who saved, and `FamilyRulesDTO` has no `updated_by`. The page therefore reads "These rules changed since you opened them. Reload to see the latest." (the shared DoD 8 wording), not "…Reload to see Marc's changes." An additive `updated_by_name`, on the DTO or in the 409's details, would allow the AC's wording.
+- The "quick choice" presets are gone from the budget section; they are not on the board.
+- The Fortnite app example became Steam. "Fortnite" is one of the strings seeded for Sam, so OK-150a's sweep would flag the Rules page.
+- Offline (OK-149): the shell's disabled fieldset still disables Save and Reload, and `pwa.spec` is green.
+
+---
+
+# OK-150a (Batch 2, sprint 5)
+
+The quality-gate harness on every route: axe, EN/FR, the teen DOM sweep and third-party egress (NFR-15, NFR-16, NFR-24, NFR-5, FR-5, NFR-22; S2-15, S1-7).
+
+**Tests added (written first)**
+- `apps/web/src/quality/routes.test.ts` (6):
+  - the router table `apps/web/src/lib/routes.ts` equals the pages under `src/app`, with route groups dropped;
+  - each route appears once and has a concrete path;
+  - the teen sweep covers the family pages that can show Sam.
+- `apps/web/src/quality/catalogues.test.ts` (8):
+  - the web EN and FR catalogues have the same keys, no empty text and the same placeholders;
+  - the same checks on the **server** catalogues (emails, notifications, rule facts), read from `apps/api/src/i18n/messages/*.ts`;
+  - a missing key logs `[i18n] missing <lang> key <key>` once and falls back to English.
+- `apps/web/src/quality/dependencies.test.ts` (5):
+  - the deny patterns catch analytics, ads, crash reporting, session replay and widget packages;
+  - `apps/web/package.json` has none of them;
+  - every dependency is on the reviewed `apps/web/dependency-allowlist.json`, each with a reason and with no stale entries.
+- `tests/e2e/specs/quality-gate.spec.ts`, 60 tests per project:
+  - every route in the table, in EN and FR, on the three projects. Each must pass axe with 0 serious or critical violations, log no `[i18n]` warning, show no raw key, have `lang="fr…"` in French, and send every request to the app or API origin;
+  - the teen sweep visits 8 paths and checks the DOM text and markup for `SEED.samDetail`. The paths are Today, Rules on Sam's tab, Family, Protection, Sam's page, and that page's three tabs.
+
+**Red → green**
+- Red: the route and dependency tests failed on missing modules. The warning test failed because nothing was logged.
+- With the table in place, the harness passed 180/180 on its first run: the existing pages already met every check.
+- To show the harness can fail, four faults were planted on `/family/rules`, then reverted: a third-party image, an unknown key, an unnamed button, and Fortnite in the app examples. The EN and FR runs reported `button-name`, the `[i18n]` warning and `https://example.com`; the sweep reported "Fortnite".
+- Green: unit 19/19; e2e 180/180.
+
+**Decisions**
+- A table rather than a file-system walk in Playwright: each route needs an audience, and each dynamic route a concrete path. The placeholders are `{maya}`, `{sam}`, `{uuid}`, and `{link}` (a fresh OK-109a code). The unit test keeps the table complete, so a new page fails CI until it is classified, and the harness itself never needs editing.
+- Parent routes sign in through `POST /v1/auth/login` in each test; `auth.spec` covers the sign-in form. A worker-scoped sign-in was tried first, but it timed out on a cold server and whenever a neighbouring test failed.
+- The checks use `expect.soft`, so one run lists every problem on a page.
+- No operator is seeded, so the platform console routes are visited signed out. Each shows the console's sign-in page, which the harness checks.
+- "All four checks required on `main`": they run in the existing `web` unit job and in the blocking `web-e2e` job. Branch protection itself is a repository setting outside this change.
+- French text that bypasses the catalogue (hard-coded English) is not detected in general. The warning covers missing keys, and each screen spec checks its own French.
+
+---
+
+# Sprint 5 web stories: summary
+
+- **Branch:** `worktree-agent-aad621255b0d04b6b`, from `sdlc/parent-web` at `b691e27`.
+- **Commits:**
+  - OK-109b: `c8f454e` (red), `632ea26` (green);
+  - OK-114: `29add61` (red), `fae7323` (green);
+  - OK-150a: `008a990` (red), `53b8761` (green);
+  - and this notes commit.
+- **Counts:**
+  - Web unit: **284** tests in 24 files (was 213).
+  - Full `pnpm e2e` (E2E_API_PORT 4251, E2E_WEB_PORT 3251, database `openkin_e2e_s5web`): **321 passed, 0 failed, 36 skipped**.
+
+| Project | Passed | Skipped |
+|---|---|---|
+| desktop-chromium | 109 | 10 |
+| iPhone 14 | 106 | 13 |
+| Pixel 7 | 106 | 13 |
+
+  - The skips are other stories' `test.fixme`s and desktop-only width checks.
+  - Workspace typecheck, web lint and web build are green.
+- **No server change.** Gaps for the server agent:
+  - OK-114 AC4: `updated_by` on the rules DTO or in the 409, so the stale message can name who saved;
+  - OK-114 AC1: the order of the seeded children (seed v2).

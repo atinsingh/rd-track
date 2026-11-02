@@ -3,12 +3,13 @@
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { LinkRequestView } from '@openkin/contracts';
+import { ApprovalForm, ApprovalOutcome, type ApprovalOutcomeKind } from '@/components/family/ConnectApproval';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import { ColorDot } from '@/components/family/ChildBits';
 import { ActionError, ErrorState, Loading } from '@/components/ui/DataState';
 import { Banner, Card, PageHeader } from '@/components/ui/Layout';
 import { rd } from '@/lib/api';
-import { t, type MessageKey } from '@/lib/i18n';
+import { approvalBody, approvalFailure, type ApprovalChoice } from '@/lib/connect';
+import { t, useT, type MessageKey } from '@/lib/i18n';
 import { formatCountdown } from '@/lib/time';
 import { useMe } from '@/lib/me';
 import { useAction, useApi } from '@/lib/useApi';
@@ -94,38 +95,58 @@ function Device({ req }: { req: LinkRequestView }) {
   );
 }
 
-/** In a family, the parent says whose computer this is (doc 08). */
-function ChildPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const children = useApi('family:children', (signal) => rd.family.children(signal));
-  if (children.error) return <ActionError error={children.error} />;
-  if (!children.data) return <Loading label={t('fam.today.loadingFamily')} />;
-  if (children.data.length === 0)
+/**
+ * A family approves for a child, with the attestation (OK-109b; PRD FR-18, FR-78): check the
+ * code on the computer in front of you, pick the child, confirm they use it and are under 18.
+ */
+function FamilyApproval({ req, nonce }: { req: LinkRequestView; nonce: string }) {
+  const tr = useT();
+  const action = useAction();
+  const [choice, setChoice] = useState<ApprovalChoice>({ childId: '', attested: false, nearby: false });
+  const [outcome, setOutcome] = useState<ApprovalOutcomeKind | null>(null);
+  const childName = req.children.find((c) => c.id === choice.childId)?.display_name;
+
+  const approve = async () => {
+    const { childId, attestation } = approvalBody(req, choice);
+    if (await action.run(() => rd.my.approveLink(req.request_id, nonce, childId, attestation))) setOutcome('approved');
+  };
+  const deny = async () => {
+    if (await action.run(() => rd.my.denyLink(req.request_id, nonce))) setOutcome('denied');
+  };
+  const failure = approvalFailure(action.error);
+  const shown = outcome ?? (failure === 'expired' || failure === 'consent' ? failure : null);
+  if (shown) {
     return (
-      <Banner title={t('fam.pick.none')} actions={<ButtonLink href="/family/children/new">{t('fam.today.addChild')}</ButtonLink>}>
-        {t('fam.pick.noneBody')}
-      </Banner>
+      <ApprovalOutcome
+        t={tr}
+        outcome={shown}
+        childName={childName}
+        actions={shown === 'expired' ? <ButtonLink href="/family/connect">{tr('fam.approve.startAgain')}</ButtonLink> : undefined}
+      />
     );
+  }
   return (
-    <fieldset className={s.picker}>
-      <legend className={s.pickerLegend}>{t('fam.pick.legend')}</legend>
-      {children.data.map((c) => (
-        <label key={c.id} className={s.pickOption} data-on={value === c.id || undefined}>
-          <input type="radio" name="child" value={c.id} checked={value === c.id} onChange={() => onChange(c.id)} />
-          <ColorDot color={c.color} size={14} />
-          <span className={s.pickName}>{c.display_name}</span>
-          <span className="small secondary">{t('fam.child.age', { age: String(c.age) })}</span>
-        </label>
-      ))}
-    </fieldset>
+    <ApprovalForm
+      t={tr}
+      req={req}
+      choice={choice}
+      onChoice={(c) => {
+        action.reset();
+        setChoice(c);
+      }}
+      onApprove={approve}
+      onDeny={deny}
+      busy={action.busy}
+      error={<ActionError error={action.error} />}
+      countdown={<Countdown at={req.expires_at} />}
+    />
   );
 }
 
+/** Someone connects their own computer (an employee organization). */
 function Confirm({ req, nonce }: { req: LinkRequestView; nonce: string }) {
   const action = useAction();
   const [outcome, setOutcome] = useState<'approved' | 'denied' | null>(null);
-  const { me } = useMe();
-  const family = me.organization.kind === 'family';
-  const [childId, setChildId] = useState('');
 
   const act = async (fn: () => Promise<unknown>, done: 'approved' | 'denied') => {
     const r = await action.run(fn);
@@ -141,7 +162,7 @@ function Confirm({ req, nonce }: { req: LinkRequestView; nonce: string }) {
             <Check />
           </span>
           <h2 className={s.doneTitle}>{t('connect.doneTitle')}</h2>
-          <p className="secondary">{family ? t('fam.pick.done', { device: req.device_name }) : t('connect.doneBody', { device: req.device_name })}</p>
+          <p className="secondary">{t('connect.doneBody', { device: req.device_name })}</p>
           <p className="small muted">{t('connect.doneClose')}</p>
         </div>
       </Card>
@@ -165,7 +186,7 @@ function Confirm({ req, nonce }: { req: LinkRequestView; nonce: string }) {
       <Device req={req} />
       <div className={s.codeBlock}>
         <p className="secondary" style={{ margin: 0 }}>
-          {family ? t('fam.pick.codeCheck') : t('connect.codeCheck')}
+          {t('connect.codeCheck')}
         </p>
         <p className={s.tiles} role="text" aria-label={`${t('connect.codeLabel')}: ${req.user_code.split('').join(' ')}`}>
           {[...a].map((c, i) => (
@@ -181,15 +202,14 @@ function Confirm({ req, nonce }: { req: LinkRequestView; nonce: string }) {
           ))}
         </p>
       </div>
-      {family ? <ChildPicker value={childId} onChange={setChildId} /> : null}
       <Banner tone="warn" tag="NOTE">
-        {family ? t('fam.pick.warning') : t('connect.warning')}
+        {t('connect.warning')}
       </Banner>
       <div className={s.actions}>
         <Button
           variant="primary"
-          disabled={action.busy || (family && !childId)}
-          onClick={() => act(() => rd.my.approveLink(req.request_id, nonce, family ? childId : undefined), 'approved')}
+          disabled={action.busy}
+          onClick={() => act(() => rd.my.approveLink(req.request_id, nonce), 'approved')}
         >
           {action.busy ? t('connect.connecting') : t('connect.confirm')}
         </Button>
@@ -221,11 +241,15 @@ export default function ConnectPage() {
   else if (res.error) body = <ErrorState error={res.error} onRetry={res.reload} />;
   else if (!res.data) body = <Loading label={t('connect.loading')} />;
   else if (res.data.status !== 'pending') body = <Unusable why={res.data.status} />;
-  else body = <Confirm req={res.data} nonce={nonce} />;
+  else body = kind === 'family' ? <FamilyApproval req={res.data} nonce={nonce} /> : <Confirm req={res.data} nonce={nonce} />;
 
   return (
     <>
-      <PageHeader eyebrow={kind === 'family' ? t('fam.pick.eyebrow') : t('connect.eyebrow')} title={t('connect.title')} description={t('connect.description')} />
+      {kind === 'family' ? (
+        <PageHeader eyebrow={t('fam.nav.group')} title={t('fam.approve.title')} description={t('fam.approve.description')} />
+      ) : (
+        <PageHeader eyebrow={t('connect.eyebrow')} title={t('connect.title')} description={t('connect.description')} />
+      )}
       {body}
     </>
   );

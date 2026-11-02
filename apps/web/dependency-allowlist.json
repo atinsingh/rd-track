@@ -1,0 +1,17 @@
+{
+  "reviewed": "2026-11-02",
+  "note": "OK-150a AC4 (NFR-5): every dependency of the parent web app, reviewed. None sends data to a third party. Add a package here only after checking it makes no network request of its own; src/quality/dependencies.test.ts fails until you do.",
+  "packages": {
+    "@openkin/contracts": "Openkin's own wire contracts (workspace package)",
+    "next": "The framework; telemetry is off in every build (NEXT_TELEMETRY_DISABLED) and it runs no client analytics",
+    "react": "UI library, no network access",
+    "react-dom": "UI library, no network access",
+    "@types/node": "Types only (dev)",
+    "@types/react": "Types only (dev)",
+    "@types/react-dom": "Types only (dev)",
+    "eslint": "Lint (dev, CI only)",
+    "eslint-config-next": "Lint rules (dev, CI only)",
+    "typescript": "Compiler (dev, CI only)",
+    "vitest": "Unit tests (dev, CI only)"
+  }
+}
