@@ -426,7 +426,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 
 **Acceptance criteria**
 1. Given a device bound to Maya, When Ana approves a link from the same fingerprint for Leo, Then 409 `device_bound` with the catalogue key for "In this version, one computer belongs to one child." (E15, EN and FR).
-2. Given re-enrolment in the **same** family for the same child, Then the old device row gets `replaced_by` and today's budget folds both rows with `max()` per local date (no double count; integration test).
+2. Given re-enrolment in the **same** family for the same child, Then the old device row gets `replaced_by` and today's budget folds both rows with `max()` per local date (no double count; integration test). **(Carried from OK-120 AC2, Batch 1 review CR1-17: `GET /v1/family/today` applies the same fold.)**
 3. Given the fingerprint, Then the API never returns it or its HMAC in any response (contract test over every device and family DTO).
 
 **Notes:** fingerprint = SHA-256(OS machine id ‖ "openkin-device-v1") on the client (OK-157), HMAC with a pepper in Secrets Manager on the server. Cross-family re-enrolment and the tombstone path are OK-110b (slice 2e), because they need alerts, downgrade protection and erasure (S2-3).
@@ -468,6 +468,7 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 3. Given an unknown key, a wrong `schema` or a non-integer revision, Then 400 `validation` (paths only); Given no consent, Then 403 `consent_required`; Given more than 2 heartbeats per minute per credential outside a state change, Then 429 `rate_limited`.
 4. Given `account_type: 'admin'`, Then `devices.account_type` is stored (read by OK-129 and OK-145).
 5. Given `extension_state` changes, Then the handler calls the alerts writer hook (a no-op until OK-133 adds `extension_off`).
+6. **(Carried from OK-113 AC6, Batch 1 review CR1-17.)** Given two API tasks, Then the per-credential limits — heartbeat 2/min, usage 1/min, **sync 1 concurrent** — hold across tasks: one shared Postgres token bucket, not a per-process set (integration test with two app instances on one database).
 
 **Notes:** architecture §5.3 marks these fields "E1 contract". The agent already sends a heartbeat; OK-115b adds the new fields. Tamper sweeps and the silence alert are E2 (OK-207).
 **Definition of done:** shared DoD; `heartbeat.v1` exported to JSON Schema (OK-118).
@@ -569,6 +570,8 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 2. Given each heartbeat, Then it carries `heartbeat.v1` with `applied_policy_revision`, `revision_floor`, `extension_state` and `account_type` (OK-156).
 3. Given every `/v1/device/*` call, Then it is signed with `x-ok-sig` (OK-157's signer); a 401 `device_revoked` stops the loop and shows "Openkin is no longer connected on this computer."
 4. Given a family credential, Then Track capture never starts, and a 403 `not_available` from a Track route makes the agent discard that batch and stop Track capture.
+5. **(Batch 1 reviews CR1-4, CR2-2, counsel F1; ADR-0008 v1.2.)** Given the `FamilyRulesStore` with its `{revision, issued_at, digest}` floor, Then the agent re-fetches `family-rules` at least every 24 h (± 30 min jitter), at the child's local midnight (in `child.timezone`) and after a heartbeat whose `policy_revision` is above the applied one; a same-revision document with a later `issued_at` is applied (a quiet family is never stale while online); a lost cache recovers by fetching (integration test: 9 days without a rule change, never stale).
+6. **(Counsel F7, CR2-13.)** Given the device clock is set back or forward, Then `not_after`, staleness, the day rollover and budget resets use trusted time — `server_time` from the last verified document or response plus monotonic elapsed time — and a disagreement with the wall clock beyond 5 min is reported in the heartbeat as `clock_skew_s`.
 
 **Definition of done:** shared DoD (Rust).
 
@@ -582,7 +585,7 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 1. Given a valid `usage.v1` body for Maya (detail tier) from a device made by `fixtures.enrollDevice`, Then `screen_time_days`, `usage_category_days`, `usage_app_days`, `activity_sites`, `blocked_attempts` and (flag on) `video_views` rows are upserted per `(child, device, local_date)` and the response is 200 `{accepted_days, stored, server_time}`.
 2. Given the same body replayed, Then row counts are unchanged and values replaced (idempotent snapshot).
 3. Given a body containing `url`, `content`, `message`, `keystrokes` or any unknown key, or a `domain` containing `/`, `?` or `#`, Then 400 `forbidden_field` and 0 rows stored; the error lists paths, never values. A CI test posts the forbidden-field set to **every** device endpoint (NFR-1 "0 acceptances").
-4. Given a `local_date` more than 8 days old, later than the child's local today (10-min tolerance across midnight), or a `started_at` more than 10 min in the future, Then that day is rejected (400 for the day, others accepted).
+4. Given a `local_date` more than 8 days old, later than the child's local today (10-min tolerance across midnight), or a `started_at` more than 10 min in the future, Then that day is rejected (400 for the day, others accepted). **Amended after the Batch 1 reviews (CR1-16, counsel F4/F5):** a future `started_at` drops that video only (`rejected_items` code `future_start`); a day already stored from an equal or higher `seq` is `stale_snapshot`; an invalid item drops alone (`invalid_item`); titles are cleaned and cut to 200 code points; minutes are clamped to 1,440; a `blocked[].target` follows the shared normaliser and a URL-shaped one is `forbidden_field` (CR1-1).
 5. Given a missing `category`, Then it is filled from `category_map`, else `other`.
 6. **FR-70 (S1-10):** Given a totals-only body (`total_minutes`, `categories`, `threshold_events[]`, no apps or sites) — the iOS shape — Then it is accepted and stored as totals.
 7. Given no verified consent, Then 403 `consent_required`.
@@ -614,7 +617,7 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 **Acceptance criteria**
 1. Given the agent's existing aggregation, Then every 5 minutes and on reconnect it posts `usage.v1` with `total_minutes` and `categories` for each local day not yet acknowledged (≤ 8 days back).
 2. Given the child is category tier (from the signed `child.tier`), Then the payload contains no `apps`, `sites` or `videos` keys (unit test).
-3. Given a 400 for a day, Then the agent drops that day and does not retry it forever (max 3 attempts).
+3. Given a 400 for a day, Then the agent drops that day and does not retry it forever (max 3 attempts). **(Batch 1 counsel F4/F5.)** The agent follows `USAGE_ERROR_CLASSES` in the contract (retry / hold / split / drop), sends a per-device `seq` persisted in its data directory and raised on every upload, drops `rejected_days` (`date_window`, `stale_snapshot`) and `rejected_items`, and splits a 413 `payload_too_large` batch into one day per request.
 4. Given offline, Then uploads queue in the SQLite outbox and send on reconnect.
 5. Error states (S2-20): Given 401 `device_revoked`, Then uploads stop and the outbox is cleared; Given 403 `consent_required`, Then uploads pause (outbox kept, ≤ 8 days) and resume on the next 200; Given a 5xx or a timeout, Then the agent retries with exponential backoff from 30 s to 15 min with jitter (unit test with a stub server).
 

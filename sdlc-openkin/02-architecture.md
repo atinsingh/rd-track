@@ -371,7 +371,7 @@ PII classes: **P0** none; **P1** parent personal data; **P2** child identity and
 
 | Code | HTTP | Meaning |
 |---|---|---|
-| `validation` | 400 | Schema failure (paths only, never values) |
+| `validation_failed` | 400 | Schema failure (paths only, never values). **v1.2 (CR1-14):** the code the API has always used is kept and this table is corrected; the stories' "`validation`" means this code. |
 | `forbidden_field` | 400 | `url`, `content`, `message`, `keystrokes`, a domain with `/ ? #`, or an `app_id`/`domain` in a category-tier limit event (FR-6) |
 | `unauthenticated`, `device_revoked` | 401 | No or bad session/credential; revoked device (the device keeps enforcing until a signed `ended`, §6.6) |
 | `entitlement_required` | 402 | Plan lacks the feature |
@@ -441,6 +441,8 @@ Each upload is a **snapshot of whole local days** for one device; replaying it r
 POST /v1/device/usage
 {
   "schema": "usage.v1",
+  "minor": 0,                          // v1.2 (F6)
+  "seq": 1042,                         // v1.2 (F4): per-device, monotonic
   "sent_at": "2026-11-02T20:05:00Z",
   "days": [{
     "local_date": "2026-11-02",
@@ -469,6 +471,19 @@ Server rules, in order (one transaction; each row write under a savepoint, `apps
 9. **Limits:** each `limit_event` is resolved against the signed rules of its `revision` (kept 8 days in `policy_receipts`/rules history): `app_limit[rule_index]` → app → `category_map` → `family_alerts` `limit_reached` with `{rule_kind, category}` for the category tier, `{rule_kind, app, minutes}` for the detail tier. Budget thresholds are computed on the server from totals. Dedupe per child/day/rule.
 
 The response never echoes dropped values; logs record counts only.
+
+**v1.2 amendments after the Batch 1 code reviews (CR1-1, CR1-16, CR2-8, counsel F3–F7):**
+- **Normalisation (F3):** every domain and app id goes through one normaliser (`@openkin/contracts` `targets.ts`): lower case, no trailing dot, IDN as A-labels, never a scheme, port, path, query or fragment. `sites[].domain`, `blocked[].target` (a domain for `kind:'site'`, an app id for `kind:'app'`) and `limit_events` are normalised; a URL-shaped value is 400 `forbidden_field`. The database guard matches the host of what is written and CHECKs keep only canonical forms. A confusable look-alike is a different domain.
+- **Ordering (F4):** the body carries a required per-device monotonic `seq`. A day already stored from an equal or higher `seq` is not overwritten (`rejected_days[].code = 'stale_snapshot'`). Uploads of one device serialise on an advisory lock.
+- **Item tolerance (F5):** each list item is validated alone; an invalid one is dropped and reported in `rejected_items` (path and code). Unknown keys and URL shapes stay a whole-request `forbidden_field`. Minutes are clamped to 1,440; a title is NFC, stripped of C0/C1 control and bidi characters and cut to 200 Unicode code points; a video starting > 10 min ahead drops alone (`future_start`).
+- **Cost (CR2-8):** per day at most 300 apps, 500 sites, 100 videos, 300 blocked; per request at most 9 days and 5,000 items; route body limit 1 MiB. Over either: 413 `payload_too_large`.
+- **Retry classes (F5, `USAGE_ERROR_CLASSES`):** retry with backoff on 5xx, 429 `rate_limited`, 503; hold on 403 `consent_required`; split by day on 413; drop on 400 `forbidden_field`, `validation_failed`, `date_window`, `unsupported_minor`; on 200 drop `rejected_days` and `rejected_items`.
+- **Versions (F6):** every schema is `<name>.v<major>` plus an integer `minor` (default 0); a minor only adds optional fields. Server → device (`family-rules.v1`): the agent ignores unknown fields; a safety-relevant new field is also named in a `requires` list so an older agent reports `unsupported`. Device → server (`usage.v1`): strict relative to the minor the server reads; a higher minor is 400 `unsupported_minor`; `family-rules.v1` advertises `accepts: {"usage.v1": <max minor>}`.
+- **Time (F7):** the child's day — `local_date`, budget days, routines, `bonus.local_date` — is the calendar date in the child's **profile** timezone (`child.timezone` in the signed document), never the device's OS zone, judged on the server's clock (`server_time`); the agent keeps trusted time (OK-115b).
+
+```jsonc
+→ 200 { "accepted_days": 1, "rejected_days": [], "rejected_items": [], "stored": { … }, "server_time": "…" }
+```
 
 ### 5.5 Events and internal contracts
 
