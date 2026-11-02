@@ -228,4 +228,5 @@ export const fr: Record<ServerMessageKey, string> = {
   'family.routine.bedtime': 'Coucher',
   'family.never.contacts': 'Tes contacts, tes photos ou tes fichiers.',
   'error.not_available': 'Cette fonction n’est pas offerte aux familles.',
+  'error.protected_resource': 'C’est une ligne d’aide. Openkin garde les lignes d’aide ouvertes pour tous les enfants.',
 };

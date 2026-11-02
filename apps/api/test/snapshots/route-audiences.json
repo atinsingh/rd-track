@@ -251,6 +251,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/family/protected-resources": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/family/rules": {
   "audience": "family",
   "auth": "user",

@@ -197,3 +197,25 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Deviations:** the usage tables are created here (not in OK-116a) because the builders' query-log test and OK-105b's triggers need them; OK-116a adds the ingestion path and may add columns additively. `shapeDay`/`shapeActivity` sum across devices without the re-enrolment fold (`devices.replaced_by`, OK-110a).
 
 **Existing tests changed:** none.
+
+---
+
+## OK-106 — Protected resources list and refusals
+
+**Tests added (written first)** — `apps/api/test/protected.test.ts`
+- AC1 "holds, for CA and CA-QC, the crisis and health lines plus a sexual-health and an LGBTQ+ youth site, in EN and FR, reviewed" (resolved through each jurisdiction's chain; Québec also gets its own lines).
+- AC4 "the API role can read the list but never write it" (INSERT, UPDATE, DELETE → permission denied).
+- AC2 "lists the entries for the family's children's jurisdictions, in the parent's language" (deduplicated; FR names for an `fr-CA` parent).
+- AC3 "refuses a family document that blocks kidshelpphone.ca, with the help-line message, and saves nothing" (422 `protected_resource`, `details.message_key`, revision and document unchanged); "refuses a subdomain of a protected domain on a child's document, in French for a French reader"; "still saves an ordinary block list"; "assertNotBlocked is the one check: domains, their subdomains, and protected apps" (and `notkidshelpphone.ca` is not a subdomain).
+
+**Red → green.** Red: the file failed to import `src/modules/protected` (7 tests). Green: **225 passed (35 files)** after updating the committed route-audience snapshot (one new `family` route, reviewed).
+
+**Decisions**
+- Migration **038**: global `protected_resources` (`jurisdiction` FK, `domain` | `app_id` | `phone` — at least one —, `name_en`, `name_fr`, `kind`, `reviewed_at`), `rd_app` SELECT only (the OK-103 lint checks it). Seed for `CA` (Kids Help Phone / Jeunesse, J'écoute on both domains, 988, The Trevor Project, Interligne, LGBT YouthLine, Sex & U, 811) and `CA-QC` (811 Info-Santé, Tel-jeunes); source and reviewer recorded in the migration header.
+- `src/modules/protected/index.ts`: `protectedFor(q, jurisdictions)` (through fallback chains; with no jurisdiction — a family with no child yet — **every** entry applies, the strictest), `isProtectedDomain` (exact or subdomain), `isProtectedApp`, `assertNotBlocked(doc, list, lang)` (the one check; the 422 never names the entry), `protectedRefusal`.
+- `putRules` calls it before saving, for the jurisdictions the document reaches (the child's, or every child's for the family document). `GET /v1/family/protected-resources` (audience `family`) returns `ProtectedResourceDTO` (contracts) in the reader's language.
+- Catalogue keys `error.protected_resource` EN/FR.
+
+**Deviations:** the trust-and-safety advisor's named sign-off is recorded as pending in the seed header (no named reviewer exists yet); the `/platform` editor is E4 (OK-408). Blocking a *parent* domain of a protected entry (e.g. `ontario.ca`) is not refused — matching is by the protected domain and its subdomains, as ADR-0012 states.
+
+**Existing tests changed:** the committed snapshot `test/snapshots/route-audiences.json` gains `GET /v1/family/protected-resources` (family: allowed; business: `not_family`).

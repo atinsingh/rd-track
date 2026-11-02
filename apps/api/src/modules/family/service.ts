@@ -19,6 +19,7 @@ import {
   type FamilyRulesDTO,
   type FamilyRulesResponse,
   type PartialFamilyRules,
+  type ProtectedResourceDTO,
   type Routine,
   type SignedFamilyRulesPayload,
   type Weekday,
@@ -33,6 +34,7 @@ import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang, type ServerMessageKe
 import { signEd25519 } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
+import { assertNotBlocked, protectedFor } from '../protected';
 import { erasePerson } from '../lifecycle/person';
 import { endAccess } from '../org/service';
 
@@ -256,6 +258,9 @@ export async function putRules(
   await assertFamily(q, actor);
   if (childId) await childRow(q, actor.organizationId, childId);
   const document = partialFamilyRulesSchema.parse(rules);
+  // FR-77: a help line is never blocked, for any child this document applies to (OK-106).
+  const jurisdictions = await jurisdictionsOf(q, actor.organizationId, childId);
+  assertNotBlocked(document, await protectedFor(q, jurisdictions), await readerLang(q, actor.userId, acceptLanguage));
   const before = (await documentOf(q, actor.organizationId, childId))?.document ?? {};
   await q.query(
     `INSERT INTO family_rules (organization_id, child_user_id, document, updated_at, updated_by) VALUES ($1, $2, $3, $4, $5)
@@ -276,6 +281,34 @@ export async function putRules(
     metadata: { fields: changed, scope: childId ? 'child' : 'family' },
   });
   return rulesDTO(q, actor.organizationId, childId, await readerLang(q, actor.userId, acceptLanguage));
+}
+
+/** The jurisdictions a document reaches: the child's, or (family document) every child's. */
+async function jurisdictionsOf(q: Queryable, orgId: string, childId: string | null): Promise<string[]> {
+  const rows = await many<{ jurisdiction: string }>(
+    q,
+    `SELECT DISTINCT c.jurisdiction FROM child_profiles c JOIN users u ON u.id = c.user_id
+     WHERE c.organization_id = $1 AND u.status = 'active' AND ($2::uuid IS NULL OR c.user_id = $2)`,
+    [orgId, childId],
+  );
+  return rows.map((r) => r.jurisdiction);
+}
+
+/** The help lines and health sites that stay open for this family's children, in the reader's language. */
+export async function protectedResources(q: Queryable, actor: UserActor, acceptLanguage?: string): Promise<{ items: ProtectedResourceDTO[] }> {
+  await assertFamily(q, actor);
+  const l = await readerLang(q, actor.userId, acceptLanguage);
+  const fr = l.locale.startsWith('fr');
+  const list = await protectedFor(q, await jurisdictionsOf(q, actor.organizationId, null));
+  const seen = new Set<string>();
+  const items: ProtectedResourceDTO[] = [];
+  for (const r of list) {
+    const key = r.domain ?? r.app_id ?? `${r.phone}:${r.name_en}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({ name: fr ? r.name_fr : r.name_en, kind: r.kind, domain: r.domain, app_id: r.app_id, phone: r.phone });
+  }
+  return { items };
 }
 
 // ───────────── today ─────────────

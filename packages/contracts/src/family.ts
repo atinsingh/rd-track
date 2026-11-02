@@ -217,6 +217,16 @@ export interface ChildDTO {
   created_at: string;
 }
 
+/** A help line or health site that stays open and private for the family's children (FR-77). */
+export interface ProtectedResourceDTO {
+  /** In the reader's language. */
+  name: string;
+  kind: 'crisis' | 'health' | 'sexual_health' | 'lgbtq_youth';
+  domain: string | null;
+  app_id: string | null;
+  phone: string | null;
+}
+
 export interface FamilyRulesDTO {
   /** null for the family's own document. */
   child_id: string | null;
