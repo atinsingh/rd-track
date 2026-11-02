@@ -1,24 +1,101 @@
 'use client';
 
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import type { ChildDTO, FamilyRulesDTO } from '@openkin/contracts';
 import { RemovalProtectionRow } from '@/components/family/RemovalProtectionRow';
 import { RulesForm } from '@/components/family/RulesForm';
+import { RulesTabs, rulesTabId, type RulesTab } from '@/components/family/RulesTabs';
+import s from '@/components/family/rules.module.css';
 import { Resource } from '@/components/ui/DataState';
 import { PageHeader } from '@/components/ui/Layout';
 import { rd } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useApi } from '@/lib/useApi';
 
-/** The family's rules: what every child gets unless a rule is set for them. */
+const EVERYONE = 'everyone';
+const panelId = (id: string) => `rules-panel-${id}`;
+
+/** One child's rules over the family's: the per-weekday override and "Reset to family" (OK-114 AC2). */
+function ChildRules({ child, family }: { child: ChildDTO; family: FamilyRulesDTO }) {
+  const t = useT();
+  // A new generation loads the latest document (Reload after a stale save, AC4).
+  const [gen, setGen] = useState(0);
+  const mine = useApi(`family:rules:${child.id}:${gen}`, (signal) => rd.family.childRules(child.id, signal));
+  return (
+    <Resource {...mine} label={t('fam.rules.loading')}>
+      {(dto) => (
+        <RulesForm
+          key={gen}
+          dto={dto}
+          base={family.resolved}
+          childName={child.display_name}
+          save={(doc, version) => rd.family.setChildRules(child.id, doc, version)}
+          onReload={() => setGen((g) => g + 1)}
+        />
+      )}
+    </Resource>
+  );
+}
+
+/**
+ * Rules (OK-114; PRD FR-21, FR-22; board Rules.dc.html): tabs Everyone | one per child. Everyone
+ * edits the family's rules; a child's tab shows the family value unless the child differs. The
+ * tab is in the URL (`?child=`), so a reload or a shared link opens the same one. A tab's form
+ * stays mounted once opened, so switching tabs keeps unsaved edits.
+ */
 export default function FamilyRulesPage() {
   const t = useT();
-  const rules = useApi('family:rules', (signal) => rd.family.rules(signal));
+  const router = useRouter();
+  const params = useSearchParams();
+  const children = useApi('family:children', (signal) => rd.family.children(signal));
+  const [familyGen, setFamilyGen] = useState(0);
+  const family = useApi(`family:rules:${familyGen}`, (signal) => rd.family.rules(signal));
+
+  const kids = children.data ?? [];
+  const tabs: RulesTab[] = [{ id: EVERYONE, label: t('fam.rules.everyone') }, ...kids.map((c) => ({ id: c.id, label: c.display_name }))];
+  const wanted = params.get('child') ?? EVERYONE;
+  const selected = tabs.some((x) => x.id === wanted) ? wanted : EVERYONE;
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const mounted = new Set([...opened, selected]);
+
+  const select = (id: string) => {
+    setOpened((o) => new Set([...o, selected, id]));
+    router.replace(id === EVERYONE ? '/family/rules' : `/family/rules?child=${encodeURIComponent(id)}`, { scroll: false });
+  };
+
   return (
     <>
-      <PageHeader eyebrow={t('fam.nav.group')} title={t('fam.rules.title')} description={t('fam.rules.description')} />
-      <Resource {...rules} label={t('fam.rules.loading')}>
-        {(dto) => <RulesForm key={dto.revision} dto={dto} save={(doc, version) => rd.family.setRules(doc, version)} />}
+      <PageHeader eyebrow={t('fam.nav.group')} title={t('fam.rules.heading')} description={t('fam.rules.description')} />
+      <RulesTabs t={t} tabs={tabs} selected={selected} onSelect={select} panelId={panelId} />
+      <Resource {...family} reload={() => setFamilyGen((g) => g + 1)} label={t('fam.rules.loading')}>
+        {(dto) => (
+          <>
+            {tabs.map((tab) => {
+              const child = kids.find((c) => c.id === tab.id);
+              // Every tab has its panel (aria-controls); its form loads the first time it is opened.
+              return (
+                <div key={tab.id} role="tabpanel" id={panelId(tab.id)} aria-labelledby={rulesTabId(tab.id)} hidden={tab.id !== selected}>
+                  {!mounted.has(tab.id) ? null : child ? (
+                    <ChildRules child={child} family={dto} />
+                  ) : (
+                    <RulesForm
+                      key={familyGen}
+                      dto={dto}
+                      save={(doc, version) => rd.family.setRules(doc, version)}
+                      // The children's tabs follow the family's new rules at once.
+                      onSaved={(next) => family.mutate(() => next)}
+                      onReload={() => setFamilyGen((g) => g + 1)}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </>
+        )}
       </Resource>
       <RemovalProtectionRow />
+      <p className={s.footer}>{t('fam.rules.childrenSee')}</p>
     </>
   );
 }

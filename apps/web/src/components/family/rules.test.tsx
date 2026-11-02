@@ -75,7 +75,7 @@ describe('DailyBudget: the bars (AC1, AC7; board "Daily screen time Edit")', () 
     expect(text(out)).toMatch(/Mon 1 h 30 .*Fri 1 h 30 .*Sat 3 h .*Sun No limit/);
   });
   it('the bars themselves are decorative', () => {
-    expect(out).toMatch(/<span[^>]*aria-hidden="true"[^>]*class="[^"]*track/);
+    expect(count(out, /<span aria-hidden="true" data-track/g)).toBe(7);
   });
 });
 
@@ -132,7 +132,7 @@ describe('French (AC6)', () => {
         onReset={noop}
       />,
     );
-    expect(out).toMatch(/<h2[^>]*>Temps d’écran quotidien<\/h2>/);
+    expect(out).toMatch(/<h2[^>]*>Temps d’écran par jour<\/h2>/);
     expect(text(out)).toMatch(/sam\. 4 h/);
     expect(text(out)).toContain('Aucune limite');
     expect(text(out)).toContain('Maya diffère');

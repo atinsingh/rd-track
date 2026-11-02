@@ -11,14 +11,15 @@ import { RAW_KEY, i18nWarnings, seriousViolations } from '../quality';
  * write restore the seed's document first, so a retry starts clean.
  */
 type Project = 'desktop-chromium' | 'iPhone 14' | 'Pixel 7';
-const MORENOS = ['Everyone', 'Maya', 'Leo', 'Sam'];
-const BY_PROJECT: Record<Project, { email: string; child: string; tabs: string[]; mon: string; sat: string; set: string }> = {
+const BY_PROJECT: Record<Project, { email: string; child: string; kids: string[]; mon: string; sat: string; set: string }> = {
   // Morenos family rules: Mon 1 h 30 … Sat 3 h; Maya differs Mon–Fri (seed).
-  'desktop-chromium': { email: SEED.ana, child: 'Maya', tabs: MORENOS, mon: '1 h 30', sat: '3 h', set: '4 h' },
-  'iPhone 14': { email: SEED.marc, child: 'Leo', tabs: MORENOS, mon: '1 h 30', sat: '3 h', set: '4 h' },
+  'desktop-chromium': { email: SEED.ana, child: 'Maya', kids: ['Maya', 'Leo', 'Sam'], mon: '1 h 30', sat: '3 h', set: '4 h' },
+  'iPhone 14': { email: SEED.marc, child: 'Leo', kids: ['Maya', 'Leo', 'Sam'], mon: '1 h 30', sat: '3 h', set: '4 h' },
   // The Lees set no rules: the defaults (Mon 2 h, Sat 4 h).
-  'Pixel 7': { email: SEED.jin, child: 'Ada', tabs: ['Everyone', 'Ada'], mon: '2 h', sat: '4 h', set: '5 h' },
+  'Pixel 7': { email: SEED.jin, child: 'Ada', kids: ['Ada'], mon: '2 h', sat: '4 h', set: '5 h' },
 };
+/** The web app's own writes carry this header (the API refuses a cross-site write without it). */
+const CSRF = { 'x-rd-csrf': '1' };
 const SAVED = (name: string) => `Saved. ${name}’s devices will use the new rules within a minute.`;
 const phone = (page: Page) => page.viewportSize()!.width < 600;
 
@@ -26,11 +27,12 @@ interface RulesDTO {
   document: { daily_budget?: Record<string, number | null> } & Record<string, unknown>;
   version: number;
 }
+async function children(request: APIRequestContext): Promise<{ id: string; display_name: string }[]> {
+  const body = (await (await request.get('/v1/family/children')).json()) as { id: string; display_name: string }[] | { items: { id: string; display_name: string }[] };
+  return Array.isArray(body) ? body : body.items;
+}
 async function childId(request: APIRequestContext, name: string): Promise<string> {
-  const res = await request.get('/v1/family/children');
-  const body = (await res.json()) as { id: string; display_name: string }[] | { items: { id: string; display_name: string }[] };
-  const kids = Array.isArray(body) ? body : body.items;
-  return kids.find((k) => k.display_name === name)!.id;
+  return (await children(request)).find((k) => k.display_name === name)!.id;
 }
 const rulesUrl = (id: string) => `/v1/family/children/${id}/rules`;
 async function rulesOf(request: APIRequestContext, id: string): Promise<RulesDTO> {
@@ -45,7 +47,7 @@ async function restoreWeekend(request: APIRequestContext, id: string) {
   delete days.sun;
   const document = { ...cur.document, daily_budget: days };
   if (Object.keys(days).length === 0) delete document.daily_budget;
-  const r = await request.put(rulesUrl(id), { data: { rules: document, version: cur.version } });
+  const r = await request.put(rulesUrl(id), { headers: CSRF, data: { rules: document, version: cur.version } });
   expect(r.ok(), await r.text()).toBe(true);
 }
 
@@ -75,8 +77,11 @@ test.describe('Rules (OK-114)', () => {
     await page.goto('/family/rules');
     await expect(page.getByRole('heading', { level: 1, name: 'Rules' })).toBeVisible();
 
-    // AC1: Everyone | one tab per child; Mon–Sun bars with values in the catalogue format.
-    await expect(tabs(page).getByRole('tab')).toHaveText(p.tabs);
+    // AC1: Everyone | one tab per child, in the family's order of children (the API's);
+    // Mon–Sun bars with values in the catalogue format.
+    const order = (await children(page.request)).map((k) => k.display_name);
+    expect([...order].sort()).toEqual([...p.kids].sort());
+    await expect(tabs(page).getByRole('tab')).toHaveText(['Everyone', ...order]);
     await expect(tabs(page).getByRole('tab', { name: 'Everyone' })).toHaveAttribute('aria-selected', 'true');
     const everyone = panelOf(page, 'Everyone');
     await expect(bars(everyone)).toHaveCount(7);
@@ -134,11 +139,12 @@ test.describe('Rules (OK-114)', () => {
     await tabTo(page, list.getByRole('tab', { name: 'Everyone' }));
     // Only the selected tab is in the Tab order; the arrows move and select.
     await page.keyboard.press('ArrowLeft');
-    await expect(list.getByRole('tab', { name: p.tabs.at(-1)! })).toBeFocused();
-    await expect(list.getByRole('tab', { name: p.tabs.at(-1)! })).toHaveAttribute('aria-selected', 'true');
+    const last = (await children(page.request)).at(-1)!.display_name;
+    await expect(list.getByRole('tab', { name: last })).toBeFocused();
+    await expect(list.getByRole('tab', { name: last })).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Home');
     await expect(list.getByRole('tab', { name: 'Everyone' })).toBeFocused();
-    for (let i = 0; i < p.tabs.length && !(await list.getByRole('tab', { name: p.child }).evaluate((el) => el === document.activeElement)); i++) {
+    for (let i = 0; i <= p.kids.length && !(await list.getByRole('tab', { name: p.child }).evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press('ArrowRight');
     }
     await expect(list.getByRole('tab', { name: p.child })).toHaveAttribute('aria-selected', 'true');
@@ -185,7 +191,7 @@ test.describe('Rules: saving problems (OK-114 AC4, AC5; shared DoD 8)', () => {
     let bumped = false;
     for (let i = 0; i < 5 && !bumped; i++) {
       const cur = await rulesOf(mp.request, id);
-      bumped = (await mp.request.put(rulesUrl(id), { data: { rules: cur.document, version: cur.version } })).ok();
+      bumped = (await mp.request.put(rulesUrl(id), { headers: CSRF, data: { rules: cur.document, version: cur.version } })).ok();
     }
     expect(bumped).toBe(true);
     await marc.close();
@@ -234,7 +240,7 @@ test.describe('Rules: a teen’s tab (OK-114 AC8)', () => {
     // The seed: Sam differs on Saturday and Sunday (4 h).
     await expect(bars(panel).nth(5)).toContainText('4 h');
     await panel.getByRole('button', { name: 'Edit daily screen time' }).click();
-    await expect(panel.getByRole('combobox')).toHaveCount(7);
+    await expect(panel.getByRole('list', { name: 'Daily screen time by day' }).getByRole('combobox')).toHaveCount(7);
     await expect(dayRow(panel, 'Saturday')).toContainText('Sam differs');
     await expect(dayRow(panel, 'Saturday').getByRole('button', { name: 'Reset to family' })).toBeEnabled();
     expect(await seriousViolations(page)).toEqual([]);
@@ -249,15 +255,16 @@ test.describe('Rules in French (OK-114 AC6)', () => {
     await page.goto('/family/rules');
     await expect(page.getByRole('heading', { level: 1, name: 'Règles' })).toBeVisible();
     const list = page.getByRole('tablist', { name: 'Les règles de qui' });
-    await expect(list.getByRole('tab')).toHaveText(['Tout le monde', 'Maya', 'Leo', 'Sam']);
+    const order = (await children(page.request)).map((k) => k.display_name);
+    await expect(list.getByRole('tab')).toHaveText(['Tout le monde', ...order]);
     const panel = page.getByRole('tabpanel', { name: 'Tout le monde' });
-    const days = panel.getByRole('list', { name: 'Temps d’écran quotidien', exact: true }).getByRole('listitem');
+    const days = panel.getByRole('list', { name: 'Temps d’écran par jour', exact: true }).getByRole('listitem');
     // fr-CA weekday names and the catalogue duration (the formatter's own output).
     const mon = await page.evaluate(() => new Intl.DateTimeFormat('fr-CA', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 5))));
     await expect(days.nth(0)).toContainText(mon);
     await expect(days.nth(0)).toContainText('1 h 30');
     await expect(days.nth(5)).toContainText('3 h');
-    await panel.getByRole('button', { name: 'Modifier le temps d’écran quotidien' }).click();
+    await panel.getByRole('button', { name: 'Modifier le temps d’écran par jour' }).click();
     const lundi = panel.getByRole('combobox', { name: /^lundi$/i });
     await expect(lundi.getByRole('option', { name: 'Aucune limite' })).toBeAttached();
     await expect(lundi.getByRole('option', { name: '4 h', exact: true })).toBeAttached();

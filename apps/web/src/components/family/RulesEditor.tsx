@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ROUTINE_KINDS, WEEKDAYS, type FamilyRules, type PartialFamilyRules, type Routine, type RoutineKind, type Weekday } from '@openkin/contracts';
+import { ROUTINE_KINDS, WEEKDAYS, type FamilyRules, type PartialFamilyRules, type Routine, type RoutineKind } from '@openkin/contracts';
 import { Button } from '@/components/ui/Button';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/Layout';
@@ -23,20 +23,25 @@ import {
   type RuleField,
 } from '@/lib/family';
 import { t, useT } from '@/lib/i18n';
-import { formatDateTime, formatTime, weekdayShort } from '@/lib/time';
+import { budgetDays, resetBudgetDay, setBudgetDay } from '@/lib/rules';
+import { formatDateTime, formatTime, weekdayLong, weekdayShort } from '@/lib/time';
+import { DailyBudget, type DayLabel } from './DailyBudget';
 
 /** "07:00" as the locale writes a time of day ("7:00 AM" in English). */
 const clockTime = (hhmm: string) => formatTime(`2026-01-05T${hhmm}:00Z`, 'UTC');
 import s from './family.module.css';
 
-/** Minutes a parent can pick for a day or an app (null = no limit). */
+/** Minutes a parent can pick for an app. */
 const BUDGETS = [0, 15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480];
 
-/** Common apps, offered as examples only: names differ by platform and version. */
+/**
+ * Common apps, offered as examples only: names differ by platform and version. None of them is a
+ * seeded teen's app, so the OK-150a DOM sweep can't confuse an example with a teen's detail.
+ */
 export const APP_EXAMPLES: { name: string; id: string }[] = [
   { name: 'Roblox', id: 'com.roblox.client' },
   { name: 'TikTok', id: 'com.zhiliaoapp.musically' },
-  { name: 'Fortnite', id: 'FortniteClient-Win64-Shipping.exe' },
+  { name: 'Steam', id: 'steam.exe' },
 ];
 
 export interface RulesEditorProps {
@@ -53,51 +58,29 @@ export interface RulesEditorProps {
 }
 
 export function RulesEditor({ doc, base, onChange, mode, childName, tz, disabled }: RulesEditorProps) {
-  useT();
+  const tr = useT();
+  const [editing, setEditing] = useState(false);
   const value = <F extends RuleField>(f: F) => effective(doc, base, f);
   const set = <F extends RuleField>(f: F, v: FamilyRules[F]) => onChange(override(doc, f, v));
 
   const ctx: SectionCtx = { doc, base, onChange, mode, childName, disabled };
-
-  const budget = value('daily_budget');
-  const setDay = (d: Weekday, v: number | null) => set('daily_budget', { ...budget, [d]: v });
-  const preset = (weekday: number | null, weekend: number | null) =>
-    set('daily_budget', Object.fromEntries(WEEKDAYS.map((d) => [d, d === 'sat' || d === 'sun' ? weekend : weekday])) as FamilyRules['daily_budget']);
+  // OK-114: the bars and the per-weekday override (a child sets some days; the rest follow the family).
+  const labels: DayLabel[] = WEEKDAYS.map((d) => [d, weekdayShort(isoDay(d)), weekdayLong(isoDay(d))]);
 
   return (
     <div className={s.rules}>
-      <RuleSection ctx={ctx} field="daily_budget" title={t('fam.rules.budget')} intro={t('fam.rules.budgetIntro')}>
-        <div className={s.presets} role="group" aria-label={t('fam.rules.presets')}>
-          <Button size="sm" onClick={() => preset(120, 240)}>
-            {t('fam.rules.presetSchool')}
-          </Button>
-          <Button size="sm" onClick={() => preset(120, 120)}>
-            {t('fam.rules.presetEvery')}
-          </Button>
-          <Button size="sm" onClick={() => preset(null, null)}>
-            {t('fam.rules.presetNone')}
-          </Button>
-        </div>
-        <div className={s.days}>
-          {WEEKDAYS.map((d) => (
-            <SelectField
-              key={d}
-              label={weekdayShort(isoDay(d))}
-              value={budget[d] === null ? 'none' : String(budget[d])}
-              onChange={(e) => setDay(d, e.target.value === 'none' ? null : Number(e.target.value))}
-            >
-              <option value="none">{t('fam.rules.noLimit')}</option>
-              {[...new Set([...BUDGETS, ...(budget[d] === null ? [] : [budget[d]!])])]
-                .sort((a, b) => a - b)
-                .map((m) => (
-                  <option key={m} value={m}>
-                    {m === 0 ? t('fam.rules.noScreenTime') : minutesLabel(m)}
-                  </option>
-                ))}
-            </SelectField>
-          ))}
-        </div>
-      </RuleSection>
+      <DailyBudget
+        t={tr}
+        labels={labels}
+        days={budgetDays(doc, base, mode)}
+        mode={mode}
+        childName={childName}
+        editing={editing}
+        onEdit={setEditing}
+        onSet={(d, v) => onChange(setBudgetDay(doc, d, v))}
+        onReset={(d) => onChange(resetBudgetDay(doc, d))}
+        disabled={disabled}
+      />
 
       <RuleSection ctx={ctx} field="routines" title={t('fam.rules.routines')} intro={t('fam.rules.routinesIntro')}>
         <Routines routines={value('routines')} onChange={(r) => set('routines', r)} />

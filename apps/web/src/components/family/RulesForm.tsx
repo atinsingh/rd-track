@@ -5,11 +5,29 @@ import { FAMILY_RULE_DEFAULTS, type FamilyRules, type FamilyRulesDTO, type Parti
 import { Button } from '@/components/ui/Button';
 import { ActionError } from '@/components/ui/DataState';
 import { sameDoc } from '@/lib/family';
-import { useT } from '@/lib/i18n';
+import { useT, type Translate } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
+import { rulesSaveProblem } from '@/lib/rules';
 import { useAction } from '@/lib/useApi';
 import { RulesEditor } from './RulesEditor';
 import s from './family.module.css';
+
+/**
+ * A save the screen words itself (OK-114 AC4, AC5; shared DoD 8): a stale version asks for a
+ * reload and overwrites nothing; a network or server failure keeps the edits for another try.
+ */
+export function SaveProblem({ t, problem, onReload }: { t: Translate; problem: 'stale' | 'failed'; onReload: () => void }) {
+  return (
+    <div role="alert" className={s.saveProblem}>
+      <p>{problem === 'stale' ? t('fam.rules.stale') : t('fam.rules.failed')}</p>
+      {problem === 'stale' ? (
+        <Button size="sm" onClick={onReload}>
+          {t('fam.rules.reload')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * The editor with its save bar: one Save puts the whole document. For a child, `base` is the
@@ -21,6 +39,7 @@ export function RulesForm({
   childName,
   save,
   onSaved,
+  onReload,
 }: {
   dto: FamilyRulesDTO;
   base?: FamilyRules;
@@ -28,6 +47,8 @@ export function RulesForm({
   /** Saves `doc` over the document at `version` (a stale version is refused with 409, OK-112). */
   save: (doc: PartialFamilyRules, version: number) => Promise<FamilyRulesDTO>;
   onSaved?: (dto: FamilyRulesDTO) => void;
+  /** Loads the latest document again (after a stale save); the page reloads without it. */
+  onReload?: () => void;
 }) {
   const t = useT();
   const { timezone } = useMe();
@@ -37,6 +58,7 @@ export function RulesForm({
   const [justSaved, setJustSaved] = useState(false);
   const action = useAction();
   const dirty = !sameDoc(doc, saved);
+  const problem = rulesSaveProblem(action.error);
   const submit = async () => {
     const r = await action.run(() => save(doc, version));
     if (r) {
@@ -71,7 +93,7 @@ export function RulesForm({
                 : t('fam.rules.savedFamily')
               : t('fam.rules.upToDate')}
         </p>
-        <ActionError error={action.error} />
+        {problem ? <SaveProblem t={t} problem={problem} onReload={onReload ?? (() => window.location.reload())} /> : <ActionError error={action.error} />}
         <div className={s.formButtons}>
           <Button variant="quiet" disabled={!dirty || action.busy} onClick={() => setDoc(saved)}>
             {t('fam.rules.discard')}

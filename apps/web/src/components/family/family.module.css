@@ -488,3 +488,15 @@
     padding: 16px;
   }
 }
+
+/* OK-114: a save the screen words itself (stale, failed), with Reload for a stale one. */
+.saveProblem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--destructive);
+}
+.saveProblem p {
+  margin: 0;
+}

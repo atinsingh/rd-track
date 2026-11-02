@@ -1,0 +1,237 @@
+/* The Rules screen (OK-114; board Rules.dc.html, design-system.md §2). */
+
+/* ───── Tabs: the segmented control, as a tablist ───── */
+.tabs {
+  display: flex;
+  height: 32px;
+  box-sizing: border-box;
+  margin: 6px 0 16px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+/* A 44px target around a 28px pill (NFR-21). */
+.tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  margin: -8px 0;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  font: 500 13px/16px var(--font-ui);
+  letter-spacing: -0.08px;
+  color: var(--label);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 7px;
+  z-index: -1;
+}
+.tabs {
+  isolation: isolate;
+}
+.tab[aria-selected='true'] {
+  font-weight: 600;
+}
+.tab[aria-selected='true']::before {
+  background: var(--bg-cell);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
+}
+.tab:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: -4px;
+}
+
+/* ───── Daily screen time ───── */
+.budget {
+  margin: 0 0 var(--section-gap);
+}
+.budgetHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin: 0 0 7px 16px;
+}
+.sectionHeader {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+/* Plain tint button, a 44px target (board: "Edit"). */
+.edit {
+  min-height: var(--target);
+  margin: -13px 0;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  font: 400 15px/20px var(--font-ui);
+  letter-spacing: -0.24px;
+  color: var(--tint);
+  cursor: pointer;
+}
+.edit:hover {
+  color: var(--tint-pressed);
+}
+.card {
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  padding: 12px 16px;
+}
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+}
+.track {
+  width: 100%;
+  height: 44px;
+  border-radius: 6px;
+  background: var(--fill);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.fill {
+  width: 100%;
+  background: var(--tint);
+}
+/* "No limit": the full bar, hatched, so it isn't read as a long day by colour alone. */
+.fill[data-none] {
+  background: repeating-linear-gradient(135deg, var(--tint) 0 4px, var(--tint-soft) 4px 8px);
+}
+.dayName {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+.dayValue {
+  font-size: 11px;
+  line-height: 13px;
+  letter-spacing: 0.07px;
+  color: var(--label-secondary);
+  overflow-wrap: anywhere;
+}
+/* A day the child sets: a tint dot by the bar (with the text equivalent beside it). */
+.dot {
+  position: absolute;
+  top: -3px;
+  right: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tint);
+  box-shadow: 0 0 0 2px var(--bg-cell);
+}
+.bar[data-differs] .dayName {
+  color: var(--tint);
+}
+
+/* Rows: one per weekday while editing; the differing days otherwise. */
+.rows {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  overflow: hidden;
+}
+.rows > li + li {
+  box-shadow: inset 16px 0 0 var(--bg-cell), inset 0 var(--hairline) 0 var(--separator);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: var(--target);
+  padding: 11px 16px;
+}
+.rowLabel {
+  flex: 1 1 8em;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+}
+.rowValue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--label-secondary);
+}
+.familyValue {
+  font-size: 13px;
+  line-height: 18px;
+}
+.select {
+  min-height: var(--target);
+  min-width: 9em;
+  padding: 0 12px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control, 8px);
+  background: var(--bg-cell);
+  color: var(--label);
+  font: 400 17px/22px var(--font-ui);
+}
+.badge {
+  display: inline-flex;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--tint-soft);
+  color: var(--tint-pressed);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+.reset {
+  min-height: var(--target);
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: 400 15px/20px var(--font-ui);
+  letter-spacing: -0.24px;
+  color: var(--tint);
+  cursor: pointer;
+}
+.reset:disabled {
+  opacity: 0.55;
+}
+.sectionFooter {
+  margin: 7px 16px 0;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+.footer {
+  margin: 0 16px var(--section-gap);
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}

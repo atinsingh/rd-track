@@ -200,6 +200,11 @@ export function weekdayShort(isoDay: number): string {
   return fmt('UTC', { weekday: 'short' }).format(calendarDate(addDays('2026-01-05', isoDay - 1)));
 }
 
+/** "Monday", "lundi": a weekday's full name in the current locale (ISO 1 = Monday). */
+export function weekdayLong(isoDay: number): string {
+  return fmt('UTC', { weekday: 'long' }).format(calendarDate(addDays('2026-01-05', isoDay - 1)));
+}
+
 /** "08:12" or "8:12 AM" in `tz`, as the locale writes times. */
 export function formatTime(iso: string | number, tz: string): string {
   const ms = typeof iso === 'number' ? iso : Date.parse(iso);
