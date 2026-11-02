@@ -18,9 +18,16 @@ interface Link {
   approve_url: string;
 }
 
+/**
+ * Each simulated computer has its own address on this machine's /24, as computers on one home
+ * network do: the API's per-address limit on new codes (20 a minute) then applies per computer,
+ * and the network check still matches the parent's.
+ */
+const computer = () => ({ 'x-forwarded-for': `127.0.0.${2 + Math.floor(Math.random() * 250)}` });
+
 /** What the computer app does first (OK-109a AC1): ask the API, not the web app, for a code. */
 async function newLink(request: APIRequestContext, device = 'Maya’s MacBook'): Promise<Link> {
-  const r = await request.post(`${API}/v1/devices/link-requests`, { data: { device_name: device, os: 'macos' } });
+  const r = await request.post(`${API}/v1/devices/link-requests`, { headers: computer(), data: { device_name: device, os: 'macos' } });
   expect(r.ok(), await r.text()).toBe(true);
   return (await r.json()) as Link;
 }
@@ -28,7 +35,8 @@ const approvePath = (l: Link) => {
   const u = new URL(l.approve_url);
   return `${u.pathname}${u.search}`;
 };
-const token = (request: APIRequestContext, l: Link) => request.post(`${API}/v1/devices/link-requests/${l.request_id}/token`, { data: { poll_secret: l.poll_secret } });
+const token = (request: APIRequestContext, l: Link) =>
+  request.post(`${API}/v1/devices/link-requests/${l.request_id}/token`, { headers: computer(), data: { poll_secret: l.poll_secret } });
 
 /** Presses Tab until `target` has the focus (keyboard only; no clicks, no focus()). */
 async function tabTo(page: Page, target: Locator, max = 60) {
@@ -63,10 +71,14 @@ test.describe('/connect approval (OK-109b)', () => {
     await expect(approve).toBeDisabled();
     expect(await seriousViolations(page)).toEqual([]);
 
-    const maya = main.getByRole('group', { name: 'Whose computer is this?' }).getByRole('radio', { name: 'Maya' });
-    await tabTo(page, maya);
+    // The children are one radio group: one Tab stop, and the arrow keys choose within it.
+    const group = main.getByRole('group', { name: 'Whose computer is this?' });
+    const maya = group.getByRole('radio', { name: 'Maya' });
+    await tabTo(page, group.getByRole('radio').first());
     await page.keyboard.press('Space');
+    for (let i = 0; i < 5 && !(await maya.isChecked()); i++) await page.keyboard.press('ArrowDown');
     await expect(maya).toBeChecked();
+    await expect(maya).toBeFocused();
     const statement = main.getByRole('checkbox', { name: 'This computer is used by my child, Maya, who is under 18' });
     await tabTo(page, statement);
     await page.keyboard.press('Space');

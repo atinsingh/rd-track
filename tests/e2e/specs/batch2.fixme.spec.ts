@@ -106,7 +106,7 @@ test.describe('Add a child (OK-141, slice 2e)', () => {
   });
 });
 
-test.describe('Connect devices (OK-145, OK-109b, slice 2f)', () => {
+test.describe('Connect devices (OK-145, slice 2f)', () => {
   test.fixme('four device options with their status in the name', async ({ page }) => {
     // OK-145 AC1–AC2: "Mac or Windows computer", "Android phone or tablet, coming soon", "iPhone or iPad,
     // coming soon", "Chromebook, coming later"; "One device belongs to one child".
@@ -116,15 +116,5 @@ test.describe('Connect devices (OK-145, OK-109b, slice 2f)', () => {
     await expect(page.getByRole('button', { name: 'Android phone or tablet, coming soon' })).toBeVisible();
     await expect(page.getByText('One device belongs to one child')).toBeVisible();
   });
-
-  test.fixme('approve a link code for Maya on /connect (keyboard only)', async ({ page }) => {
-    // OK-109b AC1, AC3, AC5: "Is this code ABCD-EFGH? …", pick Maya, tick the statement, Approve →
-    // "Maya's computer is connected." Needs a link code from OK-109a's API.
-    await signIn(page, SEED.ana);
-    await page.goto('/connect?code=ABCD-EFGH');
-    await page.getByRole('radio', { name: 'Maya' }).check();
-    await page.getByRole('checkbox', { name: /used by my child, Maya, who is under 18/ }).check();
-    await page.getByRole('button', { name: 'Approve' }).click();
-    await expect(page.getByText('Maya’s computer is connected.')).toBeVisible();
-  });
+  // OK-109b's approval on /connect (keyboard only, with the attestation) is in connect.spec.ts.
 });

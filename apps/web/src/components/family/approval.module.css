@@ -1,0 +1,215 @@
+/* The family's /connect approval (OK-109b): ConnectDevices.dc.html's tokens, inset grouped. */
+.form {
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.groupHeader {
+  margin: 0 16px 7px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+.cell,
+.cells {
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+.cells {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.cells > li + li {
+  box-shadow: inset 16px 0 0 var(--bg-cell), inset 0 var(--hairline) 0 var(--separator);
+}
+.device {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.deviceIcon {
+  flex: none;
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #5856d6;
+  color: #ffffff;
+}
+.deviceText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.deviceText strong {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+}
+.deviceText span {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-secondary);
+}
+/* Title 3: the question carries the code tiles. */
+.question {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 600;
+  letter-spacing: 0.38px;
+}
+.code {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  user-select: all;
+}
+.tile {
+  width: 30px;
+  height: 40px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--fill);
+  font: 600 21px/1 var(--font-mono);
+  color: var(--label);
+}
+.dash {
+  padding: 0 2px;
+  font: 400 20px/1 var(--font-mono);
+  color: var(--label-secondary);
+}
+.inFront {
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+  color: var(--label-secondary);
+}
+/* A whole row is the target: at least 44px (NFR-21). */
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--target);
+  padding: 11px 16px;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+  cursor: pointer;
+}
+.option input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--tint);
+}
+.away {
+  margin: 0 16px 7px;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+  color: var(--label);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.primary {
+  min-height: 50px;
+  min-width: 160px;
+}
+.deny {
+  min-height: var(--target);
+}
+.countdown {
+  margin: 0 0 0 auto;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+/* Phones: the filled Approve is a full-width button at the bottom (NFR-21). */
+@media (max-width: 600px) {
+  .actions {
+    position: sticky;
+    bottom: calc(var(--chrome-bottom) + 8px);
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    border-radius: var(--radius-cell);
+    background: var(--bg-bar);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .countdown {
+    margin: 0;
+    text-align: center;
+  }
+}
+.outcome {
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 16px;
+  text-align: center;
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+}
+.check {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--success);
+  color: #ffffff;
+}
+.outcomeTitle {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+}
+.outcomeBody {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-secondary);
+}
+.outcomeActions {
+  margin-top: 8px;
+}
