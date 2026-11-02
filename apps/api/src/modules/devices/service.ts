@@ -4,7 +4,7 @@ import type { enrollRequest, heartbeatRequest } from '@openkin/contracts';
 import type { Deps, DeviceActor, UserActor } from '../../context';
 import { enterScope, many, one, type Queryable } from '../../db/pool';
 import { enrollmentCode, normalizeEnrollmentCode, randomToken, sha256Hex } from '../../lib/crypto';
-import { errors } from '../../lib/errors';
+import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertLicensedForTracking, currentSubscription } from '../billing/service';
 import { publish } from '../engine/events';
@@ -14,6 +14,9 @@ import { orgRevision } from '../policy/service';
 import { localesOf } from '../../i18n';
 
 const CODE_TTL_MIN = 30;
+
+/** An unknown, used or expired enrollment code (OK-155 AC3, OK-111 AC3): nothing was written. */
+const codeGone = () => new AppError(410, 'link_expired', 'This connection code has expired or was already used. Start again from the app.');
 
 export async function createEnrollmentCode(
   deps: Deps,
@@ -87,14 +90,14 @@ export async function enroll(
     'SELECT code_id, organization_id FROM rd_enrollment_code($1, $2)',
     [sha256Hex(normalizeEnrollmentCode(input.enrollment_code)), now],
   );
-  if (!found) throw errors.unauthenticated('Enrollment code is invalid, expired or already used');
+  if (!found) throw codeGone();
   await enterScope(q, found.organization_id);
   const codeRow = await one<{ id: string; organization_id: string; user_id: string }>(
     q,
     `UPDATE enrollment_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL AND expires_at > $2 RETURNING id, organization_id, user_id`,
     [found.code_id, now],
   );
-  if (!codeRow) throw errors.unauthenticated('Enrollment code is invalid, expired or already used');
+  if (!codeRow) throw codeGone();
   await assertLicensedForTracking(q, codeRow.organization_id, codeRow.user_id, deps.now());
 
   const credential = randomToken(32);

@@ -162,3 +162,52 @@ let usageSeq = 0;
 export function nextSeq(): number {
   return ++usageSeq;
 }
+
+/** The `POST /v1/devices/enroll` body for an enrollment code (the current contract). */
+export async function enrollBody(code: string, opts: { name?: string; os?: string } = {}): Promise<Record<string, unknown>> {
+  return { enrollment_code: code, device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos', os_version: '15.6', agent_version: '0.2.0' };
+}
+
+interface AppEnv {
+  app: import('fastify').FastifyInstance;
+}
+
+/** What the real link flow produced, step by step (OK-109a; the agent side is OK-157). */
+export interface LinkedRequest {
+  requestId: string;
+  pollSecret: string;
+  userCode: string;
+  approveUrl: string;
+  enrollmentCode?: string;
+}
+
+/**
+ * Connects a computer for `childId` through the real API flow: the app opens a link request,
+ * a parent of `fam` signs in and approves it for the child, the app collects the enrollment
+ * code. `stopBefore` leaves the flow at that step.
+ */
+export async function linkChild(
+  env: AppEnv,
+  fam: FamilyFixture,
+  childId: string,
+  opts: { stopBefore?: 'approve' | 'token'; name?: string; os?: string; parent?: number } = {},
+): Promise<LinkedRequest> {
+  const inject = async (method: 'GET' | 'POST', url: string, payload?: unknown, headers: Record<string, string> = {}) => {
+    const r = await env.app.inject({ method, url, payload: payload as object | undefined, headers });
+    return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+  };
+  const open = await inject('POST', '/v1/devices/link-requests', { device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos' });
+  if (open.status !== 201) throw new Error(`link request: ${open.status} ${JSON.stringify(open.body)}`);
+  const out: LinkedRequest = { requestId: open.body.request_id, pollSecret: open.body.poll_secret, userCode: open.body.user_code, approveUrl: open.body.approve_url };
+  if (opts.stopBefore === 'approve') return out;
+  const parent = fam.parents[opts.parent ?? 0]!;
+  const login = await env.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: parent.email, password: parent.password } });
+  const cookie = String(login.headers['set-cookie']).split(';')[0]!;
+  const approved = await inject('POST', `/v1/devices/link-requests/${out.requestId}/approve`, { child_id: childId }, { cookie, 'x-rd-csrf': '1' });
+  if (approved.status !== 200) throw new Error(`approve: ${approved.status} ${JSON.stringify(approved.body)}`);
+  if (opts.stopBefore === 'token') return out;
+  const tok = await inject('POST', `/v1/devices/link-requests/${out.requestId}/token`, { poll_secret: out.pollSecret });
+  if (tok.status !== 200) throw new Error(`token: ${tok.status} ${JSON.stringify(tok.body)}`);
+  out.enrollmentCode = tok.body.enrollment_code;
+  return out;
+}

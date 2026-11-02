@@ -66,11 +66,12 @@ export async function createOrganization(
   q: Queryable,
   input: z.infer<typeof createOrgRequest>,
   actor: PlatformActor | { kind: 'system' },
-  opts: { adminPasswordHash?: string; adminTracking?: boolean; kind?: OrgKind } = {},
+  opts: { adminPasswordHash?: string; adminTracking?: boolean; kind?: OrgKind; id?: string } = {},
 ): Promise<{ organization_id: string; admin_user_id: string }> {
   const kind = opts.kind ?? 'business';
   // A new organization is its own scope from the start (ADR-0014): nothing else is visible.
-  const id = randomUUID();
+  // Signup passes the id rd_signup_create_org returned (OK-155).
+  const id = opts.id ?? randomUUID();
   await enterScope(q, id);
   await q.query('SAVEPOINT create_org');
   try {

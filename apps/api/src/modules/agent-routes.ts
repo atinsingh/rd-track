@@ -27,6 +27,7 @@ import { assertLicensedForTracking } from './billing/service';
 import { enroll, heartbeat } from './devices/service';
 import { approveLinkRequest, collectLinkToken, createLinkRequest, denyLinkRequest, viewLinkRequest } from './devices/links';
 import { deviceUpdate } from './devices/updates';
+import { extensionUninstalled } from './devices/uninstall';
 import { projectsForUser } from './org/service';
 import { deviceScheduleToday } from './scheduling/service';
 import { deviceWorkLimits } from './timesheets/service';
@@ -82,6 +83,17 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
       const { id } = parse(linkId, req.params);
       const body = parse(linkTokenRequest, req.body);
       return withTx(pool, (tx) => collectLinkToken(deps, tx, id, body.poll_secret));
+    },
+  );
+
+  // The extension-uninstall signal (FR-38, arch §6.7): public, no cookies, the nonce is the secret.
+  const nonceParam = z.object({ nonce: z.string().max(200) });
+  app.post(
+    '/v1/x/u/:nonce',
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { nonce } = parse(nonceParam, req.params);
+      return withTx(pool, (tx) => extensionUninstalled(deps, tx, nonce));
     },
   );
 

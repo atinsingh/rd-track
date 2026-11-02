@@ -63,21 +63,18 @@ function slugify(name: string): string {
 
 /** Verifies the token once and creates the organization (Pro trial) with its first admin. */
 export async function completeSignup(deps: Deps, q: Queryable, token: string): Promise<{ userId: string; organizationId: string }> {
+  // Public write path (OK-155, ADR-0014): the named definer write function consumes the request
+  // and returns the new organization's id; everything below runs in that organization's scope.
   const req = await one<{
-    id: string;
+    organization_id: string;
+    request_id: string;
     email: string;
     display_name: string;
     org_name: string;
     password_hash: string;
     terms_version: string | null;
     kind: OrgKind;
-  }>(
-    q,
-    `UPDATE signup_requests SET completed_at = $2
-     WHERE token_hash = $1 AND completed_at IS NULL AND expires_at > $2
-     RETURNING id, email, display_name, org_name, password_hash, terms_version, kind`,
-    [sha256Hex(token), deps.now().toISOString()],
-  );
+  }>(q, 'SELECT * FROM rd_signup_create_org($1, $2)', [sha256Hex(token), deps.now().toISOString()]);
   if (!req) throw new AppError(400, 'signup_link_invalid', 'This link is invalid, expired or already used. Sign up again to get a new one.');
   const taken = (await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [req.email]))!.e;
   if (taken) throw new AppError(400, 'signup_link_invalid', 'An account with this email already exists. Sign in instead.');
@@ -89,9 +86,9 @@ export async function completeSignup(deps: Deps, q: Queryable, token: string): P
     { kind: 'system' },
     // The person signing up usually tracks their own time too; that's one of the two free seats.
     // A parent never does: in a family, only children's devices are tracked.
-    { adminPasswordHash: req.password_hash, adminTracking: req.kind !== 'family', kind: req.kind },
+    { adminPasswordHash: req.password_hash, adminTracking: req.kind !== 'family', kind: req.kind, id: req.organization_id },
   );
-  await q.query('UPDATE signup_requests SET organization_id = $2 WHERE id = $1', [req.id, created.organization_id]);
+  await q.query('UPDATE signup_requests SET organization_id = $2 WHERE id = $1', [req.request_id, created.organization_id]);
   // The terms and DPA accepted when signing up, recorded against the organization.
   await q.query('UPDATE organizations SET terms_version = $2, terms_accepted_at = $3, terms_accepted_by = $4 WHERE id = $1', [
     created.organization_id,

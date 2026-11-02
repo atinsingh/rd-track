@@ -31,6 +31,13 @@ Option 3.
 - Every route declares `config.audience` ∈ `family | business | shared | platform | public`; the server refuses to start if one is missing, and a family org reaching a non-`family`/`shared` route gets 403 `not_available`. CI enumerates every route × auth mode × org kind.
 - `rd_app` has SELECT only on global tables (`category_map`, `protected_resources`, `config_flags`, `jurisdiction_rules`, `plan_entitlements`) and no grant on `misuse_reports`, `incident_register`, `erasure_ledger`, `account_bans`; `rd_platform` writes them with two-person approval in the application.
 
+## Public writes (amendment, OK-155, recheck RC-1)
+- A `public` route writes tenant rows **only** after an allow-listed `SECURITY DEFINER` function has verified a secret (enrolment code hash, poll secret of an approved link request, uninstall-nonce hash, Stripe signature then `rd_stripe_org`, emailed-token hash, signup token hash) and returned exactly one `organization_id`. The route then calls `enterScope(tx, thatOrg)` and writes in that scope, in the same transaction. `enterScope` refuses to move from one organization to another.
+- The one public write that has no organization yet, signup, uses the named definer **write** function `rd_signup_create_org`: it consumes the request and returns a new organization id, and everything after it runs in that new scope.
+- A route that writes only a pre-authentication table that belongs to no organization yet (`signup_requests`, `device_link_requests` through its definer functions) is `pre_auth`.
+- Every public route is listed in `apps/api/src/db/public-routes.ts` as `none`, `pre_auth`, `tenant` (with its verifiers) or `legacy` (a registered system-scope reason with an owner story). CI fails when a registered public route is missing, when a tenant writer's verifier is not on the allow-list, or when a writer has no two-family test titled `public-write: <route>` (`test/public-writes.test.ts`, which asserts the other family's rows are byte-for-byte unchanged).
+- A public write that skips the verified scope is refused by FORCE RLS `WITH CHECK` and answers 500 with no row content (tested).
+
 ## Consequences
 - Positive: a forgotten filter returns zero rows, not another family's; operator and worker access is explicit and audited; new workforce routes are unreachable for families.
 - Negative: every pre-auth lookup must be a definer function (small, reviewed set); three DB roles to manage in `db-role.mjs`; jobs written as "select ids, then per-family".

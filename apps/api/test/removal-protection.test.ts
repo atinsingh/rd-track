@@ -745,7 +745,8 @@ describe('OK-163a AC3 production enrolment returns the removal secret once (CR1v
     expect(shown.body.code).toBe(removalCode(secret, shown.body.counter));
     // Never again: the code is single use, and no device or parent route carries the secret.
     const again = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: body });
-    expect(again.statusCode).toBe(401);
+    // A used code is 410 link_expired (OK-155 AC3, OK-111 AC3).
+    expect(again.statusCode).toBe(410);
     expect(again.body).not.toContain(enrolled.removal_secret.secret_b64);
     const dev = { authorization: `Device ${enrolled.device_credential}` };
     for (const url of ['/v1/device/family-rules']) {
