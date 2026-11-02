@@ -70,6 +70,51 @@ test.describe('HIG shell', () => {
     await expect(page.locator('[class*="statusBar" i], [class*="homeIndicator" i], [class*="home-indicator" i]')).toHaveCount(0);
   });
 
+  // OK-162 AC7 asks for Playwright at 1024 and 1440 px; the desktop project's own viewport is 1280.
+  // Added in Phase 5 (slice 2g): the sidebar, the selected row and no horizontal scroll at both widths.
+  for (const width of [1024, 1440]) {
+    test(`at ${width}px: the 260px sidebar, no tab bar and no horizontal scroll (OK-162 AC7)`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop-chromium', 'a desktop viewport check');
+      await page.setViewportSize({ width, height: 900 });
+      await signIn(page, SEED.ana);
+      for (const [path, heading] of [['/family', SEED.family], ['/family/rules', 'Family rules'], ['/family/protection', 'Removal protection'], ['/me/settings', null]] as const) {
+        await page.goto(path);
+        if (heading) await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+        const nav = page.getByRole('navigation', { name: 'Main' });
+        expect((await nav.boundingBox())!.width).toBe(260);
+        await expect(nav.getByRole('list', { name: 'Tabs' })).toBeHidden();
+        const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(scroll, `horizontal scroll on ${path}`).toBeLessThanOrEqual(0);
+      }
+    });
+  }
+
+  // OK-162 AC1 (dark under prefers-color-scheme) and AC8 (filled tint buttons: ink #0B0C0F on #FF8A4C).
+  test('dark mode: the dark grouped background and tint, and ink text on filled buttons (OK-162 AC1, AC8)', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/login');
+    const signInButton = page.getByRole('button', { name: /^Sign in/ });
+    await expect(signInButton).toBeVisible();
+    expect(await signInButton.evaluate((b) => ({ bg: getComputedStyle(b).backgroundColor, fg: getComputedStyle(b).color }))).toEqual({
+      bg: 'rgb(255, 138, 76)',
+      fg: 'rgb(11, 12, 15)',
+    });
+    await signIn(page, SEED.ana);
+    const styles = await page.evaluate(() => ({
+      bg: getComputedStyle(document.body).backgroundColor,
+      fg: getComputedStyle(document.body).color,
+      tint: getComputedStyle(document.documentElement).getPropertyValue('--tint').trim().toLowerCase(),
+    }));
+    expect(styles).toEqual({ bg: 'rgb(0, 0, 0)', fg: 'rgb(255, 255, 255)', tint: '#ff8a4c' });
+    if (page.viewportSize()!.width < 1024) return; // the sidebar row is a desktop check
+    const current = page.getByRole('navigation', { name: 'Main' }).locator('a[aria-current="page"]').first();
+    await expect(current).toBeVisible();
+    expect(await current.evaluate((a) => ({ bg: getComputedStyle(a).backgroundColor, fg: getComputedStyle(a).color }))).toEqual({
+      bg: 'rgb(58, 32, 21)',
+      fg: 'rgb(255, 138, 76)',
+    });
+  });
+
   test('Settings opens with the account as an inset grouped section', async ({ page }) => {
     await signIn(page, SEED.ana);
     await page.goto('/me/settings');

@@ -1,7 +1,7 @@
-# 06 — UAT checklist (Epic 1, Batch 1 and Batch 2)
+# 06 — UAT checklist (Epic 1, Batch 1, Batch 2 and slice 2g)
 
-**Version:** v1.0 · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web`
-**Scripts:** [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 – UAT-30, setup, traceability, dry-run log) · **Sources:** [01-prd.md](01-prd.md) v1.3.1 (§3 personas, §4 journeys, §5.1 safeguards, §5.9 visibility matrix) · [03-stories.md](03-stories.md) v1.1 (Epic 1, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) · `docs/design/screens/` · `.claude/skills/complete-sdlc/references/testing-guidelines.md` (UAT).
+**Version:** v1.1 (v1.1 adds slice 2g: removal protection and the Apple HIG look, OK-162, OK-163a, OK-164; §8) · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web`
+**Scripts:** [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 – UAT-38, setup, traceability, dry-run log) · **Sources:** [01-prd.md](01-prd.md) v1.3.1 (§3 personas, §4 journeys, §5.1 safeguards, §5.9 visibility matrix) · [03-stories.md](03-stories.md) v1.1 (Epic 1, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) · `docs/design/screens/` · `.claude/skills/complete-sdlc/references/testing-guidelines.md` (UAT).
 
 **What UAT accepts here.** Batch 1 is server-side: there are no screens yet, so acceptance is by API checks a technical tester runs with `curl`, plus database checks by the privacy officer in local dev. Batch 2 adds the screens and the slice-1 loop (connect → rules → Today → ask → answer); its items are listed now and marked **pending build**.
 
@@ -13,14 +13,14 @@ UAT never uses a real child, a real child's device or a real family's data. The 
 
 | Role | Persona (PRD §3) | Plays | Responsible for | Batch 1 scripts | Batch 2 scripts |
 |---|---|---|---|---|---|
-| **Parent (primary)** | Ana Moreno | `ana@morenos.example` | Daily check, rules, answering; reads every parent-visible text for tone and for anything a child shouldn't lose | UAT-02, 05, 07, 09, 14, 16, 19 | UAT-21 – 26, 30 |
-| **Second parent** | Marc Moreno | `marc@morenos.example` | Concurrent edits and answers ("first answer wins", stale save); receives the security emails | UAT-16, 17 | UAT-22, 25 |
+| **Parent (primary)** | Ana Moreno | `ana@morenos.example` | Daily check, rules, answering; reads every parent-visible text for tone and for anything a child shouldn't lose | UAT-02, 05, 07, 09, 14, 16, 19 | UAT-21 – 26, 30; 2g: UAT-31 – 37 |
+| **Second parent** (co-parent) | Marc Moreno | `marc@morenos.example` | Concurrent edits and answers ("first answer wins", stale save); receives the security emails; **slice 2g:** receives "Removal protection was turned on/off for a device" and "A removal code was viewed" on the bell and by email | UAT-16, 17 | UAT-22, 25; 2g: UAT-31, 33 |
 | **Child under 13** | Maya (12, `CA-QC`, French); Leo (9, no computer) | Maya's UAT computer (simulated, then the real agent) | Help lines never recorded; asks for time; sees what the parent sees | UAT-06, 14 | UAT-21, 24, 27, 29, 30 |
-| **Teen** | Sam (15, `CA`) | Sam's UAT computer (simulated) | Confirms with a parent that no app, site, title or blocked target of theirs shows anywhere | UAT-02, 03, 04 | UAT-23, 28, 29, 30 |
-| **Privacy officer / operator** | Support operator | Local DB (`rd_system`, dev only); operator console `/platform` from E3/E4 | Database checks (0 teen detail rows, 0 protected rows, keys-only notifications), the email sink, consent revocation, sign-off on every SG item | UAT-03, 06, 13, 17, 18 | UAT-24 (email), 28 (email) |
+| **Teen** | Sam (15, `CA`) | Sam's UAT computer (simulated) | Confirms with a parent that no app, site, title or blocked target of theirs shows anywhere | UAT-02, 03, 04 | UAT-23, 28, 29, 30; 2g: UAT-34, 38 |
+| **Privacy officer / operator** | Support operator | Local DB (`rd_system`, dev only); operator console `/platform` from E3/E4 | Database checks (0 teen detail rows, 0 protected rows, keys-only notifications), the email sink, consent revocation, sign-off on every SG item | UAT-03, 06, 13, 17, 18 | UAT-24 (email), 28 (email); 2g: UAT-33 (logs), 34, 35 (revokes consent) |
 | **QA lead** | — | All accounts | Runs entry checks, the exit test, isolation and auth scripts; owns the defect log; chairs sign-off | UAT-01, 08, 09, 10, 11, 15, 20 | UAT-23 (DOM), 26, 27 |
 
-A second family, **The Lees** (`jin@lees.example`, child Ada), is the "other family" for isolation (UAT-09) and consent revocation (UAT-13). A fresh family made during UAT ("The Uat Family", `pat@uat.example`) is the family without consent (UAT-12).
+A second family, **The Lees** (`jin@lees.example`, child Ada), is the "other family" for isolation (UAT-09, UAT-32 step 5) and consent revocation (UAT-13, UAT-35). A **designer** (or the product owner) joins slice 2g for the board match (UAT-37). A fresh family made during UAT ("The Uat Family", `pat@uat.example`) is the family without consent (UAT-12).
 
 ---
 
@@ -56,7 +56,7 @@ Password for every demo sign-in: `openkin-demo-2026` (`DEMO_PASSWORD`). The root
 | **The Lees** | `jin@lees.example` | **Ada** 10, `CA`, detail | Ada's laptop |
 | Operator | made with `pnpm --filter @openkin/api platform:create-admin -- ops@example.com "Name"`; authenticator code at every sign-in | — | — |
 
-Both families have a `seeded`, verified consent record. The seed deliberately posts Sam's apps and sites and Maya's `kidshelpphone.ca`, `sexandu.ca` and `youthline.ca` visits; ingestion must drop them, and the seed fails if any is stored. Seeded computers' credentials are not printed (only hashes are stored); the scripts connect their own "UAT …" computers (scripts §0.2).
+Both families have a `seeded`, verified consent record. **Slice 2g:** every seeded computer has a removal secret and starts with removal protection **on** (`REMOVAL_PROTECTION_DEFAULT`, default `on`); the scripts connect their own "UAT …" computers too (2g.0). The seed deliberately posts Sam's apps and sites and Maya's `kidshelpphone.ca`, `sexandu.ca` and `youthline.ca` visits; ingestion must drop them, and the seed fails if any is stored. Seeded computers' credentials are not printed (only hashes are stored); the scripts connect their own "UAT …" computers (scripts §0.2).
 
 ---
 
@@ -70,6 +70,7 @@ Both families have a `seeded`, verified consent record. The seed deliberately po
 | E-4 | No open **Critical** from the code reviews (04-code-review1/2, counsel) | Review resolution table in 04-implementation-notes.md: all Critical/High fixed | ☐ |
 | E-5 | Environment variables set (scripts §0.1); tester has `curl`, `jq`, Node 22 (and `psql`, Rust for dev-only steps) | Smoke: `curl -s $API/healthz` → `{"ok":true}` | ☐ |
 | E-6 | Batch 2 only: the stories in §10.5 merged, OK-126 (slice-1 end to end) green and required on `main` | CI | ☐ (pending build) |
+| E-7 | Slice 2g only: OK-162, OK-163a and OK-164 merged with the v1.2 review fixes; `web-e2e` green on the commit (05 §1.1: 66 passed, 0 failed, twice); code counsel v1.2 has no open "fix now" item; the web app running for the screen steps | CI; 04 implementation notes; `04-code-counsel-v1.2.md` | ☐ |
 
 ---
 
@@ -198,3 +199,36 @@ One table per epic and batch. A batch is accepted when every required role has s
 | Privacy officer / operator | | | | |
 | QA lead | | | | |
 | Product owner (deferrals only) | | | | |
+
+---
+
+## 8. Slice 2g acceptance items (removal protection and the Apple HIG look) — v1.1
+
+Stories OK-162, OK-163a and OK-164 (built); the device side (OK-220, OK-221, OK-511, OK-807) is **pending build**. Screens run on a phone (390×844 or a real phone) and a desktop at 1024 and 1440 px, light and dark. "Dry-run" is the 2026-11-02 local run (scripts §4.2).
+
+| # | Acceptance item | Stories (ACs) | Board | Script | SG | Dev / Staging | Dry-run | Result |
+|---|---|---|---|---|---|---|---|---|
+| G-01 | Turning protection on or off needs "Confirm it's you" when the sign-in is > 5 min old; a wrong password is refused in the sheet without signing out; the change reaches that device's signed rules only; the co-parent is notified with no names | OK-164 AC1, AC3, AC5; OK-163a AC4, AC6 | Protection, Rules | UAT-31 | ✔ | ✔ / ✔ (wait 6 min) | Pass | ☐ |
+| G-02 | "Allow for 10 minutes" (filled bottom button) opens one 10-minute window on **that device only**, shows the expiry; the device can end itself with it, and then gets a signed `ended` | OK-164 AC2, AC3; OK-163a AC5, AC8 | AllowRemoval | UAT-32 | ✔ | ✔ / ✔ (steps 6–7 dev) | Pass | ☐ |
+| G-03 | A one-time parent code: 8 digits, idempotent within its step, the next code near the end, a countdown; **gone when the sheet closes**; never in the URL, web storage, a log or an audit row; the co-parent gets "A removal code was viewed" (bell and a generic email) | OK-164 AC2, AC3; OK-163a AC3, AC7, AC8; OK-162 AC6 | AllowRemoval | UAT-33 | ✔ | ✔ / ✔ (logs dev) | Pass | ☐ |
+| G-04 | A teen's removal attempts are stored as kind and time only; no screen or response names an app, setting or kind | OK-164 AC6; OK-163a AC10 | Protection | UAT-34 | ✔ | ✔ / API only | Pass (the alert is OK-163b) | ☐ |
+| G-05 | Consent revoked: every device reads protection off with the reason, "Turn on" is disabled, the API refuses `on` (403), and the device's signed rules say `off` while the rules keep enforcing; restored consent turns it back on | OK-163a AC6, AC9; OK-164 AC5 | Protection | UAT-35 | ✔ | ✔ / N/A (no revoke route before OK-307) | Pass, with DEF-UAT-2G-01 (Major for OK-307) and DEF-UAT-2G-02 (Minor) | ☐ |
+| G-06 | The HIG look in light and dark on a phone (tab bar) and on the desktop sidebar at 1024 and 1440 px: the tokens, ink text on dark filled buttons, no horizontal scroll, no web font, no fake status bar; axe clean | OK-162 AC1, AC2, AC4, AC5, AC7, AC8; OK-164 AC7 | all restyled boards | UAT-36 | | ✔ / ✔ | Pass, with DEF-UAT-2G-03 (Minor) | ☐ |
+| G-07 | The Protection, AllowRemoval and Rules screens match their boards (section order, copy, tokens, states), the recorded deviations accepted or raised | OK-164 AC1, AC2, AC7; OK-162 DoD | Protection, AllowRemoval, Rules | UAT-37 | | ✔ / ✔ | Pass with recorded deviations | ☐ |
+| G-08 | Removal protection holds on the child's devices (Windows, macOS, Android, iOS), lifts only on what a child can't forge, keeps the admin escape on computers, and the child's line tells the truth | OK-220, OK-221, OK-511, OK-807 | CantRemove, TrayPopover, ChildHome | UAT-38 | ✔ | device labs | **Pending build** | ☐ |
+
+**Pass rule for slice 2g:** as §5.2, for G-01 – G-07; G-08 is signed with its device builds. **G-05 may pass with DEF-UAT-2G-01 open** only because there is no consent-revoke route yet: the fix is a condition on OK-307, recorded at sign-off. Until G-08 passes, the product must not tell a family that a child's device is protected (the child line stays "Your parent is told if Openkin is removed.", FR-7).
+
+### 8.1 Sign-off: Epic 1 — slice 2g (removal protection and the HIG look)
+
+**Environment(s):** ☐ local dev ☐ staging · **Commit:** ________ · **Scripts:** UAT-31 – UAT-37 (UAT-38 with the device builds)
+
+| Role | Name | Date | Result | Comments |
+|---|---|---|---|---|
+| Parent (primary) | | | | |
+| Second parent (co-parent) | | | | Notices received (UAT-31, UAT-33) |
+| Teen (role-played) | | | | UAT-34 |
+| Privacy officer / operator | | | | Required (SG items). DEF-UAT-2G-01: condition on OK-307 (yes / no) |
+| Designer | | | | UAT-37 deviations accepted (list) |
+| QA lead | | | | FLAKE-1 (05 §4.1): owner and date |
+| Product owner (deferrals only) | | | | G-08 pending build: OK-220, OK-221, OK-511 (after RK-19), OK-807 |

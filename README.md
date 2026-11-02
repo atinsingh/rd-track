@@ -54,7 +54,8 @@ The product's PRD, architecture and ADRs, the stories, the code reviews, the tes
 - what Batch 1 built (the server-side safety rules, rules to the device, usage in, Today out);
 - how to run every test suite and the Batch 1 exit test;
 - the open owner decisions, legal sign-offs and ops blockers;
-- the Batch 2 plan.
+- the Batch 2 plan;
+- slice 2g, removal protection and the Apple HIG look (§6): the parent's side and the API are built and tested (OK-162, OK-163a, OK-164), but no child device enforces protection until the native builds (OK-220, OK-221, OK-511, OK-807).
 
 ## Repository
 

@@ -1,12 +1,12 @@
 # 06 — UAT scripts (Epic 1, Batch 1 and Batch 2)
 
-**Version:** v1.0 · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web` (head `5973b33` when dry-run)
+**Version:** v1.1 (v1.0: Epic 1 Batch 1 and Batch 2; **v1.1 adds slice 2g, UAT-31 – UAT-38**) · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web` (head `5973b33` when Batch 1 was dry-run; head `269b5d8` plus the working tree for slice 2g)
 **Derived from:** [01-prd.md](01-prd.md) v1.3.1 (journeys P1–P3, safeguards §5.1, visibility matrix §5.9) · [03-stories.md](03-stories.md) v1.1 (Epic 1 acceptance criteria, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) (what was built, deviations) · `docs/design/screens/*.dc.html` (Batch 2 screens).
 **Companion:** [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off).
 
-Every script names its story keys, role, preconditions, steps, expected result and a pass/fail box. Scripts marked **SG** check a safeguard (PRD §5.1); one SG failure fails the batch (checklist §5). **Batch 1** scripts (UAT-01 – UAT-20) run against the API today with `curl`; the commands below were run as written on a local seed (results in §4). **Batch 2** scripts (UAT-21 – UAT-30) are **pending build**: their steps are written from the acceptance criteria and boards and are run once the stories land.
+Every script names its story keys, role, preconditions, steps, expected result and a pass/fail box. Scripts marked **SG** check a safeguard (PRD §5.1); one SG failure fails the batch (checklist §5). **Batch 1** scripts (UAT-01 – UAT-20) run against the API today with `curl`; the commands below were run as written on a local seed (results in §4). **Batch 2** scripts (UAT-21 – UAT-30) are **pending build**: their steps are written from the acceptance criteria and boards and are run once the stories land. **Slice 2g** scripts (UAT-31 – UAT-38, §2g) check removal protection and the HIG look: their API steps were dry-run (§4.2), their screen steps run in a browser, and UAT-38 (the child's devices) is **pending build**.
 
-**Contents:** §0 common setup · §1 Batch 1 scripts · §2 Batch 2 scripts (pending build) · §3 traceability · §4 dry-run log and findings.
+**Contents:** §0 common setup · §1 Batch 1 scripts · §2 Batch 2 scripts (pending build) · §2g slice 2g scripts (removal protection and the HIG look; API steps dry-run, UAT-38 pending build) · §3 traceability · §4 dry-run log and findings (§4.2: slice 2g).
 
 ---
 
@@ -521,6 +521,168 @@ These are written from the acceptance criteria, the PRD journeys and the boards.
 
 ---
 
+## 2g. Slice 2g scripts: removal protection and the Apple HIG look (v1.1)
+
+Stories **OK-162** (HIG tokens), **OK-163a** (removal protection API) and **OK-164** (removal protection screens); PRD v1.4.3 FR-7, FR-7b, FR-87, NFR-21, NFR-22; ADR-0016, ADR-0017; `docs/design/design-system.md`; boards `Protection.dc.html`, `AllowRemoval.dc.html`, `Rules.dc.html`. Each script has **API steps** (run with `curl`, dry-run in §4.2) and **screen steps** (a person in a browser: a phone, 390×844 or a real iPhone/Android phone, and a desktop at 1024 and 1440 px). The device side (OK-220, OK-221, OK-511, OK-807) is not built: **UAT-38 is pending build**, and no step here claims that a real child's device is protected.
+
+### 2g.0 Setup (adds to §0)
+
+Start the stack as in §0.1, plus the web app for the screen steps (`pnpm dev:web`, or `next build && next start` with `API_URL` set to the API). New devices start with protection **on** (`REMOVAL_PROTECTION_DEFAULT`, default `on`; the seed gives each seeded computer a removal secret). Source §0.2, then these helpers:
+
+```bash
+# Every POST below sends a JSON body, even an empty one: with content-type JSON and no body the API answers 400 bad_request.
+age()    { local h; h=$(awk '$6=="rd_session"{print $7}' "$U/$1.jar" | tr -d '\n' | sha256sum | cut -d' ' -f1)   # dev only
+           sysql "UPDATE user_sessions SET authenticated_at = now() - interval '10 minutes' WHERE token_hash = '$h' RETURNING 'aged'"; }
+stepup() { as "$1" -X POST "$API/v1/auth/step-up" -d "{\"password\":\"${2:-$PW}\"}"; echo; }   # "Confirm it's you"
+devid()  { as "$1" "$API/v1/family/devices" | jq -r --arg n "$2" '.items[] | select(.name == $n) | .id' | head -1; }
+rules()  { dev "$1" "$API/v1/device/family-rules" | jq -r .payload_b64 | base64 -d; }           # the signed payload a device gets
+```
+
+`age` makes a parent's session look 10 minutes old, so the next removal action needs step-up (≤ 5 min, FR-87). **In staging** (no database access) wait 6 minutes after signing in instead. Then sign in (§0.3) and connect the UAT computers (each enrolment returns `removal_secret.version: 1` once):
+
+```bash
+link_device ana "$MAYA" maya  "UAT Maya laptop"   macos
+link_device ana "$MAYA" maya2 "UAT Maya laptop 2" windows    # a second computer for Maya: "this device only"
+link_device ana "$SAM"  sam   "UAT Sam laptop"    windows
+link_device jin "$ADA"  ada   "UAT Ada laptop"    windows
+```
+
+**Roles.** Parent **Ana** (`ana@morenos.example`) acts; co-parent **Marc** (`marc@morenos.example`) receives the notices on his bell and in his email (the worker's console sink, §0.1); **Jin** (`jin@lees.example`) is the other family and the family whose consent is revoked; the privacy officer runs the `sysql` steps (dev only); the teen **Sam** (role-played by an adult) looks over the parent's shoulder in UAT-34.
+
+### UAT-31 — The parent turns protection on through "Confirm it's you" (FR-87 step-up; FR-7)
+- **Stories (ACs):** OK-164 (AC1, AC3, AC5), OK-163a (AC4, AC6) · **Role:** parent (Ana); co-parent (Marc) checks his notices · **Env:** dev (step 1 uses `age`), staging (wait 6 min instead)
+- **Preconditions:** 2g.0 done; `D=$(devid ana "UAT Maya laptop")`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `rules maya \| jq -c '{revision, removal_protection}'`; then `age ana` | `removal_protection: "on"` (the default); `aged` |
+| 2 | Stale session: `as ana -w ' %{http_code}\n' -X PUT "$API/v1/family/devices/$D/removal-protection" -d '{"state":"off"}'` | `403 step_up_required` ("Sign in again to do this."); nothing changes |
+| 3 | Wrong password: `as ana -w ' %{http_code}\n' -X POST "$API/v1/auth/step-up" -d '{"password":"not-the-password"}'`; then `as ana -o /dev/null -w '%{http_code}\n' "$API/v1/me"` | `401 step_up_failed` ("That password is not right."), **not** `unauthenticated`; `/v1/me` still `200` (Ana stays signed in) |
+| 4 | `stepup ana`, then the PUT of step 2 again | `{"ok":true,"authenticated_at":…}`; `200 {"removal_protection":"off"}` |
+| 5 | `age ana`; PUT `{"state":"on"}` → `403`; `stepup ana`; PUT `{"state":"on"}` | `403 step_up_required`, then `200 {"removal_protection":"on"}` |
+| 6 | `rules maya \| jq -c '{revision, removal_protection}'`; `rules maya2 \| jq -c .removal_protection` | The revision rose at each change and ends `on`; Maya's other computer was never changed (`"on"`) |
+| 7 | Marc: `as marc "$API/v1/me/notifications" \| jq -c '[.items[].title]'`; worker log `grep -A6 '── email to marc' /tmp/uat-worker.log` | "Removal protection was turned off for a device", "…turned on for a device"; emails "Removal protection was changed in Openkin" with a link to `/family/protection`, **no device or child name**. Ana gets no notice of her own change |
+| 8 | (dev) `sysql "SELECT action, count(*) FROM audit_logs WHERE action IN ('family.removal_protection_changed','auth.step_up') GROUP BY 1"` | `family.removal_protection_changed` 2; `auth.step_up` 3 (two successes, one denied) |
+| 9 | **Screen** (phone and desktop): sign in as Ana, wait 6 min (or `age ana`'s browser cookie), Connect → Removal protection (or Rules → Protection → Removal protection) | Large title "Removal protection"; "Only a parent can remove Openkin from a protected device. Your children can always see that Openkin is on."; a section per child; each computer reads "Protected. Only a parent can remove Openkin from Maya's account. A Mac admin can still remove it." |
+| 10 | **Screen:** Turn off for a device, then Turn on | A confirmation that **names the device** ("Turn on removal protection for <device>?"); then the "Confirm it's you" sheet (password field, filled Confirm at the bottom); a wrong password → "That isn't right. Try again." in the sheet, still on the page; the right one → "Removal protection is on for <device>."; Cancel at any point leaves nothing changed |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-32 — The parent allows a removal for 10 minutes (FR-87; FR-7 release row (a))
+- **Stories (ACs):** OK-164 (AC2, AC3), OK-163a (AC5, AC8) · **Role:** parent (Ana); other family (Jin) · **Env:** dev, staging (steps 6–7 need a device credential: dev, or the agent once OK-220 ships)
+- **Preconditions:** UAT-31 done; `D=$(devid ana "UAT Maya laptop")`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `age ana; as ana -w ' %{http_code}\n' -X POST "$API/v1/family/devices/$D/removal-approvals" -d '{}'` | `403 step_up_required`; nothing written |
+| 2 | `stepup ana`; the same POST | `201 {"device_id":…,"approved_at":T,"expires_at":T+10 min}` |
+| 3 | `rules maya \| jq -c '{revision, removal_protection, removal_allowed_until, removal_allowed_issued_at}'` | `removal_allowed_until` = `expires_at`, `removal_allowed_issued_at` = `approved_at`, revision up, protection still `on` |
+| 4 | **This device only:** `rules maya2 \| jq -c .removal_allowed_until`; `rules sam \| jq -c .removal_allowed_until` | `null` both (Maya's other computer and Sam's keep their rules) |
+| 5 | Other family: `as jin -w ' %{http_code}\n' -X POST "$API/v1/family/devices/$D/removal-approvals" -d '{}'` | `404 not_found` |
+| 6 | The device starts the removal: `dev maya2 -w ' %{http_code}\n' -X POST "$API/v1/device/removal-started" -d '{"via":"approval"}'` (no approval there), then `dev maya …` the same | `409 no_removal_approval` for `maya2`; `200 {"state":"ended","reason":"removed_with_approval"}` for `maya` |
+| 7 | `rules maya \| jq -c '{lifecycle, removal_protection, has_rules: has("rules")}'`; `as ana "$API/v1/family/devices" \| jq -c '[.items[].name]'`; `stepup ana` and the POST of step 2 again | A **signed** `ended` (`removed_with_approval`), protection `off`, no rules (the lifecycle-only document); "UAT Maya laptop" is gone from the list; `409 device_ended` |
+| 8 | **Screen:** on Removal protection, "Allow removal" for a protected computer (after step-up) | The "Allow removal?" sheet: the device and platform, "HOW" with "Allow for 10 minutes on this device" **checked first** and "Show a one-time parent code"; "Removing Openkin ends rules on <device> only. <Child>'s other devices keep their rules…"; a **filled bottom** button "Allow for 10 minutes" (≥ 44 px, in the bottom 40 % of a phone screen) and "Don't allow" |
+| 9 | **Screen:** tap "Allow for 10 minutes" | "Removal allowed until hh:mm" in the sheet; Done; the device row also shows "Removal allowed until hh:mm" |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-33 — The parent shows a code; it disappears on close; the co-parent gets a notice (FR-87; SG for "never logged")
+- **Stories (ACs):** OK-164 (AC2, AC3, AC4), OK-163a (AC3, AC7, AC8), OK-162 (AC6, the email look) · **Role:** parent (Ana), co-parent (Marc), privacy officer (logs) · **Env:** dev (logs, `sysql`), staging (screen and bell)
+- **Preconditions:** 2g.0; `D=$(devid ana "UAT Maya laptop 2")`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `age ana; as ana -w ' %{http_code}\n' -X POST "$API/v1/family/devices/$D/removal-code" -d '{}'` | `403 step_up_required`; no code |
+| 2 | `stepup ana`; the same POST twice, saved to `$U/c1.json` and `$U/c2.json`; `jq -c . "$U/c1.json"` | `{"code":"NNNNNNNN","counter":…,"expires_at":<end of the 10-min step>}`, plus `next` when under 2 min are left; **both calls return the same code and counter** (idempotent) |
+| 3 | Marc: `as marc "$API/v1/me/notifications" \| jq -c '[.items[].title]'` | One "A removal code was viewed" per view (two here) |
+| 4 | Worker log: the emails to Marc | "A removal code was viewed in Openkin", "A parent in your family was shown a one-time code to remove Openkin from a device. Sign in to Openkin to see more.", link `/family/protection`; `grep -A6 '── email to' /tmp/uat-worker.log \| grep -v '── email to' \| grep -ciE 'maya\|sam\|moreno\|laptop\|macbook'` → `0` |
+| 5 | (privacy officer) `C=$(jq -r .code "$U/c1.json"); grep -c "$C" /tmp/uat-api.log /tmp/uat-worker.log; sysql "SELECT count(*) FROM audit_logs WHERE metadata::text LIKE '%$C%'"`; `sysql "SELECT action, count(*) FROM audit_logs WHERE action = 'family.removal_code_viewed' GROUP BY 1"` | The code is in **no** log and **no** audit row (`0`, `0`, `0`); 2 `family.removal_code_viewed` rows naming the actor |
+| 6 | Email look (OK-162 AC6): open one of the emails' HTML in a mail client (staging: the tester inbox) | `#F2F2F7` background, a white cell, the system font, the filled `#B4460C` button; no cream, no Figtree (the console sink shows text only; `email-hig.test.ts` checks every template, EN and FR) |
+| 7 | The device uses the code: `N=$(jq .counter "$U/c1.json")`; `dev maya2 … removal-started -d "{\"via\":\"code\",\"counter\":$N,\"code\":\"00000000\"}"`, then a wrong counter (`$N+5`) with the right code, then the right pair | `409 no_removal_approval`, `409`, then `200 {"state":"ended","reason":"removed_with_approval"}`; `rules maya2` is a signed `ended` |
+| 8 | **Screen:** "Show a one-time parent code <device>" → the sheet with the code option checked → "Show a one-time parent code" | The code as `1234 5678` with "Expires in mm:ss" counting down (and the next code in the last 2 minutes); it is **not** in the address bar; dev tools › Application: not in local or session storage |
+| 9 | **Screen:** Cancel (or swipe the sheet down), then reopen the sheet | The code is gone from the page (dev tools: search the DOM for the 8 digits → 0 hits); reopening shows the choice again, not the old code |
+| 10 | **iOS device** (OK-164 AC4) | Pending build (E8, OK-807): no iOS device can be connected yet; the "Allow for 10 minutes" only sheet and the Family Sharing line are unit-tested. Mark N/A |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-34 — The teen's attempts show no detail (SG: teen category-only; FR-7, PIA)
+- **Stories (ACs):** OK-164 (AC6), OK-163a (AC10) · **Role:** parent (Ana), teen (Sam) looks over her shoulder; privacy officer (DB) · **Env:** dev (device events need a credential)
+- **Preconditions:** 2g.0 (Sam's UAT computer connected).
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Sam's computer reports one attempt of each kind: `dev sam -X POST "$API/v1/device/events" -d '{"events":[{"type":"removal_attempt","kind":"uninstall","at":"'$(now)'"}, … ]}'` with the kinds `uninstall stop_service extension permission vpn device_admin admin_uninstall` | `200 {"accepted":7}` |
+| 2 | (dev) `sysql "SELECT kind, count(*) FROM device_removal_events GROUP BY 1"` | 7 rows: the kind and time only (no app, setting, title or URL column exists) |
+| 3 | `as ana "$API/v1/family/devices" > "$U/devs.json"; grep -ciE 'uninstall\|stop_service\|extension\|permission\|vpn\|device_admin\|attempt' "$U/devs.json"` | `0`: the parent's list carries no attempt and no kind |
+| 4 | `rules sam \| grep -ciE 'removal_attempt\|stop_service\|device_admin'`; `as ana "$API/v1/family/today" \| grep -ciE 'uninstall\|attempt'` | `0`, `0` |
+| 5 | Bell: `as ana "$API/v1/me/notifications" \| jq '.items \| length'` before and after step 1 | Unchanged: **no alert yet**. The attempt alert ("Sam tried to turn off Openkin", no app or setting) is **OK-163b, pending build** |
+| 6 | **Screen:** Removal protection with Sam's computers; teen DOM check (§2) plus the kinds above | Sam's rows show only the protection state; 0 hits |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-35 — Consent revoked locks protection off (FR-7 release row (e), FR-79; SG: consent gate)
+- **Stories (ACs):** OK-163a (AC6, AC9), OK-164 (AC5) · **Role:** operator / privacy officer (revokes), parent (Jin) · **Env:** dev only (no operator revoke route before OK-307; the operator stands in with SQL, as in UAT-13)
+- **Preconditions:** 2g.0 (Ada's UAT computer connected); `D=$(devid jin "UAT Ada laptop")`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `rules ada \| jq -c '{revision, removal_protection, lifecycle}'` | `on`, `active` |
+| 2 | Revoke: `sysql "UPDATE consent_records SET status = 'revoked', updated_at = now() WHERE organization_id = (SELECT id FROM organizations WHERE slug = 'the-lees') RETURNING method, status"` | `seeded\|revoked` |
+| 3 | `as jin "$API/v1/family/devices" \| jq -c '{protection_locked, items: [.items[] \| {name, removal_protection, protection}]}'` | `protection_locked: "consent"`; every device `off`, `not_protected` |
+| 4 | `rules ada \| jq -c '{revision, removal_protection, lifecycle, has_rules: has("rules")}'`; `dev ada -o /dev/null -w '%{http_code}\n' "$API/v1/device/family-rules"` | `removal_protection: "off"` with `lifecycle: active` and the rules still there (row (e): the rules keep enforcing); `200`. **Note the revision** (DEF-UAT-2G-01: it does not change) |
+| 5 | `stepup jin; as jin -w ' %{http_code}\n' -X PUT "$API/v1/family/devices/$D/removal-protection" -d '{"state":"on"}'`; again with `-H 'accept-language: fr-CA'` | `403 consent_required`; nothing changes. FR: the message should be French (DEF-UAT-2G-02: it is English) |
+| 6 | **Screen** (Jin): Removal protection | Every "Turn on" is **disabled**, with the reason (consent); no device reads "Protected" |
+| 7 | Restore: the INSERT of UAT-13 step 6; then step 3 and step 1 again | `verified`; `protection_locked: null`; the devices read `on` / `protected` again |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-36 — The dark-mode and light-mode look, on a phone and on the desktop sidebar (NFR-22, NFR-21)
+- **Stories (ACs):** OK-162 (AC1, AC2, AC4, AC5, AC7, AC8), OK-164 (AC7) · **Role:** parent (Ana) on a phone and on a desktop browser; designer optional · **Env:** dev, staging
+- **Preconditions:** the web app running; the OS (or the browser's dev tools › Rendering › `prefers-color-scheme`) switched between light and dark. Pages: Today (`/family`), Rules, Removal protection, Settings.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | **Phone, light** (390×844, or a real phone): each page | Background `#F2F2F7`, white cells, black labels; the tint `#B4460C` on links and the selected tab; the tab bar Today · Rules · Connect · Account pinned to the bottom (bar material), 44 px targets; **no** fake status bar ("9:41") or home indicator; no horizontal scroll |
+| 2 | **Phone, dark** | Background `#000000`, cells `#1C1C1E`, white labels, the tint `#FF8A4C`; the tab bar `rgba(30,30,30,0.94)`; filled buttons ("Add a child", "Allow for 10 minutes") are **ink `#0B0C0F` text on `#FF8A4C`, never white** |
+| 3 | **Phone:** the Allow removal sheet, light and dark | A bottom sheet with a grabber, Cancel at the top left, the title centred, the filled confirming button at the bottom (in the bottom 40 % of the screen) |
+| 4 | **Desktop at 1024 px and 1440 px**, light and dark | The 260 px sidebar (source list) instead of the tab bar; rows ≥ 44 px; the selected row `tint.soft` (`#FBEADF` light, `#3A2015` dark) with the tint label and `aria-current="page"`; **no horizontal scroll** on any of the four pages |
+| 5 | Fonts: dev tools › Network, reload | No request to `fonts.googleapis.com` or `fonts.gstatic.com`; the computed font family starts `-apple-system, BlinkMacSystemFont` |
+| 6 | Contrast: axe DevTools (or Lighthouse) on each page, light and dark | 0 serious or critical; colour-contrast passes |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-37 — The screens match the canvas boards (NFR-22 design match)
+- **Stories (ACs):** OK-164 (AC1, AC2, AC7), OK-162 (DoD: the restyled boards) · **Role:** designer or product owner, with the parent (Ana) · **Env:** dev, staging
+- **Preconditions:** open `docs/design/screens/` on the design canvas (`canvas.json`): boards **Protection**, **AllowRemoval** and **Rules**; the built pages next to them on a phone.
+- **Checklist per board** (the OK-150b checklist until it is built): section order, copy, tokens, states. The board's text has `{{placeholders}}`; compare the structure and the fixed copy.
+
+| # | Board | Expected on the built screen | Recorded deviations (04 implementation notes, OK-164) — accept or raise |
+|---|---|---|---|
+| 1 | **Protection** | Large title "Removal protection"; the intro; a section per child (CHILD NAME header) with a row per device, its state line, "On" or "Turn on"; "YOUR PARENT CODE" section; "Use it on a device to allow a removal when you're not online. Each code works once."; the "No protection is perfect…" footer | Plain "Allow removal" and "Turn off" buttons per protected device instead of a switch; no "Done" (a page, not a sheet); the footer ends "…we tell you." (the board adds "and Maya or Leo"); the code rows are per device |
+| 2 | **AllowRemoval** | Cancel, "Allow removal?", the device and its platform, "HOW" with the two options (allow first), "Removing Openkin ends rules on <device> only. <Child>'s other devices keep their rules, and you'll see if this device stops checking in.", the filled primary and "Don't allow" | **No "<CHILD>'S NOTE" and no "asked … ago"**: the sheet opens from the device page, not from a request (OK-163b, OK-124); "this device" for the board's "this tablet" |
+| 3 | **Rules** (Removal protection row) | A "Protection" inset grouped section with the "Removal protection" row and its summary (On / Off / "On for n of m devices"), opening the page | The row sits in a new section under the Rules form (the Rules page is a form, not a settings list) |
+| 4 | Every board, dark mode | The boards are light only (design-system.md: "The design canvas shows light mode only"): check dark against design-system.md §1 instead (UAT-36) | — |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-38 — Removal protection on the child's devices (FR-7, FR-7b, FR-87; SG) — **pending build**
+- **Stories:** OK-220, OK-221 (E2: Windows, macOS), OK-511 (E5: Android), OK-807 (E8: iOS) · **Role:** teen and under-13 child (role-played on lab devices), parent (Ana) · **Env:** the device labs of `tests/native/README.md` §4
+- **Preconditions:** the device builds; for Android, the **RK-19 Play pre-review** passed (or the fallback build with `protection.state: 'unsupported'`).
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Windows, standard child account: uninstall, `sc stop`, remove the extension, open a Guest window | Refused; the guard sheet with Ask a parent / Enter parent code; `removal_attempt` reaches the API; the parent is alerted ≤ 5 min (OK-163b) |
+| 2 | Windows and macOS, the **admin** account, no code | The uninstall **succeeds** (the admin escape); case (d) "Openkin was removed by an administrator of <device>"; "Report misuse" in the uninstaller |
+| 3 | macOS profile lab: can the standard child remove the user-scoped profile (Settings, `profiles remove`)? | Record "blocked" or "alert only" (RC14-8); the heartbeat's `protection.state` matches |
+| 4 | Android OEM lab (Pixel, Samsung, Xiaomi): device-admin deactivation, Force stop, Uninstall, accessibility, usage access, VPN | The guard covers each with "Only a parent can remove Openkin"; alert ≤ 5 min; an approval (UAT-32) or a code (UAT-33) lets it through within 10 min |
+| 5 | iOS (a real device, child account in Family Sharing) | "Removing Openkin needs your parent's approval in Family Sharing"; Apple's prompt; Ask a parent only, **no code field**; offline 16 days → shields still applied, no revoke; a signed `ended` → revoked |
+| 6 | Every platform: a forged 401, the clock moved forward 16 days, and the 18th birthday passed with no new document | Protection stays on for the 401 and the clock; it lifts at the lapse and at `protection_until` on trusted time only |
+| 7 | The child's line (FR-7, OK-129) | "Only a parent can remove Openkin…" only while the device reports `protection.state: on`; otherwise "Your parent is told if Openkin is removed." |
+
+**Result:** ☐ Pass ☐ Fail ☐ Pending build · Notes: ____________________
+
+---
+
 ## 3. Traceability: UAT script → stories → FRs
 
 | Script | SG | Batch | Stories | FRs (NFRs) | Journey |
@@ -555,12 +717,22 @@ These are written from the acceptance criteria, the PRD journeys and the boards.
 | UAT-28 | ✔ | 2c | OK-133, OK-134, OK-135 | FR-37, FR-5, FR-39 | — |
 | UAT-29 | ✔ | 2a | OK-129, OK-139 | FR-2, FR-77, FR-30, FR-45 | P1 step 6, C1 |
 | UAT-30 | ✔ | 2b, 2d | OK-130, OK-131, OK-132, OK-136, OK-137, OK-138 | FR-5, FR-77, FR-32, FR-43, FR-44, FR-47 | P2 steps 5–6, P4 |
+| UAT-31 | ✔ | 2g | OK-164, OK-163a | FR-87, FR-7 (NFR-22) | — |
+| UAT-32 | ✔ | 2g | OK-164, OK-163a | FR-87, FR-7, FR-20 (NFR-21) | — |
+| UAT-33 | ✔ | 2g | OK-164, OK-163a, OK-162 | FR-87, FR-7, FR-39 (NFR-22) | — |
+| UAT-34 | ✔ | 2g | OK-164, OK-163a | FR-7, FR-5 | — |
+| UAT-35 | ✔ | 2g | OK-163a, OK-164 | FR-7, FR-79 (NFR-17) | — |
+| UAT-36 | | 2g | OK-162, OK-164 | — (NFR-22, NFR-21, NFR-5, NFR-15) | — |
+| UAT-37 | | 2g | OK-164, OK-162 | FR-7, FR-87 (NFR-22) | — |
+| UAT-38 | ✔ | 2g native | OK-220, OK-221, OK-511, OK-807 | FR-7, FR-7b, FR-87 | — |
 
-**Coverage check.** Every Batch 1 story has at least one script: OK-101a/b (UAT-09, 20), OK-102 (08–11), OK-103 (09, 20), OK-104 (03, 19), OK-105a (02, 04), OK-105b (03, 05, 06), OK-106 (05, 07), OK-107 (17, 18), OK-159 (17, 18), OK-108 (01, 12, 13), OK-112 (05, 14, 16), OK-113 (04, 07, 14, 15), OK-115a (15), OK-116a (08), OK-116b (03, 06), OK-119 (01, 06), OK-120 (02, 04). Every Batch 2 screen story (OK-149, OK-109b, OK-114, OK-121, OK-124) has one. The four Batch 1 safety rules each have API scripts: teen category-only (UAT-02, 03, 04), crisis and health (05, 06, 07), fail-closed tenancy (09, 10), no child data in email (17, 18); plus the consent gate (12, 13) and signed rules (14, 15).
+**Coverage check.** Every Batch 1 story has at least one script: OK-101a/b (UAT-09, 20), OK-102 (08–11), OK-103 (09, 20), OK-104 (03, 19), OK-105a (02, 04), OK-105b (03, 05, 06), OK-106 (05, 07), OK-107 (17, 18), OK-159 (17, 18), OK-108 (01, 12, 13), OK-112 (05, 14, 16), OK-113 (04, 07, 14, 15), OK-115a (15), OK-116a (08), OK-116b (03, 06), OK-119 (01, 06), OK-120 (02, 04). Every Batch 2 screen story (OK-149, OK-109b, OK-114, OK-121, OK-124) has one. **Slice 2g:** OK-162 (UAT-33 step 6, 36, 37), OK-163a (UAT-31 – 35: AC2–AC10, AC8 and AC9 in part, the rest in the Rust shared vectors and UAT-38), OK-164 (UAT-31 – 37, every AC; AC2's "Review" from Requests and AC4's iOS sheet wait for OK-163b, OK-124 and OK-807); the native stories OK-220, OK-221, OK-511 and OK-807 have UAT-38. OK-163b (the attempt alert and the `removal` request) has no script yet: its steps join UAT-34 step 5 and UAT-32 when it is built. The four Batch 1 safety rules each have API scripts: teen category-only (UAT-02, 03, 04), crisis and health (05, 06, 07), fail-closed tenancy (09, 10), no child data in email (17, 18); plus the consent gate (12, 13) and signed rules (14, 15).
 
 ---
 
 ## 4. Dry-run log and findings
+
+### 4.1 Batch 1 dry-run (UAT-01 – UAT-20)
 
 **Run:** 2026-11-02, local dev, PostgreSQL 16, Node 22, a fresh database seeded with `pnpm db:seed`, `pnpm dev:api` and `pnpm dev:worker` with the §0.1 variables, head `5973b33`. UAT-01 – UAT-17 and UAT-19 were run with the §0 helpers and the commands above (one shell script); UAT-18 and UAT-20 as the test commands shown.
 
@@ -600,3 +772,29 @@ These are written from the acceptance criteria, the PRD journeys and the boards.
 | F-6 | Info | No operator route to revoke consent before E3; UAT-13 uses SQL as `rd_system`. | E3 |
 | F-7 | Info | Rules saves answer `400 validation_failed` for URL, port and path forms of a protected domain (UAT-05) rather than `422 protected_resource`; nothing is saved either way. The Rules screen (OK-128) should show "Use a domain such as example.com." for them. | OK-128 |
 | F-8 | Info (test hygiene) | Several sessions share the dry-run machine's Postgres and ports (another session's API was on :4100 with `openkin_e2e`). Testers use their own database and port; the exit test drops its schema, so never point `TEST_DATABASE_URL` at a shared database. The roles `rd_app`, `rd_platform` and `rd_system` are cluster-wide, so parallel suites on one cluster can still meet: UAT-09 step 6 failed once on its first run (error not captured) and passed on three reruns, including on a fresh database. | QA lead (one Postgres cluster per tester or CI job) |
+
+### 4.2 Slice 2g dry-run (UAT-31 – UAT-38)
+
+**Run:** 2026-11-02, local dev, PostgreSQL 16, Node 22, head `269b5d8` plus the working tree. A private database `openkin_uat_p6` seeded with `pnpm db:seed`; the API on port 4192 and the worker (console email sink) with the §0.1 variables (a fixed `POLICY_SIGNING_KEY_PEM`, `MFA_REQUIRED_FOR_ADMINS=false`); the §0.2 and 2g.0 helpers, run in order UAT-31 → UAT-35 in one family state. **API steps** were run as written. **Screen steps** were checked two ways: by the e2e run (`removal-protection.spec.ts`, `hig.spec.ts`, 05 §1.1) and by a scripted Playwright pass against the production build (a second API on 4191 on the same database, the web on 3192): light and dark, an iPhone 14 viewport and a desktop at 1024 and 1440 px, with screenshots, and the board text against the page text. A person still runs every screen step at UAT; the scripted pass is evidence for the dry-run only.
+
+| Script | Result | Observed |
+|---|---|---|
+| UAT-31 | Pass | Default `on` (revision 1); stale → 403 `step_up_required`; wrong password → 401 `step_up_failed`, `/v1/me` still 200; step-up 200; off → revision 2, on → revision 3; Maya's other computer stayed `on`; Marc's bell "…turned off for a device" and "…turned on for a device", two generic emails linking `/family/protection`, 0 names; Ana's bell empty; audit `family.removal_protection_changed` 2, `auth.step_up` 3. Screen: e2e turn-on journey green in the three projects. |
+| UAT-32 | Pass | Stale → 403; approval 201 with `expires_at` = +10 min; signed `removal_allowed_until` / `removal_allowed_issued_at` on that device only (Maya's other computer and Sam's: `null`); Jin → 404; `removal-started` 409 on the device without an approval, 200 `ended (removed_with_approval)` on the approved one; signed lifecycle-only `ended`, protection `off`, no rules; gone from the list; a new approval → 409 `device_ended`. Screen: sheet with the allow option first and a filled 44 px button at y 610 of 664 (bottom 40 %), "Removal allowed until hh:mm". |
+| UAT-33 | Pass | Stale → 403; two calls → the same 8-digit code and counter, `next` present (under 2 min left); Marc: 2 × "A removal code was viewed", 2 generic emails; the code in 0 log lines and 0 audit rows, 2 `family.removal_code_viewed` rows; `removal-started` with a wrong code 409, a wrong counter 409, the right pair 200 `ended`. Screen: e2e code journey (code off the page after Cancel, not in the URL or web storage). Step 10 (iOS): N/A, pending E8. |
+| UAT-34 | Pass (step 5: no alert yet, OK-163b) | 7 kinds accepted, stored as kind and time; 0 kind strings in the parent's device list, Sam's signed rules and Today; the bell unchanged (the attempt alert is OK-163b). |
+| UAT-35 | Pass (2 findings) | Revoked → `protection_locked: consent`, every device `off`/`not_protected`; Ada's signed rules `off` with `active` and the rules kept; family-rules 200; `{state:'on'}` → 403 `consent_required`; restore → `on`/`protected` again. **DEF-UAT-2G-01**: the revision stayed 0 through revoke and restore. **DEF-UAT-2G-02**: the 403 is English under `Accept-Language: fr-CA`, with the device-connection wording. |
+| UAT-36 | Pass (1 finding) | Light: body `rgb(242,242,247)`, tint `#b4460c`, filled "Add a child" white on `rgb(180,70,12)`, tab bar fixed at the bottom (`rgba(249,249,249,0.94)`). Dark: body `rgb(0,0,0)`, label white, tint `#ff8a4c`, filled buttons and the sheet's "Allow for 10 minutes" **ink `rgb(11,12,15)` on `rgb(255,138,76)`**, tab bar `rgba(30,30,30,0.94)`, selected row `rgb(58,32,21)`. Desktop 1024 and 1440, both modes, four pages: sidebar 260 px, tab list hidden, **no horizontal scroll**. **DEF-UAT-2G-03**: on Removal protection the selected tab/row is Today. (Axe ran in the e2e, light only.) |
+| UAT-37 | Pass with recorded deviations | Protection: section order and fixed copy match (title, intro, per-child sections, the device lines, YOUR PARENT CODE and its two lines); deviations as listed (buttons, no Done, footer without "and Maya or Leo"). AllowRemoval: matches except the child's note and "asked …" (OK-163b, OK-124). Rules: the Protection section row. To be signed off by the designer. |
+| UAT-38 | Not run | Pending build (OK-220, OK-221, OK-511, OK-807); Android also waits for the RK-19 Play pre-review |
+
+**Findings (slice 2g)** (log them with these ids; details and owners in 05 §4.1):
+
+| Id | Severity | Finding | Owner |
+|---|---|---|---|
+| **DEF-UAT-2G-01** | Major for OK-307 (no effect today: there is no revoke route yet) | Consent revocation changes the signed `removal_protection` without bumping the rules revision or waking held syncs | OK-307 (operator revoke) must bump the revision; add a test |
+| DEF-UAT-2G-02 | Minor (i18n) | `PUT …/removal-protection` while consent is revoked: the 403 message is English for fr-CA and talks about connecting a device | OK-163a follow-up |
+| DEF-UAT-2G-03 | Minor (navigation) | `/family/protection` selects Today in the sidebar and the tab bar | OK-149 / OK-164 follow-up |
+| F-2G-1 | Info (test hygiene) | `E2E_API_PORT=4190` cannot work: 4190 is a Fetch "bad port", so the e2e global setup times out though the API is up. Use 4191 or another port off the list (05 §3) | QA lead |
+| F-2G-2 | Info (scripts) | A `curl` POST with `content-type: application/json` and no body answers 400 `bad_request`; the 2g scripts send `-d '{}'` | — |
+| FLAKE-1 | Minor | The sign-out navigation race (05 §4.1): reproduced 4/90, desktop only; the session always ends | OK-149 |

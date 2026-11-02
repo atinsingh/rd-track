@@ -2,14 +2,15 @@
 
 **Run:** complete-sdlc, Phases 0–7 · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web` · **Source of truth:** [brief.md](brief.md)
 
-**Scope.** Phases 0–3 specify the whole product: the parent web app (PWA), the child computer app, Android and iOS. Phases 4–6 build and test **Epic 1, the parent web app and the API it needs**. Phase 4 delivered **Batch 1**: 18 stories and 74 of Epic 1's 274 points. These are the server-side foundations and an API-level vertical slice, with every safety-critical server rule built and tested. The Epic-1 screens are Batch 2 and later.
+**Scope.** Phases 0–3 specify the whole product: the parent web app (PWA), the child computer app, Android and iOS. Phases 4–6 build and test **Epic 1, the parent web app and the API it needs**. Phase 4 delivered **Batch 1**: 18 stories and 74 of Epic 1's 287 points. These are the server-side foundations and an API-level vertical slice, with every safety-critical server rule built and tested. **Then slice 2g** (two owner decisions of 2026-11-02: removal protection, and the Apple HIG design system) went through Phases 1–7 again: PRD v1.4 to v1.4.3, architecture v1.2 to v1.2.4 with ADR-0016 and ADR-0017, stories v1.2 to v1.2.4, and three stories built and tested (OK-162, OK-163a, OK-164; 11 points). See **§6**. The other Epic-1 screens are Batch 2 and later.
 
 **Current versions:**
-- PRD **v1.3.1**;
-- architecture **v1.1.1**, with ADR-0001 to ADR-0015 (ADR-0004 and ADR-0008 are at v1.2);
-- stories **v1.1**;
-- UAT checklist and scripts **v1.0**;
-- traceability **v1.0**.
+- PRD **v1.4.3** (v1.3.1 for Batch 1);
+- architecture **v1.2.4**, with ADR-0001 to ADR-0017 (ADR-0016 at rev 4; ADR-0004 and ADR-0008 amended);
+- stories **v1.2.4**;
+- functional tests **v1.1**, UAT checklist and scripts **v1.1**;
+- traceability **v1.1**;
+- design system `docs/design/design-system.md` **rev 3**.
 
 ---
 
@@ -24,6 +25,7 @@
 | **4. Implementation (Batch 1)** | The code, with strict TDD (red runs recorded): 18 stories, migrations 031 to 050, the CI job `batch1-exit`, and [04-implementation-notes.md](04-implementation-notes.md) | **Code review 1:** 17 (1 Critical, 3 Major, 13 Minor), all fixed (CR1-13 is a process change). **Code review 2:** 18 (0 Critical, 2 High, 8 Medium, 8 Low). 11 are fixed, 4 fixed in part (CR2-6, CR2-8, CR2-10, CR2-13) and 3 deferred (CR2-14, CR2-16, CR2-18). **Code counsel:** F1 to F7 "fix now" are fixed (with named parts deferred). L1 to L11 "later" are deferred to named stories, and L12 is resolved. | — |
 | **5. Functional tests** | [05-functional-tests.md](05-functional-tests.md): Playwright suite `tests/e2e` (desktop Chromium, iPhone 14 and Pixel 7 emulation) and the native plan [tests/native/README.md](../tests/native/README.md) | **Result:** 28 tests per project: 15 pass, 0 fail and 13 fixme (Batch 2 screens), green twice in a row. Bugs BUG-1 to BUG-3 were found in pre-SDLC screens, and are fixed. | — |
 | **6. UAT** | [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off) and [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 to UAT-30) | **Dry-run:** UAT-01 to UAT-20 (Batch 1) all ran. 19 pass, and UAT-04 failed at step 5 (DEF-UAT-01, Major; fixed since, re-run step 5). Findings F-2 to F-8 came out of the dry-run. UAT-21 to UAT-30 wait for Batch 2. | v1.0 |
+| **Slice 2g** (PRD v1.4, Phases 1–7 again) | Removal protection (FR-7, FR-7b, FR-87) and the Apple HIG design system (NFR-22): PRD v1.4 → **v1.4.3**, architecture → **v1.2.4**, ADR-0016 (rev 4), ADR-0017, stories → **v1.2.4**; built OK-162, OK-163a, OK-164 | **PRD v1.4 gate review: fail** (3 Critical, 14 Major, 8 Minor; V14-1 – V14-25) → resolutions → **recheck: pass with conditions** (RC14-1 – RC14-10, applied in v1.4.2). **Code review 1 (v1.2):** 0 Critical, 3 High, 9 Medium, 10 Low (5 of 6 mutants survived). **Code review 2 (v1.2):** OK-162 pass; OK-163a changes requested (0 Critical, 3 High, 4 Medium, 6 Low). All 6 Highs and the Mediums fixed test-first (`e35a9d7`). **Code counsel (v1.2):** `04-code-counsel-v1.2.md`, written in parallel with Phase 5–7. **E2E:** 66 pass, 0 fail, twice; 71 with the 4 tests added in Phase 5. **UAT dry-run:** UAT-31 – UAT-37 pass (3 defects, 0 Critical), UAT-38 pending build | see §6 |
 | **7. Final package** | This README, [07-traceability.md](07-traceability.md) and its generator [scripts/gen-traceability.py](scripts/gen-traceability.py) | **Traceability:** 37 Epic-1 FRs. 6 are built and tested, 6 partly built, 6 planned for Batch 2, 17 later, 1 regression and 1 docs-only. 1 flag: FR-3 is tested, but no test carries its ID. | v1.0 |
 
 **Totals across the gates:**
@@ -45,6 +47,7 @@
 | 7 | [05-functional-tests.md](05-functional-tests.md), [tests/native/README.md](../tests/native/README.md) | E2E coverage, bugs, the native test plan |
 | 8 | [06-uat-checklist.md](06-uat-checklist.md), then [06-uat-scripts.md](06-uat-scripts.md) | Running UAT and signing it off |
 | 9 | [07-traceability.md](07-traceability.md) | Goal → FR → architecture → story → test → UAT, with coverage status |
+| 10 | §6 below, then [01-prd-v1.4-review.md](01-prd-v1.4-review.md), [01-prd-v1.4-resolutions.md](01-prd-v1.4-resolutions.md), [01-prd-v1.4-recheck.md](01-prd-v1.4-recheck.md), ADR-0016 and ADR-0017, `docs/design/design-system.md`, the v1.2 code reviews and counsel | Slice 2g: removal protection and the HIG look |
 | — | The reviews: `01-prd-review1/2`, `01-prd-counsel`, `01-prd-recheck`, `02-arch-review1/2`, `02-arch-counsel`, `02-arch-recheck`, `03-stories-review1/2`, `04-code-review1/2` and `04-code-counsel` | The reasoning behind each change. Each primary document's Appendix A (or the 04 resolution table) says what happened to every finding. |
 
 The design boards are in `docs/design/screens/*.dc.html`. The skill that drives the run is `.claude/skills/complete-sdlc/SKILL.md`.
@@ -100,7 +103,8 @@ export TEST_DATABASE_URL=postgres://rd:rd@localhost:5432/openkin_test   # never 
 | Browser extension | `node --test agent/browser-extension/test/*.test.mjs` | Contracts, API, web |
 | Rust agent | `cd agent && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` | Desktop agent (Rust) |
 | Agent ↔ API end to end | `E2E_DATABASE_URL=postgres://rd:rd@localhost:5432/openkin_e2e ./scripts/e2e-agent.sh`, then `./scripts/e2e-browser.sh` | Agent ↔ API end to end |
-| Parent web E2E (Playwright) | `pnpm exec playwright install chromium` once, then `pnpm e2e` (all three projects), `pnpm e2e --project=desktop-chromium`, `pnpm e2e:report`. It seeds its own `openkin_e2e`; the options are in [05 §3](05-functional-tests.md#3-how-to-run). | Parent web E2E (Playwright), non-blocking for now |
+| Parent web E2E (Playwright) | `pnpm exec playwright install chromium` once, then `pnpm e2e` (all three projects), `pnpm e2e --project=desktop-chromium`, `pnpm e2e:report`. It seeds its own `openkin_e2e`; the options are in [05 §3](05-functional-tests.md#3-how-to-run). Beside other sessions use your own `E2E_DATABASE_URL` and ports, and **not** `E2E_API_PORT=4190` (a Fetch "bad port"). | Parent web E2E (Playwright), blocking |
+| UAT, slice 2g (manual, API and screens) | [06-uat-scripts.md §2g](06-uat-scripts.md#2g-slice-2g-scripts-removal-protection-and-the-apple-hig-look-v11), UAT-31 to UAT-37 (UAT-38 with the device builds) | — |
 | UAT (manual, API) | [06-uat-scripts.md §0](06-uat-scripts.md#0-common-setup-batch-1), then UAT-01 to UAT-20 | — |
 
 ### 3.3 The Batch 1 exit test (stories §10.4)
@@ -210,6 +214,10 @@ These are open at `a492331`. A parallel session is fixing the web bugs now, so c
 | F-3, F-4 | Minor (dev setup) | Nothing loads `apps/api/.env`. Without `POLICY_SIGNING_KEY_PEM`, a restart of the dev API changes the signing key, so enrolled devices refuse new rules. | Eng | Next dev-tooling pass |
 | F-7 | Info | URL, port and path forms of a protected domain answer 400 `validation_failed`, not 422 (nothing is saved either way) | OK-128 (screen copy) | Slice 2a |
 | F-8 | Info (test hygiene) | One unexplained first-run failure of UAT-09 step 6 on a shared cluster | QA lead: one Postgres cluster per tester or CI job | Ongoing |
+| **FLAKE-1** | Minor (test flake; no data exposed) | Sign-out navigation race: a 401 on an in-flight request redirects to `/login?next=%2Ffamily` while sign-out goes to `/login`. Reproduced 4/90 with `--repeat-each 30`, desktop only; the session always ends ([05 §4.1](05-functional-tests.md)) | OK-149 (shell) | With OK-149 |
+| **DEF-UAT-2G-01** | Major for OK-307 | Consent revocation changes the signed `removal_protection` without bumping the rules revision or waking syncs | OK-307 | When OK-307 builds the revoke route |
+| DEF-UAT-2G-02 | Minor (i18n) | `PUT …/removal-protection` while consent is revoked answers in English for fr-CA, with the device-connection wording | OK-163a follow-up | Next pass |
+| DEF-UAT-2G-03 | Minor | `/family/protection` selects Today in the sidebar and tab bar | OK-149 / OK-164 follow-up | Next pass |
 | Today screen | — (Batch 2 work, not a defect) | No app list for Maya and no categories for Sam on the screen yet. Durations show as "3h 30m" in French. The routine name "Bedtime" is in English. | OK-121, OK-147 | Batch 2, slice X |
 
 ## 5. Next steps: Batch 2 (closes slice 1)
@@ -248,3 +256,54 @@ These are open at `a492331`. A parallel session is fixing the web bugs now, so c
 - regenerate [07-traceability.md](07-traceability.md) with `python3 -I sdlc-openkin/scripts/gen-traceability.py`.
 
 **After Batch 2:** slices 2a to 2f, then X. That is sprints 7–11: Rules complete, a child's day, requests and alerts, activity, add a child and the child lifecycle, connect devices, then the E1 exit. In parallel, the beta-gate items outside E1 (E3 VPC methods, the E4 platform and compliance work, the legal answers), and the E2 planning that waits for O-5 and Q-16.
+
+## 6. Slice 2g: removal protection and the Apple HIG look
+
+### 6.1 What the slice did
+
+Two owner decisions of 2026-11-02 changed the product: **a child must not be able to remove or turn off Openkin without a parent** (it was "an alert, not a trap"), and **every app follows Apple's Human Interface Guidelines**. Later the same day the owner closed Q-19 (**Android parity**: device admin plus a narrow accessibility guard), made protection apply to minors only and **on by default**, and made LQ-10 a non-blocking advisory.
+
+| Phase | Output |
+|---|---|
+| 1 PRD | v1.4 → v1.4.3: FR-7 (protected, never hidden, and the release rows (a)–(e)), FR-7b (per platform; the admin escape on computers), FR-87 (allowing a removal: a 10-minute approval or a one-time 8-digit code, step-up within 5 minutes), NFR-21, NFR-22; RK-19 (Google Play), RK-20 (abuse); LQ-10 (advisory) |
+| 2 Architecture | v1.2 → v1.2.4: §16 (removal protection: signed fields, release table, trusted time, routes), §6.6; **ADR-0016** removal protection (rev 4) and **ADR-0017** Apple HIG design system; `docs/design/design-system.md` (rev 3) and the restyled boards |
+| 3 Stories | v1.2 → v1.2.4: slice 2g **OK-162** (HIG tokens, 3 points), **OK-163a** (protection API, 3, SG), **OK-163b** (attempt alert and the `removal` request, 2, SG, Batch 2b), **OK-164** (screens, 5); backlog **OK-220**, **OK-221** (desktop), **OK-511** (Android, rewritten for parity), **OK-807** (iOS) |
+| 4 Build | OK-162: the web app and every family email on the HIG tokens, the tab bar and the 260 px sidebar, no web font. OK-163a: migrations 051–054, the per-device removal secret, signed `removal_protection` / `removal_allowed_until` / `protection_until`, approvals, idempotent TOTP codes, the toggle, `removal-started`, release states (lifecycle-only signed `ended`, `released`, `paused`, row (e)), `removal_attempt` events, the Rust shared verifier with trusted time, 21 shared release vectors. OK-164: Removal protection page, the Allow removal sheet, the Rules row, "Confirm it's you" (`POST /v1/auth/step-up`) and `GET /v1/family/devices`. Suites after the fixes: API 526 + 1 todo, contracts 106, web 160, Rust 222 + 3 + 2 |
+| 5 Functional tests | [05 §1.1, §2, §2.1](05-functional-tests.md): 66 pass, 0 fail, twice (22 per project, 13 fixme each); 4 tests added for OK-162 AC1, AC7 and AC8 (gap G-1) → 71 pass; per-AC coverage; FLAKE-1 reproduced and explained; the native plan for removal protection in [tests/native/README.md §4](../tests/native/README.md) |
+| 6 UAT | [06 scripts §2g](06-uat-scripts.md) UAT-31 – UAT-38 and [checklist §8](06-uat-checklist.md) G-01 – G-08 with a sign-off table; dry-run: UAT-31 – UAT-37 pass, 3 defects (DEF-UAT-2G-01 Major for OK-307; -02, -03 Minor), UAT-38 pending build |
+| 7 Package | This section; [07-traceability.md](07-traceability.md) v1.1 (FR-7 and FR-87 "partly built (slice 2g)"; the generator now counts stories built after Batch 1) |
+
+### 6.2 Gates
+
+| Gate | Result | Resolution |
+|---|---|---|
+| [PRD v1.4 gate review](01-prd-v1.4-review.md) | **Fail:** 3 Critical (release on a forgeable 401; release incomplete for abuse cases; the desktop admin escape removed), 14 Major, 8 Minor | [Resolutions](01-prd-v1.4-resolutions.md) applied in PRD v1.4.1, architecture v1.2.1, stories v1.2.1 |
+| [Recheck](01-prd-v1.4-recheck.md) | **Pass with conditions:** no open Critical; RC14-1 – RC14-4 Major, RC14-5 – RC14-10 Minor | Applied in v1.4.2 / v1.2.2 (row (e), step-up on the toggle, the effective state, trusted time, `removal-started` by code, the default from configuration); owner decisions in v1.4.3 |
+| [Code review 1 (v1.2)](04-code-review1-v1.2.md) | Changes requested: 0 Critical, 3 High, 9 Medium, 10 Low; 5 of 6 mutants survived | Fixed test-first in `e35a9d7` (resolution table in the review); deferred: CR1v-12 → OK-207, CR1v-15 de-duplication → OK-163b, CR1v-21 → OK-150b |
+| [Code review 2 (v1.2)](04-code-review2-v1.2.md) | OK-162 pass; OK-163a changes requested: 0 Critical, 3 High, 4 Medium, 6 Low | Fixed in `e35a9d7`; CR2v-8 (HKDF/AAD) → OK-111; CR2v-5, -11, -13 accepted |
+| [Code counsel (v1.2)](04-code-counsel-v1.2.md) | Written in parallel with this package; it classes items "fix now" (before OK-220, OK-221 or OK-511 starts and before `on` reaches production) or "next story" | Read its verdict before the device builds start (§6.4) |
+| Phase 5 e2e | 66/66 non-fixme pass, twice; 71/71 with the new tests | FLAKE-1 open (Minor) |
+| Phase 6 UAT dry-run | UAT-31 – UAT-37 pass; 0 Critical | DEF-UAT-2G-01 – 03 owned; sign-off pending (checklist §8.1) |
+
+### 6.3 Open items
+
+| Item | What | Owner | Due |
+|---|---|---|---|
+| **OK-163b** | The attempt alert (case (d)), "<device> stopped checking in after you allowed its removal", and the `removal` request kind (Ask a parent, exempt from "asking off"); "Review" from Requests and the child's note in the Allow removal sheet (OK-164 AC2) | Eng | Batch 2b, sprint 11 (after OK-122, OK-134, OK-139, OK-124) |
+| **Native clients** | **No child device enforces protection yet.** OK-220 and OK-221 (Windows service and policy, macOS daemon and the profile lab), OK-511 (Android guard and the OEM lab), OK-807 (iOS release only through `revokeAuthorization` on signed `ended`/`released` and at 18). Test plans: [tests/native/README.md §4](../tests/native/README.md); UAT-38 | Eng (E2, E5, E8) | With their epics; not gated on LQ-10 |
+| **RK-19: Google Play pre-review** | The device-admin and accessibility declarations, with the guard, pre-reviewed **before** the OK-511 build starts; if refused, ship device admin + warning + alert and report `unsupported` | Product owner | Before OK-511 starts |
+| **LQ-10 (advisory)** | Counsel's view on removal protection (Québec Law 25 for teens 14+; the Android guard's exception to FR-59). Non-blocking by owner decision; the PIA records it | Product owner, counsel | Before launch in Québec (advisory) |
+| **FLAKE-1** | The sign-out race (05 §4.1) | Eng lead, OK-149 | With OK-149 |
+| DEF-UAT-2G-01 – 03 | Revision bump on consent changes (OK-307); FR consent message on the toggle; the selected tab on Protection | OK-307; OK-163a and OK-164 follow-ups | As listed in §4.6 |
+| OK-129 | The child's line from the **effective** state (`protection_state` from the heartbeat; columns exist since migration 053) | Eng | Slice 2a |
+| OK-207, OK-312 | The silence sweep (no `device_silent` alert after an approved removal); aging out issuing a signed `ended` | Eng | E2; E3 |
+| UAT sign-off, slice 2g | Checklist §8.1: privacy officer required (SG items); designer for UAT-37 | QA lead (chair) | Before slice 2g merges to `main` |
+
+### 6.4 Next steps
+
+1. Close the code counsel's "fix now" items (`04-code-counsel-v1.2.md`) before any device build or a production `on`.
+2. Run UAT-31 – UAT-37 with people (phone and desktop, light and dark, EN and FR) and sign checklist §8.1; decide FLAKE-1's fix with OK-149.
+3. File the RK-19 Play pre-review now: it gates OK-511 and takes the longest.
+4. Build OK-163b with OK-124 in Batch 2b; extend `removal-protection.spec.ts` with "Review" from Requests and the attempt alert, and UAT-32 / UAT-34 with their steps.
+5. Start OK-220 / OK-221 with the Windows and macOS labs of `tests/native/README.md` §4.1–4.2 (the macOS profile result decides "blocked" or "alert only"); then OK-511 after Play; OK-807 with E8.
+6. Regenerate [07-traceability.md](07-traceability.md) after each story (`python3 -I sdlc-openkin/scripts/gen-traceability.py`); a story counts as built once it has its own section in `04-implementation-notes.md`.

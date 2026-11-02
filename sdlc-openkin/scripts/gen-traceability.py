@@ -74,6 +74,14 @@ stretch = re.findall(r'FR-\d+b?', e1row.split('**Stretch (Should):**')[1].split(
 # Batch membership
 b1 = set(re.findall(r'^\| \d+ \| (OK-\d{3}[ab]?) ', st[st.index('### 10.2'):st.index('### 10.3')], re.M))
 b2 = set(re.findall(r'OK-\d{3}[ab]?', st[st.index('### 10.5'):st.index('## Appendix A')]))
+# Batch 2b (stories v1.2.1): the stories whose header line says "**Batch:** 2b"
+b2b = {k for k in re.findall(r'^### (OK-\d{3}[ab]?):', st, re.M)
+       if re.search(r'^### ' + k + r':.*?\n- \*\*Epic:\*\*[^\n]*\*\*Batch:\*\* 2b\b', st, re.M)}
+# Built after Batch 1: a story with its own top-level section in 04-implementation-notes.md
+# ("# OK-162 (Batch 2, v1.2): ..."). Batch 1 stays the §10.2 list.
+notes = rd('sdlc-openkin/04-implementation-notes.md')
+built_later = set(re.findall(r'^# (OK-\d{3}[ab]?) \(Batch', notes, re.M)) - b1
+built = b1 | built_later
 # stretch story keys OK-17n: map FR -> stretch story from §5
 sec5 = st[st.index('## 5. Epic 1 stretch'):st.index('## 6. Backlog')]
 stretch_story = defaultdict(list)
@@ -139,14 +147,20 @@ for path in sorted(glob.glob('agent/crates/rd-agent-core/src/family_rules.rs') +
 # e2e results from 05-functional-tests.md §2 (desktop-chromium column)
 ft = rd('sdlc-openkin/05-functional-tests.md')
 e2e_res = []
-for line in ft.split('\n'):
+# Only the §2 coverage matrix: the per-AC tables of §2.1 (v1.1) have other columns.
+ft2 = ft[ft.index('## 2. Coverage matrix'):]
+ft2 = ft2[:ft2.index('\n### ', 1) if '\n### ' in ft2 else ft2.index('\n## 3.')]
+for line in ft2.split('\n'):
     m = re.match(r'^\| [^|]* \| [^|]* \| `([\w.-]+)`(?: › ([^|]*?))? \| (\S+)', line)
     if m: e2e_res.append((m.group(1), (m.group(2) or '').strip().rstrip('…').strip(), m.group(3)))
 def e2e_result(t):
     spec = os.path.basename(t['path']).replace('.spec.ts', '')
     if t['fixme']: return 'fixme'
     for s, pref, r in e2e_res:
-        if s == spec and (not pref or pref.split('…')[0].split(' (')[0].strip()[:20].lower() in t['title'].lower()):
+        key = pref.split('…')[0].split(' (')[0].strip()[:20].lower()
+        # A title from a template literal (`at ${width}px…`): try it with each number the 05 row names.
+        titles = [t['title'].lower()] + [re.sub(r'\$\{[^}]*\}', n, t['title'].lower()) for n in re.findall(r'\d+', pref) if '${' in t['title']]
+        if s == spec and (not pref or any(key in x for x in titles)):
             return {'✅': 'pass', '❌': 'FAIL'}.get(r[0], r)
     return '?'
 for t in tests:
@@ -171,14 +185,11 @@ uat_res = {}
 for line in uat[uat.index('## 4. Dry-run'):].split('\n'):
     m = re.match(r'^\| (UAT-\d+) \| ([^|]*?) \|', line)
     if m: uat_res[m.group(1)] = m.group(2)
+def uat_status(u):
+    res = uat_res.get(u, 'pending build' if uat_rows[u]['batch'] != '1' else '?')
+    return 'pass' if res.startswith('Pass') and 'Fail' not in res else ('FAIL step' if 'Fail' in res else 'pending')
 def uat_for(fr):
-    out = []
-    for u, r in uat_rows.items():
-        if fr in r['ids']:
-            res = uat_res.get(u, 'pending build' if r['batch'] != '1' else '?')
-            res = 'pass' if res.startswith('Pass') and 'Fail' not in res else ('FAIL step' if 'Fail' in res else 'pending')
-            out.append(f'{u} ({res})')
-    return out
+    return [f'{u} ({uat_status(u)})' for u, r in uat_rows.items() if fr in r['ids']]
 
 # ---------- Build rows ----------
 def short(t): return f"`{t['path'].split('/')[-1]}` › {t['title'][:90]}"
@@ -197,12 +208,18 @@ def e2e_cell(ts):
     return '<br>'.join(f"`{t['path'].split('/')[-1]}` › {t['title'][:70]} **[{t['result']}]**" for t in ts[:4]) + (f"<br>+{len(ts)-4} more" if len(ts) > 4 else '')
 
 def status(fr, prim):
-    built = [k for k in prim if k in b1]
-    if fr_map.get(fr, {}).get('scope', '').startswith('regression'): return 'regression (pre-SDLC build)', built
-    if fr == 'FR-9': return 'carried, done in PRD v1.3.1 (docs)', built
-    if prim and all(k in b1 for k in prim): return 'built and tested (Batch 1)', built
-    if built: return 'partly built (Batch 1); rest ' + ('Batch 2' if any(k in b2 for k in prim if k not in b1) else 'later'), built
-    if any(k in b2 for k in prim): return 'planned Batch 2', built
+    done = [k for k in prim if k in built]
+    if fr_map.get(fr, {}).get('scope', '').startswith('regression'): return 'regression (pre-SDLC build)', done
+    if fr == 'FR-9': return 'carried, done in PRD v1.3.1 (docs)', done
+    where = 'Batch 1' if all(k in b1 for k in done) else ('slice 2g' if not any(k in b1 for k in done) else 'Batch 1 and slice 2g')
+    if prim and all(k in built for k in prim): return f'built and tested ({where})', done
+    if done:
+        rest = [k for k in prim if k not in built]
+        nxt = ' and '.join(n for n, hit in (('Batch 2', any(k in b2 for k in rest)), ('Batch 2b', any(k in b2b for k in rest)),
+                                            ('later', any(k not in b2 and k not in b2b for k in rest))) if hit)
+        return f'partly built ({where}); rest {nxt}', done
+    if any(k in b2 for k in prim): return 'planned Batch 2', done
+    if any(k in b2b for k in prim): return 'planned Batch 2b', done
     return 'later (slices 2a–X)', built
 
 rows = []; flags = []
@@ -215,8 +232,8 @@ for fr, info in fr_map.items():
     briefs = sorted({G_TO_BRIEF[g] for g in goals})
     adrs = set(adr_hits.get(fr, set()))
     for k in prim: adrs |= {x for x in stories.get(k, {}).get('traces', set()) if x.startswith('ADR-')}
-    st_, built = status(fr, prim)
-    ids_prim_built = set(built) | {fr}
+    st_, done = status(fr, prim)
+    ids_prim_built = set(done) | {fr}
     tb = tests_for(ids_prim_built)               # tests of built primaries + direct FR mentions
     ta = tests_for(set(prim) | {fr})             # incl. fixme e2e for unbuilt primaries
     tested = any(t for k in ('unit', 'int') for t in tb.get(k, [])) or any(t['result'] == 'pass' for t in tb.get('e2e', []))
@@ -225,7 +242,7 @@ for fr, info in fr_map.items():
         st_ = '⚠ ' + st_ + ' — NO TEST FOUND'
     rows.append(dict(fr=fr, sec=sec, pri=prd_rows.get(fr, {}).get('cells', ['', '', '?'])[2] if fr in prd_rows else '?',
                      scope=info['scope'], goals=sorted(goals), briefs=briefs,
-                     arch=arch_hits.get(fr, [])[:4], adrs=sorted(adrs), prim=prim, sup=sup, built=built,
+                     arch=arch_hits.get(fr, [])[:4], adrs=sorted(adrs), prim=prim, sup=sup, built=done,
                      unit=tb.get('unit', []), int=tb.get('int', []), e2e=ta.get('e2e', []),
                      uat=uat_for(fr), status=st_))
 
@@ -249,9 +266,9 @@ for g in sorted(goal_rows):
     w(f"| {g} | {G_TO_BRIEF[g]} | {', '.join(r['fr'] for r in fs) or '—'} | {c('built')} / {c('partly')} / {c('planned')} / {other} |\n")
 w('\n')
 w('### A. Epic-1 FR → goal → architecture → stories → status\n\n')
-w('| FR | PRD § · pri | E1 scope | PRD goal → brief goal | Architecture § | ADRs | Primary stories (**built** in Batch 1) | Supporting | Status |\n|---|---|---|---|---|---|---|---|---|\n')
+w('| FR | PRD § · pri | E1 scope | PRD goal → brief goal | Architecture § | ADRs | Primary stories (**built**: Batch 1, or (2g) slice 2g) | Supporting | Status |\n|---|---|---|---|---|---|---|---|---|\n')
 for r in rows:
-    prim = ', '.join(f'**{k}**' if k in b1 else (f'{k} (B2)' if k in b2 else k) for k in r['prim'])
+    prim = ', '.join(f'**{k}**' if k in b1 else (f'**{k}** (2g)' if k in built_later else (f'{k} (B2)' if k in b2 else (f'{k} (B2b)' if k in b2b else k))) for k in r['prim'])
     w(f"| {r['fr']} | §{r['sec']} · {r['pri']} | {r['scope']} | {', '.join(r['goals'])} → {', '.join(r['briefs'])} | "
       f"{', '.join('§'+a for a in r['arch']) or '—'} | {', '.join(r['adrs']) or '—'} | {prim} | {', '.join(r['sup']) or '—'} | {r['status']} |\n")
 w('\n### B. Epic-1 FR → tests → UAT\n\n')
@@ -266,17 +283,27 @@ for f in stretch:
 
 w('\n### D. Epic-1 NFR → stories → tests\n\n| NFR | Stories (**built**) | Tests found (unit / int / e2e) | Status |\n|---|---|---|---|\n')
 for n, info in nfr_map.items():
-    ks = info['stories']; built = [k for k in ks if k in b1]
-    tb = tests_for(set(built) | {n})
+    ks = info['stories']; done = [k for k in ks if k in built]
+    tb = tests_for(set(done) | {n})
     c = f"{len(tb.get('unit', []))} / {len(tb.get('int', []))} / {len(tests_for(set(ks)|{n}).get('e2e', []))}"
-    stt = 'built and tested (Batch 1)' if built and all(k in b1 for k in ks) else ('partly built (Batch 1)' if built else ('planned Batch 2' if any(k in b2 for k in ks) else 'later'))
-    if built and not (tb.get('unit') or tb.get('int')): stt = '⚠ ' + stt + ' — NO TEST FOUND'
-    w(f"| {n} | {', '.join(f'**{k}**' if k in b1 else k for k in ks)} | {c} | {stt} |\n")
+    where = 'Batch 1' if all(k in b1 for k in done) else ('slice 2g' if not any(k in b1 for k in done) else 'Batch 1 and slice 2g')
+    stt = f'built and tested ({where})' if done and all(k in built for k in ks) else (f'partly built ({where})' if done else ('planned Batch 2' if any(k in b2 for k in ks) else ('planned Batch 2b' if any(k in b2b for k in ks) else 'later')))
+    if done and not (tb.get('unit') or tb.get('int')): stt = '⚠ ' + stt + ' — NO TEST FOUND'
+    w(f"| {n} | {', '.join(f'**{k}**' if k in built else k for k in ks)} | {c} | {stt} |\n")
 
 w('\n### E. Batch 1 story → tests\n\n| Story | Unit | Integration | E2E | UAT |\n|---|---|---|---|---|\n')
 for k in sorted(b1, key=lambda x: (x[:6], x)):
     tb = tests_for({k})
     us = [u for u, r in uat_rows.items() if k in r['stories']]
     w(f"| {k} | {len(tb.get('unit', []))} | {len(tb.get('int', []))} | {len(tb.get('e2e', []))} | {', '.join(us) or '—'} |\n")
+    if not (tb.get('unit') or tb.get('int')): flags.append(k)
+
+w('\n### F. Stories built after Batch 1 (slice 2g) → tests\n\nThe stories with their own section in `04-implementation-notes.md`. E2E: the tests that carry the story ID, with the desktop-chromium result from 05 §2.\n\n| Story | Unit | Integration | E2E [result] | UAT (dry-run result) |\n|---|---|---|---|---|\n')
+for k in sorted(built_later):
+    tb = tests_for({k})
+    us = [f'{u} ({uat_status(u)})' for u, r in uat_rows.items() if k in r['stories']]
+    e2e = tb.get('e2e', [])
+    res = ', '.join(sorted({t['result'] for t in e2e})) or '—'
+    w(f"| {k} | {len(tb.get('unit', []))} | {len(tb.get('int', []))} | {len(e2e)} [{res}] | {', '.join(us) or '—'} |\n")
     if not (tb.get('unit') or tb.get('int')): flags.append(k)
 sys.stderr.write(f'flags: {flags}\n')
