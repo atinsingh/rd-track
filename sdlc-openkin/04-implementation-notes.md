@@ -570,3 +570,77 @@ web 33, Rust `rd-agent-core` 170.
 8. **Seed**: `seedFamilies(deps, app)` (`src/seed/families.ts`) is the data source for later screen tests; v2 (OK-147) adds requests, alerts and device states. Leo has no device on purpose.
 9. **The schema-failure code is `validation_failed`** (architecture §5.1 says `validation`); decide once, API-wide.
 10. **Ops:** branch protection must list "Batch 1 exit (§10.4)" as required; `SEEDED_CONSENT_ALLOWED` must stay unset in production; `SYNC_HOLD_MS` ≤ 25 s needs an ALB idle timeout ≥ 30 s.
+
+---
+
+# Batch 1 review fixes (implementer, after 04-code-review1, 04-code-review2, 04-code-counsel)
+
+Strict TDD per fix group: the tests below were written first and run red, then the code made
+them green. Where a test passed on its first run it is a **characterization** test of a gap the
+reviewers found in coverage (not in behaviour), and is marked so.
+
+**Red evidence (first run of each new test, before the fix):**
+- 4a3ad2b: contracts `targets.test.ts` (module missing); API `usage-filter` 4 (URL targets answered `validation_failed`, not `forbidden_field`), `db-guard` 3 (near-miss forms stored; no CHECK), `visibility` 2 (CR2-12). The rules-save test in `protected.test.ts` went green with the contract change (its red is the contract test).
+- 44e4da4: Rust 9 new tests did not compile (`OlderIssue`, `ValidityTooLong`, `Floor` pair); API `rules-revision.test.ts` (module `family/revision` missing). The snapshot test was re-run red by switching REPEATABLE READ off: `[1, false]` (new rules) vs the expected `[0, true]`.
+- d20164f: `teen-boundary.test.ts` 4 red (boundary moved to 2028-11-01 / 2029-11-01; the next upload stored Sam's app).
+- 87fc0c2: `usage-ingest.test.ts` 15 red (no `seq`, no `rejected_items`, no 413/`unsupported_minor`); `rules-revision` F6 test red (no `minor`/`accepts`).
+- ca0bde6: `consent.test.ts` 4 red (gate open after a newer revoked record; transitions unrestricted; family-rules 403 after revocation); `family-email-guard` 2 red (family name in the email-change and signup emails).
+- c40ba66: `platform-realm.test.ts` red (no platform pool); `migrate-no-transaction` 2 red; `lifecycle` export red (`uninstall_nonce_hash` exported).
+- e4590cc: `family-rules-sync` CR1-6 2 red (hold not aborted; lost LISTEN not woken); `seed` CR1-11 red; `rules-api` CR2-15 2 red. Characterization (green at once): CR1-9 isolation body-id tests, CR1-10 `rd_app` UPDATE refusal, the CR1-6 real-socket hold test.
+
+**Existing tests changed deliberately:** `usage-ingest` AC4 (a future video now drops alone, CR1-16) and `usage-filter` AC4 (a 201-character title is now cut to 200, not refused, counsel F5); every `usage.v1` body now carries `seq`; `consent` enumeration test accepts the three `rule_delivery` routes (CR2-4); the AC7 fixture is no longer written when missing (CR1-12) and was regenerated for `minor`/`accepts`; `createPlatformAdmin` in tests uses the platform pool (CR2-7); the fixture's consent record uses the test clock. No safety assertion was weakened.
+
+**Suites after the fixes:** API **394 passed, 53 files** (was 340, 49); contracts **69** (was 61); web **33**; Rust rd-agent-core **195 unit + 2 integration** (was 186 + 2), workspace green with `cargo fmt`, `clippy -D warnings`; `pnpm -r typecheck` and `lint` green; web build green. **Batch 1 exit test green** (API typecheck, `batch1-exit` + every-family-email privacy + guard, 19 tests; Rust verifier on the fetched envelope).
+
+**New deviations and ops actions:**
+- Production now **requires** `SYSTEM_DATABASE_URL` and `PLATFORM_DATABASE_URL` (CR2-6, CR2-7). Terraform does not create these secrets yet (`infra/terraform/modules/secrets`, `ecs`): owner ops, before the next production deploy of this branch.
+- `x-ok-sig` device request signatures are not implemented (CR2-14): owner OK-111 / OK-115b AC3; beta gate.
+- The audit append-only trigger still accepts `session_user = rd_system` (CR2-6 last clause): see the table.
+
+## Review resolution
+
+| ID | Severity | Resolution |
+|---|---|---|
+| CR1-1 | Critical | **Fixed** 4a3ad2b: one normaliser (`targets.ts`) in the contract, rules saves, the protected check and the guard trigger (`rd_host_of`) plus canonical-form CHECKs (045). Tests cover `kidshelpphone.ca/chat`, `KidsHelpPhone.ca.`, `kidshelpphone.ca:443`, `https://…`, an IDN entry and an IDN look-alike. |
+| CR1-2 | Major | **Fixed** 44e4da4: the signed payload is built in one REPEATABLE READ transaction. |
+| CR1-3 | Major | **Fixed** 44e4da4: `not_after − issued_at > 8 d` refused; a retired key only for documents issued before `retired_at` and until `retired_at + 8 d`. |
+| CR1-4 | Major | **Fixed** 44e4da4: documents ordered by `(revision, issued_at)`; same-revision refresh accepted, older refused; lost cache recovers by fetching; ADR-0008 v1.2. Rust + API tests. |
+| CR1-5 | Minor | **Fixed** 4a3ad2b: `isProtectedApp` compares normalised (lower case). |
+| CR1-6 | Minor | **Fixed** e4590cc: a dropped client ends the hold and frees the slot; `end`/`error` on the LISTEN connection wakes every waiter. |
+| CR1-7 | Minor | **Fixed** e4590cc: comment in `tierAt`; guard tests stay away from boundaries. |
+| CR1-8 | Minor | **Fixed** e4590cc: `tierChildOf` is the one place filling `pending_downgrade` (used by `childForTier` and `familyToday`, no extra query). |
+| CR1-9 | Minor | **Fixed** e4590cc: body-id case (approval with another family's `child_id`) and a wider family-B snapshot. Characterization: no defect found. |
+| CR1-10 | Minor | **Fixed** e4590cc: `rd_app` UPDATE of an audit row is refused (test). |
+| CR1-11 | Minor | **Fixed** e4590cc: end-of-seed check covers both families, protected app ids, app-kind blocked attempts. |
+| CR1-12 | Minor | **Fixed** 44e4da4: the fixture is written only with `UPDATE_FIXTURES=1`; missing fails. |
+| CR1-13 | Minor | **Process, applied here:** red runs recorded above per commit. From Batch 2, commit `test:` before `feat:` where practical. |
+| CR1-14 | Minor | **Fixed** c37c512: `validation_failed` kept; architecture §5.1 corrected. |
+| CR1-15 | Minor | **Fixed** 44e4da4: `batch1-exit` typechecks the API (incl. type-level tests). |
+| CR1-16 | Minor | **Fixed** 87fc0c2: a future video drops alone (`future_start`). |
+| CR1-17 | Minor | **Fixed** c37c512: shared limiter carried into OK-156 AC6; the `max()` fold referenced from OK-110a AC2. |
+| CR2-1 | High | **Fixed** 4a3ad2b (as CR1-1). |
+| CR2-2 | High | **Fixed** 44e4da4 (as CR1-4), ADR-0008 v1.2; 9-day quiet-family Rust test, API refresh test. |
+| CR2-3 | Medium | **Fixed** ca0bde6: latest decisive record wins; transition trigger keeps the legal record (049); ADR-0004 v1.2. |
+| CR2-4 | Medium | **Fixed** ca0bde6: decided by ADR-0004 (rules keep flowing after revocation); `family-rules`, `sync`, `heartbeat` gated `rule_delivery`; architecture §5.3 corrected. |
+| CR2-5 | Medium | **Fixed** ca0bde6: family organizations are always "Openkin" in action emails (email change, invites); signup verification no longer names the family. Partial vs the reviewer's "decide by sender org in the guard": the name is removed at the builder, test-enforced; a sender-org guard needs `verify_email`/`email_change` registry templates (E3, OK-3xx). |
+| CR2-6 | Medium | **Fixed in part** c40ba66: the legacy console never lists, opens or patches a family (404); production requires `SYSTEM_DATABASE_URL`. **Deferred:** dates on legacy reasons and the `system_scope_entries_total{legacy}` page (OK-151, monitoring); `audit_logs_append_only` testing `current_user` only — the FK cascade of `organizations.purge` runs as the table owner, so the change needs the purge rebuilt on a definer first (E3 account closure). |
+| CR2-7 | Medium | **Fixed** c40ba66: platform routes and auth on an `rd_platform` pool; operator tables revoked from `rd_app` except `id, display_name` (050). Terraform secret: ops (above). |
+| CR2-8 | Medium | **Fixed** 87fc0c2: route body limit 1 MiB, lower per-day caps, 5,000 items per request, 413 `payload_too_large`. **Deferred:** multi-row `unnest` inserts (counsel L1, OK-153 performance) and the shared token bucket (OK-156 AC6). |
+| CR2-9 | Medium | **Fixed** d20164f: monotonic boundary trigger (047); no 422 needed — the edit is accepted and the teen stays a teen. OK-142a owns the only override. |
+| CR2-10 | Medium | **Fixed (documented + tooling)** c40ba66: `-- migrate: no-transaction` support and README "Locks"; 035/036/040 recorded as needing the two-step form or a measured window before a populated production run. Rewriting 035/040 is deferred: they have already run in every environment, and forward-only migrations can't be edited in place. |
+| CR2-11 | Low | **Fixed** 4a3ad2b: both guard triggers fail closed. |
+| CR2-12 | Low | **Fixed** 4a3ad2b: `shapeAlert`/`shapeNotification` take the shield and drop protected entries. |
+| CR2-13 | Low | **Fixed** (1) and (3) in 44e4da4 (fsync, fail-closed floor, duplicate next key refused). **Deferred** (2) trusted time to OK-115b AC6 (the agent runtime that holds the clock). |
+| CR2-14 | Low | **Deferred** (recorded deviation): `x-ok-sig` to OK-111 / OK-115b AC3, beta gate. |
+| CR2-15 | Low | **Fixed** e4590cc: catalogue keys EN/FR for `stale_revision`, `rule_conflict`, `not_family`. |
+| CR2-16 | Low | **Deferred** to OK-153 (performance at 10k families): builder `organization_id` predicates, device FK index, keyed waiter map, list paging. No correctness impact at family scale. |
+| CR2-17 | Low | **Fixed** c40ba66: export drops `uninstall_nonce_hash`. |
+| CR2-18 | Low | **Deferred** to the next OK-103 lint pass: a lint over `information_schema` grants needs an allow-list of every Track global table (OK-404 Track trim shrinks it first). |
+| Counsel F1 | Fix now | **Fixed** 44e4da4 (+ c37c512 OK-115b ACs): pair ordering, floor format, lost-cache recovery, revision bumps on child edits, protected-list edits (trigger) and the teen switch (job `family.teen_switch`). Scheduled re-fetch and `protected_list_version` in the heartbeat: OK-115b AC5 / OK-156. `child.category_tier_from` in the payload: deferred to OK-115b (offline switch at midnight). |
+| Counsel F2 | Fix now | **Fixed** d20164f. |
+| Counsel F3 | Fix now | **Fixed** 4a3ad2b. |
+| Counsel F4 | Fix now | **Fixed** 87fc0c2: required `seq`, `stale_snapshot`, advisory lock (no 500 under concurrency). Skew correction from `server_time − sent_at`: deferred to OK-117 (needs the agent's trusted time). |
+| Counsel F5 | Fix now | **Fixed** 87fc0c2 + c37c512: retry classes in the contract and architecture, per-item validation, title cleaning, minute clamps, size bounds. |
+| Counsel F6 | Fix now | **Fixed** 87fc0c2 + c37c512: `minor` + `accepts`, `unsupported_minor`, rules written in the contract header and architecture §5.4. CI additive-only check on exported JSON Schema: OK-118. |
+| Counsel F7 | Fix now | **Fixed (contract + server)** 87fc0c2 + c37c512: the child's day is the profile timezone on server time. Agent trusted time: OK-115b AC6. |
+| Counsel L1–L12 | Later | **Deferred** to the stories counsel names (OK-153, OK-140, OK-121, OK-117/125, before titles on, the shared limiter, OK-110a, OK-156); L12 resolved by CR1-14. |
