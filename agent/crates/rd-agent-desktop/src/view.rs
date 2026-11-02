@@ -753,6 +753,8 @@ pub fn banners(live: Option<&LiveStatus>, ctx: &BannerContext<'_>) -> Vec<Banner
             Notice::IdleReturn { .. } => continue,
             // Shown as the reminder card from `LiveStatus::reminder`.
             Notice::Reminder { .. } => continue,
+            // A family device: the tray shows the family state (E2), not Track banners.
+            Notice::TrackUnavailable => continue,
             // Nothing about limits is shown while a session is paused.
             Notice::LimitWarning { .. } if paused => continue,
             Notice::LimitWarning {

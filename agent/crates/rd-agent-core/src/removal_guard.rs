@@ -260,6 +260,19 @@ impl RemovalGuard {
         Ok(outcome)
     }
 
+    /// Restores the envelope the service cached on disk at start-up (OK-115b): it must still
+    /// verify for this device and be exactly the floor's document. Trusted time, the latch and
+    /// the protection view are not touched (they come from the state file).
+    pub fn restore(&mut self, env: &SignedEnvelope) -> Result<(), GuardError> {
+        self.rules.restore(env)?;
+        Ok(())
+    }
+
+    /// Whether trusted time has an anchor (a verified document, now or before a restart).
+    pub fn anchored(&self) -> bool {
+        self.anchored
+    }
+
     /// Trusted now at monotonic `mono`.
     pub fn trusted_now(&self, mono: Duration) -> DateTime<Utc> {
         self.clock.now(mono)

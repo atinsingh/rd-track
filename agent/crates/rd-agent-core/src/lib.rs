@@ -38,6 +38,7 @@ pub mod clock;
 pub mod describe;
 pub mod device_key;
 pub mod events;
+pub mod family_agent;
 pub mod family_rules;
 pub mod i18n;
 pub mod identity;

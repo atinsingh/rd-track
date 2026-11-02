@@ -8,7 +8,7 @@ use chrono::{Local, Utc};
 use rd_agent::config::{self, Paths};
 use rd_agent::native::logic::PromptLedger;
 use rd_agent::native::{self, NativePlatform, Permission};
-use rd_agent::{credentials, http, setup, simulated};
+use rd_agent::{credentials, family, http, setup, simulated};
 use rd_agent_core::api::{ApiClient, ApiError, DeviceProject, Os};
 use rd_agent_core::browser::BrowserAware;
 use rd_agent_core::clock::SystemClock;
@@ -170,6 +170,8 @@ pub struct Controller {
     simulated: bool,
     inner: Mutex<Inner>,
     handle: Mutex<Option<AgentHandle>>,
+    /// Family mode (OK-115b): stops the family sync loop.
+    family_stop: Arc<std::sync::atomic::AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
     sign_in: SignInSlot,
 }
@@ -226,6 +228,7 @@ impl Controller {
                 ..Inner::default()
             }),
             handle: Mutex::new(None),
+            family_stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             thread: Mutex::new(None),
             sign_in: SignInSlot::default(),
         })
@@ -325,6 +328,28 @@ impl Controller {
             i.server_url = Some(identity.server_url.clone());
             i.dashboard_url = identity.dashboard_url.clone();
         }
+        if identity.is_family() {
+            // A family device: the sync loop, never Track capture (OK-115b AC4). Its tray (the
+            // child's home, E2) is not built yet; the loop runs in the background.
+            let mut agent = family::open(&self.paths, self.creds.as_ref(), &identity, credential)?;
+            self.family_stop
+                .store(false, std::sync::atomic::Ordering::Relaxed);
+            lock(&self.inner).phase = Some(Phase::Running);
+            self.emit(&app);
+            let exit = family::run(
+                &mut agent,
+                &self.paths,
+                &self.family_stop,
+                &family::FamilyRun::default(),
+            );
+            if exit == family::FamilyExit::Disconnected {
+                lock(&self.inner).error = agent.status().message;
+            }
+            if lock(&self.inner).phase == Some(Phase::Running) {
+                lock(&self.inner).phase = Some(Phase::Stopping);
+            }
+            return Ok(());
+        }
         let NativePlatform {
             input,
             foreground,
@@ -344,6 +369,7 @@ impl Controller {
                 outbox,
                 device_credential: credential,
                 seed: None,
+                signer: setup::load_signer(self.creds.as_ref())?.map(Arc::new),
             },
         )
         .map_err(|e| e.to_string())?;
@@ -382,6 +408,8 @@ impl Controller {
             }
         }
         let _ = self.send(Command::Shutdown(StopReason::User));
+        self.family_stop
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         if let Some(t) = lock(&self.thread).take() {
             // The runtime's final sync is bounded (10 s); give it a little more.
             let deadline = Instant::now() + Duration::from_secs(15);

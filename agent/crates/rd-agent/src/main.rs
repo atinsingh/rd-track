@@ -19,7 +19,7 @@ use std::time::Duration;
 use clap::{Parser, Subcommand};
 use rd_agent::config::{self, Paths};
 use rd_agent::setup::{credential_store, open_outbox};
-use rd_agent::{browser_host, http, native, setup, simulated};
+use rd_agent::{browser_host, family, http, native, setup, simulated};
 use rd_agent_core::browser::BrowserAware;
 use rd_agent_core::clock::SystemClock;
 use rd_agent_core::events::StopReason;
@@ -287,6 +287,10 @@ struct RunArgs {
 fn run(paths: &Paths, args: RunArgs) -> Result<ExitCode, String> {
     let creds = credential_store(paths);
     let (identity, credential) = setup::load_for_run(paths, creds.as_ref())?;
+    if identity.is_family() {
+        // A family device: the sync loop; Track capture never starts (OK-115b AC4).
+        return run_family(paths, creds.as_ref(), &identity, credential, args.duration);
+    }
     let seed = args.seed.unwrap_or_else(rand::random);
     type Collectors = (
         Box<dyn InputCounter>,
@@ -324,6 +328,7 @@ fn run(paths: &Paths, args: RunArgs) -> Result<ExitCode, String> {
             outbox,
             device_credential: credential,
             seed: Some(seed),
+            signer: setup::load_signer(creds.as_ref())?.map(Arc::new),
         },
     )
     .map_err(|e| e.to_string())?;
@@ -367,6 +372,42 @@ fn run(paths: &Paths, args: RunArgs) -> Result<ExitCode, String> {
         println!("Stopped. All events were delivered.");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Family mode: the signed rules, the long-poll and the heartbeat until Ctrl-C, the duration,
+/// or 401 `device_revoked` (exit code 3; the rules keep applying).
+fn run_family(
+    paths: &Paths,
+    creds: &dyn rd_agent_core::platform::CredentialStore,
+    identity: &rd_agent_core::identity::DeviceIdentity,
+    credential: String,
+    duration: Option<u64>,
+) -> Result<ExitCode, String> {
+    let mut agent = family::open(paths, creds, identity, credential)?;
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = stop.clone();
+    ctrlc::set_handler(move || {
+        log::info!("interrupted; stopping");
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    })
+    .map_err(|e| format!("cannot install signal handler: {e}"))?;
+    let opts = family::FamilyRun {
+        duration: duration.map(Duration::from_secs),
+        ..family::FamilyRun::default()
+    };
+    match family::run(&mut agent, paths, &stop, &opts) {
+        family::FamilyExit::Stopped => {
+            println!(
+                "Stopped. Family rules revision {} applies.",
+                agent.applied_revision()
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        family::FamilyExit::Disconnected => {
+            eprintln!("{}", agent.status().message.unwrap_or_default());
+            Ok(ExitCode::from(3))
+        }
+    }
 }
 
 fn spawn_stdin_control(handle: AgentHandle) {
@@ -425,6 +466,7 @@ fn status(paths: &Paths, json: bool) -> Result<ExitCode, String> {
                 "revoked": i.revoked,
             })),
             "local": stored,
+            "family": identity.as_ref().filter(|i| i.is_family()).and(family::load_status(paths)),
         });
         println!(
             "{}",
@@ -433,6 +475,24 @@ fn status(paths: &Paths, json: bool) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     println!("Data directory: {}", paths.root.display());
+    if let Some(f) = identity
+        .as_ref()
+        .filter(|i| i.is_family())
+        .and(family::load_status(paths))
+    {
+        println!(
+            "Family rules:   revision {} (floor {}){} · protection {} · {}",
+            f["applied_policy_revision"],
+            f["revision_floor"],
+            if f["stale"] == true { " · STALE" } else { "" },
+            f["protection"].as_str().unwrap_or("?"),
+            f["message"].as_str().unwrap_or(if f["online"] == true {
+                "online"
+            } else {
+                "offline"
+            })
+        );
+    }
     match &identity {
         None => println!("Enrollment:     not enrolled"),
         Some(i) if i.revoked => println!("Enrollment:     REVOKED (device {})", i.device_id),

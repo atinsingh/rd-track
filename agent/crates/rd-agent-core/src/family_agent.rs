@@ -1,0 +1,643 @@
+//! The family sync loop (OK-115b; ADR-0008; architecture §6.3, §6.6, §16.1).
+//!
+//! A child's computer learns about a rule change from the long-poll
+//! (`GET /v1/device/sync?revision=`), fetches the signed document
+//! (`GET /v1/device/family-rules`), and feeds **every** envelope through the
+//! [`RemovalGuard`] — verify (signature, device, floor, `not_after` on trusted time) → trusted
+//! time → latch → protection state — before caching it. It also:
+//!
+//! * heartbeats every 60 s with `heartbeat.v1` (`applied_policy_revision`, `revision_floor`,
+//!   `extension_state`, `account_type`, `clock_skew_s`, `protection`), falling back to the
+//!   legacy shape when a server from before OK-156 refuses it;
+//! * re-fetches at least every 24 h (± 30 min jitter), at the child's local midnight (in
+//!   `child.timezone`, on trusted time), and after a heartbeat or long-poll above the applied
+//!   revision; a lost cache is recovered by fetching at start-up (AC5);
+//! * keeps enforcing the cached document when the server can't be reached, until `not_after`,
+//!   and keeps its rules after that as stale (AC1, arch §6.6);
+//! * ticks the guard every 5 minutes so trusted time survives a reboot (CC-5);
+//! * stops on 401 `device_revoked` with "Openkin is no longer connected on this computer.",
+//!   keeping the rules and removal protection exactly as they are: a bare 401 never releases
+//!   anything (AC3, arch §6.6).
+//!
+//! Every call goes through an [`ApiClient`] with the device signer (`x-ok-sig`, OK-157). Track
+//! routes are never called (AC4). Time: `not_after`, staleness and the child's day use trusted
+//! time (the last verified `issued_at` plus monotonic time); the wall clock is only compared
+//! with it to report `clock_skew_s` (AC6). The server time of an unverified response corrects
+//! only the signature time, never trusted time.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
+use serde::Serialize;
+
+use crate::api::{
+    AccountType, ApiClient, ApiError, DeviceSyncResponse, FamilyHeartbeat, HeartbeatResponse,
+    ProtectionReport,
+};
+use crate::clock::Clock;
+use crate::family_rules::{FamilyRules, FamilyRulesDocument, FamilyRulesStore, SignedEnvelope};
+use crate::i18n::Lang;
+use crate::removal::{OffReason, ProtectionState};
+use crate::removal_guard::RemovalGuard;
+
+/// Wall clock and trusted time may disagree by this much before the heartbeat reports it.
+pub const CLOCK_SKEW_REPORT_S: i64 = 300;
+
+/// Timers of the loop.
+#[derive(Debug, Clone)]
+pub struct FamilyAgentConfig {
+    /// Between heartbeats (60 s).
+    pub heartbeat_interval: Duration,
+    /// The periodic re-fetch of the rules (24 h).
+    pub refresh_interval: Duration,
+    /// ± this around [`Self::refresh_interval`] (30 min).
+    pub refresh_jitter: Duration,
+    /// Between guard ticks, which persist trusted time (5 min).
+    pub guard_tick_interval: Duration,
+    /// The longest pause after failed long-polls (60 s).
+    pub max_sync_backoff: Duration,
+    /// The longest pause after failed fetches (30 min).
+    pub max_fetch_backoff: Duration,
+}
+
+impl Default for FamilyAgentConfig {
+    fn default() -> Self {
+        Self {
+            heartbeat_interval: Duration::from_secs(60),
+            refresh_interval: Duration::from_secs(24 * 3600),
+            refresh_jitter: Duration::from_secs(30 * 60),
+            guard_tick_interval: Duration::from_secs(5 * 60),
+            max_sync_backoff: Duration::from_secs(60),
+            max_fetch_backoff: Duration::from_secs(30 * 60),
+        }
+    }
+}
+
+/// Where the last verified envelope is cached (the service's data directory), so the rules
+/// apply offline after a restart. Re-verified when read.
+pub trait EnvelopeCache: Send {
+    /// The cached envelope, if any (an unreadable cache is `None`: the agent re-fetches).
+    fn load(&self) -> Option<SignedEnvelope>;
+    /// Replaces it.
+    fn store(&mut self, env: &SignedEnvelope) -> Result<(), String>;
+}
+
+/// In-memory cache (tests); clones share it.
+#[derive(Debug, Clone, Default)]
+pub struct MemoryEnvelopeCache(pub Arc<Mutex<Option<SignedEnvelope>>>);
+
+impl MemoryEnvelopeCache {
+    /// The cached envelope.
+    pub fn get(&self) -> Option<SignedEnvelope> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+impl EnvelopeCache for MemoryEnvelopeCache {
+    fn load(&self) -> Option<SignedEnvelope> {
+        self.get()
+    }
+    fn store(&mut self, env: &SignedEnvelope) -> Result<(), String> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(env.clone());
+        Ok(())
+    }
+}
+
+/// The envelope in one JSON file, replaced atomically.
+#[derive(Debug, Clone)]
+pub struct FileEnvelopeCache {
+    path: std::path::PathBuf,
+}
+
+impl FileEnvelopeCache {
+    /// The cache at `path`.
+    pub fn new(path: impl Into<std::path::PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+}
+
+impl EnvelopeCache for FileEnvelopeCache {
+    fn load(&self) -> Option<SignedEnvelope> {
+        let bytes = std::fs::read(&self.path).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+    fn store(&mut self, env: &SignedEnvelope) -> Result<(), String> {
+        let bytes = serde_json::to_vec(env).map_err(|e| e.to_string())?;
+        crate::family_rules::write_atomic(&self.path, &bytes)
+    }
+}
+
+/// Collaborators of a [`FamilyAgent`].
+pub struct FamilyAgentDeps {
+    /// Wall and monotonic clock.
+    pub clock: Arc<dyn Clock>,
+    /// The client, with the device credential and signer.
+    pub api: ApiClient,
+    /// The removal guard around the rules store.
+    pub guard: RemovalGuard,
+    /// The envelope cache.
+    pub cache: Box<dyn EnvelopeCache>,
+    /// The computer account type (heartbeat).
+    pub account_type: AccountType,
+    /// Seed for the refresh jitter.
+    pub seed: u64,
+}
+
+/// What the loop reports (`rd-agent status`, the tray in E2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FamilyStatus {
+    /// The device is still connected (no 401 `device_revoked`).
+    pub connected: bool,
+    /// The last call reached the server.
+    pub online: bool,
+    /// The revision in force (0 before the first document).
+    pub applied_policy_revision: i64,
+    /// The stored floor.
+    pub revision_floor: i64,
+    /// Past `not_after` on trusted time (the last rules still apply).
+    pub stale: bool,
+    /// The document in force ends at.
+    #[serde(with = "crate::ts::option")]
+    pub not_after: Option<DateTime<Utc>>,
+    /// Its lifecycle state.
+    pub lifecycle: Option<String>,
+    /// `on` or `off`.
+    pub protection: String,
+    /// Why protection is off.
+    pub protection_reason: Option<String>,
+    /// Trusted now.
+    #[serde(with = "crate::ts::option")]
+    pub trusted_now: Option<DateTime<Utc>>,
+    /// The child's local date on trusted time.
+    pub child_local_date: Option<NaiveDate>,
+    /// Wall minus trusted, when beyond 5 minutes.
+    pub clock_skew_s: Option<i64>,
+    /// The last heartbeat was accepted.
+    pub last_heartbeat_ok: bool,
+    /// When the rules were last verified and applied (wall clock).
+    #[serde(with = "crate::ts::option")]
+    pub last_rules_at: Option<DateTime<Utc>>,
+    /// The last failure (a code, never a body).
+    pub last_error: Option<String>,
+    /// Shown to the child (in the child's language).
+    pub message: Option<String>,
+}
+
+/// The loop's state; one thread drives it (the long-poll may run on another, see
+/// [`FamilyAgent::sync_call`]).
+pub struct FamilyAgent {
+    cfg: FamilyAgentConfig,
+    clock: Arc<dyn Clock>,
+    api: ApiClient,
+    guard: RemovalGuard,
+    cache: Box<dyn EnvelopeCache>,
+    account_type: AccountType,
+    pub(crate) rng: StdRng,
+    next_heartbeat: Duration,
+    next_refresh: Duration,
+    next_guard_tick: Duration,
+    next_sync: Duration,
+    sync_failures: u32,
+    fetch_failures: u32,
+    child_day: Option<NaiveDate>,
+    legacy_heartbeat: bool,
+    disconnected: bool,
+    online: bool,
+    last_heartbeat_ok: bool,
+    last_rules_at: Option<DateTime<Utc>>,
+    last_error: Option<String>,
+}
+
+impl std::fmt::Debug for FamilyAgent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FamilyAgent")
+            .field("guard", &self.guard)
+            .field("disconnected", &self.disconnected)
+            .finish_non_exhaustive()
+    }
+}
+
+fn off_reason(r: OffReason) -> &'static str {
+    match r {
+        OffReason::Ended => "ended",
+        OffReason::Released => "released",
+        OffReason::ProtectionOff => "protection_off",
+        OffReason::NotConfigured => "not_configured",
+        OffReason::ProtectionUntil => "protection_until",
+        OffReason::Lapse => "lapse",
+        OffReason::RemovalAllowed => "removal_allowed",
+    }
+}
+
+impl FamilyAgent {
+    /// A loop around `deps.guard`. The cached envelope, if any, is restored (re-verified against
+    /// the pinned keys and the floor) so the rules apply before the server answers; the first
+    /// [`Self::run_due`] fetches the rules and heartbeats at once.
+    pub fn new(cfg: FamilyAgentConfig, deps: FamilyAgentDeps) -> Self {
+        let mut guard = deps.guard;
+        if let Some(env) = deps.cache.load() {
+            match guard.restore(&env) {
+                Ok(()) => log::info!(
+                    "restored family rules revision {}",
+                    guard.rules().applied_policy_revision()
+                ),
+                Err(e) => log::warn!("cached family rules not restored: {e}"),
+            }
+        }
+        let now = deps.clock.monotonic();
+        let mut agent = Self {
+            cfg,
+            api: deps.api,
+            guard,
+            cache: deps.cache,
+            account_type: deps.account_type,
+            rng: StdRng::seed_from_u64(deps.seed),
+            next_heartbeat: now,
+            next_refresh: now,
+            next_guard_tick: now,
+            next_sync: now,
+            sync_failures: 0,
+            fetch_failures: 0,
+            child_day: None,
+            legacy_heartbeat: false,
+            disconnected: false,
+            online: true,
+            last_heartbeat_ok: false,
+            last_rules_at: None,
+            last_error: None,
+            clock: deps.clock,
+        };
+        agent.child_day = agent.child_local_date();
+        agent
+    }
+
+    // ----- what the rest of the agent reads -------------------------------------------------
+
+    /// The revision in force (the next heartbeat's `applied_policy_revision`).
+    pub fn applied_revision(&self) -> i64 {
+        self.rules().applied_policy_revision()
+    }
+
+    /// The rules to enforce: the newest verified document's, kept when offline and when stale.
+    pub fn rules_in_force(&self) -> Option<&FamilyRules> {
+        self.rules().rules_in_force()
+    }
+
+    /// The document in force.
+    pub fn current_document(&self) -> Option<&FamilyRulesDocument> {
+        self.rules().current()
+    }
+
+    /// Past `not_after` on trusted time (or no document yet).
+    pub fn is_stale(&self) -> bool {
+        self.rules().is_stale(self.trusted_now())
+    }
+
+    /// Removal protection now (the release table on trusted time).
+    pub fn protection(&mut self) -> ProtectionState {
+        let mono = self.clock.monotonic();
+        match self.guard.state(mono) {
+            Ok(s) => s,
+            Err(e) => {
+                log::error!("removal guard: {e}");
+                // Fail closed: an unreadable or unwritable state keeps protection as last seen.
+                ProtectionState::On
+            }
+        }
+    }
+
+    /// The child's local date (in `child.timezone`) on trusted time; `None` before a document.
+    pub fn child_local_date(&self) -> Option<NaiveDate> {
+        if !self.guard.anchored() {
+            return None;
+        }
+        let tz: chrono_tz::Tz = self
+            .current_document()?
+            .child
+            .as_ref()?
+            .timezone
+            .parse()
+            .ok()?;
+        Some(self.trusted_now().with_timezone(&tz).date_naive())
+    }
+
+    /// Wall clock minus trusted time in seconds, when they disagree by more than 5 minutes.
+    pub fn clock_skew_s(&self) -> Option<i64> {
+        if !self.guard.anchored() {
+            return None;
+        }
+        let skew = (self.clock.wall() - self.trusted_now()).num_seconds();
+        (skew.abs() > CLOCK_SKEW_REPORT_S).then_some(skew)
+    }
+
+    /// The loop stopped: the server answered 401 `device_revoked`.
+    pub fn is_stopped(&self) -> bool {
+        self.disconnected
+    }
+
+    /// The child's language (the signed document's), else English.
+    pub fn lang(&self) -> Lang {
+        self.current_document()
+            .and_then(|d| d.child.as_ref())
+            .map_or(Lang::En, |c| Lang::from_tag(&c.language))
+    }
+
+    /// What the loop reports.
+    pub fn status(&mut self) -> FamilyStatus {
+        let protection = self.protection();
+        let (state, reason) = match protection {
+            ProtectionState::On => ("on", None),
+            ProtectionState::Off(r) => ("off", Some(off_reason(r).to_owned())),
+        };
+        let doc = self.current_document();
+        FamilyStatus {
+            connected: !self.disconnected,
+            online: self.online,
+            applied_policy_revision: self.applied_revision(),
+            revision_floor: self.rules().revision_floor(),
+            stale: self.is_stale(),
+            not_after: doc.map(|d| d.not_after),
+            lifecycle: doc.map(|d| d.lifecycle.state.clone()),
+            protection: state.to_owned(),
+            protection_reason: reason,
+            trusted_now: self.guard.anchored().then(|| self.trusted_now()),
+            child_local_date: self.child_local_date(),
+            clock_skew_s: self.clock_skew_s(),
+            last_heartbeat_ok: self.last_heartbeat_ok,
+            last_rules_at: self.last_rules_at,
+            last_error: self.last_error.clone(),
+            message: self
+                .disconnected
+                .then(|| self.lang().messages().family_disconnected.to_owned()),
+        }
+    }
+
+    // ----- the loop -------------------------------------------------------------------------
+
+    /// The timed work that is due: the guard tick, the heartbeat, a re-fetch (periodic, at the
+    /// child's midnight, or after a heartbeat above the applied revision). Short calls only.
+    pub fn run_due(&mut self) {
+        if self.disconnected {
+            return;
+        }
+        let now = self.clock.monotonic();
+        if now >= self.next_guard_tick {
+            self.next_guard_tick = now + self.cfg.guard_tick_interval;
+            if let Err(e) = self.guard.tick(now) {
+                log::error!("removal guard tick: {e}");
+            }
+        }
+        let today = self.child_local_date();
+        if today.is_some() && self.child_day.is_some() && today != self.child_day {
+            log::info!("the child's day changed; fetching the rules");
+            self.next_refresh = now;
+        }
+        if today.is_some() {
+            self.child_day = today;
+        }
+        if now >= self.next_refresh {
+            self.refresh_now();
+        }
+        let now = self.clock.monotonic();
+        if !self.disconnected && now >= self.next_heartbeat {
+            self.next_heartbeat = now + self.cfg.heartbeat_interval;
+            self.heartbeat();
+        }
+    }
+
+    /// A long-poll to run now (possibly on another thread): a client and the revision to ask
+    /// from; `None` while stopped or backing off.
+    pub fn sync_call(&self) -> Option<(ApiClient, i64)> {
+        (!self.disconnected && self.clock.monotonic() >= self.next_sync)
+            .then(|| (self.api.clone(), self.applied_revision()))
+    }
+
+    /// The long-poll's answer: a newer revision is fetched and applied at once.
+    pub fn on_sync(&mut self, r: Result<Option<DeviceSyncResponse>, ApiError>) {
+        let now = self.clock.monotonic();
+        match r {
+            Ok(answer) => {
+                self.set_online(true);
+                self.sync_failures = 0;
+                self.next_sync = now;
+                if let Some(a) = answer {
+                    if a.inbox {
+                        log::debug!("the child's inbox has news");
+                    }
+                    if a.policy_revision > self.applied_revision() {
+                        log::info!("rules changed to revision {}; fetching", a.policy_revision);
+                        self.refresh_now();
+                    }
+                }
+            }
+            Err(ApiError::DeviceRevoked) => self.on_revoked(),
+            Err(e) => {
+                self.note_error(&e);
+                self.sync_failures = self.sync_failures.saturating_add(1);
+                let base = Duration::from_secs(1 << self.sync_failures.min(6));
+                let wait = if matches!(e, ApiError::Http { status: 429, .. }) {
+                    self.cfg.max_sync_backoff
+                } else {
+                    base.min(self.cfg.max_sync_backoff)
+                };
+                self.next_sync = now + wait;
+                log::debug!("sync failed ({e}); retrying in {wait:?}");
+            }
+        }
+    }
+
+    /// One long-poll on this thread (tests, and a loop without a worker thread).
+    pub fn sync_once(&mut self) {
+        if let Some((api, revision)) = self.sync_call() {
+            let r = api.device_sync(revision);
+            self.on_sync(r);
+        }
+    }
+
+    /// Fetches, verifies (through the guard) and caches the rules now.
+    pub fn refresh_now(&mut self) {
+        if self.disconnected {
+            return;
+        }
+        let env = match self.api.family_rules() {
+            Ok(env) => env,
+            Err(ApiError::DeviceRevoked) => return self.on_revoked(),
+            Err(e) => {
+                self.note_error(&e);
+                return self.retry_fetch();
+            }
+        };
+        self.set_online(true);
+        let mono = self.clock.monotonic();
+        let before = self.applied_revision();
+        match self.guard.on_envelope(&env, mono) {
+            Ok(state) => {
+                // A state change is reported at once, not at the next 60 s tick (arch §5.3).
+                if self.applied_revision() != before {
+                    self.next_heartbeat = mono;
+                }
+                self.fetch_failures = 0;
+                self.last_error = None;
+                self.last_rules_at = Some(self.clock.wall());
+                if let Err(e) = self.cache.store(&env) {
+                    log::warn!("could not cache the family rules: {e}");
+                }
+                if let Some(doc) = self.current_document() {
+                    log::info!(
+                        "applied family rules revision {} (protection {state:?})",
+                        doc.revision
+                    );
+                }
+                self.child_day = self.child_local_date();
+                let jitter = self.cfg.refresh_jitter.as_secs() as i64;
+                let offset = if jitter > 0 {
+                    self.rng.gen_range(-jitter..=jitter)
+                } else {
+                    0
+                };
+                let base = self.cfg.refresh_interval.as_secs() as i64;
+                self.next_refresh = mono + Duration::from_secs((base + offset).max(60) as u64);
+            }
+            Err(e) => {
+                // Refused (rollback, bad signature, another device…): the last good one stays.
+                log::warn!("family rules refused: {e}");
+                self.last_error = Some(format!("rules_refused: {e}"));
+                self.retry_fetch();
+            }
+        }
+    }
+
+    fn retry_fetch(&mut self) {
+        self.fetch_failures = self.fetch_failures.saturating_add(1);
+        let wait = Duration::from_secs(30u64 << self.fetch_failures.min(6))
+            .min(self.cfg.max_fetch_backoff);
+        self.next_refresh = self.clock.monotonic() + wait;
+    }
+
+    fn heartbeat_body(&mut self) -> FamilyHeartbeat {
+        let protection = match self.protection() {
+            ProtectionState::On => ProtectionReport {
+                state: "on".into(),
+                reason: None,
+            },
+            ProtectionState::Off(r) => ProtectionReport {
+                state: "off".into(),
+                reason: Some(off_reason(r).into()),
+            },
+        };
+        FamilyHeartbeat {
+            schema: "heartbeat.v1".into(),
+            applied_policy_revision: self.applied_revision(),
+            revision_floor: self.rules().revision_floor(),
+            extension_state: Default::default(),
+            account_type: self.account_type,
+            client_version: crate::AGENT_VERSION.into(),
+            clock_skew_s: self.clock_skew_s(),
+            protection: Some(protection),
+        }
+    }
+
+    /// The shape a server from before OK-156 accepts.
+    fn legacy_body(&self, v1: &FamilyHeartbeat) -> serde_json::Value {
+        serde_json::json!({
+            "agent_version": crate::AGENT_VERSION,
+            "client_time": crate::ts::format(&crate::ts::to_millis(self.clock.wall())),
+            "permissions": {
+                "input_monitoring": "not_required",
+                "screen_recording": "not_required",
+                "accessibility": "not_required",
+            },
+            "outbox_depth": 0,
+            "applied_policy_revision": v1.applied_policy_revision,
+            "protection": v1.protection,
+        })
+    }
+
+    fn heartbeat(&mut self) {
+        let body = self.heartbeat_body();
+        let mut r = if self.legacy_heartbeat {
+            self.api.post_heartbeat(&self.legacy_body(&body))
+        } else {
+            self.api.post_heartbeat(&body)
+        };
+        if !self.legacy_heartbeat
+            && matches!(&r, Err(ApiError::Http { status: 400, code }) if code.as_deref() == Some("validation_failed"))
+        {
+            log::info!("the server does not take heartbeat.v1 yet; using the earlier shape");
+            self.legacy_heartbeat = true;
+            r = self.api.post_heartbeat(&self.legacy_body(&body));
+        }
+        match r {
+            Ok(resp) => self.on_heartbeat(resp),
+            Err(ApiError::DeviceRevoked) => self.on_revoked(),
+            Err(e) => {
+                self.last_heartbeat_ok = false;
+                self.note_error(&e);
+            }
+        }
+    }
+
+    fn on_heartbeat(&mut self, resp: HeartbeatResponse) {
+        self.set_online(true);
+        self.last_heartbeat_ok = true;
+        if let (Some(server), Some(signer)) = (resp.server_time, self.api.signer()) {
+            signer.observe_server_time(server, self.clock.wall());
+        }
+        if resp.credential_status == "revoked" {
+            return self.on_revoked();
+        }
+        if resp.policy_revision > self.applied_revision() {
+            log::info!(
+                "heartbeat names revision {} (applied {}); fetching",
+                resp.policy_revision,
+                self.applied_revision()
+            );
+            self.refresh_now();
+        }
+    }
+
+    /// 401 `device_revoked`: the loop stops and says so. The cached rules keep applying and
+    /// removal protection stays as it is (only a verified signed state releases it, §6.6).
+    fn on_revoked(&mut self) {
+        if !self.disconnected {
+            log::warn!("{}", Lang::En.messages().family_disconnected);
+        }
+        self.disconnected = true;
+        self.last_error = Some("device_revoked".into());
+        if let Err(e) = self.guard.tick(self.clock.monotonic()) {
+            log::error!("removal guard tick: {e}");
+        }
+    }
+
+    fn note_error(&mut self, e: &ApiError) {
+        if matches!(e, ApiError::Transport(_)) {
+            self.set_online(false);
+        }
+        self.last_error = Some(e.code().map(str::to_owned).unwrap_or_else(|| match e {
+            ApiError::Transport(_) => "offline".into(),
+            ApiError::Http { status, .. } => format!("http_{status}"),
+            _ => "error".into(),
+        }));
+    }
+
+    fn set_online(&mut self, online: bool) {
+        if online != self.online {
+            log::info!("{}", if online { "back online" } else { "offline" });
+            self.online = online;
+        }
+    }
+
+    fn rules(&self) -> &FamilyRulesStore {
+        self.guard.rules()
+    }
+
+    fn trusted_now(&self) -> DateTime<Utc> {
+        self.guard.trusted_now(self.clock.monotonic())
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -199,7 +199,9 @@ pub struct FamilyEnrollResponse {
     pub organization_id: String,
     /// The device credential (returned once).
     pub device_credential: String,
-    /// The signing keys to pin: `current` and `next` (REC-4).
+    /// The signing keys to pin: `current` and `next` (REC-4). Empty for a business device
+    /// (Track), which signs its calls but receives no family rules.
+    #[serde(default)]
     pub signing_keys: Vec<crate::family_rules::PinnedSigningKey>,
     /// The removal secret (a child's device only).
     #[serde(default)]
@@ -207,6 +209,9 @@ pub struct FamilyEnrollResponse {
     /// Track's single policy key (kept for the shared identity file).
     #[serde(default)]
     pub policy_signing_key: Option<PinnedKey>,
+    /// The person's own dashboard (a business device).
+    #[serde(default)]
+    pub dashboard_url: Option<String>,
 }
 
 /// `POST /v1/device/heartbeat` request.
@@ -226,6 +231,59 @@ pub struct HeartbeatRequest {
     pub outbox_depth: u64,
     /// Highest policy revision applied.
     pub applied_policy_revision: i64,
+}
+
+/// The computer account the child uses (FR-82): an OS admin can always remove Openkin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountType {
+    /// A standard (non-admin) account.
+    Standard,
+    /// An OS administrator.
+    Admin,
+}
+
+/// Removal protection as the device holds it (`heartbeat.protection`, RC14-3, CC-2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProtectionReport {
+    /// `on`, `off` or `unsupported`.
+    pub state: String,
+    /// A short code (`[a-z0-9_]{1,40}`) when off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// `POST /v1/device/heartbeat` as `heartbeat.v1` (OK-156 AC1, OK-115b AC2; architecture §5.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FamilyHeartbeat {
+    /// Always `heartbeat.v1`.
+    pub schema: String,
+    /// The revision of the family rules in force.
+    pub applied_policy_revision: i64,
+    /// The stored revision floor.
+    pub revision_floor: i64,
+    /// Per browser (`chrome`, `edge`) the extension's state; empty until the extension (E2).
+    pub extension_state: BTreeMap<String, serde_json::Value>,
+    /// The computer account type.
+    pub account_type: AccountType,
+    /// Agent version.
+    pub client_version: String,
+    /// Wall clock minus trusted time, when they disagree by more than 5 minutes (AC6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_skew_s: Option<i64>,
+    /// Removal protection as held (RC14-3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protection: Option<ProtectionReport>,
+}
+
+/// `GET /v1/device/sync` answer (200); a 304 means nothing changed during the hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceSyncResponse {
+    /// The family's policy revision.
+    pub policy_revision: i64,
+    /// This child's inbox (answers, alerts) has something new.
+    #[serde(default)]
+    pub inbox: bool,
 }
 
 /// `POST /v1/device/heartbeat` response.
@@ -780,24 +838,17 @@ impl ApiClient {
         )
     }
 
-    /// `POST /v1/devices/enroll` (public) with a device key (OK-157). A response without a
-    /// key set is refused: the device would have nothing to verify its rules with.
+    /// `POST /v1/devices/enroll` (public) with a device key (OK-157).
     pub fn enroll_family(
         &self,
         req: &FamilyEnrollRequest,
     ) -> Result<FamilyEnrollResponse, ApiError> {
-        let v: serde_json::Value = self.call(
+        self.call(
             Method::Post,
             self.url("/devices/enroll"),
             Some(Self::json(req)?),
             false,
-        )?;
-        if v.get("signing_keys").is_none() {
-            return Err(ApiError::Decode(
-                "the enrolment returned no signing keys".into(),
-            ));
-        }
-        serde_json::from_value(v).map_err(|e| ApiError::Decode(e.to_string()))
+        )
     }
 
     /// `POST /v1/devices/enrollment-requests` (public, G26): on a computer IT deployed, asks
@@ -853,6 +904,35 @@ impl ApiClient {
             Some(Self::json(req)?),
             true,
         )
+    }
+
+    /// `POST /v1/device/heartbeat` with any body shape (family mode sends `heartbeat.v1`, or the
+    /// legacy shape to a server from before OK-156).
+    pub fn post_heartbeat<T: Serialize>(&self, body: &T) -> Result<HeartbeatResponse, ApiError> {
+        self.call(
+            Method::Post,
+            self.url("/device/heartbeat"),
+            Some(Self::json(body)?),
+            true,
+        )
+    }
+
+    /// `GET /v1/device/family-rules`: the signed envelope (verified by the caller).
+    pub fn family_rules(&self) -> Result<crate::family_rules::SignedEnvelope, ApiError> {
+        self.call(Method::Get, self.url("/device/family-rules"), None, true)
+    }
+
+    /// `GET /v1/device/sync?revision=` (long-poll ≤ 25 s): `Some` on a change, `None` on 304.
+    pub fn device_sync(&self, revision: i64) -> Result<Option<DeviceSyncResponse>, ApiError> {
+        let url = self.url(&format!("/device/sync?revision={}", revision.max(0)));
+        match self.call::<serde_json::Value>(Method::Get, url, None, true) {
+            Ok(v) if v.as_object().is_some_and(|o| o.is_empty()) => Ok(None),
+            Ok(v) => serde_json::from_value(v)
+                .map(Some)
+                .map_err(|e| ApiError::Decode(e.to_string())),
+            Err(ApiError::Http { status: 304, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// `GET /v1/device/policy[?project_id=…]`.
@@ -1458,7 +1538,7 @@ mod tests {
                    "device_name": "laptop", "agent_version": "0.1.0"})
         );
 
-        // A server that returns no key set is not a family enrolment: refused.
+        // A business organisation's approval: no key set (a Track device that signs its calls).
         t.push(
             201,
             json!({"device_id": "d1", "user_id": "c1", "organization_id": "o1",
@@ -1473,7 +1553,9 @@ mod tests {
             device_name: None,
             agent_version: None,
         });
-        assert!(matches!(r, Err(ApiError::Decode(_))), "{r:?}");
+        let r = r.unwrap();
+        assert!(r.signing_keys.is_empty());
+        assert_eq!(r.policy_signing_key.unwrap().key_id, "k1");
     }
 
     #[test]

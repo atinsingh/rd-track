@@ -94,6 +94,10 @@ pub enum AgentError {
     /// Reminder settings that cannot be used (shown to the person).
     #[error("{0}")]
     InvalidReminderSettings(&'static str),
+    /// Track is not offered to this device: a family device (OK-115b AC4), or a Track route
+    /// answered 403 `not_available`. No session starts and nothing is captured.
+    #[error("work tracking is not available on this device")]
+    TrackUnavailable,
 }
 
 /// What to do with a session that was open when the agent last stopped running.
@@ -169,6 +173,9 @@ pub enum Notice {
     },
     /// A heartbeat succeeded again after a licence refusal; tracking is available.
     LicenseRestored,
+    /// A Track route answered 403 `not_available` (a family device, OK-115b AC4): the batch
+    /// was discarded, the session stopped and Track capture is off for good.
+    TrackUnavailable,
     /// A session left open by a previous run was resumed or closed.
     Recovered {
         /// The session.
@@ -554,6 +561,8 @@ pub struct Agent {
     last_foreground: Option<ForegroundAppInfo>,
     online: bool,
     revoked: bool,
+    /// Track is off on this device (a family credential, or 403 `not_available`).
+    track_unavailable: bool,
     license_block: Option<LicenseBlock>,
     license: Option<LicenseInfo>,
     locale: Option<String>,
@@ -626,6 +635,7 @@ impl Agent {
             last_foreground: None,
             online: true,
             revoked: false,
+            track_unavailable: cfg.identity.is_family(),
             license_block: None,
             license: None,
             locale: None,
@@ -665,6 +675,9 @@ impl Agent {
                 let _ = agent.stop(StopReason::Policy);
             }
             agent.notices.push(Notice::LicenseUnavailable { block });
+        }
+        if agent.track_unavailable && agent.machine.is_open() {
+            let _ = agent.stop(StopReason::Policy);
         }
         agent.write_status();
         Ok(agent)
@@ -943,6 +956,9 @@ impl Agent {
         if self.revoked {
             return Err(AgentError::Revoked);
         }
+        if self.track_unavailable {
+            return Err(AgentError::TrackUnavailable);
+        }
         if let Some(block) = self.license_block {
             return Err(AgentError::LicenseUnavailable(block));
         }
@@ -994,6 +1010,9 @@ impl Agent {
     pub fn resume(&mut self) -> Result<(), AgentError> {
         if self.revoked {
             return Err(AgentError::Revoked);
+        }
+        if self.track_unavailable {
+            return Err(AgentError::TrackUnavailable);
         }
         if let Some(block) = self.license_block {
             return Err(AgentError::LicenseUnavailable(block));
@@ -1138,6 +1157,35 @@ impl Agent {
             self.notices.push(Notice::LicenseUnavailable { block });
         }
         self.write_status();
+    }
+
+    /// A Track route answered 403 `not_available` (OK-115b AC4): Track is not offered to this
+    /// device. The session stops (its last minutes are queued and will be discarded the same
+    /// way), capture stops, and no session starts again. The credential is kept: a family device
+    /// runs the family sync loop instead.
+    pub fn on_track_unavailable(&mut self) {
+        if self.track_unavailable && !self.machine.is_open() {
+            return;
+        }
+        self.track_unavailable = true;
+        self.idle_prompt = None;
+        self.reminder = None;
+        self.gates.close_all();
+        if self.machine.is_open() {
+            if let Err(e) = self.stop(StopReason::Policy) {
+                log::error!("could not stop session: {e}");
+            }
+        }
+        self.input.set_capturing(false);
+        self.scheduler.clear();
+        self.notices.push(Notice::TrackUnavailable);
+        log::warn!("work tracking is not available on this device; capture stopped");
+        self.write_status();
+    }
+
+    /// `true` once Track is off on this device.
+    pub fn is_track_unavailable(&self) -> bool {
+        self.track_unavailable
     }
 
     /// A heartbeat succeeded after a licence refusal: tracking is available again
@@ -1848,6 +1896,8 @@ pub enum NetEvent {
     LicenseBlocked(LicenseBlock),
     /// A heartbeat succeeded while blocked.
     LicenseRestored,
+    /// A Track route answered 403 `not_available` (OK-115b AC4).
+    TrackUnavailable,
     /// Licence info from a successful heartbeat.
     License(Option<LicenseInfo>),
     /// The person's language from a successful heartbeat.
@@ -1927,6 +1977,9 @@ pub struct RuntimeDeps {
     pub device_credential: String,
     /// Seed for the agent's randomness (`None` = entropy).
     pub seed: Option<u64>,
+    /// The device key's signer, when the device was enrolled with one (OK-157): every call is
+    /// signed with `x-ok-sig`.
+    pub signer: Option<Arc<crate::device_key::DeviceSigner>>,
 }
 
 /// Options for [`Runtime::run`].
@@ -1988,6 +2041,7 @@ pub struct Runtime {
     credentials: Arc<dyn CredentialStore>,
     outbox: SharedOutbox,
     credential: String,
+    signer: Option<Arc<crate::device_key::DeviceSigner>>,
     server_url: String,
     tick: Duration,
     health: Arc<Mutex<Health>>,
@@ -2034,6 +2088,7 @@ impl Runtime {
                 credentials: deps.credentials,
                 outbox: deps.outbox,
                 credential: deps.device_credential,
+                signer: deps.signer,
                 server_url,
                 tick,
                 health: Arc::new(Mutex::new(Health::default())),
@@ -2144,6 +2199,9 @@ impl Runtime {
                     log::info!("NOTICE: outside policy work hours; capture is paused")
                 }
                 Notice::LicenseUnavailable { block } => log::warn!("NOTICE: {}", block.message()),
+                Notice::TrackUnavailable => {
+                    log::warn!("NOTICE: work tracking is not available on this device")
+                }
                 Notice::LicenseRestored => {
                     log::info!("NOTICE: tracking is available again")
                 }
@@ -2347,6 +2405,7 @@ impl Runtime {
                 self.agent.on_work_limits(limits, excluded)
             }
             NetEvent::Schedule(s) => self.agent.on_schedule(s),
+            NetEvent::TrackUnavailable => self.agent.on_track_unavailable(),
             NetEvent::Revoked => {}
         }
         self.update_health();
@@ -2361,8 +2420,14 @@ impl Runtime {
             next_sync: start,
             next_heartbeat: start,
             next_policy: start + opts.policy_interval,
-            api: ApiClient::new(&self.server_url, self.transport.clone())
-                .with_credential(self.credential.clone()),
+            api: {
+                let api = ApiClient::new(&self.server_url, self.transport.clone())
+                    .with_credential(self.credential.clone());
+                match &self.signer {
+                    Some(s) => api.with_signer(s.clone()),
+                    None => api,
+                }
+            },
             outbox: self.outbox.clone(),
             clock: self.clock.clone(),
             capturer: self.capturer.clone(),
@@ -2423,6 +2488,7 @@ impl NetWorker {
         match e {
             ApiError::Transport(_) => self.set_online(false),
             ApiError::LicenseUnavailable(b) => self.block(*b),
+            e if is_not_available(e) => self.send(NetEvent::TrackUnavailable),
             _ => {}
         }
     }
@@ -2555,6 +2621,12 @@ impl NetWorker {
                 return SyncResult::Revoked;
             }
             Err(SyncError::BackingOff(_)) => return SyncResult::Failed,
+            Err(SyncError::TrackUnavailable { discarded }) => {
+                log::warn!("Track is not available to this device: {discarded} event(s) discarded");
+                self.status.last_error = Some("not_available".into());
+                self.send(NetEvent::TrackUnavailable);
+                SyncResult::Failed
+            }
             Err(SyncError::LicenseUnavailable { block, partial }) => {
                 self.status.accepted_total += partial.accepted as u64;
                 self.block(block);
@@ -2713,6 +2785,10 @@ impl NetWorker {
             ScreenshotOutcome::Completed { bytes, .. } => {
                 log::info!("screenshot uploaded ({bytes} bytes)")
             }
+            ScreenshotOutcome::Refused(code) if code == "not_available" => {
+                log::info!("screenshot not authorised: {code}");
+                self.send(NetEvent::TrackUnavailable);
+            }
             ScreenshotOutcome::Refused(code) => {
                 log::info!("screenshot not authorised: {code}");
                 if let Some(b) = LicenseBlock::from_code(&code) {
@@ -2723,6 +2799,12 @@ impl NetWorker {
             ScreenshotOutcome::Failed(e) => log::warn!("screenshot failed: {e}"),
         }
     }
+}
+
+/// 403 `not_available`: a route outside this device's audience (a Track route for a family
+/// device, OK-115b AC4).
+fn is_not_available(e: &ApiError) -> bool {
+    matches!(e, ApiError::Http { status: 403, code } if code.as_deref() == Some("not_available"))
 }
 
 /// Status assembled from the outbox database, for `rd-agent status`.

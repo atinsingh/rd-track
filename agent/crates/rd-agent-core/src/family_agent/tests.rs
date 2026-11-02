@@ -1,0 +1,681 @@
+//! OK-115b: the family sync loop against a scripted server (signed documents, long-poll,
+//! heartbeat), on a fake clock. The stub-server integration test over real HTTP is in
+//! `crates/rd-agent/tests/family_sync.rs`.
+
+use super::*;
+use crate::clock::FakeClock;
+use crate::device_key::{DeviceKey, DeviceSigner};
+use crate::family_rules::{KeySet, KeyStatus, MemoryFloor, PinnedSigningKey};
+use crate::platform::HttpResponse;
+use crate::removal::ProtectionState;
+use crate::removal_guard::{GuardState, GuardStateStore, RemovalGuard};
+use crate::testing::FakeTransport;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use chrono::TimeZone;
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+
+const DEVICE: &str = "6f1c2c1e-0000-4000-8000-000000000001";
+
+fn server_key() -> SigningKey {
+    SigningKey::from_bytes(&[7; 32])
+}
+
+fn key_set() -> KeySet {
+    KeySet {
+        keys: vec![
+            PinnedSigningKey {
+                key_id: "k1".into(),
+                public_key: STANDARD.encode(server_key().verifying_key().to_bytes()),
+                status: KeyStatus::Current,
+                retired_at: None,
+            },
+            PinnedSigningKey {
+                key_id: "k2".into(),
+                public_key: STANDARD
+                    .encode(SigningKey::from_bytes(&[8; 32]).verifying_key().to_bytes()),
+                status: KeyStatus::Next,
+                retired_at: None,
+            },
+        ],
+    }
+}
+
+/// 2026-11-02 12:00 UTC (07:00 in Toronto).
+fn t0() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 11, 2, 12, 0, 0).unwrap()
+}
+
+fn payload(revision: i64, issued: DateTime<Utc>, protection: &str) -> Value {
+    json!({
+        "type": "family-rules", "schema": "family-rules.v1", "minor": 0,
+        "accepts": {"usage.v1": 0},
+        "organization_id": "00000000-0000-4000-8000-0000000000aa",
+        "child_id": "00000000-0000-4000-8000-0000000000bb",
+        "device_id": DEVICE,
+        "revision": revision,
+        "issued_at": crate::ts::format(&issued),
+        "not_after": crate::ts::format(&(issued + chrono::TimeDelta::days(8))),
+        "server_time": crate::ts::format(&issued),
+        "lifecycle": {"state": "active"},
+        "rules": {
+            "daily_budget": {"mon": 60, "tue": 60, "wed": 60, "thu": 60, "fri": 90, "sat": 180 + revision, "sun": 120},
+            "routines": [], "blocked_apps": [], "always_allowed_apps": [], "app_limits": [],
+            "web": {"block_adult": true, "safe_search": true, "blocked_domains": [], "allowed_domains": []},
+            "pause_until": null, "allow_requests": true
+        },
+        "protected_domains": ["kidshelpphone.ca"], "protected_apps": [],
+        "category_map_version": 1, "signed_lists": {},
+        "resolver": {"endpoint_id": "family-default"},
+        "child": {"tier": "detail", "language": "fr-CA", "timezone": "America/Toronto", "adults": [{"name": "Ana"}]},
+        "facts": {"budget": {}},
+        "bonus": {"local_date": "2026-11-02", "minutes": 0},
+        "removal_protection": protection,
+        "removal_secret_version": 1
+    })
+}
+
+fn sign(p: &Value) -> Value {
+    let bytes = serde_json::to_vec(p).unwrap();
+    json!({
+        "payload_b64": STANDARD.encode(&bytes),
+        "signature_b64": STANDARD.encode(server_key().sign(&bytes).to_bytes()),
+        "key_id": "k1",
+    })
+}
+
+/// What the scripted server does; tests change it as they go.
+struct Server {
+    clock: FakeClock,
+    revision: i64,
+    protection: &'static str,
+    /// `None`: answer the long-poll with 304; `Some(code)`: that error.
+    sync_error: Option<(u16, &'static str)>,
+    sync_revision: Option<i64>,
+    heartbeat: Option<(u16, Value)>,
+    /// Refuse `heartbeat.v1` with 400 (a server from before OK-156).
+    legacy_heartbeat_only: bool,
+    offline: bool,
+    revoked: bool,
+    fetches: Vec<DateTime<Utc>>,
+}
+
+fn respond(
+    status: u16,
+    body: Value,
+) -> Option<Result<HttpResponse, crate::platform::TransportError>> {
+    Some(Ok(HttpResponse {
+        status,
+        body: serde_json::to_vec(&body).unwrap(),
+    }))
+}
+
+fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
+    t.set_handler(move |req| {
+        let mut s = s.lock().unwrap();
+        if s.offline {
+            return Some(Err(crate::platform::TransportError("connection refused".into())));
+        }
+        if s.revoked {
+            return respond(401, json!({"error": {"code": "device_revoked"}}));
+        }
+        let now = s.clock.wall();
+        if req.url.contains("/v1/device/family-rules") {
+            s.fetches.push(now);
+            return respond(200, sign(&payload(s.revision, now, s.protection)));
+        }
+        if req.url.contains("/v1/device/sync") {
+            if let Some((status, code)) = s.sync_error {
+                return respond(status, json!({"error": {"code": code}}));
+            }
+            return match s.sync_revision.take() {
+                Some(r) => respond(200, json!({"policy_revision": r, "inbox": false})),
+                None => Some(Ok(HttpResponse {
+                    status: 304,
+                    body: vec![],
+                })),
+            };
+        }
+        if req.url.contains("/v1/device/heartbeat") {
+            let body: Value = serde_json::from_slice(req.body.as_deref().unwrap_or(b"{}")).unwrap();
+            if s.legacy_heartbeat_only && body.get("schema").is_some() {
+                return respond(400, json!({"error": {"code": "validation_failed"}}));
+            }
+            if let Some((status, b)) = s.heartbeat.clone() {
+                return respond(status, b);
+            }
+            return respond(
+                200,
+                json!({"server_time": crate::ts::format(&now), "policy_revision": s.revision, "credential_status": "active"}),
+            );
+        }
+        respond(404, json!({"error": {"code": "not_found"}}))
+    });
+}
+
+/// A guard state store the test can look into after the guard took it.
+#[derive(Clone, Default)]
+struct SharedGuardState(Arc<Mutex<(Option<GuardState>, usize)>>);
+
+impl GuardStateStore for SharedGuardState {
+    fn load(&self) -> Result<Option<GuardState>, String> {
+        Ok(self.0.lock().unwrap().0.clone())
+    }
+    fn store(&mut self, state: &GuardState) -> Result<(), String> {
+        let mut g = self.0.lock().unwrap();
+        g.0 = Some(state.clone());
+        g.1 += 1;
+        Ok(())
+    }
+}
+
+struct H {
+    agent: FamilyAgent,
+    clock: FakeClock,
+    t: Arc<FakeTransport>,
+    server: Arc<Mutex<Server>>,
+    cache: MemoryEnvelopeCache,
+    floor: Arc<Mutex<MemoryFloor>>,
+    guard_state: SharedGuardState,
+}
+
+/// A floor the test keeps across agent restarts.
+struct SharedFloor(Arc<Mutex<MemoryFloor>>);
+
+impl crate::family_rules::RevisionFloorStore for SharedFloor {
+    fn load(&self) -> Result<Option<crate::family_rules::Floor>, String> {
+        self.0.lock().unwrap().load()
+    }
+    fn store(&mut self, f: &crate::family_rules::Floor) -> Result<(), String> {
+        self.0.lock().unwrap().store(f)
+    }
+}
+
+fn agent_with(
+    clock: &FakeClock,
+    t: &Arc<FakeTransport>,
+    cache: &MemoryEnvelopeCache,
+    floor: &Arc<Mutex<MemoryFloor>>,
+    guard_state: &SharedGuardState,
+) -> FamilyAgent {
+    let rules = FamilyRulesStore::new(key_set(), DEVICE, Box::new(SharedFloor(floor.clone())));
+    let guard = RemovalGuard::open(
+        rules,
+        Box::new(guard_state.clone()),
+        Some(vec![9; 32]),
+        clock.monotonic(),
+    )
+    .unwrap();
+    let api = ApiClient::new("http://server.test", t.clone())
+        .with_credential("cred")
+        .with_signer(Arc::new(DeviceSigner::new(
+            DeviceKey::from_seed(&[3; 32]).unwrap(),
+        )));
+    FamilyAgent::new(
+        FamilyAgentConfig::default(),
+        FamilyAgentDeps {
+            clock: Arc::new(clock.clone()),
+            api,
+            guard,
+            cache: Box::new(cache.clone()),
+            account_type: AccountType::Standard,
+            seed: 7,
+        },
+    )
+}
+
+fn harness() -> H {
+    let clock = FakeClock::new(t0());
+    let t = FakeTransport::new();
+    let server = Arc::new(Mutex::new(Server {
+        clock: clock.clone(),
+        revision: 41,
+        protection: "on",
+        sync_error: None,
+        sync_revision: None,
+        heartbeat: None,
+        legacy_heartbeat_only: false,
+        offline: false,
+        revoked: false,
+        fetches: vec![],
+    }));
+    serve(&t, server.clone());
+    let cache = MemoryEnvelopeCache::default();
+    let floor = Arc::new(Mutex::new(MemoryFloor::default()));
+    let guard_state = SharedGuardState::default();
+    let agent = agent_with(&clock, &t, &cache, &floor, &guard_state);
+    H {
+        agent,
+        clock,
+        t,
+        server,
+        cache,
+        floor,
+        guard_state,
+    }
+}
+
+impl H {
+    fn server(&self) -> std::sync::MutexGuard<'_, Server> {
+        self.server.lock().unwrap()
+    }
+    /// One pass of the loop: due work, then one (instant) long-poll.
+    fn pass(&mut self) {
+        self.agent.run_due();
+        self.agent.sync_once();
+    }
+    /// Runs the loop for `total`, a pass every `step`.
+    fn run_for(&mut self, total: Duration, step: Duration) {
+        let mut elapsed = Duration::ZERO;
+        while elapsed < total {
+            self.clock.advance(step);
+            elapsed += step;
+            self.pass();
+        }
+    }
+    fn restart(&mut self) {
+        self.agent = agent_with(
+            &self.clock,
+            &self.t,
+            &self.cache,
+            &self.floor,
+            &self.guard_state,
+        );
+    }
+    fn heartbeats(&self) -> Vec<Value> {
+        self.t
+            .requests_to("/v1/device/heartbeat")
+            .iter()
+            .map(|r| serde_json::from_slice(r.body.as_ref().unwrap()).unwrap())
+            .collect()
+    }
+}
+
+// ── AC1 ──────────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn ac1_starting_fetches_the_rules_and_a_new_revision_from_the_long_poll_applies_at_once() {
+    let mut h = harness();
+    h.pass();
+    assert_eq!(h.agent.applied_revision(), 41);
+    assert!(h.cache.get().is_some(), "the verified envelope is cached");
+    assert_eq!(h.server().fetches.len(), 1);
+
+    // The parent saves; the long-poll answers with 42: fetched and applied in the same call,
+    // without waiting for any timer (well within 5 s).
+    {
+        let mut s = h.server();
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.agent.sync_once();
+    assert_eq!(h.agent.applied_revision(), 42);
+    assert_eq!(h.server().fetches.len(), 2);
+    assert_eq!(
+        h.agent.rules_in_force().unwrap().daily_budget.sat,
+        Some(222)
+    );
+    // The long-poll asked from the applied revision.
+    assert!(h
+        .t
+        .requests_to("/v1/device/sync")
+        .last()
+        .unwrap()
+        .url
+        .ends_with("/v1/device/sync?revision=41"));
+
+    // 304 (no change): nothing fetched.
+    h.agent.sync_once();
+    assert_eq!(h.server().fetches.len(), 2);
+}
+
+#[test]
+fn ac1_offline_the_cached_document_is_enforced_until_not_after_then_kept_as_stale() {
+    let mut h = harness();
+    h.pass();
+    h.server().offline = true;
+    h.run_for(Duration::from_secs(7 * 86_400), Duration::from_secs(1800));
+    assert!(!h.agent.is_stale());
+    assert_eq!(h.agent.applied_revision(), 41);
+    assert!(h.agent.rules_in_force().is_some());
+    // A restart without the server: the cached document is restored and enforced.
+    h.restart();
+    h.pass();
+    assert!(h.agent.rules_in_force().is_some());
+    assert_eq!(h.agent.applied_revision(), 41);
+    // Past not_after (8 days) on trusted time: stale, and the last rules still apply.
+    h.run_for(Duration::from_secs(2 * 86_400), Duration::from_secs(1800));
+    assert!(h.agent.is_stale());
+    assert!(h.agent.rules_in_force().is_some());
+    let st = h.agent.status();
+    assert!(st.stale);
+    assert!(!st.online);
+}
+
+// ── AC2 ──────────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn ac2_heartbeats_carry_heartbeat_v1_and_fall_back_on_an_older_server() {
+    let mut h = harness();
+    h.pass();
+    let hb = h.heartbeats();
+    assert_eq!(hb.len(), 1);
+    let b = hb.last().unwrap();
+    assert_eq!(b["schema"], "heartbeat.v1");
+    assert_eq!(b["applied_policy_revision"], 41);
+    assert_eq!(b["revision_floor"], 41);
+    assert!(b["extension_state"].is_object());
+    assert_eq!(b["account_type"], "standard");
+    assert_eq!(b["client_version"], crate::AGENT_VERSION);
+    assert_eq!(b["protection"], json!({"state": "on"}));
+    assert!(b.get("clock_skew_s").is_none(), "no skew to report");
+
+    // Every 60 s.
+    h.run_for(Duration::from_secs(59), Duration::from_secs(59));
+    assert_eq!(h.heartbeats().len(), 1);
+    h.run_for(Duration::from_secs(1), Duration::from_secs(1));
+    assert_eq!(h.heartbeats().len(), 2);
+
+    // A server from before OK-156 refuses the new shape: the legacy shape is sent instead.
+    h.server().legacy_heartbeat_only = true;
+    h.run_for(Duration::from_secs(60), Duration::from_secs(60));
+    let hb = h.heartbeats();
+    let legacy = hb.last().unwrap();
+    assert!(legacy.get("schema").is_none());
+    assert_eq!(legacy["applied_policy_revision"], 41);
+    assert_eq!(legacy["agent_version"], crate::AGENT_VERSION);
+    assert_eq!(legacy["protection"], json!({"state": "on"}));
+    assert!(h.agent.status().last_heartbeat_ok);
+}
+
+// ── AC3 ──────────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn ac3_every_device_call_is_signed() {
+    let mut h = harness();
+    h.pass();
+    h.server().sync_revision = Some(41);
+    h.agent.sync_once();
+    let reqs = h.t.requests();
+    assert!(reqs.len() >= 3);
+    for r in &reqs {
+        assert!(r.url.contains("/v1/device/"), "{}", r.url);
+        assert!(
+            r.headers
+                .iter()
+                .any(|(k, v)| k == "x-ok-sig" && v.starts_with("t=")),
+            "{} unsigned",
+            r.url
+        );
+    }
+}
+
+#[test]
+fn ac3_device_revoked_stops_the_loop_keeps_enforcing_and_says_so() {
+    let mut h = harness();
+    h.pass();
+    assert_eq!(h.agent.protection(), ProtectionState::On);
+    h.server().revoked = true;
+    h.agent.sync_once();
+    assert!(h.agent.is_stopped());
+    let n = h.t.requests().len();
+    h.run_for(Duration::from_secs(600), Duration::from_secs(60));
+    assert_eq!(h.t.requests().len(), n, "nothing is sent after the stop");
+    // Enforcement and protection stay as they are: a bare 401 releases nothing (arch §6.6).
+    assert!(h.agent.rules_in_force().is_some());
+    assert_eq!(h.agent.protection(), ProtectionState::On);
+    let st = h.agent.status();
+    assert!(!st.connected);
+    // The child's language is fr-CA: the message is French, and differs from English.
+    assert_eq!(
+        st.message.as_deref(),
+        Some(Lang::Fr.messages().family_disconnected)
+    );
+    assert_eq!(
+        Lang::En.messages().family_disconnected,
+        "Openkin is no longer connected on this computer."
+    );
+    assert_ne!(
+        Lang::Fr.messages().family_disconnected,
+        Lang::En.messages().family_disconnected
+    );
+}
+
+#[test]
+fn ac4_the_family_loop_never_calls_a_track_route() {
+    let mut h = harness();
+    h.run_for(Duration::from_secs(3 * 3600), Duration::from_secs(300));
+    for r in h.t.requests() {
+        assert!(
+            r.url.contains("/v1/device/family-rules")
+                || r.url.contains("/v1/device/sync")
+                || r.url.contains("/v1/device/heartbeat"),
+            "unexpected {}",
+            r.url
+        );
+    }
+}
+
+// ── AC5 ──────────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn ac5_a_heartbeat_above_the_applied_revision_triggers_a_fetch() {
+    let mut h = harness();
+    h.pass();
+    h.server().revision = 43; // the long-poll's NOTIFY was lost
+    h.clock.advance(Duration::from_secs(60));
+    h.agent.run_due();
+    assert_eq!(h.agent.applied_revision(), 43);
+}
+
+#[test]
+fn ac5_nine_quiet_days_online_are_never_stale_and_refresh_about_daily() {
+    let mut h = harness();
+    h.pass();
+    let mut max_stale_gap = chrono::TimeDelta::zero();
+    let mut elapsed = Duration::ZERO;
+    while elapsed < Duration::from_secs(9 * 86_400) {
+        h.clock.advance(Duration::from_secs(600));
+        elapsed += Duration::from_secs(600);
+        h.pass();
+        assert!(!h.agent.is_stale(), "stale after {elapsed:?}");
+        let cur = h.agent.current_document().unwrap();
+        max_stale_gap = max_stale_gap.max(h.clock.wall() - cur.issued_at);
+    }
+    assert_eq!(h.agent.applied_revision(), 41, "no rule change");
+    let fetches = h.server().fetches.clone();
+    // Daily (24 h ± 30 min) plus the child's local midnight: never more than ~25 h apart.
+    for w in fetches.windows(2) {
+        assert!(
+            w[1] - w[0] <= chrono::TimeDelta::minutes(24 * 60 + 40),
+            "{:?}",
+            w[1] - w[0]
+        );
+    }
+    assert!((9..=20).contains(&fetches.len()), "{}", fetches.len());
+    assert!(max_stale_gap < chrono::TimeDelta::hours(26));
+}
+
+#[test]
+fn ac5_the_daily_refresh_is_jittered_by_up_to_30_minutes() {
+    let mut offsets = std::collections::BTreeSet::new();
+    for seed in 0..8 {
+        let mut h = harness();
+        h.agent.rng = StdRng::seed_from_u64(seed);
+        h.pass();
+        let first = h.server().fetches[0];
+        // Toronto midnight is 05:00 UTC; t0 is 12:00 UTC, so the next midnight fetch comes
+        // after 17 h: step past it and look at the daily one after.
+        h.run_for(Duration::from_secs(17 * 3600 + 60), Duration::from_secs(60));
+        let after_midnight = *h.server().fetches.last().unwrap();
+        assert!(after_midnight > first);
+        h.run_for(Duration::from_secs(25 * 3600), Duration::from_secs(60));
+        let f = h.server().fetches.clone();
+        let daily = f.iter().find(|t| **t > after_midnight).copied().unwrap();
+        let gap = (daily - after_midnight).num_minutes();
+        assert!((24 * 60 - 31..=24 * 60 + 31).contains(&gap), "{gap}");
+        offsets.insert(gap);
+    }
+    assert!(offsets.len() > 1, "jitter varies: {offsets:?}");
+}
+
+#[test]
+fn ac5_the_childs_local_midnight_triggers_a_fetch() {
+    let mut h = harness();
+    // 04:50 UTC = 23:50 in Toronto (EST, UTC−5 after 1 Nov 2026).
+    h.clock = FakeClock::new(Utc.with_ymd_and_hms(2026, 11, 3, 4, 50, 0).unwrap());
+    h.server().clock = h.clock.clone();
+    h.restart();
+    h.pass();
+    let n = h.server().fetches.len();
+    h.run_for(Duration::from_secs(5 * 60), Duration::from_secs(60));
+    assert_eq!(h.server().fetches.len(), n, "before midnight");
+    h.run_for(Duration::from_secs(10 * 60), Duration::from_secs(60));
+    assert_eq!(h.server().fetches.len(), n + 1, "at midnight");
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 3)
+    );
+}
+
+#[test]
+fn ac5_a_lost_cache_recovers_by_fetching_and_a_later_issue_of_the_same_revision_applies() {
+    let mut h = harness();
+    h.pass();
+    let first = h.agent.current_document().unwrap().issued_at;
+    // The cache is lost (deleted by a child); the floor and the guard state are not.
+    *h.cache.0.lock().unwrap() = None;
+    h.clock.advance(Duration::from_secs(3600));
+    h.restart();
+    assert!(h.agent.rules_in_force().is_none());
+    h.pass();
+    assert_eq!(h.agent.applied_revision(), 41);
+    assert!(h.agent.current_document().unwrap().issued_at > first);
+    assert!(h.agent.rules_in_force().is_some());
+}
+
+// ── AC6 ──────────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn ac6_trusted_time_ignores_wall_clock_moves_and_reports_the_skew() {
+    let mut h = harness();
+    h.pass();
+    // A year forward: the document is not stale, the child's day doesn't jump, protection holds.
+    h.clock.jump_wall(chrono::TimeDelta::days(365));
+    h.server().offline = true;
+    h.run_for(Duration::from_secs(120), Duration::from_secs(60));
+    assert!(!h.agent.is_stale());
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 2)
+    );
+    assert_eq!(h.agent.protection(), ProtectionState::On);
+    let skew = h.agent.clock_skew_s().expect("reported");
+    assert!(
+        (365 * 86_400 - 10..=365 * 86_400 + 10).contains(&skew),
+        "{skew}"
+    );
+    h.server().offline = false;
+    h.run_for(Duration::from_secs(60), Duration::from_secs(60));
+    let hb = h.heartbeats();
+    let skew_sent = hb.last().unwrap()["clock_skew_s"].as_i64().unwrap();
+    assert!(skew_sent > 300);
+
+    // Back by a day: still reported (beyond 5 min either way), still not stale.
+    h.clock.jump_wall(chrono::TimeDelta::days(-366));
+    h.run_for(Duration::from_secs(60), Duration::from_secs(60));
+    assert!(h.agent.clock_skew_s().unwrap() < -300);
+    assert!(!h.agent.is_stale());
+
+    // Within 5 minutes: not reported.
+    let mut h = harness();
+    h.pass();
+    h.clock.jump_wall(chrono::TimeDelta::seconds(200));
+    assert_eq!(h.agent.clock_skew_s(), None);
+}
+
+#[test]
+fn the_removal_guard_is_fed_every_document_and_ticked() {
+    let mut h = harness();
+    h.pass();
+    let writes = h.guard_state.0.lock().unwrap().1;
+    assert!(writes >= 1);
+    assert!(h
+        .guard_state
+        .0
+        .lock()
+        .unwrap()
+        .0
+        .as_ref()
+        .unwrap()
+        .view
+        .is_some());
+    // Ticked every 5 minutes (trusted time persisted on a timer).
+    h.run_for(Duration::from_secs(30 * 60), Duration::from_secs(60));
+    let after = h.guard_state.0.lock().unwrap().1;
+    assert!(after >= writes + 6, "{writes} → {after}");
+    // A signed removal_protection: 'off' reaches the guard: protection off, rules still enforced.
+    {
+        let mut s = h.server();
+        s.protection = "off";
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.agent.sync_once();
+    assert_eq!(
+        h.agent.protection(),
+        ProtectionState::Off(crate::removal::OffReason::ProtectionOff)
+    );
+    assert!(h.agent.rules_in_force().is_some());
+    assert_eq!(h.agent.status().protection, "off");
+}
+
+#[test]
+fn a_refused_document_keeps_the_last_good_one() {
+    let mut h = harness();
+    h.pass();
+    // The server (or a proxy) goes back to revision 40: refused, 41 stays.
+    {
+        let mut s = h.server();
+        s.revision = 40;
+    }
+    h.clock.advance(Duration::from_secs(60));
+    h.agent.refresh_now();
+    assert_eq!(h.agent.applied_revision(), 41);
+    assert!(h.agent.status().last_error.is_some());
+}
+
+#[test]
+fn sync_errors_back_off_and_rate_limits_wait() {
+    let mut h = harness();
+    h.pass();
+    h.server().sync_error = Some((429, "rate_limited"));
+    h.agent.sync_once();
+    assert!(h.agent.sync_call().is_none(), "backing off");
+    h.clock.advance(Duration::from_secs(61));
+    assert!(h.agent.sync_call().is_some());
+}
+
+#[test]
+fn ac2_a_newly_applied_revision_is_heartbeaten_at_once() {
+    let mut h = harness();
+    h.pass();
+    assert_eq!(h.heartbeats().len(), 1);
+    {
+        let mut s = h.server();
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.agent.sync_once();
+    h.agent.run_due(); // no time has passed: the state change is reported now (arch §5.3)
+    let hb = h.heartbeats();
+    assert_eq!(hb.len(), 2);
+    assert_eq!(hb[1]["applied_policy_revision"], 42);
+    // A re-issue of the same revision is not a state change.
+    h.clock.advance(Duration::from_secs(1));
+    h.agent.refresh_now();
+    h.agent.run_due();
+    assert_eq!(h.heartbeats().len(), 2);
+}

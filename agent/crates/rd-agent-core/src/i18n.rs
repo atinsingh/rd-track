@@ -242,6 +242,7 @@ messages! {
     // Family mode: connecting (OK-157) and the sync loop (OK-115b).
     link_expired: "This code expired. Start again on this computer." => "Ce code a expiré. Recommencez sur cet ordinateur.",
     link_denied: "Your parent refused this computer. Nothing was connected." => "Votre parent a refusé cet ordinateur. Rien n’a été connecté.",
+    family_disconnected: "Openkin is no longer connected on this computer." => "Openkin n’est plus connecté sur cet ordinateur.",
 }
 
 #[cfg(test)]

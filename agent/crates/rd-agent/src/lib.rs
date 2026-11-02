@@ -6,6 +6,7 @@
 pub mod browser_host;
 pub mod config;
 pub mod credentials;
+pub mod family;
 pub mod http;
 pub mod machine_id;
 pub mod native;

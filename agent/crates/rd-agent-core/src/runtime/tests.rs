@@ -774,6 +774,7 @@ fn runtime(
             outbox,
             device_credential: "cred".into(),
             seed: Some(1),
+            signer: None,
         },
     )
     .unwrap()
@@ -1644,6 +1645,7 @@ fn runtime_resolve_idle_command_queues_the_event_and_clears_live_status() {
             outbox: outbox.clone(),
             device_credential: "cred".into(),
             seed: Some(1),
+            signer: None,
         },
     )
     .unwrap();
@@ -2091,6 +2093,7 @@ fn runtime_publishes_limits_and_reminders_and_fetches_them() {
             outbox,
             device_credential: "cred".into(),
             seed: Some(1),
+            signer: None,
         },
     )
     .unwrap();
@@ -2208,4 +2211,45 @@ fn network_worker_maps_limits_and_schedule_responses() {
     );
     assert!(w.fetch_work_limits(None));
     assert!(matches!(drain().as_slice(), [NetEvent::Revoked]));
+}
+
+// ---------------------------------------------------------------- OK-115b AC4
+
+fn family_identity() -> DeviceIdentity {
+    DeviceIdentity {
+        signing_keys: Some(crate::family_rules::KeySet { keys: vec![] }),
+        ..identity()
+    }
+}
+
+#[test]
+fn ok115b_ac4_track_capture_never_starts_on_a_family_device() {
+    let mut h = harness_at(t0(), shared_outbox(), AgentConfig::new(family_identity()));
+    assert!(matches!(
+        h.agent.start(Some("p1".into()), None),
+        Err(AgentError::TrackUnavailable)
+    ));
+    h.step(5);
+    assert!(!h.input.capturing());
+    assert_eq!(h.input.samples_taken(), 0);
+    assert!(h.events().is_empty());
+}
+
+#[test]
+fn ok115b_ac4_not_available_stops_track_capture_and_refuses_new_sessions() {
+    let mut h = harness();
+    h.agent.start(Some("p1".into()), None).unwrap();
+    h.step(3);
+    assert!(h.input.capturing());
+    h.agent.on_track_unavailable();
+    assert!(!h.input.capturing());
+    assert!(!h.agent.machine.is_open());
+    assert!(h.agent.take_notices().contains(&Notice::TrackUnavailable));
+    assert!(matches!(
+        h.agent.start(None, None),
+        Err(AgentError::TrackUnavailable)
+    ));
+    let before = h.input.samples_taken();
+    h.step(5);
+    assert_eq!(h.input.samples_taken(), before);
 }

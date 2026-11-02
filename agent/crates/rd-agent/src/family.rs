@@ -1,0 +1,287 @@
+//! Family mode on this computer (OK-115b): opens the [`FamilyAgent`] from the data directory
+//! and the credential store, and drives its loop — the timed work on this thread, the long-poll
+//! on a short-lived worker thread so a stop request or a heartbeat never waits for it. Track
+//! capture never starts on a family device (`rd-agent run` and the tray come here instead).
+//!
+//! Files (the service's data directory, `0700`): `rules-floor.json` (the revision floor),
+//! `family-rules.json` (the last verified envelope), `removal-guard.json` (the guard's one state
+//! file) and `family-status.json` (what `rd-agent status` prints). Secrets (the device key, the
+//! credential, the removal secret) stay in the credential store.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use rd_agent_core::api::{AccountType, ApiClient};
+use rd_agent_core::clock::{Clock, SystemClock};
+use rd_agent_core::family_agent::{
+    FamilyAgent, FamilyAgentConfig, FamilyAgentDeps, FileEnvelopeCache,
+};
+use rd_agent_core::family_rules::{FamilyRulesStore, FileFloor};
+use rd_agent_core::identity::DeviceIdentity;
+use rd_agent_core::platform::{secret_names, CredentialStore, HttpTransport};
+use rd_agent_core::policy::decode_b64;
+use rd_agent_core::removal_guard::{FileGuardState, RemovalGuard};
+
+use crate::config::Paths;
+use crate::{http, machine_id::MachineIdSource, machine_id::SystemSource, setup};
+
+/// How [`run`] runs.
+#[derive(Debug, Clone)]
+pub struct FamilyRun {
+    /// Stop after this long (CI).
+    pub duration: Option<Duration>,
+    /// How often the status file is rewritten.
+    pub status_interval: Duration,
+    /// The loop's timers.
+    pub config: FamilyAgentConfig,
+}
+
+impl Default for FamilyRun {
+    fn default() -> Self {
+        Self {
+            duration: None,
+            status_interval: Duration::from_millis(250),
+            config: FamilyAgentConfig::default(),
+        }
+    }
+}
+
+/// How [`run`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FamilyExit {
+    /// Asked to stop (or the duration elapsed).
+    Stopped,
+    /// 401 `device_revoked`: "Openkin is no longer connected on this computer." The rules and
+    /// removal protection stay as they are.
+    Disconnected,
+}
+
+/// Opens the family loop for an enrolled family device, on the system clock and the `ureq`
+/// transport.
+pub fn open(
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    identity: &DeviceIdentity,
+    credential: String,
+) -> Result<FamilyAgent, String> {
+    open_with(
+        paths,
+        creds,
+        identity,
+        credential,
+        Arc::new(http::UreqTransport::new()),
+        Arc::new(SystemClock::new()),
+        FamilyAgentConfig::default(),
+    )
+}
+
+/// [`open`] with a given transport, clock and timers.
+pub fn open_with(
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    identity: &DeviceIdentity,
+    credential: String,
+    transport: Arc<dyn HttpTransport>,
+    clock: Arc<dyn Clock>,
+    config: FamilyAgentConfig,
+) -> Result<FamilyAgent, String> {
+    let keys = identity
+        .signing_keys
+        .clone()
+        .ok_or("this device is not a family device")?;
+    let signer = setup::load_signer(creds)?
+        .ok_or("the device key is missing; connect this computer again")?;
+    let secret = creds
+        .get(secret_names::REMOVAL_SECRET)
+        .map_err(|e| e.to_string())?
+        .and_then(|b64| decode_b64(String::from_utf8_lossy(&b64).trim()));
+    let rules = FamilyRulesStore::new(
+        keys,
+        identity.device_id.clone(),
+        Box::new(FileFloor::new(paths.rules_floor())),
+    );
+    let guard = RemovalGuard::open(
+        rules,
+        Box::new(FileGuardState::new(paths.removal_guard())),
+        secret,
+        clock.monotonic(),
+    )
+    .map_err(|e| e.to_string())?;
+    let api = ApiClient::new(&identity.server_url, transport)
+        .with_credential(credential)
+        .with_signer(Arc::new(signer));
+    Ok(FamilyAgent::new(
+        config,
+        FamilyAgentDeps {
+            clock,
+            api,
+            guard,
+            cache: Box::new(FileEnvelopeCache::new(paths.rules_cache())),
+            account_type: account_type(),
+            seed: rand::random(),
+        },
+    ))
+}
+
+/// Runs the loop until `stop`, the duration, or 401 `device_revoked`. The status file is kept
+/// current; the guard is ticked by the loop (and once more on the way out).
+pub fn run(
+    agent: &mut FamilyAgent,
+    paths: &Paths,
+    stop: &AtomicBool,
+    opts: &FamilyRun,
+) -> FamilyExit {
+    let started = Instant::now();
+    let (tx, rx) = mpsc::channel();
+    let mut in_flight = false;
+    let mut last_status: Option<Instant> = None;
+    log::info!("family sync loop running");
+    let exit = loop {
+        if stop.load(Ordering::Relaxed) || opts.duration.is_some_and(|d| started.elapsed() >= d) {
+            break FamilyExit::Stopped;
+        }
+        agent.run_due();
+        if agent.is_stopped() {
+            break FamilyExit::Disconnected;
+        }
+        if !in_flight {
+            if let Some((api, revision)) = agent.sync_call() {
+                let tx = tx.clone();
+                let spawned = std::thread::Builder::new()
+                    .name("rd-agent-sync".into())
+                    .spawn(move || {
+                        let _ = tx.send(api.device_sync(revision));
+                    });
+                match spawned {
+                    Ok(_) => in_flight = true,
+                    Err(e) => log::error!("could not start the sync thread: {e}"),
+                }
+            }
+        }
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(r) => {
+                in_flight = false;
+                agent.on_sync(r);
+                if agent.is_stopped() {
+                    break FamilyExit::Disconnected;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => in_flight = false,
+        }
+        if last_status.is_none_or(|t| t.elapsed() >= opts.status_interval) {
+            write_status(agent, paths);
+            last_status = Some(Instant::now());
+        }
+    };
+    write_status(agent, paths);
+    if exit == FamilyExit::Disconnected {
+        let msg = agent.status().message.unwrap_or_default();
+        log::warn!("{msg}");
+    }
+    exit
+}
+
+fn write_status(agent: &mut FamilyAgent, paths: &Paths) {
+    let status = agent.status();
+    let Ok(bytes) = serde_json::to_vec_pretty(&status) else {
+        return;
+    };
+    if let Err(e) = write_file(&paths.family_status(), &bytes) {
+        log::warn!("could not write the family status: {e}");
+    }
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("json.tmp");
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(&tmp)?;
+    f.write_all(bytes)?;
+    drop(f);
+    std::fs::rename(tmp, path)
+}
+
+/// What the loop last reported (`family-status.json`), if it ran.
+pub fn load_status(paths: &Paths) -> Option<serde_json::Value> {
+    serde_json::from_slice(&std::fs::read(paths.family_status()).ok()?).ok()
+}
+
+/// The account the agent runs as (FR-82): an OS administrator can always remove Openkin.
+pub fn account_type() -> AccountType {
+    account_type_with(&SystemSource)
+}
+
+/// [`account_type`] from a given source.
+pub fn account_type_with(src: &dyn MachineIdSource) -> AccountType {
+    if cfg!(target_os = "windows") {
+        src.run("whoami", &["/groups"])
+            .as_deref()
+            .map_or(AccountType::Standard, parse_windows_groups)
+    } else {
+        src.run("id", &["-Gn"])
+            .as_deref()
+            .map_or(AccountType::Standard, parse_unix_groups)
+    }
+}
+
+/// `id -Gn`: a member of `admin` (macOS), `sudo` or `wheel` is an administrator.
+pub fn parse_unix_groups(output: &str) -> AccountType {
+    if output
+        .split_whitespace()
+        .any(|g| matches!(g, "admin" | "sudo" | "wheel" | "root"))
+    {
+        AccountType::Admin
+    } else {
+        AccountType::Standard
+    }
+}
+
+/// `whoami /groups`: the Administrators group (`S-1-5-32-544`), even as deny-only under UAC.
+pub fn parse_windows_groups(output: &str) -> AccountType {
+    if output.contains("S-1-5-32-544") {
+        AccountType::Admin
+    } else {
+        AccountType::Standard
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_types_from_group_lists() {
+        assert_eq!(
+            parse_unix_groups("maya staff everyone"),
+            AccountType::Standard
+        );
+        assert_eq!(
+            parse_unix_groups("ana staff admin everyone"),
+            AccountType::Admin
+        );
+        assert_eq!(parse_unix_groups("ana adm sudo users"), AccountType::Admin);
+        assert_eq!(parse_unix_groups("sudoers-ish"), AccountType::Standard);
+        assert_eq!(
+            parse_windows_groups(
+                "Everyone  Well-known group S-1-1-0\r\nBUILTIN\\Users Alias S-1-5-32-545"
+            ),
+            AccountType::Standard
+        );
+        assert_eq!(
+            parse_windows_groups(
+                "BUILTIN\\Administrators Alias S-1-5-32-544 Group used for deny only"
+            ),
+            AccountType::Admin
+        );
+    }
+}

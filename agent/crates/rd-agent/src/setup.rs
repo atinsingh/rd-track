@@ -441,15 +441,35 @@ pub fn enroll_linked_with(
             (ApiError::Http { status: 429, .. }, _) => m.setup_too_many.to_owned(),
             _ => fill(m.signin_failed, &[("error", &e.to_string())]),
         })?;
-    let keys = KeySet {
-        keys: resp.signing_keys,
+    // A family device pins the key set; a business organisation's approval (Track) sends none
+    // and keeps its single policy key, but its calls are signed all the same.
+    let valid_key = |b64: &str| decode_b64(b64).is_some_and(|b| b.len() == 32);
+    let policy_signing_key = match (resp.policy_signing_key, resp.signing_keys.first()) {
+        (Some(k), _) => k,
+        (None, Some(first)) => {
+            let current = resp
+                .signing_keys
+                .iter()
+                .find(|k| k.status == rd_agent_core::family_rules::KeyStatus::Current)
+                .unwrap_or(first);
+            rd_agent_core::policy::PinnedKey {
+                key_id: current.key_id.clone(),
+                public_key_b64: current.public_key.clone(),
+            }
+        }
+        (None, None) => rd_agent_core::policy::PinnedKey {
+            key_id: String::new(),
+            public_key_b64: String::new(),
+        },
     };
-    if keys.keys.is_empty()
-        || keys
-            .keys
-            .iter()
-            .any(|k| decode_b64(&k.public_key).is_none_or(|b| b.len() != 32))
-    {
+    let keys = (!resp.signing_keys.is_empty()).then_some(KeySet {
+        keys: resp.signing_keys,
+    });
+    let keys_ok = match &keys {
+        Some(k) => k.keys.iter().all(|k| valid_key(&k.public_key)),
+        None => valid_key(&policy_signing_key.public_key_b64),
+    };
+    if !keys_ok {
         return Err(fill(
             m.signin_failed,
             &[("error", "the server sent no valid signing keys")],
@@ -479,25 +499,15 @@ pub fn enroll_linked_with(
     // A new device: the rules floor, the cached document and the removal guard of an earlier
     // enrolment belong to another device id.
     config::forget_family_state(paths);
-    let current = keys
-        .keys
-        .iter()
-        .find(|k| k.status == rd_agent_core::family_rules::KeyStatus::Current)
-        .unwrap_or(&keys.keys[0]);
     let identity = DeviceIdentity {
         server_url: api.base_url().to_owned(),
         device_id: resp.device_id,
         user_id: resp.user_id,
         organization_id: resp.organization_id,
-        policy_signing_key: resp.policy_signing_key.unwrap_or_else(|| {
-            rd_agent_core::policy::PinnedKey {
-                key_id: current.key_id.clone(),
-                public_key_b64: current.public_key.clone(),
-            }
-        }),
+        policy_signing_key,
         revoked: false,
-        dashboard_url: None,
-        signing_keys: Some(keys),
+        dashboard_url: resp.dashboard_url,
+        signing_keys: keys,
     };
     config::save_identity(&paths.identity(), &identity)?;
     log::info!("connected as device {}", identity.device_id);
@@ -977,5 +987,24 @@ mod tests {
             classify_poll(http(403, "link_denied"), "https://x.test", Lang::En),
             Ok(SignInPoll::Denied)
         );
+    }
+    #[test]
+    fn ok157_a_business_approval_enrols_a_track_device_that_still_signs() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path().join("data"));
+        let creds = crate::credentials::FileCredentialStore::new(paths.secrets());
+        let mut track = family_enrolled();
+        let o = track.as_object_mut().unwrap();
+        o.remove("signing_keys");
+        o.remove("removal_secret");
+        let t = Canned::with(vec![Ok((201, track))]);
+        let api = ApiClient::new("https://x.test", t);
+        let id =
+            enroll_linked_with(&api, &paths, &creds, "ABCD-EFGH", None, false, Lang::En).unwrap();
+        assert!(!id.is_family());
+        assert_eq!(id.policy_signing_key.key_id, "dev-1");
+        assert_eq!(id.dashboard_url.as_deref(), Some("https://x.test/"));
+        assert!(load_signer(&creds).unwrap().is_some());
+        assert!(creds.get(secret_names::REMOVAL_SECRET).unwrap().is_none());
     }
 }

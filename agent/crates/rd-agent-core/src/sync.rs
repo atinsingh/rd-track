@@ -30,6 +30,8 @@ use crate::outbox::{lock, OutboxError, SharedOutbox};
 
 /// Reason code that makes the agent stop its local session.
 pub const OVERLAPPING_SESSION: &str = "overlapping_session";
+/// The 403 code of a route outside the device's audience (a Track route for a family device).
+pub const NOT_AVAILABLE: &str = "not_available";
 
 /// Exponential backoff with jitter.
 #[derive(Debug, Clone)]
@@ -133,6 +135,13 @@ pub enum SyncError {
     /// Backing off; no request was made.
     #[error("backing off for {0:?}")]
     BackingOff(Duration),
+    /// 403 `not_available` (OK-115b AC4): Track is not offered to this device. The refused
+    /// batch was discarded; no backoff was scheduled.
+    #[error("work tracking is not available on this device ({discarded} event(s) discarded)")]
+    TrackUnavailable {
+        /// Events deleted from the outbox.
+        discarded: usize,
+    },
     /// A request failed; backoff has been scheduled. `partial` is what succeeded first.
     #[error("sync failed: {error}")]
     Failed {
@@ -225,6 +234,9 @@ impl Syncer {
                     });
                 }
                 Err(SendError::Revoked) => return Err(SyncError::Revoked),
+                Err(SendError::TrackUnavailable(discarded)) => {
+                    return Err(SyncError::TrackUnavailable { discarded })
+                }
                 Err(SendError::License(block)) => {
                     return Err(SyncError::LicenseUnavailable {
                         block,
@@ -278,6 +290,20 @@ impl Syncer {
             Ok(resp) => apply_results(outbox, &req.events, &resp, report),
             Err(ApiError::DeviceRevoked) => Err(SendError::Revoked),
             Err(ApiError::LicenseUnavailable(b)) => Err(SendError::License(b)),
+            Err(ApiError::Http { status: 403, code }) if code.as_deref() == Some(NOT_AVAILABLE) => {
+                // Discard the batch: Track data must not wait on a device it isn't offered to.
+                let ids: Vec<Uuid> = req.events.iter().map(|e| e.event_id).collect();
+                let mut o = lock(outbox);
+                o.delete(&ids)?;
+                for ev in &req.events {
+                    o.record_rejection(
+                        &ev.event_id.to_string(),
+                        ev.body.event_type(),
+                        NOT_AVAILABLE,
+                    )?;
+                }
+                Err(SendError::TrackUnavailable(ids.len()))
+            }
             Err(ApiError::Http { status, code }) if matches!(status, 400 | 413 | 422) => {
                 if req.events.len() > 1 {
                     self.split(outbox, api, req.events, report)
@@ -319,6 +345,7 @@ impl Syncer {
 
 enum SendError {
     Revoked,
+    TrackUnavailable(usize),
     License(LicenseBlock),
     Api(ApiError),
     Outbox(OutboxError),
@@ -681,5 +708,25 @@ mod tests {
         for req in reqs {
             assert!(req.body.unwrap().len() <= 3000);
         }
+    }
+    /// OK-115b AC4: a family device's Track route answers 403 `not_available`: the batch is
+    /// discarded (nothing is retried or kept) and the caller is told to stop Track capture.
+    #[test]
+    fn ok115b_ac4_not_available_discards_the_batch_and_stops_track() {
+        let (o, t, api, clock, mut s) = setup();
+        for _ in 0..3 {
+            add(&o, bucket(), Uuid::nil());
+        }
+        t.push(
+            403,
+            json!({"error": {"code": "not_available", "message": "x"}}),
+        );
+        match s.sync(&o, &api, &clock) {
+            Err(SyncError::TrackUnavailable { discarded }) => assert_eq!(discarded, 3),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(lock(&o).depth().unwrap(), 0);
+        assert_eq!(t.requests_to("/v1/ingestion/event-batches").len(), 1);
+        assert_eq!(s.backoff().failures(), 0);
     }
 }
