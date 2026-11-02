@@ -1567,3 +1567,184 @@ That is the intended gate; adding the entries is the whole of the merge work.
 - `cargo clippy --workspace --all-targets -D warnings` and `cargo fmt --check` are clean.
 - Contracts: **181 passed (20 files)**, including 15 + 19 + 5 new. The contracts, API and web typechecks are green.
 - `./scripts/e2e-agent.sh` is green on its Track and Family phases, including usage.
+
+---
+
+# OK-123 (Batch 2, sprint 6)
+
+Answer a request: the first answer wins, the bonus, grants and expiry (FR-36, FR-33, NFR-9, NFR-11, ADR-0008; architecture §5.2, §6.4). Branch `worktree-agent-a0ce18016cca0e8ab` (from `sdlc/parent-web` at `9104282`, later merged with `f6c3ef4`). Private test database `openkin_test_s6srv`. Commits: `d9ed9d7` (tests, red), `c4ec44c` (feat).
+
+**Tests added (written first)**
+- Shared fixture `agent/crates/rd-agent-core/tests/fixtures/request-answer.v1.json`: 6 valid bodies (each with its request kind), 7 invalid ones with their path, 2 kind mismatches, a 200 response (a `RequestDTO`), and the 409 `already_answered` and 410 envelopes.
+- `packages/contracts/test/requests.test.ts` (8, shared with OK-160): the fixtures, `answerMismatch`, the decisions, the response, the list filter.
+- `apps/api/test/request-answers.test.ts` (27):
+  - AC1: approving +15 updates the row (`approved`, the minutes, the note, the parent, the time). It sets `daily_bonuses` to 15 and writes an audit row with no note or target. It bumps the revision by 1, and a listening connection hears `child_inbox` and `rules_changed`.
+    - The bonus is in the signed `family-rules.v1` (`bonus {local_date, minutes}`). Two answers add up (90), and Today counts the total.
+    - An answer at 00:05 to a request from 23:50 counts on the new local day.
+    - No email or notification is written.
+  - AC2: when Marc answers after Ana, he gets 409 `already_answered {answered_by_name:'Ana', answer:'+15 min', decision, minutes, answered_at}`, and nothing changes. The answer text is in the reader's language ("Pas maintenant").
+    - **Two parents at once:** 5 rounds of two answers in parallel. Each round gives one 200 and one 409, one bonus (the winner's) and one audit row.
+    - An approval racing a not-now: one wins, and there is no bonus if the not-now won.
+  - AC3: approving an unblock writes one `rule_grants` row (`domain`, the request, the parent).
+    - The child's and the family's documents and versions are unchanged.
+    - The grant is listed apart from the document, and is unioned into `resolved` and into that child's signed rules only. The revision is bumped.
+    - Approving the same domain twice leaves one active grant.
+  - AC4: not now changes only the status and the note. No bonus, no grant and no revision bump; `child_inbox` is heard.
+  - AC5: `requests.expire` is in `SYSTEM_JOBS`, scheduled every 60 s, with no organization.
+    - A request created at 23:50 is still open at 23:55 and at 00:19:59, and expired at 00:20; `child_inbox` is heard.
+    - Run through `handleJob` without an organization, the job expires both families' due requests and leaves a later one open.
+    - It never touches an answered request.
+  - AC6: 410 `request_expired` ("This request expired before you answered."), both after the job and before it (past `expires_at`).
+  - AC7: a held `GET /v1/device/sync` returns `{inbox: true}` as soon as the answer commits.
+  - Validation: every invalid fixture body gets 400 at its path, and a kind mismatch 400 at `minutes`. Every valid body gets 200. An unknown id or a non-uuid gets 404.
+  - The parents' list:
+    - newest first;
+    - the filters `open`, `answered`, `expired` and `child`; `talking` is refused (400);
+    - an open request past its expiry reads `expired`;
+    - another family's child id lists nothing;
+    - a teen's request is listed as asked.
+  - Two-family isolation: Bea gets 404 answering Alpha's request and sees only Beta's; Ana gets 404 on Beta's. Beta's revision, bonuses and grants are unchanged.
+  - Logs: the production logger never holds the child's note, the target or the parent's note (on a 400, 200, 409 and the list).
+
+**Red → green**
+- Red: contracts 8/8 failed (no exports), and the API 27/27 (no table, no route).
+- The file went green 27/27 on its first run. The full suite then showed 6 failures in other files, each updated deliberately:
+  - `isolation.test.ts` (3) and the Batch 1 exit test (1) enumerate every user route that takes an id. They now seed another family's request for `requests/:id` with a valid answer body, and `snapshotB` includes requests and bonuses.
+  - `device-requests.test.ts` (2) wrote `status = 'not_now'` directly; 064's CHECK needs `answered_at` with it, so the fixture now sets both.
+- Route-audience snapshot, reviewed: `GET /v1/family/requests` and `POST /v1/family/requests/:id/answer` are family allowed, business `not_family`.
+
+**Decisions**
+- **Contract** `packages/contracts/src/requests.ts` (new, exported from `index.ts`):
+  - `REQUEST_DECISIONS` (`approve`, `not_now`);
+  - `requestAnswer` (strict: `decision`, `minutes` 15|30|60, `note` as `requestNote`; minutes with not now are refused) and `answerMismatch(kind, body)`;
+  - `requestAnswerDTO`, `requestDTO`, `requestList`;
+  - `REQUEST_LIST_FILTERS`, `familyRequestsQuery`;
+  - `alreadyAnsweredDetails`, plus the matching types.
+  - Response schemas are `z.object` (clients ignore unknown fields); an absent optional field is left out, never null.
+- **Routes:**
+  - `POST /v1/family/requests/:id/answer` returns 200 with a `RequestDTO`.
+  - `GET /v1/family/requests?status=&child=` returns `{items: RequestDTO[]}`: newest first, the last 90 days, at most 200. This is the shape OK-124 and OK-139 use.
+- **First answer wins:** one `UPDATE … WHERE status IN ('open','talking') AND expires_at > now RETURNING`. Under READ COMMITTED, a concurrent update waits for the first commit, re-checks its condition and changes nothing. The loser then reads the committed answer for its 409, or gets the 410.
+- **Bonus:** `daily_bonuses` per child and local date, taken at the answer (not at the request), summed and capped at 1440. The parent's minutes win over the minutes asked (FR-36: +15, +30 or +60).
+- **Signed delivery:**
+  - An approval (a bonus or a grant) bumps the revision with a new reason, `request`. The signed document then changes revision, and `rules_changed` wakes the held sync.
+  - Every answer also notifies `child_inbox`.
+  - Not now changes no signed content, so it bumps nothing (architecture §5.5).
+- **Migrations 064 and 065:**
+  - `time_requests` gains `answer_minutes`, `answer_note`, `answered_by` (SET NULL) and `answered_at`.
+  - Its CHECKs say that `answered_at` is set exactly when the request is answered, and that minutes go only with an approved more-time request. They are added NOT VALID and validated in 065, with no transaction.
+  - `daily_bonuses` is a family table: FORCE RLS and a composite FK with cascade.
+- **Expiry job:** `runRequestExpiry` in `modules/requests`, registered as `requests.expire` (the system-scope registry, `JobKind`, `runJob`, every 60 s). It selects the families in the system scope, then expires each family's requests in its own scope and transaction, by the database clock.
+- **i18n (EN and FR):** `error.already_answered`, `error.request_expired`, `request.answer.minutes|not_now|allowed`.
+- **Teen tier:** the parents' list and the device read show a request as asked, for every tier (PRD §5.9 "The child's own requests"), so `shapeRequest` takes no tier. Today is a summary surface and drops a teen's note and target (see the OK-121 follow-up below).
+- **FR-39:** an answer writes no notification and no email. The audit row holds only the decision, the kind and the minutes.
+
+**Deviations, and work for later stories**
+- "Talk about it" (`talk`) is not a decision yet (FR-35b, E2), but the `talking` status is honoured everywhere.
+- Approving a `rule_change` or a `removal` answers 422 `answer_not_supported`; neither can be created yet. OK-163b makes Allow the removal approval, with step-up.
+- An approved unblock-app request already writes an `app` grant, though no `unblock_app` request can be created yet.
+- The other parent gets no notice when one parent answers; the 409 tells them if they try.
+- The 30-day bonus retention and the 90-day request retention belong to the family retention job (OK-148).
+
+# OK-160 (Batch 2, sprint 6)
+
+The device's read of its own requests (FR-34, FR-36, FR-45, NFR-11; architecture §5.3). Commits: `18f22d5` (tests, red), `bb9b220` (feat).
+
+**Tests added (written first)**
+- Shared fixture `agent/crates/rd-agent-core/tests/fixtures/device-request-list.v1.json`: 4 valid 200 bodies (empty; open; approved, not now and expired; an unknown field) and 5 invalid ones with their path.
+- `apps/api/test/device-request-reads.test.ts` (14):
+  - AC1:
+    - the list holds open requests and those answered or expired during the child's local today, newest first; not yesterday's, and not Sam's;
+    - an answer at 00:05 to a request from 23:50 is today's, and gone the next day;
+    - an open request past its expiry reads `expired`;
+    - each item deep-equals the parents' list item (FR-45);
+    - a teen's device reads its note and target as asked;
+    - the fixture and the answered example have the same keys.
+  - AC2: `GET /v1/device/requests/:id` reads the device's own child's request, and answers 404 for Sam's, for Bo's, for an unknown id and for a non-uuid.
+  - AC3: no consent gets 403 `consent_required`; a revoked credential gets 401 `device_revoked`.
+  - AC4: the response has a strong ETag. `If-None-Match` with it gets 304 and an empty body; another tag gets 200; after an answer, 200 with a new tag. An empty list has one too.
+  - OK-123 AC7: `answer_to_device_seconds` is observed once, at the first read after the answer (7 s), and not for an open request.
+  - Two-family isolation, and no note or target in the logs.
+
+**Red → green**
+- Red: 13 of 14 failed (no route). The one that passed was "not observed for an open request", which held trivially while the read was a 404.
+- Green once the routes existed, with no change to the tests.
+- Route-audience snapshot, reviewed: both device routes are family allowed, business `not_family`.
+
+**Decisions**
+- `deviceRequests` and `deviceRequest` (in `modules/requests`) read through `REQUEST_SELECT` and `visibility.shapeRequest`, the parents' builder. The child comes from the credential.
+- "Today" is in the child's profile timezone. "Expired during today" is decided by `expires_at`, so a request expiring at exactly local midnight counts on the new day.
+- The ETag is the first 27 characters of the base64url SHA-256 of the JSON body, in quotes, with `cache-control: private, no-cache`.
+- Migration 066 adds `time_requests.answer_delivered_at`. One conditional UPDATE sets it, so the metric is observed once across reads and API tasks.
+- **Rust (after the OK-118 merge):** `rd-agent-core/src/api.rs` gains `RequestItem`, `DeviceRequestList` (with `Validate`), `RequestKind`, `RequestStatus`, `RequestDecision` and `RequestAnswerInfo`, for OK-125.
+
+**Deviations**
+- The limit of 30 reads a minute per credential and the `data_access_log` pattern are OK-139 AC3; not built here.
+- The list fixture no longer has a "null for an absent field" invalid case. The Rust reader is lenient and treats null as absent, and the server never sends null.
+
+# OK-161 (Batch 2, sprint 6)
+
+Keep-list records are never cascade-deleted (RC-7; FR-14, FR-78, FR-79, NFR-3, NFR-17, ADR-0013; architecture §3.3, §4.3). Commits: `e069a8b` (tests, red), `43a3edf` (feat).
+
+**What Batch 1 had already built (checked first)**
+- `KEEP_LIST` held `consent_records` and `device_attestations`.
+- The lint refused an FK to `child_profiles` or `devices`, and any cascade, on a keep-list table.
+- Both tables had no FK, FORCE RLS and no DELETE grant for the API.
+- `device_attestations` had its own trigger raising `cross_org_reference`; `consent_records`' `family_assert_same_org` raised `same_org_required` instead.
+
+**Tests added (written first)** `apps/api/test/keep-list.test.ts` (11, plus 1 todo):
+- AC1:
+  - the four names; each table exists; the migrated schema passes;
+  - a probe with a RESTRICT FK to `child_profiles`, a SET NULL FK to `devices` and a cascading FK to `users` gets exactly the three keep-list messages;
+  - a missing NOT NULL, FORCE RLS or policy each fails, and so does a missing keep-list table;
+  - `rd_app` and `rd_platform` have no DELETE grant on any of the four.
+- AC2: another family's child, another family's device, a device of another child in the same family, another family's parent, or a child id that is a parent's: each gets `cross_org_reference` and 0 rows, both as `rd_app` in family A's scope and as `rd_system`. The family's own ids are accepted.
+- AC3: deleting Maya's devices and profile as `rd_system` leaves her device attestations and acknowledgements, and the family's consent records and guardian attestations (counts unchanged).
+- AC4: the lint refuses a keep-list column named like a name, a birth date, a device name or free text, and a text column without a CHECK. The four tables pass.
+- AC5: `it.todo` (OK-148).
+
+**Red → green**
+- Red: 8 of 11 failed. The 3 that passed test what Batch 1 built: the FK and cascade rule, no DELETE grant, and the column check on the two tables that existed.
+- Green after the migration and the lint changes. One older assertion was updated deliberately: `migration-lint.test.ts` expected the two-table `KEEP_LIST`.
+
+**Decisions**
+- `KEEP_LIST` is `consent_records`, `guardian_attestations`, `device_attestations` and `child_acknowledgements`. The lint now also checks, on keep-list tables:
+  - the tenant policy;
+  - that each keep-list table exists;
+  - column names (`name|birth|note|comment|message|content|title|email|url|domain|target|description|body|label`);
+  - that every text or JSON column has a CHECK.
+- **Migration 067:**
+  - `family_assert_same_org()` is now one generic trigger that reads the row as jsonb. The parent (`parent_id`, or `user_id` on a guardian attestation), the child and the device (which must be that child's) must belong to the row's organization, or it raises `cross_org_reference`. It runs as the invoker, so in a family's scope another family's id fails closed.
+  - `guardian_attestations` (contexts `signup|add_child|invite|consent`) and `child_acknowledgements` (kinds `downgrade|teen_switch|notice`) are created now, with their triggers and no DELETE grant for the API. Their writers are E3 and OK-142b.
+  - `consent_records.notice_version` and `form_object_key` get CHECKs, added NOT VALID and validated in 068.
+- `device_attestations` keeps its own trigger: it also checks the parent, and raises the same error.
+
+**Deviations**
+- AC5, retention at account closure + 3 years, is OK-148's job (a `todo`). A note for OK-148: the keep-list has no FK to `organizations` either, so a purged organization's keep-list rows remain, and the closure date must be stored somewhere for the + 3 years.
+- The table registry test of architecture §3.3 ("a table with `child_id` is in the erasure list or the keep-list") is OK-144a.
+
+# OK-121 follow-up (server, sprint 6, at the lead's request)
+
+The Today screen found two gaps on the server. Commits: `a07f467` (tests, red), `d35ebcd` (feat), `5b329c6` (type fix after the merge).
+- **Open requests:** for an under-13, each `open_requests` item now carries `minutes` (more time), `note` and `target` (unblock site). A **teen's** item keeps only `id`, `kind`, `created_at` and `minutes`: Today is a summary surface, and a note or a target could name an app or a site.
+  - They are built by `visibility.shapeOpenRequest(row, tier)`.
+  - The contract types are `OpenRequestDetailDTO` and `OpenRequestCategoryDTO`. A type-level test checks that a teen card's items have no `note` or `target`.
+  - The optional fields accept `null` in the type, to match the web's own model; the server leaves an absent field out.
+- **Age:** each card has `age`, in whole years from the birth month and year (`ageOn`). It is optional in the type, so the change is additive for clients and their fixtures.
+- **Query count:** still within OK-120's limit. The fields come from the head query, and the count test now has open requests in both families.
+- **Red → green:** 4 runtime tests and `tsc` failed (no `shapeOpenRequest`), then passed. OK-122's Today test was updated deliberately for the new item shape.
+
+# Merge with OK-118 (the contract gate)
+
+- `git merge sdlc/parent-web` (`f6c3ef4`) is merge commit `1d289d2`, with no conflicts.
+- Commit `b15f172`:
+  - registers both new fixtures in `contracts.json`;
+  - adds `request-answer.v1`, `request-answer.v1.response` and `device-request-list.v1` to `FAMILY_WIRE_CONTRACTS`, with their JSON Schema snapshots;
+  - checks both fixtures in `contract_fixtures.rs`. The parent's answer, which the agent never sends, uses a test-only `RequestAnswerBody`.
+
+**Sprint 6 server counts**
+- API: **700 passed + 2 todo (69 files)**, up from 644 + 1 (66 files). The migration lint and the Batch 1 exit test run in this suite and are green.
+- Contracts: **197 (21 files)** after the merge, 8 of them new here.
+- Web unit tests: **328**.
+- Rust `rd-agent-core`: **279** unit tests plus 6 in `contract_fixtures`; clippy `-D warnings` and `cargo fmt --check` are clean.
+- `pnpm -r typecheck` is green. The contracts package needed a fresh `pnpm install` after the merge, for its new `@types/node`.
