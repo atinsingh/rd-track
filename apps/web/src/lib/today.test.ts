@@ -35,8 +35,8 @@ const base = {
   color: 'amber',
   routine: null,
   paused_until: null,
-  open_requests: [],
-} as const;
+  open_requests: [] as ChildCardDTO['open_requests'],
+};
 
 const maya: ChildCardDTO = {
   ...base,

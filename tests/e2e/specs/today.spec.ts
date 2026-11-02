@@ -88,12 +88,16 @@ async function tabTo(page: Page, target: Locator, max = 60) {
  */
 async function withRequest(page: Page, extra: Partial<Card['open_requests'][number]> = {}) {
   await page.route('**/v1/family/today', async (route) => {
-    const res = await route.fetch();
-    const body = (await res.json()) as Today;
-    for (const c of body.children)
-      if (c.display_name === 'Maya')
-        c.open_requests = [{ id: '11111111-1111-4111-8111-111111111111', kind: 'more_time', created_at: new Date().toISOString(), minutes: 15, note: 'Finishing my Minecraft build with Zoe', ...extra }];
-    await route.fulfill({ response: res, json: body });
+    try {
+      const res = await route.fetch();
+      const body = (await res.json()) as Today;
+      for (const c of body.children)
+        if (c.display_name === 'Maya')
+          c.open_requests = [{ id: '11111111-1111-4111-8111-111111111111', kind: 'more_time', created_at: new Date().toISOString(), minutes: 15, note: 'Finishing my Minecraft build with Zoe', ...extra }];
+      await route.fulfill({ response: res, json: body });
+    } catch {
+      // The test ended (or navigated away) while this answer was in flight.
+    }
   });
 }
 
@@ -228,6 +232,7 @@ test.describe('The request banner (OK-121 AC4, AC8; NFR-21)', () => {
     expect(await answer.evaluate((a) => getComputedStyle(a).outlineStyle)).not.toBe('none');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/family\/requests\?request=/);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Maya asks for 15 more minutes' })).toHaveAttribute('aria-current', 'true');
   });
 
   test('screenshot for the board checklist (NFR-22, shared DoD 6)', async ({ page }, info) => {
@@ -249,8 +254,8 @@ test.describe('Today stays current and fails gently (OK-121 AC6, AC7)', () => {
       calls += 1;
       const res = await route.fetch();
       const body = (await res.json()) as Today;
-      const maya = body.children.find((c) => c.display_name === 'Maya')!;
-      maya.time_left = 7;
+      // A day with 7 minutes left, whatever the seed's clock says now.
+      Object.assign(body.children.find((c) => c.display_name === 'Maya')!, { time_left: 7, state: 'normal', routine: null, paused_until: null });
       await route.fulfill({ response: res, json: body });
     });
     const loads = await page.evaluate(() => performance.getEntriesByType('navigation').length);

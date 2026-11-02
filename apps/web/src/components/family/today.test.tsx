@@ -13,7 +13,7 @@ const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const text = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
 const TZ = 'America/Toronto';
 
-const common = { date: '2026-10-31', routine: null, paused_until: null, open_requests: [] } as const;
+const common = { date: '2026-10-31', routine: null, paused_until: null, open_requests: [] as ChildCardDTO['open_requests'] };
 const maya: ChildCardDTO = {
   ...common,
   tier: 'detail',
@@ -77,7 +77,8 @@ describe('the header (AC1)', () => {
   const out = html(<TodayView today={TODAY} ages={AGES} timezone={TZ} />);
   it('reads the date and the family name, the family name as the page title', () => {
     expect(out).toMatch(/<h1[^>]*>The Morenos<\/h1>/);
-    expect(text(out)).toMatch(/Saturday, (Oct 31|31 Oct)/);
+    // en-GB in unit tests ("Saturday 31 Oct"); en-US "Saturday, Oct 31" is in lib/today.test.ts.
+    expect(text(out)).toMatch(/Saturday,? (Oct 31|31 Oct)/);
   });
 });
 

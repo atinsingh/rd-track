@@ -40,6 +40,8 @@ export const ROUTES: RouteEntry[] = [
   // A parent (doc 08; OK-149's tabs Today · Rules · Places · Family)
   { route: '/', audience: 'parent' },
   { route: '/family', audience: 'parent', teen: ['/family'] },
+  // Today's Answer opens it (OK-121); OK-124 builds the screen that answers.
+  { route: '/family/requests', audience: 'parent' },
   { route: '/family/rules', audience: 'parent', teen: ['/family/rules?child={sam}'] },
   { route: '/family/places', audience: 'parent' },
   { route: '/family/members', audience: 'parent', teen: ['/family/members'] },

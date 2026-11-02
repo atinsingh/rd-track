@@ -1,93 +1,32 @@
 'use client';
 
-import Link from 'next/link';
-import type { ChildDTO } from '@openkin/contracts';
-import { AgeLine, BudgetMeter, ColorDot, NowLines } from '@/components/family/ChildBits';
-import s from '@/components/family/family.module.css';
-import { ButtonLink } from '@/components/ui/Button';
-import { Resource } from '@/components/ui/DataState';
-import { Card, PageHeader } from '@/components/ui/Layout';
+import { useEffect, useMemo } from 'react';
+import { TodayError, TodayView } from '@/components/family/TodayView';
+import { Loading } from '@/components/ui/DataState';
 import { rd } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
-import { formatDayLabel, todayInTz } from '@/lib/time';
+import { useOnline } from '@/lib/offline';
+import { onBecameVisible } from '@/lib/today';
 import { useApi } from '@/lib/useApi';
 
-/** One child today: screen time against the day's budget, what's in force now, devices. */
-function ChildCard({ child }: { child: ChildDTO }) {
-  const t = useT();
-  const { timezone } = useMe();
-  const today = useApi(`family:today:${child.id}`, (signal) => rd.family.today(child.id, signal));
-  return (
-    <Card className={s.childCard} label={child.display_name}>
-      <div className={s.childHead}>
-        <ColorDot color={child.color} size={14} />
-        <h2 className={s.childName}>
-          <Link href={`/family/children/${child.id}`}>{child.display_name}</Link>
-        </h2>
-        <AgeLine child={child} />
-      </div>
-      <Resource {...today} label={t('fam.today.loading', { name: child.display_name })}>
-        {(d) => (
-          <>
-            <BudgetMeter today={d} />
-            <NowLines today={d} tz={timezone} />
-          </>
-        )}
-      </Resource>
-      <div className={s.cardLinks}>
-        <Link href={`/family/children/${child.id}`} className="small">
-          {t('fam.today.open', { name: child.display_name })}
-        </Link>
-      </div>
-    </Card>
-  );
-}
-
-/** The family's day: one card per child. */
+/**
+ * Today (OK-121; FR-31; board ParentToday.dc.html): every child's day from one call,
+ * `GET /v1/family/today` (OK-120). It loads on open and once each time the page comes back into
+ * view (AC6). Offline, the shell shows the cached Today with the same view (OK-149).
+ */
 export default function FamilyToday() {
   const t = useT();
-  const { me, timezone } = useMe();
+  const { timezone } = useMe();
+  const online = useOnline();
+  const today = useApi('family:today', (signal) => rd.family.todayAll(signal));
+  // The age is on the children list, not on Today; the cards show without it until it comes.
   const children = useApi('family:children', (signal) => rd.family.children(signal));
-  return (
-    <>
-      <PageHeader
-        eyebrow={t('fam.today.eyebrow', { date: formatDayLabel(todayInTz(timezone)) })}
-        title={me.organization.name}
-        description={t('fam.today.description')}
-        actions={
-          children.data && children.data.length > 0 ? (
-            <ButtonLink href="/family/children/new" variant="primary">
-              {t('fam.today.addChild')}
-            </ButtonLink>
-          ) : null
-        }
-      />
-      <Resource {...children} label={t('fam.today.loadingFamily')}>
-        {(list) =>
-          list.length === 0 ? (
-            <Card className={s.empty}>
-              <h2>{t('fam.today.emptyTitle')}</h2>
-              <p className="secondary">{t('fam.today.emptyBody')}</p>
-              <div className={s.formButtons}>
-                <ButtonLink href="/family/children/new" variant="primary">
-                  {t('fam.today.addChild')}
-                </ButtonLink>
-                <Link href="/family/rules" className="small">
-                  {t('fam.today.seeRules')}
-                </Link>
-              </div>
-            </Card>
-          ) : (
-            <div className={s.childGrid}>
-              {list.map((c) => (
-                <ChildCard key={c.id} child={c} />
-              ))}
-            </div>
-          )
-        }
-      </Resource>
-      <p className={s.promise}>{t('fam.today.promise')}</p>
-    </>
-  );
+  const ages = useMemo(() => Object.fromEntries((children.data ?? []).map((c) => [c.id, c.age])), [children.data]);
+  const { reload } = today;
+  useEffect(() => onBecameVisible(document, reload), [reload]);
+
+  if (today.data) return <TodayView today={today.data} ages={ages} timezone={timezone} offline={!online} />;
+  if (today.error) return <TodayError onRetry={reload} />;
+  return <Loading label={t('fam.today.loadingFamily')} />;
 }

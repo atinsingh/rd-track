@@ -2,39 +2,19 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import type { ChildCardDTO, TodayDTO } from '@openkin/contracts';
+import type { TodayDTO } from '@openkin/contracts';
+import { TodayView } from '@/components/family/TodayView';
 import { TabBar } from '@/components/hig/TabBar';
-import { BudgetMeter, ColorDot, NowLines } from '@/components/family/ChildBits';
-import f from '@/components/family/family.module.css';
-import { Badge, Card, PageHeader } from '@/components/ui/Layout';
 import { useT } from '@/lib/i18n';
 import { familyTabs } from '@/lib/nav';
-import { asChildToday } from '@/lib/offline';
-import { formatDayLabel } from '@/lib/time';
 import { OfflineNotice } from './OfflineNotice';
 import s from './shell.module.css';
 
-/** One child's card, read-only, from the cached Today. A teen's card shows no app (FR-5). */
-function OfflineCard({ card, timezone }: { card: ChildCardDTO; timezone: string }) {
-  const t = useT();
-  const today = asChildToday(card);
-  return (
-    <Card className={f.childCard} label={card.display_name}>
-      <div className={f.childHead}>
-        <ColorDot color={card.color} size={14} />
-        <h2 className={f.childName}>{card.display_name}</h2>
-        {card.tier === 'category' ? <Badge>{t('fam.child.teen')}</Badge> : null}
-      </div>
-      <BudgetMeter today={today} />
-      <NowLines today={today} tz={timezone} />
-    </Card>
-  );
-}
-
 /**
  * Today offline (OK-149 AC4): the app shell without the session (no /v1/me), the offline
- * notice, and the cached Today. Nothing on it writes; the tabs stay, and the worker brings any
- * other family page back here until the network returns.
+ * notice, and the cached Today, drawn by the same view as online (OK-121) with nothing that
+ * writes (Answer is disabled). The tabs stay, and the worker brings any other family page back
+ * here until the network returns. A teen's card shows no app (FR-5): the cached DTO has none.
  */
 export function OfflineToday({ today, savedAt, timezone }: { today: TodayDTO; savedAt: string; timezone: string }) {
   const t = useT();
@@ -72,13 +52,7 @@ export function OfflineToday({ today, savedAt, timezone }: { today: TodayDTO; sa
       </nav>
       <main id="main" className={s.main} tabIndex={-1}>
         <OfflineNotice savedAt={savedAt} timezone={timezone} />
-        <PageHeader eyebrow={t('fam.today.eyebrow', { date: formatDayLabel(today.date) })} title={today.family_name} />
-        <div className={f.childGrid}>
-          {today.children.map((c) => (
-            <OfflineCard key={c.child_id} card={c} timezone={timezone} />
-          ))}
-        </div>
-        <p className={f.promise}>{t('fam.today.promise')}</p>
+        <TodayView today={today} timezone={timezone} offline />
       </main>
     </div>
   );
