@@ -895,3 +895,109 @@ Fixes for the five "fix now" items of `04-code-counsel-v1.2.md` (CC-1 – CC-5),
 - Rust: new `src/removal_guard.rs`, `tests/removal_scenarios.rs`, `tests/fixtures/removal-scenarios.v1.json`; changed `src/{removal,family_rules,lib}.rs`, `tests/{removal_vectors,family_rules_fixture}.rs`, `tests/fixtures/removal-code.v1.json`.
 - Config: `infra/terraform/modules/app-stack/main.tf`, `.github/workflows/ci.yml`, `tests/e2e/global-setup.ts`; e2e `tests/e2e/specs/removal-protection.spec.ts`.
 - Docs: `02-architecture.md` §16.1 v1.2.5 and the code scheme, ADR-0016 (implementation decisions, the code bullet), `03-stories.md` (v1.2.5), `04-code-counsel-v1.2.md` (Resolution), `05-functional-tests.md` §1.0 and §4.1, `06-uat-scripts.md` (UAT-31, UAT-35, §4.2).
+
+---
+
+# OK-155 (Batch 2, sprint 4)
+
+Write path for public (unauthenticated) routes (NFR-6, FR-18, FR-38, FR-79; ADR-0014 amendment; recheck RC-1). Branch `worktree-agent-a8d947e8257142ae1` (from `sdlc/parent-web`; `7e34339`, the removal-protection fix pass, merged in first as a fast-forward). Private test database `openkin_test_s4srv`.
+
+**Tests added (written first)** — `apps/api/test/public-writes.test.ts`
+- AC2: one test per public writer, titled `public-write: <METHOD path>`, that runs the write with family A's valid secret and asserts family B's rows are **byte-for-byte unchanged** (an md5 digest of every row of every table with `organization_id`, plus its `organizations` row): enroll, `/v1/x/u/:nonce`, link token, Stripe webhook, signup verify, login, password reset (request and confirm), email-change confirm, invite accept, and the legacy MDM enrolment request.
+- AC3: enroll with an unknown, a used and an expired code → 410 `link_expired`; `/v1/x/u` with an unknown nonce or a revoked device's → 404; both write nothing in either family.
+- AC4: a test route that inserts a `devices` row without entering a verified scope → 500 `internal_error`, no name, id or "row-level security" in the body, 0 rows.
+- AC5: the registry `PUBLIC_ROUTES` equals the registered public routes; a `tenant` writer names only allow-listed verifiers and has a `public-write:` test; a `legacy` writer names a registered system-scope reason.
+
+**Red → green.** Red: 5 of 17 failed: `/v1/x/u` (no route), enroll 401 instead of 410, the two registry tests (empty registry, no `rd_signup_create_org`), and the invite test, which was a test bug (`status 'invited'` doesn't exist) and was fixed. AC4 passed from the start: FORCE RLS was already fail-closed; the test now proves it. Green 17/17. One existing assertion changed with the AC: `removal-protection.test.ts` expected 401 for a reused code; now 410.
+
+**Decisions**
+- **Migration 055:** `rd_signup_create_org(token_hash, now)` is the named definer **write** function: it consumes the signup request and returns a new organization id; `completeSignup` creates the organization with that id (`createOrganization` takes `opts.id`). It is on the allow-list, owned by `rd_system`, with `search_path` pinned. `signup_requests` stays a pre-auth table (lint legacy entry unchanged).
+- **`family_alerts`** is created minimal (architecture §4.3 columns; FORCE RLS; composite FKs; `UNIQUE (organization_id, dedupe_key)`) for its first kind, `extension_off`, written by the new `POST /v1/x/u/:nonce` (`devices/uninstall.ts`): `rd_uninstall_nonce` names the device and organization; then `enterScope`; `tier_at_write` from `tierAt`; `data` `{}` (never the browser); one row per device per local day; `NOTIFY child_inbox`. Response `{ok, message_key: 'extension.uninstalled'}` (EN/FR). The alerts module, reads and parent notification are OK-133.
+- **`src/db/public-routes.ts`:** every public route is `none`, `pre_auth` (`/v1/signup`, `/v1/devices/link-requests`), `tenant` (with its verifiers) or `legacy` (`/v1/devices/enrollment-requests` on `legacy.deployment_key`, OK-404). Login and password-reset request use `rd_login_lookup` as their verifier; the reset request has no secret (the address names one account and only that account's token row is written). This is recorded in the registry and was reviewed.
+- Enrolment refusals are 410 `link_expired` (was 401).
+- ADR-0014 gains the "Public writes" section; architecture §5.1 already stated the rule.
+
+---
+
+# OK-109a (Batch 2, sprint 4)
+
+Device link API with the attestation and a 5-minute code (FR-18, FR-78, FR-79, NFR-9; architecture §5.2, §5.3, §6.2; ADR-0014, ADR-0004).
+
+**Tests added (written first)** — `apps/api/test/device-link-attestation.test.ts` (16)
+- AC1 stored secret hash, fingerprint **HMAC** (not the raw value), network prefix `127.0.0.0/24`, 5-minute TTL, `approve_url` with `request` and the signed nonce `n`; a malformed fingerprint → 400.
+- AC2 the view with the nonce returns `user_code, device_name, os, children[{id, display_name}], network_matches, statement_version`; another network → `network_matches: false`; a missing or wrong nonce (view, approve, deny), or another family once approved → 404.
+- AC3 `device_attestations` (org, child, parent, request, version, time); audit `device.link_approved`; the other parent's `notifications` row has `account_security`, `ref_type 'device_link_request'` and no child name, family name or device name (asserted on the row).
+- AC4 no attestation, `confirmed: false` or an old `statement_version` → 422 `attestation_required`, nothing stored, the request still pending.
+- AC5 no verified consent → 403 `consent_required` with `details.message_key`.
+- AC6 frozen clock: 4 min 59 s accepted; 5 min 01 s → 410 for approve and token, with no binding and no attestation; approved in time but collected late → 410, no code.
+- AC7 the code is handed out once; the second call is 410. AC8 deny → token 403 `link_denied`.
+- The table has FORCE RLS: a family scope sees no pending rows.
+
+**Red → green.** Red: 15 of 16 failed (the strict schema refused `install_fingerprint`; no view fields, nonce, attestation or TTL); the network-mismatch case "passed" only because its request failed. Test bugs fixed on the way: the route's rate limit (10 per minute per address), so each `open()` uses its own address in the same /24; `audit_logs.actor_id`, not `actor_user_id`; `enrollment_codes.created_at` is the database's `now()`, so the late-collection check uses `link_request_id`. Green 16/16.
+
+Then 11 failures in older tests that encoded the old contract, each updated deliberately: `approve` now needs the nonce (and, for a family, the attestation): `approveBody(deps, requestId, childId?)` in the fixtures, used by `consent`, `family`, `isolation`, `audiences`, `integration/batch1-exit`, `removal-protection` and `removal-counsel-v12`. The isolation sweeps send family B's real nonce, so the 404 comes from ownership, not validation. In the Track `device-links.test.ts`: 5 minutes, nonce everywhere, deny → 403. The snapshots `engine.test.ts` (`device_link_requests` left the no-RLS list) and `migration-lint.test.ts` (KEEP_LIST) were updated deliberately.
+
+**Decisions**
+- **Migration 056:** `device_link_requests` gains `install_fingerprint_hmac`, `network_prefix` and `denied_at`, and **ENABLE + FORCE RLS** with `tenant_isolation`. A pending request has no organization, so the only access is three allow-listed definer functions: `rd_link_request` (read, recreated with the new columns), `rd_link_request_create` (the pre-auth insert, plus the one-day purge) and `rd_link_request_set` (the status change: from an expected status only; approval binds the approver's organization and requires the approver and the target to be active members of it; never touches a request bound to another organization). The lint legacy entry shrinks to `org_not_null`. `enrollment_codes.link_request_id` (nullable) lets enrolment carry the fingerprint and attestation.
+- **`device_attestations`** is a keep-list table (OK-161, RC-7): no FK, a same-org trigger `device_attestation_same_org` (parent is an admin, child is a child, device belongs to the child), `REVOKE DELETE` from `rd_app`/`rd_platform`. `KEEP_LIST` gains it.
+- **Pepper:** `DEVICE_PEPPER` (32+ bytes, base64; required in production; Terraform operator secret and `.env.example`). The fingerprint HMAC is `HMAC(pepper, "openkin-fingerprint-v1:" + fp)`. The nonce is `HMAC(pepper, "openkin-link-nonce-v1:" + id)`, base64url, compared in constant time, so no nonce is stored.
+- **Network prefix:** IPv4 /24, IPv6 /48; compared, never shown.
+- **Times:** expiry, approval, attestation and use come from `dbNow` (CC-1's database clock), as the lead asked for new timestamped values.
+- **Statement version:** `DEVICE_ATTESTATION_STATEMENT_VERSION = 'device-attestation-v1'` in contracts; anything else is 422.
+- **Web:** `/connect` passes `n` through `rd.my.linkRequest/approveLink/denyLink`. **Deviation:** it has no attestation UI yet (OK-109b), so a family approval from today's page answers 422 `attestation_required` until OK-109b ships. No E2E spec drives `/connect`.
+- **Deviation:** the consent refusal keeps the established key `error.consent_required` (the story text says `consent.required`).
+
+---
+
+# OK-110a (Batch 2, sprint 4)
+
+One device, one child: same family, fold, and the fingerprint is never returned (FR-18, FR-78, RK-15; ADR-0013).
+
+**Tests added (written first)** — `apps/api/test/one-device-one-child.test.ts` (5)
+- AC1 a computer active for Maya, approved for Leo → 409 `device_bound`, message in EN and, with `accept-language: fr-CA`, in FR, `details.message_key` `error.device_bound`; no attestation stored. Another computer for Leo is fine.
+- AC2 a reinstall for Maya (same fingerprint): the old row gets `replaced_by` = the new device and is revoked; with 30 min on the old row and 20 on the new, Today counts **30**, not 50; the day builder (`shapeDay`; its route comes later) folds the same way.
+- AC3 a sweep of every GET route of the family and shared audiences (user and device auth, more than 10 answering 200; signed payloads decoded): no response holds the raw fingerprint, its HMAC or the word "fingerprint". A contract scan finds `fingerprint` only in the `install_fingerprint` input of `linkRequestCreate`.
+
+**Red → green.** Red 3 of 5 (the 409, the fold and the sweep: no HMAC was stored on the device); the two "nothing to forbid yet" cases passed. Test bugs fixed: the activity and day routes don't exist yet, so the test calls the builder; the test's own device name contained "Fingerprint". Green 5/5. `visibility.test.ts` (OK-105a AC3) now lists `devices` among the tables the category builders read, deliberately: the fold reads only its id and fingerprint HMAC; still no app, site, video or title table.
+
+**Decisions**
+- **Migrations 057/058:** `devices.install_fingerprint_hmac` and `devices.replaced_by` (composite self-FK, `ON DELETE SET NULL (replaced_by)`). The CHECK and FK are added `NOT VALID`; 058 (`-- migrate: no-transaction`) validates them and builds `devices_fingerprint` `CONCURRENTLY` (the Locks rule for the Track `devices` table).
+- **Fold:** `FOLDED_SCREEN_TIME` groups `screen_time_days` per child, date and `coalesce(fingerprint HMAC, device id)` with `max()`, then sums. It is used by `totalMinutes` (day, activity, export) and `shapeTodayCards` (Today).
+- **Reinstall:** the old row is revoked (no signed `ended`: the old install is gone). **Deviation** to review with OK-110b, which owns cross-family re-enrolment, tombstones and the `ended` path.
+- Not handled here (OK-110b): a fingerprint active in **another** family.
+
+---
+
+# OK-111 (Batch 2, sprint 4)
+
+Enrolment with a device key and a pinned signing-key set (FR-18, FR-29, NFR-7; ADR-0008; architecture §5.1, §5.3). Closes the recorded deviation CR2-14 (`x-ok-sig`), server side.
+
+**Tests added (written first)** — `apps/api/test/device-enrolment.test.ts` (21); `packages/contracts/test/device-signature.test.ts` (10)
+- AC1 the family shape `{code, os, os_version, device_public_key}` → 201 with `device_credential` and `signing_keys [{current}, {next}]` (distinct key ids). The device row holds the child and the key. The attestation row gets the `device_id`. The CC-3 audit row `removal_protection.default_applied` is written once, and the removal secret is returned once. A child's code without a key → 422 `device_key_required`, nothing written, and the code is **not** used (retry with a key → 201). A malformed key → 400.
+- AC2 signed calls are served (GET family-rules, POST heartbeat). These are 401 `unauthenticated`: no header, another key, ±5 min 01 s, another path, another method, a malformed header, a body other than the one signed. ±4 min 59 s is accepted. A Track device (no key) still works unsigned and gets no `signing_keys`.
+- AC3 a used code → 410; 21 calls in a minute from one address → 20 × 410, then 429 `rate_limited`.
+- AC4 `android` and `ios` link and enrol end to end.
+- AC5 a credential revoked in the database is refused on the very next call (frozen clock) with 401 `device_revoked` (there is no credential cache, so this is within 60 s).
+- Shared vector: RFC 8032 test-1 key signs the canonical string; contracts pin the exact string and the header parse.
+
+**Red → green.** Red: 7 failed, 11 skipped (the AC2 block's `beforeAll` enrolment failed; no `signing_keys`, no key column, 401 instead of 410, no android/ios). Green 21/21. Four older tests enrolled a **child's** device with the Track shape and now enrol with a key: `family.test` (its `connectForChild` returns a `Device` with `deviceKey`, and `deviceReq` signs when one is present), `audiences`, `removal-counsel-v12` (CC-3), `removal-protection` (AC3; its family-rules call is signed). The contract helpers in `family-device.ts` were written just before their contract test (a small TDD slip); the server code was test-first. The contracts test first imported `node:crypto`, which the package has no types for; the signature vector moved to the API test.
+
+**Decisions**
+- **Contract (additive):** `enrollRequest` is a union of the Track shape and `familyEnrollRequest`; `DEVICE_OS` adds `android`/`ios` (link and enrol); `EnrollResponse.signing_keys?`; `DEVICE_SIGNATURE_HEADER`, `deviceSignatureBase` (`openkin-device-sig-v1\n<METHOD>\n<path?query>\n<sha256 hex of the raw body>\n<unix t>`), `deviceSignatureHeader` (`t=…,s=<base64>`), `parseDeviceSignatureHeader`, `DEVICE_SIGNATURE_MAX_SKEW_S = 300`. The agent's signer is OK-157/OK-115b. No Rust changes; `cargo test -p rd-agent-core` is green.
+- **Migrations 059/060:** `devices.device_public_key` (CHECK `NOT VALID`), the `os` CHECKs widened on `devices` (`NOT VALID`, validated in 060) and on `device_link_requests`; `rd_auth_device` is recreated to also return the key (allow-list unchanged).
+- **Verification:** a `preParsing` hook hashes the raw body of `device` routes only; a `preValidation` hook verifies Ed25519 over the canonical string when the device has a key. **Deviation:** devices **without** a key are not asked to sign. Those are Track agents and the Batch 1 fixture `enrollDevice`, so the Batch 1 tests run unchanged. Every family enrolment through `/v1/devices/enroll` must present a key (422 otherwise). To move a Batch 1 test to real enrolment, use `connectChildDevice()` (same `EnrolledDevice` shape, with the key set) and `signedHeaders()`/`deviceReq` for its calls.
+- **Order:** the consent gate runs in `onRequest` before the signature check (`preValidation`), so an unsigned call from a no-consent family gets 403 before 401. Neither reveals anything without a valid credential.
+- **Keys:** `POLICY_SIGNING_KEY_NEXT_PEM` / `_ID` (dev: ephemeral, `dev-2`; **required in production**). Terraform adds the operator secret and `policy_signing_key_next_id` (`production-2`, `staging-2`) to app-stack and both envs. `terraform validate` was not run (no binary here).
+- **Enrolment and CC-3:** `enroll()` calls `enrolFamilyDevice` (from `7e34339`) for a child's device; nothing in `removal.ts` changed. The device name defaults to the link request's.
+- `x-ok-sig` is redacted from logs.
+
+---
+
+# Sprint 4 server stories: summary
+
+- **Commits:** `aa2f1e6` OK-155 · `1d72477` OK-109a · `981bd63` OK-110a · `992b6ba` OK-111 (and this notes commit).
+- **Migrations:** 055–060 (055 public writes; 056 link attestation; 057/058 one device one child; 059/060 device key). The lint passes.
+- **Definer allow-list:** gains `rd_signup_create_org`, `rd_link_request_create`, `rd_link_request_set` (all `rd_system`, `search_path` pinned; AC1/AC2 of OK-101b green).
+- **Route-audience snapshot:** no diff. The only new route, `POST /v1/x/u/:nonce`, is `public`, and the snapshot covers `user`/`device` routes; the link routes keep their audiences.
+- **Counts:** API **609 passed + 1 todo (64 files)**, up from 550 at `7e34339`; contracts **130** (was 120); web **169**; Rust `rd-agent-core` 222 + 3 + 2 + 4; API, contracts and web typecheck and web lint green; Batch 1 exit test green (in the suite).
+- **Overlap with the removal work:** no edit to `family/removal.ts`; `enroll()` uses `enrolFamilyDevice` (CC-3 default and audit row, only at enrolment). `removal-protection.test.ts` and `removal-counsel-v12.test.ts` change only their link approval (nonce and attestation), their enrolment shape (device key), a reused code (410) and one signed device call.
