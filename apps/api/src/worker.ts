@@ -4,16 +4,19 @@ import type { Deps } from './context';
 import { createPool } from './db/pool';
 import { claim, complete, fail } from './jobs/queue';
 import { handleJob, scheduleRecurring } from './jobs/runner';
+import { guardFamilyEmail } from './email/family-guard';
 import { createEmailSender } from './email/sender';
 import { createObjectStore } from './storage/factory';
 
 const config = loadConfig();
+// The worker is rd_system: tenant jobs narrow to their organization, system jobs are registered.
+const pool = createPool({ app: config.databaseUrl, system: config.databaseUrl });
 const deps: Deps = {
-  // The worker is rd_system: tenant jobs narrow to their organization, system jobs are registered.
-  pool: createPool({ app: config.databaseUrl, system: config.databaseUrl }),
+  pool,
   config,
   store: createObjectStore(config),
-    email: createEmailSender(config),
+  // Every email to a family member must be a familyEmail() (OK-159).
+  email: guardFamilyEmail(createEmailSender(config), pool),
   now: () => new Date(),
 };
 const workerId = `${hostname()}:${process.pid}`;

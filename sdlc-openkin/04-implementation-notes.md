@@ -270,3 +270,34 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Existing tests changed (deliberately)**
 - `family.test.ts` "never lets a child sign in…": the device notice now passes `emailTemplate` and `ref`; it asserts the parents' row stores the generic key, not "Nina's laptop…", and that a family notice without a template is refused (stronger).
 - `isolation.test.ts`: the other family's notification fixture is now a valid family row (keys, template, reference).
+
+---
+
+## OK-159 — No child data in any family email (every template, the deletion certificate)
+
+**Tests added (written first)**
+- `apps/api/test/family-email-guard.test.ts`
+  - AC1 "is every email a family member can receive; the E3/E7 keys are reserved and unsendable".
+  - AC2 "delivers familyEmail() to a family member, refuses anything else (even a copy of one), and counts it" (a hand-made message, a spread copy of a family email, and an upper-cased padded address are all refused; `email_refused_total{template}`); "leaves business recipients and people with no account alone".
+  - AC4 "a password reset for a family parent sends nothing until its family template ships (E3); the response does not tell" (202 either way).
+  - AC3 "for a family: 'Your Openkin deletion certificate is ready', no organisation or child name, no certificate text, a link behind sign-in" (a family closes its account through `/v1/admin/organization/close`, 31 days pass, `purgeDue` runs).
+  - AC6 "every exported email builder other than familyEmail is refused for a family recipient" (enumerates the exports of `email/templates.ts`; a new export without a sample fails the test); "every registry key has its subject and body in EN and FR, and the FR differs"; "production wiring: the API and the worker send through the family guard".
+- `apps/api/test/family-email-types.test.ts` (AC2 type level): `FamilyEmailParams` has exactly `template`, `l`, `webUrl`, `token?`, `certificateId?`, and the only plain `string` is `webUrl` (token and certificate id are tagged template-literal types); adding `name`, `orgName`, `title`, `body` or any field fails `tsc`.
+- `apps/api/test/integration/family-email-privacy.test.ts` (AC5, extends OK-107's): every **sendable** registry key rendered in EN and FR for the Moreno family; 0 matches of any seeded name ("Moreno", the children's and parents' names), note, domain, app, title, category, device name or id in subject, text, HTML, the `From` display name, `Reply-To` or the SES tags.
+
+**Red → green.** Red: 6 failing at run time plus the type test failing `tsc` (`FamilyEmailParams` still had `to`). Then 2 corrections to my own tests (a forged copy is counted under the template it claims; `isBuiltByFamilyEmail` is not an email builder) and 1 existing-test update (below). Green: **254 passed (40 files)**; contracts 55; web 33; typecheck, lint and `next build` green.
+
+**Decisions**
+- `familyEmail(to, {template, l, webUrl, token?, certificateId?})` (the `to` moved out of the parameter object so the parameters hold no address and no free text). The message is frozen and recorded in a `WeakSet`; reserved keys throw "not sendable".
+- `src/email/family-guard.ts` `guardFamilyEmail(sender, pool)`: for an address that belongs to a member of a family organization (looked up through `rd_login_lookup`, which now also returns `org_kind`, migration **041** — no new definer function), only a message built by `familyEmail()` is delivered; anything else is dropped, counted `email_refused_total{template}` (`unregistered` or the claimed key) and logged without address or content. Wired in `main.ts`, `worker.ts` and the test environment (`env.email` records only what was delivered).
+- Deletion certificate: `purgeOrganization` returns the organization's kind; for a family the runner sends `familyEmail(…, 'deletion_certificate', certificateId)` — subject "Your Openkin deletion certificate is ready", link `/family/certificates?id=cert_…`, no organisation name, no certificate text. Business organizations keep `certificateEmail`. The person-erasure confirmation for a family member uses the same template. These two paths decide from the kind captured before deletion, because afterwards the guard can no longer find the address.
+- EN/FR copy for all 12 registry keys (the 7 reserved ones too, so a key cannot be added without copy).
+- `actionEmail` (invite, password reset, email-change links), `invoiceEmail`, `notificationEmail` and `certificateEmail` are refused for family recipients by the guard (AC4).
+
+**Deviations**
+- A refusal does **not** throw: it is counted and logged and the caller continues, because most sends happen after commit in routes (password reset, signup) whose answers must not reveal whether an address has a family account. Queued notification emails are marked `email_refused` (OK-107); direct sends have no job row to mark.
+- Until E3 adds family keys for them, a family parent receives **no** password-reset, invite, email-change confirmation to the old address, or "you already have an account" email (all Track `actionEmail`/plain messages). This is the story's rule ("reserved but unsendable until their story ships"); E3 (OK-315, OK-319, OK-322) must add the keys.
+
+**Existing tests changed (deliberately)**
+- `commerce.test.ts` "doesn't reveal whether an email already has an account": the existing account is a family's parent, so the Track "already have an account" email is now withheld; the test asserts the 202 answer is identical to a new address's, and that nothing was sent to the existing address (non-disclosure still holds).
+- `test/helpers.ts`: the API's email sender is wrapped in `guardFamilyEmail` as in production.

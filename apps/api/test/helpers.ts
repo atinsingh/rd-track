@@ -12,6 +12,7 @@ import { hashPassword } from '../src/lib/crypto';
 import { createOrganization } from '../src/modules/platform/routes';
 import { MemoryObjectStore } from '../src/storage/object-store';
 import { MemoryEmailSender } from '../src/email/sender';
+import { guardFamilyEmail } from '../src/email/family-guard';
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://rd:rd@localhost:5432/openkin_test';
 /**
@@ -82,7 +83,10 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
   const email = new MemoryEmailSender();
   // The API's pool: rd_app for every request, plus the rd_system connection that only
   // withSystemScope can reach (registered reasons, never inside a family request).
-  const deps: Deps = { pool: createPool({ app: TEST_APP_DB, system: TEST_SYSTEM_DB }), config, store, email, now: clock.now };
+  const pool = createPool({ app: TEST_APP_DB, system: TEST_SYSTEM_DB });
+  // As in production: every email to a family member must be a familyEmail() (OK-159).
+  // `env.email` records what was actually delivered.
+  const deps: Deps = { pool, config, store, email: guardFamilyEmail(email, pool), now: clock.now };
   const app = await buildApp(deps, { logger: Boolean(process.env.DEBUG_API) });
   return {
     app,

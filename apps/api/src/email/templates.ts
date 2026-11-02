@@ -163,7 +163,6 @@ const FAMILY_EMAIL_PATH: Record<FamilyEmailTemplate, string> = {
  * certificate id.
  */
 export interface FamilyEmailParams {
-  to: string;
   template: FamilyEmailTemplate;
   l: Lang;
   webUrl: string;
@@ -173,7 +172,14 @@ export interface FamilyEmailParams {
   certificateId?: `cert_${string}`;
 }
 
-export function familyEmail(p: FamilyEmailParams): EmailMessage {
+/** Messages built here, frozen: the family guard (OK-159) delivers only these to a family member. */
+const builtByFamilyEmail = new WeakSet<EmailMessage>();
+
+export function isBuiltByFamilyEmail(m: EmailMessage): boolean {
+  return builtByFamilyEmail.has(m) && Object.isFrozen(m);
+}
+
+export function familyEmail(to: string, p: FamilyEmailParams): EmailMessage {
   if (!FAMILY_EMAIL_TEMPLATES[p.template]?.sendable) throw new Error(`family email template ${p.template} is not sendable yet`);
   const { l } = p;
   const fr = l.locale.startsWith('fr');
@@ -195,5 +201,7 @@ export function familyEmail(p: FamilyEmailParams): EmailMessage {
 </table>
 <p style="max-width:560px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#53595f">${escape(footer)}</p>
 </td></tr></table></body></html>`;
-  return { to: p.to, subject, text, html, fromName: 'Openkin', tags: [{ name: 'template', value: p.template }], familyTemplate: p.template };
+  const m: EmailMessage = Object.freeze({ to, subject, text, html, fromName: 'Openkin', tags: Object.freeze([{ name: 'template', value: p.template }]) as EmailMessage['tags'], familyTemplate: p.template });
+  builtByFamilyEmail.add(m);
+  return m;
 }

@@ -2,6 +2,7 @@ import { buildApp } from './app';
 import { loadConfig } from './config';
 import { createPool } from './db/pool';
 import { migrate } from './db/migrate';
+import { guardFamilyEmail } from './email/family-guard';
 import { createEmailSender } from './email/sender';
 import { createObjectStore } from './storage/factory';
 
@@ -15,7 +16,8 @@ const app = await buildApp(
     pool,
     config,
     store: createObjectStore(config),
-    email: createEmailSender(config),
+    // Every email to a family member must be a familyEmail() (OK-159).
+    email: guardFamilyEmail(createEmailSender(config), pool),
     now: () => new Date(),
   },
   { logger: true },

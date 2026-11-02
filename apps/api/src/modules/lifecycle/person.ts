@@ -2,6 +2,7 @@ import type { ErasureRequestDTO } from '@openkin/contracts';
 import type { Deps, UserActor } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
 import type { EmailMessage } from '../../email/sender';
+import { familyEmail } from '../../email/templates';
 import { enqueue } from '../../jobs/queue';
 import { errors } from '../../lib/errors';
 import { audit } from '../audit/service';
@@ -198,7 +199,11 @@ export async function erasePerson(deps: Deps, q: Queryable, requestId: string): 
   );
   if (!r) return null;
   const { organization_id: orgId, user_id: userId } = r;
-  const who = await one<{ email: string; org: string }>(q, 'SELECT u.email, o.name AS org FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1', [userId]);
+  const who = await one<{ email: string; org: string; kind: string }>(
+    q,
+    'SELECT u.email, o.name AS org, o.kind FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1',
+    [userId],
+  );
   // Their language, read before the account is emptied.
   const l = await langOfUser(q, userId);
   const held = (col: string) => `EXISTS (SELECT 1 FROM legal_holds h WHERE h.user_id = $1 AND h.released_at IS NULL AND ${col} BETWEEN h.from_at AND h.to_at)`;
@@ -242,6 +247,9 @@ export async function erasePerson(deps: Deps, q: Queryable, requestId: string): 
     ? l.t('erasure.done.kept', { list: Object.entries(kept).map(([t, n]) => `${t.replace(/_/g, ' ')} ${n}`).join(', ') })
     : l.t('erasure.done.noHold');
   const deletedList = Object.entries(deleted).filter(([, n]) => n > 0).map(([t, n]) => `${t.replace(/_/g, ' ')} ${n}`).join(', ');
+  // A family member's confirmation is the family template: no organization name, no lists
+  // (OK-159). The address is about to be replaced, so the guard could not tell; decided here.
+  if (who!.kind === 'family') return familyEmail(who!.email, { template: 'deletion_certificate', l, webUrl: deps.config.webUrl, certificateId: `cert_${requestId}` });
   return {
     to: who!.email,
     subject: l.t('erasure.done.subject', { org: who!.org }),

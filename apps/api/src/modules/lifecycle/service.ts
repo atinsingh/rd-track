@@ -281,10 +281,14 @@ export function certificateText(c: Omit<DeletionCertificateDTO, 'id' | 'digest'>
  * then its rows (one cascade from `organizations`, audit log included), and writes the
  * certificate. Returns the certificate and who to send it to.
  */
-export async function purgeOrganization(deps: Deps, q: Queryable, orgId: string): Promise<{ certificate: DeletionCertificateDTO; recipients: string[] }> {
-  const org = await one<{ name: string; slug: string; deletion_requested_at: string | null; requested_by_email: string | null }>(
+export async function purgeOrganization(
+  deps: Deps,
+  q: Queryable,
+  orgId: string,
+): Promise<{ certificate: DeletionCertificateDTO; recipients: string[]; family: boolean }> {
+  const org = await one<{ name: string; slug: string; kind: string; deletion_requested_at: string | null; requested_by_email: string | null }>(
     q,
-    `SELECT o.name, o.slug, o.deletion_requested_at, u.email AS requested_by_email
+    `SELECT o.name, o.slug, o.kind, o.deletion_requested_at, u.email AS requested_by_email
      FROM organizations o LEFT JOIN users u ON u.id = o.deletion_requested_by WHERE o.id = $1 FOR UPDATE OF o`,
     [orgId],
   );
@@ -341,7 +345,11 @@ export async function purgeOrganization(deps: Deps, q: Queryable, orgId: string)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [orgId, org.name, org.slug, org.requested_by_email, org.deletion_requested_at, body.deleted_at, rows, keys.length, body.backups_expire_by, digest],
   );
-  return { certificate: { id: c!.id, ...body, digest }, recipients: [...new Set([...recipients, ...(org.requested_by_email ? [org.requested_by_email] : [])])] };
+  return {
+    certificate: { id: c!.id, ...body, digest },
+    recipients: [...new Set([...recipients, ...(org.requested_by_email ? [org.requested_by_email] : [])])],
+    family: org.kind === 'family',
+  };
 }
 
 export async function listCertificates(q: Queryable): Promise<DeletionCertificateDTO[]> {

@@ -154,7 +154,7 @@ async function sendFamilyNotificationEmail(deps: Deps, q: Queryable, notificatio
     return;
   }
   const l = lang((await localesOf(q, [n.user_id])).get(n.user_id) ?? SERVER_DEFAULT_LOCALE);
-  await deps.email.send(familyEmail({ to: n.email, template: n.email_template, l, webUrl: deps.config.webUrl }));
+  await deps.email.send(familyEmail(n.email, { template: n.email_template, l, webUrl: deps.config.webUrl }));
   await q.query('UPDATE notifications SET emailed_at = now() WHERE id = $1', [notificationId]);
 }
 // ── end family email

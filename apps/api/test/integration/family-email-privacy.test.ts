@@ -62,3 +62,40 @@ describe('OK-107 AC5 family notification emails carry no child data', () => {
     }
   });
 });
+
+describe('OK-159 AC5 every family email carries no child data', () => {
+  it('every sendable registry key, EN and FR: nothing seeded in subject, text, HTML, From name, headers or SES tags', async () => {
+    const { FAMILY_EMAIL_TEMPLATE_KEYS, FAMILY_EMAIL_TEMPLATES } = await import('@openkin/contracts');
+    const { familyEmail } = await import('../../src/email/templates');
+    const { lang } = await import('../../src/i18n');
+    const sendable = FAMILY_EMAIL_TEMPLATE_KEYS.filter((k) => FAMILY_EMAIL_TEMPLATES[k].sendable);
+    expect(sendable.length).toBe(5);
+    env.email.sent.length = 0;
+    for (const template of sendable) {
+      for (const [parent, locale] of [
+        [fam.parents[0]!, 'en-CA'],
+        [fam.parents[1]!, 'fr-CA'],
+      ] as const) {
+        const m = familyEmail(parent.email, {
+          template,
+          l: lang(locale),
+          webUrl: env.deps.config.webUrl,
+          ...(template === 'deletion_certificate' ? { certificateId: 'cert_00000000-0000-4000-8000-000000000000' as const } : {}),
+        });
+        await env.deps.email.send(m);
+      }
+    }
+    expect(env.email.sent).toHaveLength(sendable.length * 2);
+    const ids = [fam.orgId, ...fam.children.map((c) => c.id), ...fam.parents.map((p) => p.id)];
+    for (const m of env.email.sent) {
+      const envelope = [m.subject, m.text, m.html ?? '', m.fromName ?? '', m.replyTo ?? '', JSON.stringify(m.tags ?? [])];
+      expect(m.fromName).toBe('Openkin');
+      expect(m.replyTo).toBeUndefined();
+      expect(m.tags).toEqual([{ name: 'template', value: m.familyTemplate }]);
+      for (const part of envelope) {
+        for (const s of SEEDED) expect(part.includes(s), `${s} in ${m.familyTemplate} ${m.subject}`).toBe(false);
+        for (const id of ids) expect(part.includes(id), `id in ${m.familyTemplate}`).toBe(false);
+      }
+    }
+  });
+});

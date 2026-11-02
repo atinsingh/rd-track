@@ -1,7 +1,8 @@
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
 import { withScope, withSystemScope } from '../db/tenant-scope';
-import { certificateEmail } from '../email/templates';
+import { certificateEmail, familyEmail } from '../email/templates';
+import { SERVER_DEFAULT_LOCALE, lang } from '../i18n';
 import { runBillingLifecycle, snapshotSeats } from '../modules/billing/service';
 import { publish } from '../modules/engine/events';
 import { sendNotificationEmail } from '../modules/engine/notify';
@@ -112,8 +113,17 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
 export async function purgeDue(deps: Deps): Promise<number> {
   const due = await withSystemScope('organizations.purge', () => dueForDeletion(deps, deps.pool));
   for (const orgId of due) {
-    const { certificate, recipients } = await withSystemScope('organizations.purge', () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
-    for (const to of recipients) await deps.email.send(certificateEmail(to, certificate, certificateText(certificate)));
+    const { certificate, recipients, family } = await withSystemScope('organizations.purge', () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
+    for (const to of recipients) {
+      // A family's certificate email names nobody and carries no certificate text: the family
+      // template, linking to the certificate behind sign-in (OK-159 AC3). The accounts are gone,
+      // so the guard could not tell; this branch decides from the kind captured before deletion.
+      await deps.email.send(
+        family
+          ? familyEmail(to, { template: 'deletion_certificate', l: lang(SERVER_DEFAULT_LOCALE), webUrl: deps.config.webUrl, certificateId: `cert_${certificate.id}` })
+          : certificateEmail(to, certificate, certificateText(certificate)),
+      );
+    }
   }
   return due.length;
 }
