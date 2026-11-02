@@ -7,30 +7,7 @@ import { SEED, signIn } from '../helpers';
  * screen lands; remove the `.fixme` in the story's PR. Steps and expected results are the AC.
  */
 
-test.describe('Rules (OK-114, Batch 2)', () => {
-  test.fixme('tabs per child, and a child override with "Reset to family"', async ({ page }) => {
-    // AC1: tabs read Everyone | Maya | Leo | Sam. AC2: Maya tab → Saturday 4 h → Save →
-    // "Saved. Maya's devices will use the new rules within a minute." and "Maya differs" on Saturday.
-    await signIn(page, SEED.ana);
-    await page.goto('/family/rules');
-    const tabs = page.getByRole('tablist');
-    await expect(tabs.getByRole('tab')).toHaveText(['Everyone', 'Maya', 'Leo', 'Sam']);
-    await tabs.getByRole('tab', { name: 'Maya' }).click();
-    await page.getByRole('combobox', { name: 'Sat' }).selectOption({ label: '4 h' });
-    await page.getByRole('button', { name: 'Save rules' }).click();
-    await expect(page.getByRole('status')).toContainText('Saved. Maya’s devices will use the new rules within a minute.');
-    await expect(page.getByText('Maya differs')).toBeVisible();
-    await page.getByRole('button', { name: 'Reset to family' }).click();
-    await expect(page.getByText('Maya differs')).toHaveCount(0);
-  });
-
-  test.fixme('a stale save shows Reload and overwrites nothing (shared DoD 8)', async ({ page }) => {
-    // AC4: Marc saves first → Ana's save → "These rules changed since you opened them. Reload to see Marc's changes." + Reload.
-    await signIn(page, SEED.ana);
-    await page.goto('/family/rules');
-    await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
-  });
-});
+// OK-114's Rules journeys (tabs, a child override, Reset to family, stale save) are in rules.spec.ts.
 
 test.describe('A child’s day (OK-131, slice 2b)', () => {
   test.fixme('under-13: Maya’s day lists apps with rule notes and time', async ({ page }) => {

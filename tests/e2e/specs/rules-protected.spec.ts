@@ -10,7 +10,7 @@ test.describe('Rules: protected resources', () => {
   test('saving a block list with kidshelpphone.ca/chat is refused with the help-line message', async ({ page }) => {
     await signIn(page, SEED.ana);
     await page.goto('/family/rules');
-    await expect(page.getByRole('heading', { level: 1, name: 'Family rules' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Rules' })).toBeVisible();
 
     const sites = page.getByRole('region', { name: 'Websites' }).getByRole('textbox', { name: 'Sites that aren’t allowed' });
     await sites.fill('kidshelpphone.ca/chat');

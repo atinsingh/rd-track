@@ -40,7 +40,7 @@ test.describe('HIG shell', () => {
       expect((await tabs.getByRole('link', { name: 'Today' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await tabs.getByRole('link', { name: 'Rules' }).click();
       await expect(page).toHaveURL(/\/family\/rules$/);
-      await expect(page.getByRole('heading', { level: 1, name: 'Family rules' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Rules' })).toBeVisible();
       await expect(tabs.getByRole('link', { name: 'Rules' })).toHaveAttribute('aria-current', 'page');
       // The menu sheet covers the tab bar while it is open.
       await openNav(page);
@@ -65,7 +65,7 @@ test.describe('HIG shell', () => {
     page.on('request', (r) => hosts.add(new URL(r.url()).host));
     await signIn(page, SEED.ana);
     await page.goto('/family/rules');
-    await expect(page.getByRole('heading', { level: 1, name: 'Family rules' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Rules' })).toBeVisible();
     expect([...hosts].filter((h) => /fonts\.(googleapis|gstatic)\.com/.test(h))).toEqual([]);
     await expect(page.getByText('9:41', { exact: true })).toHaveCount(0);
     await expect(page.locator('[class*="statusBar" i], [class*="homeIndicator" i], [class*="home-indicator" i]')).toHaveCount(0);
@@ -78,7 +78,7 @@ test.describe('HIG shell', () => {
       test.skip(info.project.name !== 'desktop-chromium', 'a desktop viewport check');
       await page.setViewportSize({ width, height: 900 });
       await signIn(page, SEED.ana);
-      for (const [path, heading] of [['/family', SEED.family], ['/family/rules', 'Family rules'], ['/family/protection', 'Removal protection'], ['/me/settings', null]] as const) {
+      for (const [path, heading] of [['/family', SEED.family], ['/family/rules', 'Rules'], ['/family/protection', 'Removal protection'], ['/me/settings', null]] as const) {
         await page.goto(path);
         if (heading) await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
         const nav = page.getByRole('navigation', { name: 'Main' });
