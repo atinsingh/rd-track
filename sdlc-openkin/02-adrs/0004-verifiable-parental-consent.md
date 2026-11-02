@@ -1,6 +1,6 @@
 # ADR-0004: Verifiable parental consent via a Stripe card transaction, with a signed-form fallback and pluggable methods
 
-- **Status:** accepted, amended in v1.1 (2026-11-02)
+- **Status:** accepted, amended in v1.1, v1.2 and v1.4.2 (2026-11-02)
 - **Date:** 2026-11-02
 - **Deciders:** Product owner (privacy officer by default), counsel (LQ-1), engineering lead
 
@@ -41,3 +41,7 @@ FR-3, FR-10, FR-50, FR-79, NFR-17, NFR-18c, LQ-1, LQ-3, LQ-5; architecture §6.1
 
 - **The family's consent state is the latest decision (CR2-3).** A record is decisive once `verified`, `rejected` or `revoked`; the decisive record with the latest transition (`updated_at`) wins. A revocation or rejection recorded after a verification therefore closes the gate whatever other records say (a second parent's verification, an older verified record, a dispute on a second payment intent). With no decisive record the state is `pending` if one is pending, else `none`. Records move forward only — `pending → verified | rejected`, `verified → revoked` — and `method`, `parent_id`, `organization_id`, `created_at` and a set `verified_at` never change (trigger `consent_records_transition`, migration 049).
 - **Rule delivery after a revocation (CR2-4).** This ADR's "already-connected devices keep receiving signed rules" is the decision; architecture §5.3's blanket [VPC] marking is corrected to match. `GET /v1/device/family-rules`, `GET /v1/device/sync` and `POST /v1/device/heartbeat` (and `lifecycle-ack` when it ships) are gated `rule_delivery`: served while consent is verified **and** after a family that was once verified is revoked or rejected, so the child is not freed by a chargeback and the device can still receive a signed `ended`. A family never verified is refused there too (it has no connected device). Usage, requests and link approval stay gated on `verified`.
+
+## Amendment (2026-11-02, PRD v1.4.2, after the PRD v1.4 recheck: RC14-1)
+
+- **Consent revoked or rejected → removal protection off, rules kept.** When consent becomes `revoked` or `rejected`, already-connected devices keep receiving and enforcing the signed rules (as above: a chargeback doesn't free a child), and those rules carry `removal_protection: 'off'` (ADR-0016, release row (e)). Anyone can then remove Openkin from the device, which covers an enrolment made with a fraudulent card; the device is **not** sent a signed `ended` for this reason. While consent stays `revoked` or `rejected`, the server keeps `removal_protection` at `'off'` and refuses a parent's `PUT /v1/family/devices/:id/removal-protection {state:'on'}` with 403 `consent_required`. PRD FR-79 and FR-7 (e); architecture §6.6 and §16.1; stories OK-163a and OK-307.
