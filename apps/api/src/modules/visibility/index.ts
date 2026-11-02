@@ -96,10 +96,19 @@ function rangeDates(range: ActivityRange, today: string): { from: string; to: st
 
 // ───────── counts every tier may read ─────────
 
+/**
+ * Screen time per child, computer and local date (OK-110a AC2, carried from OK-120 AC2): the
+ * rows of one computer — a reinstall re-enrolled for the same child, same fingerprint HMAC —
+ * fold with max(), so a reinstall never doubles a day. Rows without a fingerprint stand alone.
+ */
+const FOLDED_SCREEN_TIME = `SELECT t.child_id, t.local_date, max(t.minutes) AS minutes
+  FROM screen_time_days t JOIN devices d ON d.id = t.device_id
+  GROUP BY t.child_id, t.local_date, coalesce(d.install_fingerprint_hmac, d.id::text)`;
+
 async function totalMinutes(q: Queryable, childId: string, from: string, to: string): Promise<number> {
   const r = await one<{ n: number }>(
     q,
-    `SELECT coalesce(sum(minutes), 0)::int AS n FROM screen_time_days WHERE child_id = $1 AND local_date BETWEEN $2 AND $3`,
+    `SELECT coalesce(sum(minutes), 0)::int AS n FROM (${FOLDED_SCREEN_TIME}) s WHERE child_id = $1 AND local_date BETWEEN $2 AND $3`,
     [childId, from, to],
   );
   return r?.n ?? 0;
@@ -204,7 +213,7 @@ export async function shapeTodayCards(q: Queryable, children: readonly WithId[],
   const used = mine(
     await many<{ child_id: string; local_date: string; minutes: number }>(
       q,
-      `SELECT child_id, local_date, sum(minutes)::int AS minutes FROM screen_time_days
+      `SELECT child_id, local_date, sum(minutes)::int AS minutes FROM (${FOLDED_SCREEN_TIME}) s
        WHERE child_id = ANY($1) AND local_date = ANY($2) GROUP BY child_id, local_date`,
       [children.map((c) => c.child_id), allDates],
     ),

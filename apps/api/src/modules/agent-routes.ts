@@ -74,7 +74,7 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     const a = userOf(req);
     const { id } = parse(linkId, req.params);
     const body = parse(linkApprove, req.body ?? {});
-    return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, body, req.id));
+    return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, body, req.id, req.headers['accept-language']));
   });
   app.post('/v1/devices/link-requests/:id/deny', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const { id } = parse(linkId, req.params);

@@ -238,6 +238,7 @@ export const en = {
   'error.not_family': 'This is only for families.',
   'extension.uninstalled': 'Web rules are off in this browser. Your parent has been told.',
   'error.attestation_required': 'Confirm that this computer is used by your child, who is under 18.',
+  'error.device_bound': 'In this version, one computer belongs to one child.',
   'error.step_up_required': 'For your security, sign in again to do this.',
   'notify.family.new_request.title': 'There’s a new request in Openkin',
   'notify.family.new_request.body': 'Open Openkin to see it and answer.',

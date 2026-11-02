@@ -3,6 +3,7 @@ import { isIPv4, isIPv6 } from 'node:net';
 import type { z } from 'zod';
 import {
   DEVICE_ATTESTATION_STATEMENT_VERSION,
+  matchLocale,
   type LinkRequestCreated,
   type LinkRequestStatus,
   type LinkRequestView,
@@ -14,6 +15,7 @@ import type { Deps, UserActor } from '../../context';
 import { enterScope, many, one, type Queryable } from '../../db/pool';
 import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
+import { SERVER_DEFAULT_LOCALE, lang } from '../../i18n';
 import { audit } from '../audit/service';
 import { notify } from '../engine/notify';
 import { dbNow } from '../family/clock';
@@ -85,6 +87,14 @@ export function networkPrefix(ip: string | undefined): string | null {
     return `${full.slice(0, 3).map((g) => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/48`;
   }
   return null;
+}
+
+/** 409 `device_bound` in the parent's language (E15; EN and FR). */
+async function deviceBound(q: Queryable, actor: UserActor, acceptLanguage: string | undefined): Promise<AppError> {
+  const mine = (await one<{ locale: string | null }>(q, 'SELECT locale FROM users WHERE id = $1', [actor.userId]))?.locale;
+  const preferred = [mine, ...(acceptLanguage ?? '').split(',').map((p) => p.split(';')[0]!.trim())].filter((x): x is string => Boolean(x));
+  const l = lang(matchLocale(preferred) ?? SERVER_DEFAULT_LOCALE);
+  return new AppError(409, 'device_bound', l.t('error.device_bound'), { message_key: 'error.device_bound' });
 }
 
 const expired = (r: LinkRow, now: Date) => new Date(r.expires_at).getTime() <= now.getTime();
@@ -173,6 +183,7 @@ export async function approveLinkRequest(
   id: string,
   body: z.infer<typeof linkApprove>,
   requestId?: string,
+  acceptLanguage?: string,
 ): Promise<{ status: 'approved' }> {
   const r = await loadFor(deps, q, actor, id, body.nonce);
   const now = await dbNow(deps, q);
@@ -192,6 +203,17 @@ export async function approveLinkRequest(
     ]);
     if (!child) throw errors.notFound('Child');
     target = body.child_id;
+    // One computer, one child (OK-110a AC1): this computer is already active for another child
+    // of this family. The same child is a reinstall, folded at enrolment (AC2). Another
+    // family's computer is OK-110b.
+    if (r.install_fingerprint_hmac) {
+      const bound = await one(
+        q,
+        `SELECT 1 FROM devices WHERE organization_id = $1 AND install_fingerprint_hmac = $2 AND credential_status = 'active' AND user_id <> $3 LIMIT 1`,
+        [actor.organizationId, r.install_fingerprint_hmac, target],
+      );
+      if (bound) throw await deviceBound(q, actor, acceptLanguage);
+    }
   } else if (body.child_id) {
     throw new AppError(422, 'not_family', 'Only a family connects a computer for a child.');
   }

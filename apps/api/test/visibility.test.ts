@@ -112,7 +112,9 @@ describe('OK-105a AC3 category-tier builders read only counts', () => {
       await shapeDay(rec.q, sam, '2026-11-02', now),
       await shapeActivity(rec.q, sam, 'today', now),
     ]);
-    expect(tablesIn(rec.sql)).toEqual(['blocked_attempts', 'screen_time_days', 'usage_category_days']);
+    // OK-110a: screen time folds a reinstalled computer's rows, which reads `devices` (its id and
+    // fingerprint HMAC only; no usage content). Still no app, site, video or title table.
+    expect(tablesIn(rec.sql)).toEqual(['blocked_attempts', 'devices', 'screen_time_days', 'usage_category_days']);
     for (const dto of out) {
       expect(dto.tier).toBe('category');
       const keys = deepKeys(dto);

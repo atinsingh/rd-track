@@ -93,21 +93,35 @@ export async function enroll(
   );
   if (!found) throw codeGone();
   await enterScope(q, found.organization_id);
-  const codeRow = await one<{ id: string; organization_id: string; user_id: string }>(
+  const codeRow = await one<{ id: string; organization_id: string; user_id: string; link_request_id: string | null }>(
     q,
-    `UPDATE enrollment_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL AND expires_at > $2 RETURNING id, organization_id, user_id`,
+    `UPDATE enrollment_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL AND expires_at > $2 RETURNING id, organization_id, user_id, link_request_id`,
     [found.code_id, now],
   );
   if (!codeRow) throw codeGone();
   await assertLicensedForTracking(q, codeRow.organization_id, codeRow.user_id, deps.now());
 
+  // The computer's fingerprint HMAC, from the link request this code came from (OK-110a). The
+  // request is bound to this organization once approved, so this scope reads it.
+  const fingerprint = codeRow.link_request_id
+    ? ((await one<{ h: string | null }>(q, 'SELECT install_fingerprint_hmac AS h FROM device_link_requests WHERE id = $1', [codeRow.link_request_id]))?.h ?? null)
+    : null;
   const credential = randomToken(32);
   const dev = await one<{ id: string }>(
     q,
-    `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [codeRow.organization_id, codeRow.user_id, input.device_name, input.os, input.os_version, input.agent_version, sha256Hex(credential)],
+    `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, install_fingerprint_hmac)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [codeRow.organization_id, codeRow.user_id, input.device_name, input.os, input.os_version, input.agent_version, sha256Hex(credential), fingerprint],
   );
+  // A reinstall of the same computer for the same child (OK-110a AC2): the old row points at
+  // the new one and its credential stops; budgets fold both rows (max per local date).
+  if (fingerprint) {
+    await q.query(
+      `UPDATE devices SET replaced_by = $4, credential_status = 'revoked', revoked_at = $5
+       WHERE organization_id = $1 AND user_id = $2 AND install_fingerprint_hmac = $3 AND id <> $4 AND replaced_by IS NULL`,
+      [codeRow.organization_id, codeRow.user_id, fingerprint, dev!.id, now],
+    );
+  }
   await audit(q, {
     organizationId: codeRow.organization_id,
     actor: { kind: 'device', deviceId: dev!.id, userId: codeRow.user_id, organizationId: codeRow.organization_id },
