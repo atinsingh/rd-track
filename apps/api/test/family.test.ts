@@ -321,12 +321,24 @@ describe('today, transparency and the child’s computer', () => {
     const t = (await parent.get(`/v1/family/children/${child.id}/transparency`)).body;
     await env.sys.query(`UPDATE users SET locale = NULL WHERE id = $1`, [parentId]);
     expect(t.teen).toBe(true); // 13 in Canada after the edit above
-    expect(t.can_see).toContain('Combien de sites ont été bloqués, jamais lesquels ni les pages.');
+    expect(t.can_see).toContain('Combien de fois quelque chose a été bloqué, par catégorie, jamais ce que c’était.');
     expect(t.never_sees).toContain('Tes messages, tes discussions ou tes courriels.');
     expect(t.never_sees).toContain('Les touches que tu frappes ou ce que tu écris.');
     // Asking for more time is off for this family, so it isn't listed.
     expect(t.can_see.join(' ')).not.toContain('plus de temps');
     expect(t.rules.allow_requests).toBe(false);
+  });
+
+  it('never tells a teen their parents see apps: time and blocks by category only (DEF-UAT-01)', async () => {
+    // A teen's parents see categories, never apps, sites or videos (PRD §5.9, FR-2, FR-5).
+    for (const lang of ['en', 'fr-CA']) {
+      const res = await env.app.inject({ method: 'GET', url: `/v1/family/children/${child.id}/transparency`, headers: { cookie: parent.cookie, 'accept-language': lang } });
+      const t = JSON.parse(res.body);
+      expect(t.teen, lang).toBe(true);
+      for (const line of t.can_see as string[]) expect(line, `${lang}: ${line}`).not.toMatch(/\bapps?\b|applications?/i);
+      expect(t.can_see.join(' '), lang).toMatch(lang === 'en' ? /by category/ : /par catégorie/);
+      expect(t.never_sees, lang).toContain(lang === 'en' ? 'Which apps, websites or videos you use.' : 'Les applications, les sites ou les vidéos que tu utilises.');
+    }
   });
 
   it('gives the child’s computer its rules, signed like a policy', async () => {

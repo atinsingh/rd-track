@@ -10,19 +10,22 @@ Suite: `tests/e2e/` (Playwright 1.63, `@axe-core/playwright` 4.14). Native plan:
 
 ## 1. Result (last run in this container)
 
-Per project: **28 tests: 11 pass, 4 fail, 13 fixme.** The same on all three projects. The 4
-failures are product bugs (§4), not test problems: they fail the same way on every run
-(`--repeat-each=2`: 66 pass, 24 fail (the same 4 tests × 3 projects × 2), 0 flaky).
+Per project: **28 tests: 15 pass, 0 fail, 13 fixme.** The same on all three projects, on two full
+runs in a row (45 pass, 0 fail, 0 flaky, 39 fixme each). The 4 failures of the first run were the
+product bugs BUG-1 to BUG-3 (§4), now fixed; each failing spec was run red, then green on all three projects.
 
 | Project | Pass | Fail | Fixme |
 |---|---|---|---|
-| `desktop-chromium` | 11 | 4 | 13 |
-| `iPhone 14` (emulated on Chromium) | 11 | 4 | 13 |
-| `Pixel 7` | 11 | 4 | 13 |
+| `desktop-chromium` | 15 | 0 | 13 |
+| `iPhone 14` (emulated on Chromium) | 15 | 0 | 13 |
+| `Pixel 7` | 15 | 0 | 13 |
+
+First run, before the fixes: 11 pass, 4 fail, 13 fixme per project (`--repeat-each=2`: 66 pass,
+24 fail, 0 flaky).
 
 ## 2. Coverage matrix
 
-PRD journeys (`01-prd.md` §4) and stories. ✅ pass · ❌ fail (product bug, §4) · ⏸ fixme (screen not built yet).
+PRD journeys (`01-prd.md` §4) and stories. ✅ pass · ❌ fail (product bug, §4) · ⏸ fixme (screen not built yet). (fixed BUG-n): failed on the first run, passes since the fix.
 
 | # | Journey (PRD / story) | Spec › test | desktop-chromium | iPhone 14 | Pixel 7 |
 |---|---|---|---|---|---|
@@ -31,15 +34,15 @@ PRD journeys (`01-prd.md` §4) and stories. ✅ pass · ❌ fail (product bug, �
 | 1 | Maya's card lists ≤ 3 apps with time; Sam's card lists categories; `role="meter"` (OK-121 AC1–3) | `today` › OK-121 | ⏸ | ⏸ | ⏸ |
 | 2 | Saving `kidshelpphone.ca/chat` in "Sites that aren't allowed" → 422 `protected_resource`, the alert "This is a help line. Openkin keeps help lines open for every child.", edits kept, nothing saved after reload (FR-77, OK-106, OK-112 AC5) | `rules-protected` | ✅ | ✅ | ✅ |
 | 3 | A parent session on Track API routes (`/v1/projects`, `/v1/teams`, `/v1/me/sessions`) → 403 `not_available` (RK-9, OK-102 AC2) | `track-routes` › the API answers 403 | ✅ | ✅ | ✅ |
-| 3 | A family parent opening a Track page (`/timesheets`, `/projects`, `/team`) lands on /family | `track-routes` › opening a Track page | ❌ BUG-1 | ❌ BUG-1 | ❌ BUG-1 |
+| 3 | A family parent opening a Track page (`/timesheets`, `/projects`, `/team`) lands on /family | `track-routes` › opening a Track page | ✅ (fixed BUG-1) | ✅ (fixed BUG-1) | ✅ (fixed BUG-1) |
 | 4 | Signed out: `/family`, `/family/rules`, `/me/settings` → `/login?next=…`, and back to that page after sign-in | `auth` › opening … signed out (×3) | ✅ | ✅ | ✅ |
 | 4 | A wrong password is refused, no session (E11) | `auth` › a wrong password | ✅ | ✅ | ✅ |
 | 4 | Sign out (from the menu on phones): `/v1/me` → 401, `/family` needs sign-in again, Back shows no family data | `auth` › signing out ends the session | ✅ | ✅ | ✅ |
 | 5 | fr-CA browser: sign-in and Today in French ("Connexion", the description, "Ado", "Ajouter un enfant", nav "Aujourd'hui", "Se déconnecter"); no English left, no raw key (NFR-16) | `i18n` › render in French | ✅ | ✅ | ✅ |
-| 5 | The page declares its language (`<html lang="fr…">`) | `i18n` › declares its language | ❌ BUG-2 | ❌ BUG-2 | ❌ BUG-2 |
+| 5 | The page declares its language (`<html lang="fr…">`) | `i18n` › declares its language | ✅ (fixed BUG-2) | ✅ (fixed BUG-2) | ✅ (fixed BUG-2) |
 | 5 | Durations in the fr-CA format ("3 h 30", not "3h 30m") (shared DoD 4, OK-121 AC8) | `i18n` › OK-121 AC8 | ⏸ | ⏸ | ⏸ |
-| 6 | axe (WCAG 2.0/2.1/2.2 A+AA tags), 0 serious or critical: **Today** | `a11y` › Today | ❌ BUG-3 | ❌ BUG-3 | ❌ BUG-3 |
-| 6 | … **Rules** | `a11y` › Rules | ❌ BUG-3 | ❌ BUG-3 | ❌ BUG-3 |
+| 6 | axe (WCAG 2.0/2.1/2.2 A+AA tags), 0 serious or critical: **Today** | `a11y` › Today | ✅ (fixed BUG-3) | ✅ (fixed BUG-3) | ✅ (fixed BUG-3) |
+| 6 | … **Rules** | `a11y` › Rules | ✅ (fixed BUG-3) | ✅ (fixed BUG-3) | ✅ (fixed BUG-3) |
 | 6 | … **Sign-in** | `a11y` › Sign-in | ✅ | ✅ | ✅ |
 | P3 | Rules tabs Everyone/Maya/Leo/Sam; a Maya override, "Maya differs", Reset to family (OK-114 AC1–2) | `batch2.fixme` | ⏸ | ⏸ | ⏸ |
 | P3 | Stale save → "These rules changed since you opened them…" + Reload (OK-114 AC4, DoD 8) | `batch2.fixme` | ⏸ | ⏸ | ⏸ |
@@ -99,15 +102,23 @@ browser. Real Safari rendering is a gap (§5).
 1 retry, `forbidOnly`, list + HTML + GitHub reporters, a trace on the retry). The report, failure
 screenshots and server logs are uploaded as the `web-e2e-report` artifact.
 
-It is **non-blocking** (`continue-on-error: true`) while BUG-1 to BUG-3 stand. The suite is stable
-(0 flaky in repeated runs), so once those are fixed, remove `continue-on-error` and add the job to
+It is **blocking**: `continue-on-error` was removed once BUG-1 to BUG-3 were fixed and the whole
+suite (non-fixme) was green twice in a row. Still to do in the repository settings: add the job to
 the required checks on `main`.
 
 ## 4. Bugs found
 
-None of these is in Batch 1's scope (Batch 1 is server-side; every screen is Batch 2 or later), so
-none was fixed here. The server-side rules the journeys touch (protected resources, Track 403,
-teen category-only on Today) all hold.
+All three are **fixed** (2026-11-02), each with its e2e spec red then green on the three projects and a
+unit test. The server-side rules the journeys touch (protected resources, Track 403, teen
+category-only on Today) all hold.
+
+| ID | Status | Fix | Unit test |
+|---|---|---|---|
+| BUG-1 | **Fixed** | `app/(app)/[...rest]/page.tsx` (any URL no page matches calls `notFound()` inside the signed-in layout) and `app/(app)/not-found.tsx` (the not-found page inside the shell). The shell's redirect is now `sendsFamilyHome()` in `lib/nav.ts`: a family on any non-family path goes to `/family`; anyone else sees the not-found page. ESLint's Pages Router rule `no-html-link-for-pages` is off (the catch-all makes it flag every internal `<a>`). | `misc.test.ts` › sends a family to /family |
+| BUG-2 | **Fixed** | `useDocumentLang()` / `<DocumentLang />` in the root layout set `<html lang>` to the effective locale (`fr-CA`, `en-US`, …) in an effect, after hydration, the same way `useLocale` switches from the server's default; `<html suppressHydrationWarning>`. `setLocale` no longer writes the DOM during MeProvider's render. | `locale.test.ts` › writes the locale on `<html lang>` |
+| BUG-3 | **Fixed** | Brand link: `shell.home` is "Openkin Family, home" / "Openkin Family, accueil" (contains the visible "FAMILY"). "Jump to…" button: the redundant `aria-label` is dropped, so its name is its visible text; the shortcut stays in `aria-keyshortcuts` (with an `aria-label`, axe also counted the visible "Ctrl K"). The palette dialog's name is "Jump to…, a page or child". | `locale.test.ts` › accessible names contain the visible label |
+
+As found:
 
 | ID | Severity | Where | What | Expected | Owner story |
 |---|---|---|---|---|---|

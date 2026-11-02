@@ -544,15 +544,24 @@ export async function transparency(deps: Deps, q: Queryable, actor: UserActor, i
   // In the reader's language: the parent previewing it now, the child's own app later.
   const l = await readerLang(q, actor.userId, acceptLanguage);
   const { rules } = await rulesForChild(q, actor.organizationId, id);
+  // Exactly what the parent sees. For a teen that is time and blocks by category: never apps,
+  // sites or videos, which aren't stored for a teen (PRD §5.9, FR-5; DEF-UAT-01).
   const see: ServerMessageKey[] = [
-    child.teen ? 'family.see.apps.teen' : 'family.see.apps',
+    child.teen ? 'family.see.categories.teen' : 'family.see.apps',
     'family.see.budget',
-    'family.see.rules',
+    child.teen ? 'family.see.rules.teen' : 'family.see.rules',
     'family.see.devices',
     ...(rules.allow_requests ? (['family.see.requests'] as const) : []),
     child.teen ? 'family.see.web.teen' : 'family.see.web',
   ];
-  const never: ServerMessageKey[] = ['family.never.messages', 'family.never.screens', 'family.never.typing', 'family.never.pages', 'family.never.contacts'];
+  const never: ServerMessageKey[] = [
+    ...(child.teen ? (['family.never.apps.teen'] as const) : []),
+    'family.never.messages',
+    'family.never.screens',
+    'family.never.typing',
+    'family.never.pages',
+    'family.never.contacts',
+  ];
   return { child_id: id, teen: child.teen, can_see: see.map((k) => l.t(k)), never_sees: never.map((k) => l.t(k)), rules: localizeDefaults(rules, l) };
 }
 

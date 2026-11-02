@@ -100,7 +100,7 @@ Each item is checked by the named script. **SG** = safeguard (PRD §5.1); see §
 | B1-19 | Ages and the teen boundary per jurisdiction (14 in `CA-QC`); 18+ refused | OK-104 AC1/AC3/AC6 | UAT-19 | | ✔ / ✔ | ☐ |
 | B1-20 | The Batch 1 exit test (all four safety rules) passes, API and Rust | §10.4, all Batch 1 stories | UAT-20 | ✔ | ✔ / CI | ☐ |
 
-**Known before UAT (from the dry-run, scripts §4):** DEF-UAT-01 (Major): the teen transparency text says parents see "which apps you use … as totals"; UAT-04 step 5 fails until OK-129 or a catalogue fix. It does not block B1-04's data checks, but it must be fixed or formally deferred at sign-off (§5).
+**Known before UAT (from the dry-run, scripts §4):** DEF-UAT-01 (Major): the teen transparency text says parents see "which apps you use … as totals"; UAT-04 step 5 fails until OK-129 or a catalogue fix. It does not block B1-04's data checks, but it must be fixed or formally deferred at sign-off (§5). **Fixed 2026-11-02** (catalogue lines for a teen, EN and FR, with an API test): re-run UAT-04 step 5.
 
 ---
 

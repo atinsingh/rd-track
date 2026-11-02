@@ -57,11 +57,11 @@ export const fr: Record<MessageKey, string> = {
   'role.mfaVerified': 'Double authentification vérifiée',
 
   'shell.skip': 'Aller au contenu',
-  'shell.home': 'Openkin, accueil',
+  'shell.home': 'Openkin Family, accueil',
   'shell.menu': 'Menu',
   'shell.close': 'Fermer',
   'shell.jump': 'Aller à…',
-  'shell.jumpLabel': 'Aller à une page, une personne ou un projet',
+  'shell.jumpLabel': 'Aller à…, une page ou un enfant',
   'shell.view': 'Vue',
   'shell.chooseView': 'Choisir une vue',
   'shell.mainNav': 'Principal',

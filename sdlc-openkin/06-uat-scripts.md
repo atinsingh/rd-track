@@ -161,9 +161,9 @@ Expected: three `{"mfa_required":false,"mfa_enrolled":false}` lines and four ids
 | 2 | `dev sam "$API/v1/device/family-rules" \| jq -r .payload_b64 \| base64 -d \| grep -ciE 'uatsecretgame\|fortnite\|discord'` | `0` |
 | 3 | Today for Sam (UAT-02 step 2, rerun after UAT-03) | `0` app, site or title strings |
 | 4 | `as ana "$API/v1/me/notifications" \| jq -c '[.items[] \| {title, body}] \| unique'` | Only generic texts (no child name, app, site or category) |
-| 5 | **Known defect, record it:** `as ana "$API/v1/family/children/$SAM/transparency" \| jq -c .can_see` | **Fails today (DEF-UAT-01):** the first line reads "Which apps you use and for how long each day, as totals." — a teen's parents see categories, not apps (PRD §5.9). Owner OK-129 (child transparency DTO). Not a data leak: no app row exists for Sam (UAT-03). |
+| 5 | `as ana "$API/v1/family/children/$SAM/transparency" \| jq -c '{can_see, never_sees}'` | `can_see` names no app: time by category, time left, the rules, devices, requests (when on), blocked attempts by category. `never_sees` starts with "Which apps, websites or videos you use." (FR: "Les applications, les sites ou les vidéos que tu utilises."). DEF-UAT-01, **fixed** (test `family.test.ts` › "never tells a teen their parents see apps"). |
 
-**Result:** ☐ Pass ☐ Fail (step 5 expected to fail until OK-129) · Notes: ____________________
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
 
 ### UAT-05 — Help lines can't be blocked, in any written form (SG: crisis and health)
 - **Stories:** OK-106 (AC3), OK-112 (AC5), OK-105b; review fix CR1-1 · **Role:** parent (Ana) · **Env:** dev, staging
@@ -569,7 +569,7 @@ These are written from the acceptance criteria, the PRD journeys and the boards.
 | UAT-01 | Pass | Both families, names only, consent `verified` |
 | UAT-02 | Pass | Sam `category`, no `top_apps`, 0 forbidden strings; Maya Minecraft / Khan Academy / Chrome; Leo `no_devices`; old route 404 |
 | UAT-03 | Pass | `stored: {categories 3, apps 0, sites 0, videos 0, blocked 1}`; limit event → `forbidden_field`; DB 0/0/0/0 |
-| UAT-04 | Pass, step 5 **Fail** | Payload `tier: category`, adults by name; 0 app strings. Step 5: DEF-UAT-01 |
+| UAT-04 | Pass, step 5 **Fail** → fixed | Payload `tier: category`, adults by name; 0 app strings. Step 5: DEF-UAT-01, fixed since (re-run step 5) |
 | UAT-05 | Pass | 6 forms → 422, 3 URL/port forms → 400, version unchanged; FR message |
 | UAT-06 | Pass | `stored.sites 1`, `stored.blocked 1`; URL/port forms `forbidden_field`; 0 protected rows in the database |
 | UAT-07 | Pass | FR names; 8 protected domains in Maya's signed payload |
@@ -592,7 +592,7 @@ These are written from the acceptance criteria, the PRD journeys and the boards.
 
 | Id | Severity | Finding | Owner |
 |---|---|---|---|
-| **DEF-UAT-01** | **Major** (safeguard copy, no data leak) | `GET /v1/family/children/:id/transparency` for a teen lists "Which apps you use and for how long each day, as totals." (`family.see.apps.teen`), rendered on the web child page. A teen's parents see categories, not apps (PRD §5.9, FR-2, FR-5). | OK-129 (child transparency DTO); fix the catalogue line now if the page stays reachable |
+| **DEF-UAT-01** | **Major** (safeguard copy, no data leak) | `GET /v1/family/children/:id/transparency` for a teen lists "Which apps you use and for how long each day, as totals." (`family.see.apps.teen`), rendered on the web child page. A teen's parents see categories, not apps (PRD §5.9, FR-2, FR-5). | **Fixed** 2026-11-02: teen `can_see` is time and blocks by category, rules, time left, devices, requests; no app line; "Which apps, websites or videos you use" added to `never_sees` (EN, FR). API test added. OK-129 keeps the DTO work |
 | F-2 | Minor (docs) | The root README says to sign in as `parent@family.example`; the seed's accounts are `ana@morenos.example`, `marc@morenos.example`, `jin@lees.example` (apps/api/README.md is right). | Docs |
 | F-3 | Minor (dev setup) | `cp apps/api/.env.example apps/api/.env` has no effect: nothing loads it. With the default `MFA_REQUIRED_FOR_ADMINS=true` a tester's first sign-in asks for an authenticator. | Eng (load `--env-file` in the dev scripts, or fix the README) |
 | F-4 | Minor (dev setup) | Without `POLICY_SIGNING_KEY_PEM` the dev API makes a new signing key at each start; devices enrolled earlier then refuse every new rules document. | Docs / ops (UAT sets a fixed key, §0.1) |

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { matchLocale } from '@openkin/contracts';
 import { formatMoney, formatNumber, formatPercent, formatPrice } from './format';
 import { t, translate } from './i18n';
-import { setLocale } from './locale';
+import { applyDocumentLang, setLocale } from './locale';
 import { en } from './messages/en';
 import { fr } from './messages/fr';
 import { centsToInput, parseHoursInput, parseMoneyInput, parsePercentBp } from './money';
@@ -81,4 +81,25 @@ describe('translations', () => {
     expect(t('nav.myDay')).toBe('My day');
   });
 
+});
+
+describe('declared language (WCAG 3.1.1, BUG-2)', () => {
+  it('writes the locale on <html lang>', () => {
+    const doc = { documentElement: { lang: 'en' } } as unknown as Document;
+    applyDocumentLang('fr-CA', doc);
+    expect(doc.documentElement.lang).toBe('fr-CA');
+    applyDocumentLang('en-US', doc);
+    expect(doc.documentElement.lang).toBe('en-US');
+    expect(() => applyDocumentLang('fr-CA', undefined)).not.toThrow();
+  });
+});
+
+describe('accessible names contain the visible label (WCAG 2.5.3, BUG-3)', () => {
+  it('the brand link and the Jump to button, in both languages', () => {
+    for (const cat of [en, fr]) {
+      expect(cat['shell.jumpLabel'].startsWith(cat['shell.jump']), cat['shell.jumpLabel']).toBe(true);
+      // The brand shows "FAMILY" next to the logo.
+      expect(cat['shell.home'].toLowerCase()).toContain('family');
+    }
+  });
 });

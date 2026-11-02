@@ -55,11 +55,11 @@ export const en = {
   'role.mfaVerified': 'MFA verified',
 
   'shell.skip': 'Skip to content',
-  'shell.home': 'Openkin, home',
+  'shell.home': 'Openkin Family, home',
   'shell.menu': 'Menu',
   'shell.close': 'Close',
   'shell.jump': 'Jump to…',
-  'shell.jumpLabel': 'Jump to a page, person or project',
+  'shell.jumpLabel': 'Jump to…, a page or child',
   'shell.view': 'View',
   'shell.chooseView': 'Choose a view',
   'shell.mainNav': 'Main',

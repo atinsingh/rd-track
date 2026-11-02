@@ -22,8 +22,8 @@
 | **2. Architecture** | [02-architecture.md](02-architecture.md) (C4, data model, interfaces, flows, deployment, STRIDE, observability) and 15 ADRs in [02-adrs/](02-adrs/) | **Review 1:** 27 (2 Critical, 14 Major, 11 Minor). **Review 2:** 26 (4 Critical, 16 Major, 6 Minor). **Counsel:** 8 (REC-1 to REC-5 incorporated; REC-6, REC-7 and REC-8 deferred to §13.4 with triggers). **Recheck:** passed. All 6 Criticals have a mechanism, and the 11 conditions (RC-1 to RC-11) are closed in the stories (O-8). All findings are resolved in Appendix A (61 rows; 8 carry a deferral, e.g. R2-21 envelope encryption for notes and titles). | v1 → v1.1 → **v1.1.1** (and PRD v1.3) |
 | **3. Stories** | [03-stories.md](03-stories.md): 9 epics, 70 Epic-1 stories (274 points, 29 of them safeguards), 12 stretch stories, one-line backlogs for E2–E9, a sprint plan (11 sprints) and Batch 1 (§10) | **Review 1:** 17 (1 Critical, 7 Major, 9 Minor). **Review 2:** 26 (6 Critical, 14 Major, 6 Minor). All 44 rows are resolved in Appendix A. S2-17 (the R1 Must share) is deferred to the owner as **O-5**. S2-14 and S2-21 are partly deferred to named stories. | v1 → **v1.1** (and PRD v1.3.1, architecture v1.1.1) |
 | **4. Implementation (Batch 1)** | The code, with strict TDD (red runs recorded): 18 stories, migrations 031 to 050, the CI job `batch1-exit`, and [04-implementation-notes.md](04-implementation-notes.md) | **Code review 1:** 17 (1 Critical, 3 Major, 13 Minor), all fixed (CR1-13 is a process change). **Code review 2:** 18 (0 Critical, 2 High, 8 Medium, 8 Low). 11 are fixed, 4 fixed in part (CR2-6, CR2-8, CR2-10, CR2-13) and 3 deferred (CR2-14, CR2-16, CR2-18). **Code counsel:** F1 to F7 "fix now" are fixed (with named parts deferred). L1 to L11 "later" are deferred to named stories, and L12 is resolved. | — |
-| **5. Functional tests** | [05-functional-tests.md](05-functional-tests.md): Playwright suite `tests/e2e` (desktop Chromium, iPhone 14 and Pixel 7 emulation) and the native plan [tests/native/README.md](../tests/native/README.md) | **Result:** 28 tests per project: 11 pass, 4 fail and 13 fixme (Batch 2 screens). 0 flaky in repeated runs. Bugs BUG-1 to BUG-3 were found, all in pre-SDLC screens. | — |
-| **6. UAT** | [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off) and [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 to UAT-30) | **Dry-run:** UAT-01 to UAT-20 (Batch 1) all ran. 19 pass, and UAT-04 fails at step 5 (DEF-UAT-01, Major). Findings F-2 to F-8 came out of the dry-run. UAT-21 to UAT-30 wait for Batch 2. | v1.0 |
+| **5. Functional tests** | [05-functional-tests.md](05-functional-tests.md): Playwright suite `tests/e2e` (desktop Chromium, iPhone 14 and Pixel 7 emulation) and the native plan [tests/native/README.md](../tests/native/README.md) | **Result:** 28 tests per project: 15 pass, 0 fail and 13 fixme (Batch 2 screens), green twice in a row. Bugs BUG-1 to BUG-3 were found in pre-SDLC screens, and are fixed. | — |
+| **6. UAT** | [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off) and [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 to UAT-30) | **Dry-run:** UAT-01 to UAT-20 (Batch 1) all ran. 19 pass, and UAT-04 failed at step 5 (DEF-UAT-01, Major; fixed since, re-run step 5). Findings F-2 to F-8 came out of the dry-run. UAT-21 to UAT-30 wait for Batch 2. | v1.0 |
 | **7. Final package** | This README, [07-traceability.md](07-traceability.md) and its generator [scripts/gen-traceability.py](scripts/gen-traceability.py) | **Traceability:** 37 Epic-1 FRs. 6 are built and tested, 6 partly built, 6 planned for Batch 2, 17 later, 1 regression and 1 docs-only. 1 flag: FR-3 is tested, but no test carries its ID. | v1.0 |
 
 **Totals across the gates:**
@@ -154,7 +154,7 @@ The due dates come from the PRD, the stories or the implementation notes. Where 
 | LQ-4, LQ-8, LQ-9 (trademark and domain) | Counsel's answers | Counsel, then the owner | Paid GA gate (R2) |
 | Privacy officer published (NFR-18a); PIA done (NFR-18b); direct notice and retention policy published (NFR-17); incident register and runbook (NFR-26) | Documents (E4: OK-401 to OK-412) | Owner (privacy officer by default) | Beta gate |
 | Trust-and-safety review of the protected-resources list (FR-77, D-10) | Consult a Canadian shelter or tech-safety group | Owner and the T&S advisor | Before the beta, then every quarter |
-| **UAT sign-off, Epic 1 Batch 1** (checklist §7.2) | Every role signs. The privacy officer must sign, because Batch 1 has safeguard items. Decide **DEF-UAT-01**: fix it, or defer it to OK-129. | QA lead (chair); privacy officer; product owner for deferrals | Before Batch 1 merges to `main` |
+| **UAT sign-off, Epic 1 Batch 1** (checklist §7.2) | Every role signs. The privacy officer must sign, because Batch 1 has safeguard items. **DEF-UAT-01** is fixed (catalogue lines); re-run UAT-04 step 5. | QA lead (chair); privacy officer; product owner for deferrals | Before Batch 1 merges to `main` |
 | Code counsel and code reviews | No open Critical or High. The deferrals are in §4.5. | Eng lead | — |
 
 ### 4.3 Ops blocker: database role secrets are not in Terraform
@@ -174,7 +174,7 @@ A workflow cannot make itself required, so the repository admin adds these in br
 |---|---|---|
 | **Batch 1 exit (§10.4)** | **Now** (stories §10.4) | Repository admin |
 | Contracts, API, web · Desktop agent (Rust) · Agent ↔ API end to end | **Now** (UAT entry criterion E-1) | Repository admin |
-| Parent web E2E (Playwright) | After BUG-1 to BUG-3 are fixed: remove `continue-on-error: true` from `web-e2e`, then make it required | Eng lead, then the repository admin |
+| Parent web E2E (Playwright) | `web-e2e` is blocking now (BUG-1 to BUG-3 fixed, `continue-on-error` removed); add it to `main`'s required checks | Repository admin |
 | zod ↔ Rust contract tests and the no-stealth schema test (OK-118) | When OK-118 lands (sprint 6, Batch 2) | Eng lead |
 | Slice-1 end to end (OK-126) | When OK-126 lands (sprint 7, the end of Batch 2) | Eng lead |
 
@@ -202,10 +202,10 @@ These are open at `a492331`. A parallel session is fixing the web bugs now, so c
 
 | ID | Severity | Defect | Owner story | Due |
 |---|---|---|---|---|
-| **DEF-UAT-01** | **Major** (safeguard copy; no data leak) | For a teen, the transparency text says parents see "which apps you use … as totals". UAT-04 step 5 fails. | OK-129 (or a catalogue fix now) | Batch 1 sign-off (fix or defer) |
-| BUG-2 | Major (WCAG 3.1.1) | `<html lang="en">` stays when the page renders in French | OK-150a | Before `web-e2e` is required |
-| BUG-3 | Major (WCAG 2.5.3) | The accessible name doesn't match the visible text on the brand link and the "Jump to…" button (axe: serious, on Today and Rules) | OK-149 / OK-150a | Before `web-e2e` is required |
-| BUG-1 | Minor | A family parent who opens a Track URL gets a generic 404 instead of `/family` | OK-149 | Before `web-e2e` is required |
+| **DEF-UAT-01** | **Major** (safeguard copy; no data leak) | For a teen, the transparency text says parents see "which apps you use … as totals". UAT-04 step 5 fails. | OK-129 (or a catalogue fix now) | **Fixed** 2026-11-02 (catalogue fix, API test) |
+| BUG-2 | Major (WCAG 3.1.1) | `<html lang="en">` stays when the page renders in French | OK-150a | **Fixed** 2026-11-02 |
+| BUG-3 | Major (WCAG 2.5.3) | The accessible name doesn't match the visible text on the brand link and the "Jump to…" button (axe: serious, on Today and Rules) | OK-149 / OK-150a | **Fixed** 2026-11-02 |
+| BUG-1 | Minor | A family parent who opens a Track URL gets a generic 404 instead of `/family` | OK-149 | **Fixed** 2026-11-02 |
 | F-2 | Minor (docs) | The root README names `parent@family.example`; the seed's accounts are `ana@morenos.example`, `marc@morenos.example` and `jin@lees.example` | Docs | Next docs pass |
 | F-3, F-4 | Minor (dev setup) | Nothing loads `apps/api/.env`. Without `POLICY_SIGNING_KEY_PEM`, a restart of the dev API changes the signing key, so enrolled devices refuse new rules. | Eng | Next dev-tooling pass |
 | F-7 | Info | URL, port and path forms of a protected domain answer 400 `validation_failed`, not 422 (nothing is saved either way) | OK-128 (screen copy) | Slice 2a |
@@ -221,7 +221,7 @@ These are open at `a492331`. A parallel session is fixing the web bugs now, so c
 | Server | OK-155 (writes on public routes), OK-109a (device link with attestation, 5-minute code), OK-110a (one device, one child), OK-111 (enrollment with a pinned key set), OK-156 (heartbeat), OK-122 (device requests), OK-123 (answer a request), OK-160 (device read of its requests), OK-161 (keep-list records are never cascade-deleted) |
 | Rust agent | OK-157 (link and enroll), OK-115b (sync loop, signed requests, Track stop), OK-117 (minimal `usage.v1` producer), OK-125 (ask for more time) |
 | Contracts and quality gates | OK-118 (zod ↔ Rust contract tests, no-stealth schema test), OK-150a (axe, EN/FR, DOM tier sweep, third-party egress on every route) |
-| Screens | OK-149 (PWA shell and navigation; fixes BUG-1 and BUG-3), OK-109b (`/connect` approval), OK-114 (Rules, thin), OK-121 (Today), OK-124 (Requests) |
+| Screens | OK-149 (PWA shell and navigation; keeps BUG-1 and BUG-3 fixed), OK-109b (`/connect` approval), OK-114 (Rules, thin), OK-121 (Today), OK-124 (Requests) |
 | Slice exit | OK-126 (slice-1 end to end in CI, then required on `main`) |
 
 **Order** (stories §8, sprints 4–7, without the slice 2a, 2b and 2e items scheduled in the same sprints):

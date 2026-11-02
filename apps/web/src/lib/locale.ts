@@ -1,5 +1,5 @@
 import { languageOf, matchLocale, type AppLanguage, type AppLocale } from '@openkin/contracts';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 /**
  * Language and formats (G27). One locale for the whole page: the person's choice, else
@@ -31,8 +31,20 @@ export const currentLanguage = (): AppLanguage => languageOf(current);
 export function setLocale(l: AppLocale, announce = true) {
   if (l === current) return;
   current = l;
-  if (typeof document !== 'undefined') document.documentElement.lang = l;
   if (announce) announceLocale();
+}
+
+/**
+ * The page's declared language (WCAG 3.1.1) for a locale: the locale itself ("fr-CA",
+ * "en-US"), which assistive tech reads as French or English.
+ */
+export const htmlLang = (l: AppLocale): string => l;
+
+/** Writes the declared language on <html>, when it differs. */
+export function applyDocumentLang(l: AppLocale, doc: Pick<Document, 'documentElement'> | undefined = typeof document === 'undefined' ? undefined : document) {
+  if (!doc) return;
+  const lang = htmlLang(l);
+  if (doc.documentElement.lang !== lang) doc.documentElement.lang = lang;
 }
 
 /** Tells components that read the locale with useLocale()/useT() to render again. */
@@ -51,4 +63,15 @@ const subscribe = (f: () => void) => {
 /** The current locale, safe to use on pages the server renders first (they hydrate in the default, then switch). */
 export function useLocale(): AppLocale {
   return useSyncExternalStore(subscribe, currentLocale, () => DEFAULT_LOCALE);
+}
+
+/**
+ * Keeps `<html lang>` on the locale the page renders in (BUG-2). The server renders "en"; this
+ * runs after hydration (an effect, like useLocale's switch), so the markup still matches and
+ * the attribute follows the browser's locale on every page and the person's once MeProvider
+ * resolves it.
+ */
+export function useDocumentLang(): void {
+  const locale = useLocale();
+  useEffect(() => applyDocumentLang(locale), [locale]);
 }

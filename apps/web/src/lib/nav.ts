@@ -158,6 +158,14 @@ export function isFamilyPath(pathname: string): boolean {
   return ['/family', '/me/settings', '/connect', '/admin/data', '/admin/support'].some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
+/**
+ * A family organization only has the family app: any other page (a removed Track page such as
+ * /timesheets, or a URL that doesn't exist) sends it to /family. "/" picks the home itself.
+ */
+export function sendsFamilyHome(family: boolean, pathname: string): boolean {
+  return family && pathname !== '/' && !isFamilyPath(pathname);
+}
+
 /** The group holding the current page, which always stays open. */
 export function groupOf(groups: NavGroup[], href: string | null): NavGroupKey | null {
   return groups.find((g) => g.items.some((i) => i.href === href))?.key ?? null;

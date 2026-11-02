@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Me } from '@openkin/contracts';
 import { buildPath, parseErrorBody, unwrapList } from './api';
-import { accessFor, activeHref, can, familyNav, groupOf, homesFor } from './nav';
+import { accessFor, activeHref, can, familyNav, groupOf, homesFor, sendsFamilyHome } from './nav';
 
 describe('api helpers', () => {
   it('parses the error envelope', () => {
@@ -37,5 +37,11 @@ describe('family navigation', () => {
     expect(groupOf(groups, '/family/rules')).toBe('family');
     expect(activeHref(groups, '/family/children/c1')).toBe('/family/children/c1');
     expect(homesFor(access).map((h) => h.href)).toEqual(['/family']);
+  });
+
+  it('sends a family to /family from any page outside the family app (BUG-1)', () => {
+    for (const path of ['/timesheets', '/projects', '/team', '/team/123', '/no-such-page']) expect(sendsFamilyHome(true, path), path).toBe(true);
+    for (const path of ['/', '/family', '/family/rules', '/me/settings', '/connect', '/admin/data']) expect(sendsFamilyHome(true, path), path).toBe(false);
+    expect(sendsFamilyHome(false, '/timesheets')).toBe(false);
   });
 });

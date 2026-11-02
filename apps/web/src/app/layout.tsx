@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, Inter_Tight, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { DocumentLang } from '@/components/DocumentLang';
 import '@/styles/globals.css';
 
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter', display: 'swap' });
@@ -22,8 +23,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${interTight.variable} ${mono.variable}`}>
-      <body>{children}</body>
+    // `lang` is the server's default; DocumentLang sets the page's locale after hydration, so the
+    // attribute is expected to differ from the server's markup (suppressHydrationWarning).
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${interTight.variable} ${mono.variable}`}>
+      <body>
+        <DocumentLang />
+        {children}
+      </body>
     </html>
   );
 }

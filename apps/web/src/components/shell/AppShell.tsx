@@ -11,7 +11,7 @@ import { onApprovalsChanged, onFamilyChanged } from '@/lib/events';
 import { initials } from '@/lib/format';
 import { useMe } from '@/lib/me';
 import { useT } from '@/lib/i18n';
-import { HOME_KEY, activeHref, can, familyNav, groupOf, homesFor, isFamilyPath, roleLabel, type NavGroupKey } from '@/lib/nav';
+import { HOME_KEY, activeHref, can, familyNav, groupOf, homesFor, roleLabel, sendsFamilyHome, type NavGroupKey } from '@/lib/nav';
 import { useApi } from '@/lib/useApi';
 import { ClosingBanner } from './ClosingBanner';
 import { CommandPalette } from './CommandPalette';
@@ -51,8 +51,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const family = access.family;
   const kids = useApi(family ? 'family:children' : null, (signal) => rd.family.children(signal));
   const groups = familyNav(kids.data ?? []).map((g) => ({ ...g, items: g.items.filter((i) => can(access, i.capability)) }));
-  // A family organization only has the family app; workforce pages send it home.
-  const wrongApp = family && !isFamilyPath(pathname) && pathname !== '/';
+  // A family organization only has the family app; workforce pages (and unknown URLs) send it home.
+  const wrongApp = sendsFamilyHome(family, pathname);
   useEffect(() => {
     if (wrongApp) router.replace('/family');
   }, [wrongApp, router]);
@@ -132,7 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               setMenuFor(null);
               setPaletteOpen(true);
             }}
-            aria-label={t('shell.jumpLabel')}
+            // Named by its visible text, "Jump to…" (WCAG 2.5.3); the shortcut is in aria-keyshortcuts.
             aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

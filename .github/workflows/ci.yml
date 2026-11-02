@@ -152,12 +152,11 @@ jobs:
           PLAYWRIGHT_NODE_PATH: ${{ runner.temp }}/pw/node_modules
 
   # Parent web E2E (Phase 5, tests/e2e): Playwright on desktop Chromium, iPhone 14 and Pixel 7
-  # emulation against a fresh seeded database. Non-blocking until the known product bugs in
-  # sdlc-openkin/05-functional-tests.md (§4) are fixed; then drop continue-on-error and make it required.
+  # emulation against a fresh seeded database. Blocking: a failure fails CI (the BUG-1 to BUG-3 of
+  # sdlc-openkin/05-functional-tests.md §4 are fixed). Add it to main's required checks.
   web-e2e:
     name: Parent web E2E (Playwright)
     runs-on: ubuntu-24.04
-    continue-on-error: true
     services:
       postgres:
         image: postgres:16
