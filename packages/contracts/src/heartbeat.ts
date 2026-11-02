@@ -55,6 +55,11 @@ export const heartbeatV1 = z.strictObject({
   resolver_errors: z.int().min(0).max(1_000_000).optional(),
   /** Removal protection as the device holds it (RC14-3, CC-2), unchanged from the Track shape. */
   protection: deviceProtectionReport.optional(),
+  /**
+   * The device clock minus the server's time, in seconds, as the agent measures it from
+   * `server_time` (OK-115b); sent only when over 5 minutes. Stored as the device's clock skew.
+   */
+  clock_skew_s: z.number().finite().min(-1e9).max(1e9).optional(),
 });
 export type HeartbeatV1 = z.infer<typeof heartbeatV1>;
 

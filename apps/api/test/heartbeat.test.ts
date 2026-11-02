@@ -104,6 +104,17 @@ describe('OK-156 AC1 a heartbeat from an enrolled device', () => {
     }
   });
 
+  it('records a reported clock skew (OK-115b sends clock_skew_s only when over 5 min), and clears it when absent', async () => {
+    nextMinute();
+    expect((await beat(leo, { ...full, clock_skew_s: -421.5 })).status).toBe(200);
+    let d = (await env.sys.query(`SELECT clock_offset_ms, clock_skew_detected FROM devices WHERE id = $1`, [leo.id])).rows[0]!;
+    expect(d).toEqual({ clock_offset_ms: -421500, clock_skew_detected: true });
+    nextMinute();
+    expect((await beat(leo, full)).status).toBe(200);
+    d = (await env.sys.query(`SELECT clock_offset_ms, clock_skew_detected FROM devices WHERE id = $1`, [leo.id])).rows[0]!;
+    expect(d).toEqual({ clock_offset_ms: 0, clock_skew_detected: false });
+  });
+
   it('records going offline, and clears it on the next heartbeat', async () => {
     nextMinute();
     expect((await beat(leo, { ...full, trigger: 'state_change', going_offline: true })).status).toBe(200);

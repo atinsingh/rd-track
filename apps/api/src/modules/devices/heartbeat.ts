@@ -56,7 +56,8 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
     `UPDATE devices SET last_seen_at = $2, agent_version = $3, applied_policy_revision = $4, revision_floor = $5,
        account_type = $6, extension_state = $7, going_offline_at = CASE WHEN $8::boolean THEN $2::timestamptz END,
        protection_state = CASE WHEN $9::text IS NULL THEN protection_state ELSE $9::text END,
-       protection_reason = CASE WHEN $9::text IS NULL THEN protection_reason ELSE $10::text END
+       protection_reason = CASE WHEN $9::text IS NULL THEN protection_reason ELSE $10::text END,
+       clock_offset_ms = $11::int, clock_skew_detected = ($11::int <> 0)
      WHERE id = $1`,
     [
       device.deviceId,
@@ -70,6 +71,8 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
       // Removal protection as the device holds it (RC14-3, CC-2): unchanged from the Track shape.
       input.protection?.state ?? null,
       input.protection?.reason ?? null,
+      // The agent reports a skew only when it is over 5 minutes (OK-115b): absent means none.
+      Math.max(-2_147_483_647, Math.min(2_147_483_647, Math.round((input.clock_skew_s ?? 0) * 1000))),
     ],
   );
 
