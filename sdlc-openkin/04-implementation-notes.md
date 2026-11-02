@@ -460,3 +460,24 @@ web 33, Rust `rd-agent-core` 170.
 **Deviations:** "400 for the day, others accepted" is answered as 200 with `rejected_days` when at least one day is accepted (an HTTP status cannot be per day). `limit_events` are validated but not stored (alerts are OK-133). The per-credential limit (usage 1/min) is not built (shared limiter, see OK-113). The JSON Schema export for OK-118 is not done here.
 
 **Existing tests changed:** snapshot `route-audiences.json` gains `POST /v1/device/usage`.
+
+---
+
+## OK-116b — Ingestion filtering: teen category-only and protected drop
+
+**Tests added (written first)** — `apps/api/test/usage-filter.test.ts` (clock 3 Nov 2026; Sam born Nov 2013 in `CA` became a teen on 1 Nov; titles turned on for `CA`)
+- AC1 "stores only totals, categories and blocked counts with target *, also for days before the switch" (a day dated 30 Oct — before the switch — and 2 Nov: 0 rows in `usage_app_days`, `activity_sites`, `video_views`; blocked rows summed per kind with `target = '*'`; `db_trigger_violations_total` unchanged, so the filter ran before any SQL; the response echoes no app, site or title).
+- AC2 a teen's `limit_events` with `app_id` or `domain` → 400 `forbidden_field`, nothing stored; "accepts the same event from an under-13 child".
+- AC3 "drops a help line, a sexual-health site and an LGBTQ+ youth site (and their subdomains); 0 rows mention them" (`kidshelpphone.ca`, `chat.kidshelpphone.ca`, `sexandu.ca`, `youthline.ca`, `telejeunes.com`, and a blocked attempt on the help line; `ingest_dropped_total{reason="protected"}` +6; not echoed); "drops them for a teen's blocked counts too".
+- AC4 "drops videos when titles are off for the child's jurisdiction, stores them when on" (and a 201-character title is refused).
+- AC5 "drops that row only (savepoint), stores the rest, and counts db_trigger_violations_total{reason}" — a test-only trigger raises the guard's code `protected_resource` for one domain, standing in for a filter bug.
+
+**Red → green.** Red: 5 of 8 failing (AC1–AC3). AC4 and AC5 passed at once: OK-116a had already built the titles flag and the per-row savepoint (kept as characterization tests). Green: **317 passed (45 files)**. One flaky assertion fixed on the way: OK-116a's "no value in the error" check also scanned the random `request_id` (it could contain `412`); it now checks code, message and details.
+
+**Decisions**
+- `filterDay(day, tier, shield, titlesOn)` in `src/modules/usage` (the lint allows usage tables only in `visibility` and `usage`): the tier comes from `visibility.tierAt(childForTier(…), deps.now())` at ingestion; category tier → no apps, sites, videos, and blocked attempts lose their target (stored as `*`, summed per kind); any tier → protected domains (and subdomains), apps and blocked targets dropped via `protected.isProtectedDomain/isProtectedApp` over the child's jurisdiction chain. Counted as `ingest_dropped_total{reason="tier"|"protected"}`.
+- A teen's limit event naming an app or a domain fails the whole request (400) before anything is written.
+
+**Deviations:** none beyond OK-116a's.
+
+**Existing tests changed:** `usage-ingest.test.ts` (OK-116a, this batch) — the leak check excludes `request_id`.

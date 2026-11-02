@@ -153,7 +153,8 @@ describe('OK-116a AC3 never-collected fields', () => {
       expect(r.status).toBe(400);
       expect(r.body.error.code).toBe('forbidden_field');
       expect(r.body.error.details.map((d: { path: string }) => d.path)).toContain(path);
-      expect(JSON.stringify(r.body)).not.toMatch(/secret|hello|hi there|412|Bank|private\/page|#frag/);
+      const { request_id: _id, ...shown } = r.body.error;
+      expect(JSON.stringify(shown)).not.toMatch(/secret|hello|hi there|412|Bank|private\/page|#frag/);
       expect(await countAll()).toBe(before);
     });
   }

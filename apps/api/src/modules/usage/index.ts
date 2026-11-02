@@ -2,14 +2,19 @@ import { NEVER_COLLECTED_KEYS, localDateOf, usageV1, type ProductCategory, type 
 import type { DeviceActor, Deps } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
 import { AppError, errors } from '../../lib/errors';
+import { metrics } from '../../lib/metrics';
+import { isProtectedApp, isProtectedDomain, protectedFor, type ProtectedResource } from '../protected';
 import { jurisdictionRules } from '../family/jurisdiction';
-import { childForTier, recordTriggerViolation } from '../visibility';
+import { childForTier, recordTriggerViolation, tierAt } from '../visibility';
+import type { Tier } from '@openkin/contracts';
 
 /**
  * Ingestion of `usage.v1` (OK-116a, FR-42, architecture §5.4): one strict contract for every
  * client. Each upload is a snapshot of whole local days for one device; a replay replaces that
  * device's rows for the day. Order: schema (never-collected fields refused) → consent (the
- * route's [VPC] gate) → date window → category fill → write, one savepoint per row.
+ * route's [VPC] gate) → date window → tier (OK-116b: a teen's apps, sites, videos and blocked
+ * targets are discarded before any SQL) → titles flag → protected resources dropped (FR-77) →
+ * category fill → write, one savepoint per row.
  * The response and the logs never echo a dropped value.
  */
 
@@ -63,6 +68,50 @@ function inWindow(day: UsageDayV1, tz: string, now: Date): boolean {
 
 type Counts = UsageResponse['stored'];
 
+/**
+ * OK-116b: what may be stored for this child, decided before any SQL. Category tier (tier at
+ * ingestion time, `tierAt(child, now)`): no apps, sites or videos, blocked attempts as counts
+ * with target `*`. Any tier: protected domains and apps (and blocked attempts on them) are
+ * dropped and counted, never echoed.
+ */
+export function filterDay(day: UsageDayV1, tier: Tier, shield: readonly ProtectedResource[], titlesOn: boolean): UsageDayV1 {
+  let protectedDrops = 0;
+  const keep = <T>(items: readonly T[], isProtected: (t: T) => boolean): T[] =>
+    items.filter((t) => {
+      if (!isProtected(t)) return true;
+      protectedDrops++;
+      return false;
+    });
+  const blocked = keep(day.blocked ?? [], (b) => b.target !== undefined && (b.kind === 'site' ? isProtectedDomain(b.target, shield) : isProtectedApp(b.target, shield)));
+  const out: UsageDayV1 =
+    tier === 'category'
+      ? { ...day, apps: [], sites: [], videos: [], blocked: blocked.map((b) => ({ kind: b.kind, count: b.count })) }
+      : {
+          ...day,
+          apps: keep(day.apps ?? [], (a) => isProtectedApp(a.app_id, shield)),
+          sites: keep(day.sites ?? [], (s) => isProtectedDomain(s.domain, shield)),
+          videos: titlesOn ? (day.videos ?? []) : [],
+          blocked,
+        };
+  if (tier === 'category') {
+    const detail = (day.apps?.length ?? 0) + (day.sites?.length ?? 0) + (day.videos?.length ?? 0);
+    if (detail) metrics.inc('ingest_dropped_total', { reason: 'tier' }, detail);
+  }
+  if (protectedDrops) metrics.inc('ingest_dropped_total', { reason: 'protected' }, protectedDrops);
+  return out;
+}
+
+/** A category-tier child's limit events may not name an app or a domain (FR-6): 400 `forbidden_field`. */
+function assertCategoryLimitEvents(body: UsageV1): void {
+  const paths = body.days.flatMap((d, i) =>
+    (d.limit_events ?? []).flatMap((e, j) => [
+      ...(e.app_id !== undefined ? [`days.${i}.limit_events.${j}.app_id`] : []),
+      ...(e.domain !== undefined ? [`days.${i}.limit_events.${j}.domain`] : []),
+    ]),
+  );
+  if (paths.length) throw new AppError(400, 'forbidden_field', 'This field is never collected.', paths.map((path) => ({ path, message: 'not for the category tier' })));
+}
+
 /** Category from the map for a key on this platform (or any), else `other` (ADR-0011). */
 async function categoryMap(q: Queryable, platform: string, apps: string[], domains: string[]): Promise<Map<string, ProductCategory>> {
   if (!apps.length && !domains.length) return new Map();
@@ -97,16 +146,21 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
   const tz = child.timezone || 'UTC';
   const dev = await one<{ os: string }>(q, 'SELECT os FROM devices WHERE id = $1', [device.deviceId]);
   const titlesOn = (await jurisdictionRules(q, child.jurisdiction)).youtube_titles;
+  // The tier now, whatever the days' dates (FR-16: a teen's back-dated days hold no detail either).
+  const tier = tierAt(child, now);
+  if (tier === 'category') assertCategoryLimitEvents(body);
+  const shield = await protectedFor(q, [child.jurisdiction]);
 
   const accepted = body.days.filter((d) => inWindow(d, tz, now));
   const rejected_days = body.days.filter((d) => !accepted.includes(d)).map((d) => ({ local_date: d.local_date, code: 'date_window' as const }));
   if (!accepted.length) throw new AppError(400, 'date_window', 'Every day is outside the accepted window.', rejected_days.map((r, i) => ({ path: `days.${i}`, message: r.code })));
 
   const stored: Counts = { categories: 0, apps: 0, sites: 0, videos: 0, blocked: 0 };
-  for (const day of accepted) {
+  for (const raw of accepted) {
+    const day = filterDay(raw, tier, shield, titlesOn);
     const apps = day.apps ?? [];
     const sites = day.sites ?? [];
-    const videos = titlesOn ? (day.videos ?? []) : [];
+    const videos = day.videos ?? [];
     const blocked = day.blocked ?? [];
     const map = await categoryMap(q, dev?.os ?? 'any', apps.filter((a) => !a.category).map((a) => a.app_id), sites.filter((s) => !s.category).map((s) => s.domain));
     const key = [device.organizationId, device.userId, device.deviceId, day.local_date];
