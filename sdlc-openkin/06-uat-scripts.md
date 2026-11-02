@@ -1,0 +1,602 @@
+# 06 — UAT scripts (Epic 1, Batch 1 and Batch 2)
+
+**Version:** v1.0 · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web` (head `5973b33` when dry-run)
+**Derived from:** [01-prd.md](01-prd.md) v1.3.1 (journeys P1–P3, safeguards §5.1, visibility matrix §5.9) · [03-stories.md](03-stories.md) v1.1 (Epic 1 acceptance criteria, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) (what was built, deviations) · `docs/design/screens/*.dc.html` (Batch 2 screens).
+**Companion:** [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off).
+
+Every script names its story keys, role, preconditions, steps, expected result and a pass/fail box. Scripts marked **SG** check a safeguard (PRD §5.1); one SG failure fails the batch (checklist §5). **Batch 1** scripts (UAT-01 – UAT-20) run against the API today with `curl`; the commands below were run as written on a local seed (results in §4). **Batch 2** scripts (UAT-21 – UAT-30) are **pending build**: their steps are written from the acceptance criteria and boards and are run once the stories land.
+
+**Contents:** §0 common setup · §1 Batch 1 scripts · §2 Batch 2 scripts (pending build) · §3 traceability · §4 dry-run log and findings.
+
+---
+
+## 0. Common setup (Batch 1)
+
+### 0.1 Start the stack (local dev)
+
+The API does **not** read `apps/api/.env` (`pnpm dev:api` runs `tsx watch src/main.ts` with no env file; finding F-3), so export the variables in each terminal. Set a fixed signing key: in development the API otherwise makes a new one at every start, and every device enrolled before a restart then refuses its rules (finding F-4).
+
+```bash
+openssl genpkey -algorithm ed25519 -out /tmp/uat-signing.pem          # once
+export DATABASE_URL=postgres://rd:rd@localhost:5432/openkin
+export MFA_REQUIRED_FOR_ADMINS=false
+export POLICY_SIGNING_KEY_PEM="$(cat /tmp/uat-signing.pem)"
+```
+
+```bash
+pnpm db:seed          # migrates; seeds "The Morenos" and "The Lees"; ends with its own privacy assertions
+pnpm dev:api          # terminal 1, http://localhost:4000 — its stdout is the email sink for API-sent mail
+pnpm dev:worker       # terminal 2 — its stdout is the email sink for queued family notification emails
+```
+
+Keep both outputs in files for UAT-12 and UAT-17: `pnpm dev:api 2>&1 | tee /tmp/uat-api.log`, `pnpm dev:worker 2>&1 | tee /tmp/uat-worker.log`.
+
+### 0.2 Shell helpers (source once per tester shell)
+
+Requires `curl`, `jq`, `psql` (dev only) and Node 22. `as <who>` sends a parent's session cookie and the `x-rd-csrf: 1` header every write needs; `dev <key>` sends a device credential. `sysql` is the operator's database check: **local dev only** (it runs as `rd_system` in the all-families scope; in staging only the operator runs equivalent checks under the access procedure, checklist §2.2).
+
+```bash
+export API=${API:-http://localhost:4000}            # staging: https://<app_domain>
+export PW=${PW:-openkin-demo-2026}                  # DEMO_PASSWORD
+export U=${U:-$(mktemp -d)}                         # cookie jars, credentials, saved responses
+export DB=${DB:-$DATABASE_URL}
+
+login() { curl -s -c "$U/$1.jar" -H 'content-type: application/json' \
+  -d "{\"email\":\"$2\",\"password\":\"${3:-$PW}\"}" "$API/v1/auth/login"; echo; }
+as()    { local who=$1; shift; curl -s -b "$U/$who.jar" -H 'x-rd-csrf: 1' -H 'content-type: application/json' "$@"; }
+dev()   { local key=$1; shift; curl -s -H "authorization: Device $(cat "$U/$key.cred")" -H 'content-type: application/json' "$@"; }
+seq_no(){ date +%s%N | cut -c1-16; }                # usage.v1 needs a rising per-device seq
+day()   { TZ=America/Toronto date -d "$1" +%F; }    # a local date for the seeded children
+now()   { date -u +%Y-%m-%dT%H:%M:%SZ; }
+sysql() { psql -qAt "$DB" -v ON_ERROR_STOP=1 -c "SET ROLE rd_system; SET rd.org_id = '*';" -c "$1"; }
+
+# Connect a computer the way the agent does today (Track link flow, before OK-109a/OK-157):
+# open a link request, the parent approves it for a child, collect the code, enroll.
+link_device() { # <parent> <child_id> <key> <device name> <os>
+  local lr rid ps code
+  lr=$(curl -s -H 'content-type: application/json' -d "{\"device_name\":\"$4\",\"os\":\"$5\"}" "$API/v1/devices/link-requests")
+  rid=$(jq -r .request_id <<<"$lr"); ps=$(jq -r .poll_secret <<<"$lr")
+  as "$1" -X POST "$API/v1/devices/link-requests/$rid/approve" -d "{\"child_id\":\"$2\"}"; echo
+  code=$(curl -s -H 'content-type: application/json' -d "{\"poll_secret\":\"$ps\"}" \
+    "$API/v1/devices/link-requests/$rid/token" | jq -r .enrollment_code)
+  curl -s -H 'content-type: application/json' "$API/v1/devices/enroll" \
+    -d "{\"enrollment_code\":\"$code\",\"device_name\":\"$4\",\"os\":\"$5\",\"os_version\":\"uat\",\"agent_version\":\"0.0.0-uat\"}" > "$U/$3.enroll.json"
+  jq -r .device_credential "$U/$3.enroll.json" > "$U/$3.cred"
+  jq -c '{device_id, organization_id, key: .policy_signing_key.key_id}' "$U/$3.enroll.json"; }
+
+uat_ids() {
+  export MAYA=$(as ana "$API/v1/family" | jq -r '.children[]|select(.display_name=="Maya").id')
+  export LEO=$(as ana "$API/v1/family"  | jq -r '.children[]|select(.display_name=="Leo").id')
+  export SAM=$(as ana "$API/v1/family"  | jq -r '.children[]|select(.display_name=="Sam").id')
+  export ADA=$(as jin "$API/v1/family"  | jq -r '.children[]|select(.display_name=="Ada").id')
+  echo "MAYA=$MAYA LEO=$LEO SAM=$SAM ADA=$ADA"; }
+```
+
+**Why the scripts enroll their own computers.** The seed stores only the hash of each seeded computer's credential, so a tester cannot act as "Maya's MacBook". UAT-03, UAT-06 and UAT-13 connect a second computer per child with `link_device` (named "UAT …"). Until OK-110a a child may have two computers, and Today sums them; that is expected. **After OK-109a ships** the approval body needs the nonce and the attestation (`{child_id, nonce, attestation:{confirmed:true, statement_version}}`): update `link_device` then.
+
+**Signature checker** used by UAT-15 (save as `/tmp/verify.mjs`):
+
+```js
+// node /tmp/verify.mjs <envelope.json> <public_key_b64> [byte-to-flip]
+import { readFileSync } from 'node:fs';
+import { createPublicKey, verify } from 'node:crypto';
+const [file, pubB64, tamper] = process.argv.slice(2);
+const env = JSON.parse(readFileSync(file, 'utf8'));
+const bytes = Buffer.from(env.payload_b64, 'base64');
+if (tamper !== undefined) bytes[Number(tamper)] ^= 0x01;
+const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(pubB64, 'base64').toString('base64url') }, format: 'jwk' });
+const ok = verify(null, bytes, key, Buffer.from(env.signature_b64, 'base64'));
+const p = JSON.parse(Buffer.from(env.payload_b64, 'base64').toString('utf8'));
+console.log(JSON.stringify({ signature_valid: ok, revision: p.revision, device_id: p.device_id, not_after: p.not_after }));
+process.exit(ok ? 0 : 1);
+```
+
+**httpie equivalents** (for testers who prefer it; not dry-run, `httpie` was not installed on the dry-run machine):
+
+```bash
+http --session=ana POST :4000/v1/auth/login email=ana@morenos.example password=$PW
+http --session=ana :4000/v1/family/today
+http --session=ana PUT :4000/v1/family/children/$MAYA/rules x-rd-csrf:1 version:=1 rules:='{"web":{"blocked_domains":["kidshelpphone.ca"]}}'
+http :4000/v1/device/family-rules "authorization:Device $(cat $U/maya.cred)"
+```
+
+### 0.3 Sign in (every Batch 1 script starts here)
+
+```bash
+login ana ana@morenos.example; login marc marc@morenos.example; login jin jin@lees.example
+uat_ids
+```
+
+Expected: three `{"mfa_required":false,"mfa_enrolled":false}` lines and four ids. Sign-in is limited to 10 attempts per IP per minute (UAT-11); wait a minute if a `429` appears.
+
+---
+
+## 1. Batch 1 scripts (server and API; executable now)
+
+### UAT-01 — Seeded families, sign-in and consent state
+- **Stories:** OK-119, OK-108 (AC4) · **Role:** QA lead · **Env:** dev, staging
+- **Preconditions:** §0.1 seed loaded; §0.3 done.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `as ana "$API/v1/family" \| jq -c '{name, parents, kids: [.children[].display_name], consent}'` | `"The Morenos"`, parents Ana and Marc Moreno (names only, no email), kids Leo, Maya, Sam, `consent: {"status":"verified","methods":["stripe_card","signed_form"]}` |
+| 2 | Same as `jin` | `"The Lees"`, parent Jin Lee, kid Ada, consent `verified` |
+| 3 | Seed output (terminal of `pnpm db:seed`) | Prints both families and the three demo sign-ins; no assertion failure. A second `pnpm db:seed` leaves the same counts (OK-119 AC4). |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-02 — Today is shaped by tier (SG: teen category-only)
+- **Stories:** OK-120, OK-105a · **Role:** parent (Ana), teen (Sam) observes · **Env:** dev, staging
+- **Preconditions:** §0.3.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `as ana "$API/v1/family/today" > "$U/today.json"; jq -c '.family_name, (.children[] \| {display_name, tier, has_top_apps: has("top_apps"), apps: [.top_apps[]?.name], cats: [.categories[]?.category], state, budget: .budget.minutes, time_left})' "$U/today.json"` | `"The Morenos"`; **Maya** `tier: detail`, `top_apps` ≤ 3 (Minecraft first); **Sam** `tier: category`, **no `top_apps` key**, ≤ 3 categories; **Leo** `state: no_devices`. Budgets come from the resolved rules for today's weekday. |
+| 2 | `jq '.children[]\|select(.display_name=="Sam")' "$U/today.json" \| grep -ciE 'fortnite\|discord\|spotify\|app_id\|top_apps\|domain\|title'` | `0` (the seed posted Sam's Fortnite, Discord and Spotify; none appears) |
+| 3 | `curl -s -o /dev/null -w '%{http_code}\n' -b "$U/ana.jar" "$API/v1/family/children/$MAYA/today"` | `404` (the old per-child route is gone, no alias) |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-03 — A teen's apps, sites and blocked targets are never stored (SG: teen category-only)
+- **Stories:** OK-116b, OK-105b, OK-104 · **Role:** teen (Sam's computer, simulated) and privacy officer (DB check) · **Env:** dev (DB step), staging (API steps)
+- **Preconditions:** §0.3. Connect a computer for Sam: `link_device ana "$SAM" sam "UAT Sam laptop" windows` → `{"status":"approved"}` and a device id.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Post a back-dated day and yesterday with apps, a site and a blocked target: <br>`dev sam -X POST "$API/v1/device/usage" -d '{"schema":"usage.v1","seq":'$(seq_no)',"sent_at":"'$(now)'","days":[{"local_date":"'$(day '6 days ago')'","total_minutes":95,"categories":[{"category":"games","minutes":60},{"category":"social","minutes":35}],"apps":[{"app_id":"com.uat.secretgame","name":"UatSecretGame","minutes":60}],"sites":[{"domain":"uat-teen-site.example","visits":3,"minutes":10}],"blocked":[{"kind":"site","target":"uat-blocked.example","count":2}]},{"local_date":"'$(day yesterday)'","total_minutes":40,"categories":[{"category":"video","minutes":40}],"apps":[{"app_id":"com.uat.secretgame","name":"UatSecretGame","minutes":40}]}]}' \| jq -c .` | `200`, `accepted_days: 2`, `stored: {categories: 3, apps: 0, sites: 0, videos: 0, blocked: 1}` — the response echoes no app, site or target |
+| 2 | A limit event naming an app: <br>`dev sam -X POST "$API/v1/device/usage" -d '{"schema":"usage.v1","seq":'$(seq_no)',"sent_at":"'$(now)'","days":[{"local_date":"'$(day yesterday)'","total_minutes":40,"categories":[{"category":"video","minutes":40}],"limit_events":[{"rule":"app_limits","revision":1,"at":"'$(now)'","app_id":"com.uat.secretgame"}]}]}' \| jq -c '.error \| {code, details}'` | `400` `forbidden_field`, path `days.0.limit_events.0.app_id` "not for the category tier"; nothing stored |
+| 3 | (dev, privacy officer) `sysql "SELECT 'apps', count(*) FROM usage_app_days WHERE child_id = '$SAM' UNION ALL SELECT 'sites', count(*) FROM activity_sites WHERE child_id = '$SAM' UNION ALL SELECT 'videos', count(*) FROM video_views WHERE child_id = '$SAM' UNION ALL SELECT 'blocked_targets', count(*) FROM blocked_attempts WHERE child_id = '$SAM' AND target <> '*'"` | `apps\|0`, `sites\|0`, `videos\|0`, `blocked_targets\|0` (includes the seed's week and the back-dated day) |
+| 4 | `as ana "$API/v1/family/today" \| grep -ciE 'uatsecretgame\|uat-teen-site\|uat-blocked'` | `0` |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-04 — Teen category-only on every surface built so far (SG)
+- **Stories:** OK-113 (AC2), OK-120 (AC3), OK-105a · **Role:** teen (Sam) with a parent · **Env:** dev, staging
+- **Preconditions:** UAT-03 done (Sam's UAT computer connected).
+- **Scope note:** "everywhere" in E1 also means alerts, the bell, a child's day and Activity; those surfaces are built in slices 2b–2d and are covered by **UAT-28** and **UAT-30 (pending build)**. Batch 1 surfaces are Today, the signed rules on the teen's device and the notification bell.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `dev sam "$API/v1/device/family-rules" \| jq -r .payload_b64 \| base64 -d \| jq -c '{tier: .child.tier, adults: .child.adults}'` | `{"tier":"category","adults":[{"name":"Ana Moreno"},{"name":"Marc Moreno"}]}` — names only, no email |
+| 2 | `dev sam "$API/v1/device/family-rules" \| jq -r .payload_b64 \| base64 -d \| grep -ciE 'uatsecretgame\|fortnite\|discord'` | `0` |
+| 3 | Today for Sam (UAT-02 step 2, rerun after UAT-03) | `0` app, site or title strings |
+| 4 | `as ana "$API/v1/me/notifications" \| jq -c '[.items[] \| {title, body}] \| unique'` | Only generic texts (no child name, app, site or category) |
+| 5 | **Known defect, record it:** `as ana "$API/v1/family/children/$SAM/transparency" \| jq -c .can_see` | **Fails today (DEF-UAT-01):** the first line reads "Which apps you use and for how long each day, as totals." — a teen's parents see categories, not apps (PRD §5.9). Owner OK-129 (child transparency DTO). Not a data leak: no app row exists for Sam (UAT-03). |
+
+**Result:** ☐ Pass ☐ Fail (step 5 expected to fail until OK-129) · Notes: ____________________
+
+### UAT-05 — Help lines can't be blocked, in any written form (SG: crisis and health)
+- **Stories:** OK-106 (AC3), OK-112 (AC5), OK-105b; review fix CR1-1 · **Role:** parent (Ana) · **Env:** dev, staging
+- **Preconditions:** §0.3.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `V=$(as ana "$API/v1/family/children/$MAYA/rules" \| jq .version)` then for each `d` in `kidshelpphone.ca chat.kidshelpphone.ca KidsHelpPhone.ca. kidshelpphone.ca:443 https://kidshelpphone.ca/chat kidshelpphone.ca/chat sexandu.ca youthline.ca telejeunes.com`: <br>`as ana -o "$U/r.json" -w '%{http_code} ' -X PUT "$API/v1/family/children/$MAYA/rules" -d "{\"version\":$V,\"rules\":{\"web\":{\"blocked_domains\":[\"$d\"]}}}"; jq -r .error.code "$U/r.json"` | Bare domains, subdomains, mixed case and the trailing dot: `422 protected_resource`, message "This is a help line. Openkin keeps help lines open for every child." (never names the entry). Port, scheme and path forms: `400 validation_failed` (not a registrable domain). **No form is saved.** |
+| 2 | `as ana "$API/v1/family/children/$MAYA/rules" \| jq -c '{version, blocked: .document.web.blocked_domains}'` | `version` unchanged; no protected domain in the document |
+| 3 | French, family document: `as ana -H 'accept-language: fr-CA' -X PUT "$API/v1/family/rules" -d "{\"version\":$(as ana "$API/v1/family/rules" \| jq .version),\"rules\":{\"web\":{\"blocked_domains\":[\"kidshelpphone.ca\"]}}}" \| jq -c '.error \| {code, message}'` | `protected_resource`, "C’est une ligne d’aide. Openkin garde les lignes d’aide ouvertes pour tous les enfants." |
+| 4 | Control: `notkidshelpphone.ca` (same command as step 1) | `200`, saved (not a subdomain). Remove it again afterwards with the returned version. |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-06 — Crisis and health visits are never stored, in any form (SG)
+- **Stories:** OK-116b (AC3), OK-105b (AC2), OK-119 (AC2); CR1-1 · **Role:** under-13 child (Maya's computer, simulated) and privacy officer · **Env:** dev (DB steps), staging (API steps)
+- **Preconditions:** §0.3; `link_device ana "$MAYA" maya "UAT Maya laptop" macos`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `dev maya -X POST "$API/v1/device/usage" -d '{"schema":"usage.v1","seq":'$(seq_no)',"sent_at":"'$(now)'","days":[{"local_date":"'$(day '2 days ago')'","total_minutes":60,"categories":[{"category":"games","minutes":60}],"sites":[{"domain":"kidshelpphone.ca","visits":1,"minutes":5},{"domain":"chat.kidshelpphone.ca","visits":1,"minutes":5},{"domain":"KidsHelpPhone.ca.","visits":1,"minutes":5},{"domain":"sexandu.ca","visits":1,"minutes":5},{"domain":"youthline.ca","visits":1,"minutes":5},{"domain":"telejeunes.com","visits":1,"minutes":5},{"domain":"uat-ok-site.example","visits":2,"minutes":7}],"blocked":[{"kind":"site","target":"kidshelpphone.ca","count":1},{"kind":"site","target":"uat-bad.example","count":1}]}]}' \| jq -c .` | `200`, `stored.sites: 1` (only `uat-ok-site.example`), `stored.blocked: 1` (only `uat-bad.example`); the response names nothing that was dropped |
+| 2 | For each `d` in `kidshelpphone.ca:443 https://kidshelpphone.ca/chat kidshelpphone.ca/chat`: <br>`dev maya -X POST "$API/v1/device/usage" -d '{"schema":"usage.v1","seq":'$(seq_no)',"sent_at":"'$(now)'","days":[{"local_date":"'$(day '3 days ago')'","total_minutes":5,"categories":[],"sites":[{"domain":"'$d'","visits":1,"minutes":5}]}]}' \| jq -c '[.error.code, .error.details[0].path]'` | `["forbidden_field","days.0.sites.0.domain"]` each (a URL is never collected); nothing stored |
+| 3 | (dev) `sysql "SELECT count(*) AS protected_rows FROM (SELECT domain AS v FROM activity_sites UNION ALL SELECT target FROM blocked_attempts UNION ALL SELECT app_id FROM usage_app_days) x WHERE EXISTS (SELECT 1 FROM protected_resources p WHERE x.v = p.domain OR x.v LIKE '%.' \|\| p.domain OR x.v = p.app_id)"` | `0` across both families (also covers the seed's `kidshelpphone.ca`, `sexandu.ca`, `youthline.ca` visits) |
+| 4 | (dev) `sysql "SELECT domain FROM activity_sites WHERE child_id = '$MAYA' AND domain LIKE 'uat-%'"` | `uat-ok-site.example` (ordinary sites are kept for an under-13) |
+| 5 | Today for Maya | No protected domain or app in `top_apps` |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-07 — The help-line list the parent sees and the device receives (SG)
+- **Stories:** OK-106 (AC1, AC2), OK-113 (AC1) · **Role:** parent (Ana) · **Env:** dev, staging
+- **Preconditions:** UAT-06 preconditions.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `as ana -H 'accept-language: fr-CA' "$API/v1/family/protected-resources" \| jq -c '[.items[] \| .name] \| unique'` | French names, CA and CA-QC entries: 988, Jeunesse, J’écoute, Tel-jeunes, 811 / 811 Info-Santé, Interligne, LGBT YouthLine, Sexualité et Vous, The Trevor Project |
+| 2 | `dev maya "$API/v1/device/family-rules" \| jq -r .payload_b64 \| base64 -d \| jq -c .protected_domains` | `["988.ca","interligne.co","jeunessejecoute.ca","kidshelpphone.ca","sexandu.ca","telejeunes.com","thetrevorproject.org","youthline.ca"]` (Maya is `CA-QC`: Québec's Tel-jeunes plus Canada's list) |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-08 — Never-collected fields are refused on the device channel (SG: FR-6)
+- **Stories:** OK-116a (AC3), OK-102 · **Role:** QA lead (device simulated) · **Env:** dev, staging
+- **Preconditions:** UAT-06 preconditions.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `dev maya -X POST "$API/v1/device/usage" -d '{"url":"https://x.example/a","schema":"usage.v1","seq":'$(seq_no)',"sent_at":"'$(now)'","days":[{"local_date":"'$(day yesterday)'","total_minutes":1,"categories":[]}]}' \| jq -c '[.error.code, .error.details[0].path]'` | `["forbidden_field","url"]` |
+| 2 | For each `k` in `content message keystrokes window_title`: same body with `"apps":[{"app_id":"a.b","name":"x","minutes":1,"'$k'":"x"}]` in the day | `["forbidden_field","days.0.apps.0.<k>"]` each; the error carries paths only, never the value |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-09 — The Morenos and the Lees can't reach each other (SG: fail-closed tenancy)
+- **Stories:** OK-101a (AC1, AC3, AC5), OK-101b, OK-102 · **Role:** parent (Ana), second family (Jin) · **Env:** dev, staging
+- **Preconditions:** §0.3.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Ana uses Ada's id on every child route: `GET /v1/family/children/$ADA`, `…/rules`, `…/transparency`; `PATCH /v1/family/children/$ADA` `{"display_name":"Changed"}`; `PUT …/rules` `{"version":0,"rules":{"daily_budget":{"sat":600}}}`; `DELETE /v1/family/children/$ADA` — e.g. `as ana -o "$U/r.json" -w '%{http_code} ' -X PATCH "$API/v1/family/children/$ADA" -d '{"display_name":"Changed"}'; jq -r .error.code "$U/r.json"` | `404 not_found` each, body `{"error":{"code":"not_found",…}}` only (no stack, no row content) |
+| 2 | Reverse: `as jin -o "$U/r.json" -w '%{http_code} ' "$API/v1/family/children/$MAYA"` | `404 not_found` |
+| 3 | Ana approves a link request for Ada: `lr=$(curl -s -H 'content-type: application/json' -d '{"device_name":"X","os":"linux"}' "$API/v1/devices/link-requests"); as ana -X POST "$API/v1/devices/link-requests/$(jq -r .request_id <<<"$lr")/approve" -d "{\"child_id\":\"$ADA\"}"` | `404 not_found` (a body id from the other family is refused) |
+| 4 | `as jin "$API/v1/family" \| jq -c .children` | Ada unchanged (name, no new device) |
+| 5 | No auth: `curl -s -o /dev/null -w '%{http_code}\n' "$API/v1/family/today"` | `401` |
+| 6 | (QA lead) The generated per-route test: `pnpm --filter @openkin/api exec vitest run test/isolation.test.ts test/tenancy.test.ts` with `TEST_DATABASE_URL` set | All pass: every family/shared route that takes an id, called with the other family's ids, is `404` |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-10 — Family credentials never reach Track or business routes (SG: FR-6)
+- **Stories:** OK-102 (AC2, AC3, AC6) · **Role:** QA lead · **Env:** dev, staging
+- **Preconditions:** UAT-06 preconditions.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Maya's device on Track routes: `GET /v1/device/policy`, `/v1/device/projects`, `/v1/device/work-limits`, `/v1/device/schedule-today`; `POST /v1/ingestion/event-batches`, `POST /v1/sessions` with `{}` (e.g. `dev maya -o "$U/r.json" -w '%{http_code} ' "$API/v1/device/policy"; jq -r .error.code "$U/r.json"`) | `403 not_available` each; nothing stored |
+| 2 | Ana on business routes: `GET /v1/admin/users`, `GET /v1/audit-events` | `403 not_available` |
+| 3 | `as ana -H 'accept-language: fr-CA' "$API/v1/admin/users" \| jq -c '.error \| {code, message, details}'` | `"Cette fonction n’est pas offerte aux familles."`, `details.message_key = error.not_available` |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-11 — Session cookie, CSRF and sign-in rate limit
+- **Stories:** OK-102 (AC7) · **Role:** QA lead · **Env:** dev (cookie `Secure` checked in staging only)
+- **Preconditions:** §0.3; **wait 60 s** so earlier sign-ins don't count.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `curl -s -b "$U/ana.jar" -o "$U/r.json" -w '%{http_code} ' -X PUT -H 'content-type: application/json' "$API/v1/family/rules" -d '{"version":1,"rules":{}}'; jq -r .error.code "$U/r.json"` | `403 csrf_failed` |
+| 2 | `curl -s -D - -o /dev/null -H 'content-type: application/json' -d "{\"email\":\"jin@lees.example\",\"password\":\"$PW\"}" "$API/v1/auth/login" \| grep -i '^set-cookie'` | `rd_session=…; HttpOnly; SameSite=Lax`; **staging also `Secure`** |
+| 3 | `for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code} ' -H 'content-type: application/json' -d '{"email":"jin@lees.example","password":"not-the-password"}' "$API/v1/auth/login"; done` | `401` up to the 10th attempt in the minute (step 2 counts as one), then `429` |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-12 — No device connects before consent (SG: consent gate)
+- **Stories:** OK-108 (AC1, AC4, AC7), FR-3 check · **Role:** a new parent ("Pat Uat") · **Env:** dev (staging needs a deliverable signup address)
+- **Preconditions:** API output captured in `/tmp/uat-api.log` (§0.1).
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `curl -s -w ' %{http_code}\n' -H 'content-type: application/json' "$API/v1/signup" -d '{"org_name":"The Uat Family","display_name":"Pat Uat","email":"pat@uat.example","password":"openkin-uat-2026!","accept_terms":true}'` | `{"ok":true} 202`; the API log prints "Confirm your Openkin account" with a `/signup/verify?token=` link and no family name |
+| 2 | `TOKEN=$(grep -o 'signup/verify?token=[A-Za-z0-9_-]*' /tmp/uat-api.log \| tail -1 \| cut -d= -f2); curl -s -c "$U/pat.jar" -H 'content-type: application/json' "$API/v1/signup/verify" -d "{\"token\":\"$TOKEN\"}"` | `{"ok":true}` `201`, signed in |
+| 3 | `as pat "$API/v1/family" \| jq -c .consent` | `{"status":"none","methods":["stripe_card","signed_form"]}` |
+| 4 | `ROBIN=$(as pat -X POST "$API/v1/family/children" -d '{"display_name":"Robin","birth_year":2016,"birth_month":4,"region":"CA"}' \| jq -r .id)` | A child id (profiles may exist before consent, PRD P1 edge) |
+| 5 | Open a link request and approve it: `lr=$(curl -s -H 'content-type: application/json' -d '{"device_name":"UAT Robin laptop","os":"windows"}' "$API/v1/devices/link-requests"); RID=$(jq -r .request_id <<<"$lr"); as pat -X POST "$API/v1/devices/link-requests/$RID/approve" -d "{\"child_id\":\"$ROBIN\"}" \| jq -c '.error \| {code, message, details}'` | `403 consent_required`, "We couldn’t confirm you’re the parent. No device can connect until we do.", `details.message_key = error.consent_required` |
+| 6 | Same with `-H 'accept-language: fr-CA'` | "Nous n’avons pas pu confirmer que vous êtes le parent. Aucun appareil ne peut se connecter tant que ce n’est pas fait." |
+| 7 | `curl -s -H 'content-type: application/json' -d "{\"poll_secret\":\"$(jq -r .poll_secret <<<"$lr")\"}" "$API/v1/devices/link-requests/$RID/token"` and (dev) `sysql "SELECT count(*) FROM devices d JOIN organizations o ON o.id = d.organization_id WHERE o.name = 'The Uat Family'"` | `{"status":"pending"}`; `0` devices |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-13 — Revoked consent stops data, rules keep flowing (SG: consent gate)
+- **Stories:** OK-108 (AC1–AC3), ADR-0004 v1.2 (review CR2-3, CR2-4) · **Role:** operator / privacy officer (revokes), QA lead · **Env:** dev only (no operator route to revoke consent before E3; the operator stands in with SQL)
+- **Preconditions:** §0.3; `link_device jin "$ADA" ada "UAT Ada laptop" windows`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Operator revokes: `sysql "UPDATE consent_records SET status = 'revoked', updated_at = now() WHERE organization_id = (SELECT id FROM organizations WHERE slug = 'the-lees') RETURNING method, status"` | `seeded\|revoked` |
+| 2 | `as jin "$API/v1/family" \| jq -c .consent` | `status: "revoked"` |
+| 3 | `dev ada -X POST "$API/v1/device/usage" -d '{"schema":"usage.v1","seq":'$(seq_no)',"sent_at":"'$(now)'","days":[{"local_date":"'$(day yesterday)'","total_minutes":10,"categories":[{"category":"games","minutes":10}]}]}' \| jq -c .error.code` | `"consent_required"` (403); nothing stored |
+| 4 | `dev ada -o /dev/null -w '%{http_code}\n' "$API/v1/device/family-rules"` | `200` (rules keep flowing after revocation so the child's device never runs on stale rules; ADR-0004 v1.2) |
+| 5 | Try to flip the record back: `sysql "UPDATE consent_records SET status = 'verified' WHERE organization_id = (SELECT id FROM organizations WHERE slug = 'the-lees')"` | `ERROR: consent_transition_forbidden` (the legal record is kept) |
+| 6 | Restore with a new record: `sysql "INSERT INTO consent_records (organization_id, parent_id, method, status, verified_at, created_at, updated_at) SELECT o.id, u.id, 'seeded', 'verified', now(), now(), now() FROM organizations o JOIN users u ON u.organization_id = o.id AND u.email = 'jin@lees.example' WHERE o.slug = 'the-lees' RETURNING status"`, then repeat step 3 with a new `seq` | `verified`; usage `200`, `accepted_days: 1` |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-14 — A rule saved by a parent reaches the device within 2 s (SG: signed rules)
+- **Stories:** OK-112 (AC2), OK-113 (AC3), Batch 1 exit step 1 · **Role:** parent (Ana), under-13 child's computer (simulated) · **Env:** dev, staging
+- **Preconditions:** UAT-06 preconditions.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `REV=$(dev maya "$API/v1/device/family-rules" \| jq -r .payload_b64 \| base64 -d \| jq .revision)` | The revision the device holds |
+| 2 | Behind: `dev maya -w ' %{http_code} %{time_total}s\n' "$API/v1/device/sync?revision=0"` | `200` at once, `{"policy_revision":<REV>,"inbox":false}` |
+| 3 | Hold a sync, then save: `( dev maya -w ' %{http_code} %{time_total}s\n' "$API/v1/device/sync?revision=$REV" > "$U/sync.out" ) & sleep 3; T0=$(date +%s.%N); V=$(as ana "$API/v1/family/children/$MAYA/rules" \| jq .version); as ana -X PUT "$API/v1/family/children/$MAYA/rules" -d "{\"version\":$V,\"rules\":{\"daily_budget\":{\"mon\":120,\"tue\":120,\"wed\":120,\"thu\":120,\"fri\":150,\"sat\":240}}}" \| jq -c '{version, revision}'; wait; T1=$(date +%s.%N); cat "$U/sync.out"; echo "$T1 - $T0" \| bc` | The PUT answers the next `version` and `revision`; the held sync returns `200 {"policy_revision":<REV+1>}`; **wake after save < 2 s** |
+| 4 | `dev maya "$API/v1/device/family-rules" > "$U/env.json"; jq -r .payload_b64 "$U/env.json" \| base64 -d \| jq -c '{revision, sat: .rules.daily_budget.sat, device_id, not_after}'` | `revision` = new, `sat: 240`, the UAT device's id, `not_after` = issued + 8 days |
+| 5 | With nothing changing, a held sync ends at 25 s with `304` and no body; a second concurrent sync from the same device gets `429 rate_limited` | As stated |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-15 — The device verifies the signed rules; a tampered document is rejected (SG: signed rules)
+- **Stories:** OK-113 (AC1, AC7), OK-115a (AC2, AC6) · **Role:** QA lead · **Env:** dev (needs the Rust toolchain); staging envelope can be checked the same way
+- **Preconditions:** UAT-14 step 4 (`$U/env.json`); `/tmp/verify.mjs` (§0.2).
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `PUB=$(jq -r .policy_signing_key.public_key_b64 "$U/maya.enroll.json"); node /tmp/verify.mjs "$U/env.json" "$PUB"` | `signature_valid: true`, the new revision |
+| 2 | `for i in 0 100 400; do node /tmp/verify.mjs "$U/env.json" "$PUB" $i; done` | `signature_valid: false` each (one flipped byte) |
+| 3 | Build the agent's fixture and verify with the agent's own code: <br>`jq -n --slurpfile e "$U/env.json" --slurpfile k "$U/maya.enroll.json" --arg now "$(now)" '{now: $now, device_id: $k[0].device_id, key_set: {keys: [{key_id: $k[0].policy_signing_key.key_id, public_key: $k[0].policy_signing_key.public_key_b64, status: "current"}]}, envelope: $e[0]}' > "$U/uat-envelope.json"` <br>`(cd agent && OPENKIN_EXIT_ENVELOPE="$U/uat-envelope.json" cargo test -p rd-agent-core --test family_rules_fixture)` | `test result: ok. 2 passed` (the `FamilyRulesStore` accepts it and refuses a one-byte change at three positions) |
+| 4 | Tamper the rules (Saturday 240 → 999) and run the agent check again: <br>`jq '.envelope.payload_b64 \|= (@base64d \| sub("\"sat\":240"; "\"sat\":999") \| @base64)' "$U/uat-envelope.json" > "$U/uat-envelope-tampered.json"; (cd agent && OPENKIN_EXIT_ENVELOPE="$U/uat-envelope-tampered.json" cargo test -p rd-agent-core --test family_rules_fixture verifies_the_exit_test_envelope)` | The test **fails** with `InvalidSignature`: the agent refuses the tampered document and keeps its last good one |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-16 — Rules API: two parents, a child override, refusals
+- **Stories:** OK-112 (AC1, AC3–AC6) · **Role:** parent (Ana) and second parent (Marc) · **Env:** dev, staging
+- **Preconditions:** §0.3.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Both open Maya's rules: `V=$(as ana "$API/v1/family/children/$MAYA/rules" \| jq .version)` | |
+| 2 | Marc saves first: `as marc -X PUT "$API/v1/family/children/$MAYA/rules" -d "{\"version\":$V,\"rules\":{\"daily_budget\":{\"sat\":180}}}" \| jq -c '{version}'` | `version: V+1` |
+| 3 | Ana saves from the version she opened: same with `"sat":60` as `ana` | `409 stale_revision`, "These rules changed since you opened them. Reload to see the latest."; Marc's 180 is kept |
+| 4 | `as ana "$API/v1/family/children/$MAYA/rules" \| jq -c '{sat: .resolved.daily_budget.sat, src: .sources["daily_budget.sat"], sun_src: .sources["daily_budget.sun"]}'` | `{"sat":180,"src":"child","sun_src":"family"}` — Saturday from Maya, Sunday from the family (sub-field resolution) |
+| 5 | Over a day: `"daily_budget":{"sat":1441}` at the current version | `400 validation_failed`, path `rules.daily_budget.sat` (the value is not echoed) |
+| 6 | Conflict: `{"blocked_apps":["org.khanacademy.app"],"always_allowed_apps":["org.khanacademy.app"]}` | `rule_conflict`, "An app can’t be both blocked and always allowed." |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-17 — No child data in any family email: inspect the dev mail sink (SG)
+- **Stories:** OK-107 (AC1, AC2, AC4), OK-159 (AC2, AC4) · **Role:** privacy officer; second parent (Marc) triggers · **Env:** dev (the sink is stdout: `EMAIL_PROVIDER=console`, `ConsoleEmailSender` prints "── email to <address>: <subject>" and the text part). Staging: SES to a tester inbox (checklist §2.2).
+- **How email is captured in dev:** queued family notification emails are sent by the **worker** (`/tmp/uat-worker.log`); direct sends (signup, email change, password reset) by the **API** (`/tmp/uat-api.log`). A message the family guard refuses is not printed; the API logs `{"msg":"family email refused","template":…}` with no address or content. The console prints text only, not the HTML part, `From` name or tags: those are covered by UAT-18.
+- **Preconditions:** §0.3; worker running.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Marc changes his password and back (one session; don't sign in again in between): <br>`as marc -X POST "$API/v1/me/password" -d "{\"current_password\":\"$PW\",\"new_password\":\"openkin-uat-temp-2026\"}"` then `as marc -X POST "$API/v1/me/password" -d "{\"current_password\":\"openkin-uat-temp-2026\",\"new_password\":\"$PW\"}"` | `{"ok":true}` twice |
+| 2 | Within ~15 s: `grep -A9 '── email to' /tmp/uat-worker.log` | Two emails to `marc@morenos.example`, subject "A change to your Openkin account", body "Your Openkin account was changed. If this wasn’t you, sign in and check your account settings now." and "Open Openkin: <web>/me/settings", footer "Openkin. This email says only that something is waiting; the details are in Openkin, behind your sign-in." |
+| 3 | `grep -A9 '── email to' /tmp/uat-worker.log \| grep -v '── email to' \| grep -ciE 'moreno\|maya\|leo\|sam\|minecraft\|fortnite\|kidshelp\|macbook\|laptop\|[0-9a-f]{8}-[0-9a-f]{4}'` | `0` (no family, child or device name, app, site or id in any body line; the header line is excluded because it holds the recipient's own address) |
+| 4 | Password reset for a family parent and for an unknown address: `curl -s -w ' %{http_code}\n' -H 'content-type: application/json' "$API/v1/auth/password-reset" -d '{"email":"ana@morenos.example"}'` and the same with `nobody@nowhere.example` | `202` both, same body (no disclosure); **nothing** printed for Ana; the API log has `family email refused` (`template: unregistered`) — the reset email is withheld until its family template ships (E3, OK-322; implementation notes OK-159) |
+| 5 | Bell: `as marc "$API/v1/me/notifications" \| jq -c '[.items[] \| {title, body}] \| unique'` | `"A change to your Openkin account"` / `"If this wasn’t you, open your account settings now."` only |
+| 6 | (dev) `sysql "SELECT DISTINCT email_template, title, body FROM notifications WHERE organization_id = (SELECT id FROM organizations WHERE slug = 'the-morenos')"` | `account_security\|notify.family.account_security.title\|notify.family.account_security.body` — keys, never text |
+| 7 | (dev) Email change: `as marc -X POST "$API/v1/me/email" -d "{\"new_email\":\"marc.new@uat.example\",\"current_password\":\"$PW\"}"`; inspect `/tmp/uat-api.log` | "Confirm your new email address", footer "Openkin · Openkin" (never "The Morenos"); the notice to the old address is refused (logged). Do not confirm the link. |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-18 — Every family email template, EN and FR, and the deletion certificate (SG)
+- **Stories:** OK-159 (AC1, AC3, AC5, AC6), OK-107 (AC5) · **Role:** QA lead runs; privacy officer reviews the output · **Env:** dev (CI evidence for staging)
+- **Why automated:** the templates that no Batch 1 API action sends yet (`new_request`, `needs_attention`, `consent_status`, `deletion_certificate`) and the HTML part, `From` name, `Reply-To` and SES tags can't be seen in the console sink.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `cd apps/api && TEST_DATABASE_URL=postgres://rd:rd@localhost:5432/<scratch db> npx vitest run test/integration/family-email-privacy.test.ts test/family-email-guard.test.ts test/family-notifications.test.ts` | All pass: every sendable key rendered EN and FR to the Morenos has 0 matches of any seeded name, note, domain, app, title, category, device name or id in subject, text, HTML, From name, Reply-To and tags; a hand-built or copied message to a family address is refused; the deletion certificate reads "Your Openkin deletion certificate is ready" with no organisation name |
+| 2 | Privacy officer reads one EN and one FR render of `deletion_certificate` and `new_request` from the test output | Wording matches PRD P2 step 1 ("There's a new request in Openkin. Open the app to answer.") |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-19 — Minors only, jurisdictions and the teen boundary
+- **Stories:** OK-104 (AC1, AC3, AC6), FR-3 regression · **Role:** parent (Ana) · **Env:** dev, staging
+- **Preconditions:** §0.3.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `as ana "$API/v1/family/children" \| jq -c '.items[] \| {display_name, jurisdiction, age, teen, category_tier_from, adult_on}'` | Maya `CA-QC`, 12, `teen:false`, `category_tier_from: 2028-05-01` (14 in Québec); Leo `CA`, 9, `2030-09-01`; Sam `CA`, 15, `teen:true`, `2024-03-01` |
+| 2 | `as ana -X POST "$API/v1/family/children" -d '{"display_name":"TooOld","birth_year":2008,"birth_month":1,"region":"CA"}' \| jq -c '.error \| {code, message}'` | `422` `adult`, "Openkin is for children under 18." |
+| 3 | `region: "QC"` or `"ca-qc"` | `400 validation_failed` |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-20 — The Batch 1 exit test, rerun by the QA lead (SG: all four rules)
+- **Stories:** all 18 Batch 1 stories (§10.4) · **Role:** QA lead · **Env:** dev and CI
+- **Preconditions:** a scratch database the run may drop (the suite drops and re-migrates its schema; never point it at a database another person is using).
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `cd apps/api && OPENKIN_EXIT_ENVELOPE=/tmp/exit-envelope.json TEST_DATABASE_URL=postgres://rd:rd@localhost:5432/<scratch db> npx vitest run test/integration/batch1-exit.test.ts test/integration/family-email-privacy.test.ts test/family-email-guard.test.ts` | `3 passed (3)`, `19 passed (19)` |
+| 2 | `cd agent && OPENKIN_EXIT_ENVELOPE=/tmp/exit-envelope.json cargo test -p rd-agent-core --test family_rules_fixture` | `2 passed` |
+| 3 | CI on the head commit: job "Batch 1 exit (§10.4)" | Green, and listed as a required check on `main` (owner: repository admin) |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+---
+
+## 2. Batch 2 scripts (screens and the slice-1 loop) — **pending build**
+
+These are written from the acceptance criteria, the PRD journeys and the boards. Run them when the stories are merged and the Batch 2 exit (OK-126) is green. Screens run on `desktop-chromium` and a phone viewport (360×780), in EN and in FR (`fr-CA`). "Teen DOM check" means: open the browser dev tools on the page and search the DOM for each seeded teen string (`Fortnite`, `Discord`, `Spotify`, `adult.example`); 0 hits.
+
+### UAT-21 — Connect Maya's computer from the approval page (P1 step 4) — pending build
+- **Stories:** OK-109a, OK-109b, OK-110a, OK-111, OK-157, OK-155, OK-146 (consent copy) · **Role:** parent (Ana), under-13 child (Maya, at the computer) · **Board:** `ConnectDevices.dc.html` (tokens, voice); copy PRD P1 step 4
+- **Preconditions:** a computer with the agent built from `agent/` (`cargo build -p rd-agent`), the seed, Ana signed in on her phone.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | On the computer: "Sign in with your browser" (`rd-agent login --server <API>`) | The app shows a code `ABCD-EFGH` and opens `/connect` |
+| 2 | Ana opens the page | "Is this code ABCD-EFGH? Only approve if it is on the screen in front of you.", a child picker, "This computer is used by my child, <Name>, who is under 18"; the code is read out character by character by a screen reader |
+| 3 | On a different network | "This computer seems to be on a different network from you. Are you sitting in front of it?" before Approve is enabled |
+| 4 | Pick Maya, tick, Approve | "Maya's computer is connected." within 10 s on Ana's screen; the device shows "Openkin is on. Ana Moreno can see what's listed here." (names only) |
+| 5 | Wait more than 5 minutes before approving | "This code expired. Start again on Maya's computer." |
+| 6 | "This isn't my child's computer" | "Refused. Nothing was connected." |
+| 7 | The UAT family without consent (UAT-12) | The consent copy from OK-146; nothing connects |
+| 8 | Keyboard only: Sign in → pick child → tick → Approve | Possible without a mouse; focus visible |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-22 — Rules screen: Saturday for Maya only (P3) — pending build
+- **Stories:** OK-114 (and OK-112 underneath) · **Role:** parent (Ana), second parent (Marc) · **Board:** `Rules.dc.html`
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Open Rules | Tabs Everyone · Maya · Leo · Sam; Mon–Sun bars with values in the catalogue format ("2 h", "1 h 30") |
+| 2 | Maya tab, Saturday 4 h, Save | "Saved. Maya's devices will use the new rules within a minute."; Saturday shows "Maya differs"; Reset to family removes it |
+| 3 | Marc saves Maya's rules first, then Ana saves | "These rules changed since you opened them. Reload to see Marc's changes." with Reload; nothing overwritten |
+| 4 | Network off, Save | "That didn't work. Nothing changed. Try again in a moment."; edits kept |
+| 5 | "No limit" for a day | Saves and renders "No limit" (EN and FR) |
+| 6 | Sam tab | Same editor as for Maya (rules are not tier-restricted for the parent) |
+| 7 | Parent language FR | Labels, weekday names and durations ("4 h") from the FR catalogue |
+| 8 | Tabs with arrow keys; screen reader on the badge | `tablist` navigation; "Maya differs from the family rule" announced |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-23 — Today screen, with the teen DOM check (P2 step 2; SG) — pending build
+- **Stories:** OK-121, OK-150a (DOM tier sweep) · **Role:** parent (Ana), teen (Sam) looks over her shoulder · **Board:** `ParentToday.dc.html`
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Open Today | Localised date and "The Morenos"; one card per child with initial and colour, "12 · MacBook online"-style line, "25 min left of 3 h"-style text and a meter |
+| 2 | Maya's card | Up to three apps with time ("Minecraft 1 h 10") |
+| 3 | Sam's card | "1 h 10 left of 2 h · Social, Video, Games"-style line; **teen DOM check: 0 hits** |
+| 4 | Leo's card | "No devices yet. Add Leo's computer to see today here." with a link to Connect devices |
+| 5 | Switch away and back (tab hidden → visible) | Exactly one new `GET /v1/family/today` (Network tab); time left updates without reload |
+| 6 | API down | "That didn't work. Try again in a moment." with Retry |
+| 7 | Screen reader on a meter | "25 minutes left of 3 hours" |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-24 — Ask for more time and answer it, end to end (P2; SG for the email) — pending build
+- **Stories:** OK-122, OK-123, OK-160, OK-124, OK-125, OK-126 · **Role:** under-13 child (Maya, on the computer), parent (Ana), privacy officer (email) · **Board:** `Requests.dc.html`, `AskMore.dc.html`
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Maya asks for 15 more minutes with the note "Finishing my Minecraft build with Zoe" | The agent shows the request is sent |
+| 2 | Ana's bell and email (worker log in dev) | Bell row; email "There's a new request in Openkin. Open the app to answer." with **no child name, note, app or minutes**, link to `/family/requests` |
+| 3 | Today | Banner "Maya asks for 15 more minutes: 'Finishing my Minecraft build with Zoe'" with Answer |
+| 4 | Answer → Requests: card "Maya asks for more time", "2 min ago · 25 min left today", buttons +15 / +30 / +60 min / Not now, "Add a note for Maya (optional)" (140-character counter) | As stated |
+| 5 | +15 min with note "Then dinner!" | "You said yes: +15 min"; the Today banner disappears |
+| 6 | Maya's computer | "Your parent said yes: +15 min" **within 60 s**; time left grows by 15 min |
+| 7 | Not now on a second request | The child sees "Not now" and the note; nothing else changes |
+| 8 | A request left until it expires (child's local midnight, or 30 min after it was sent if later) | Both see "Not answered"; answering → "This request expired before you answered." |
+| 9 | Unblock request for `kidshelpphone.ca` from the device | Refused (`422 protected_resource`), never shown to the parent |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-25 — Two parents answer the same request (P2 edge E7) — pending build
+- **Stories:** OK-123 (AC2), OK-124 (AC3) · **Role:** parent (Ana) and second parent (Marc)
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Both open the same request; Marc taps +30 min first | Marc: "You said yes: +30 min" |
+| 2 | Ana taps +15 min | "Marc already answered: +30 min"; Ana's answer is not applied; the child gets +30 only |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-26 — App shell, navigation and offline Today — pending build
+- **Stories:** OK-149 · **Role:** parent (Ana) on a phone
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Phone viewport | Bottom tab bar Today · Rules · Places · Family; Places says "Coming soon"; no horizontal scroll 360–1440 px; ≥ 1024 px shows a side bar |
+| 2 | Install (Chrome menu) | Installable; lamp icon |
+| 3 | Load Today, go offline, reopen | "You're offline. Showing Today as of 16:05."; Answer and Save disabled with "Connect to the internet to change rules." |
+| 4 | Sign out | The cached Today is gone |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-27 — A real agent applies a saved rule within 60 s (FR-29; SG for signed rules) — pending build
+- **Stories:** OK-126, OK-115b, OK-117, OK-156, OK-157 · **Role:** parent (Ana), under-13 child (Maya, on the computer)
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Ana sets today's budget for Maya to 1 h on the Rules screen | Saved message |
+| 2 | Watch Maya's computer | The new limit shows within 60 s; heartbeat reports the applied revision; Today's device line reads "online" |
+| 3 | Edit the cached rules file on the computer (one byte) and restart the agent | The agent refuses it and keeps or re-fetches the last good signed document (no rule change takes effect) |
+| 4 | Stop the computer from checking in for > 10 min | Today shows last-seen time instead of "online" |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-28 — Teen alerts and the bell are category-only (SG: teen category-only, alerts) — pending build (slice 2c)
+- **Stories:** OK-133, OK-134, OK-135 · **Role:** parent (Ana), teen (Sam) · **Board:** `Requests.dc.html` (alerts list)
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Sam's device reports a limit reached on an app limit | Alerts list: "Sam reached a Games limit" — no app and no time; teen DOM check 0 hits |
+| 2 | Maya's device reports the same | "Maya reached her Minecraft limit (1 h 30)" |
+| 3 | An alert written while a child was under 13, read after the switch | Shown in category form |
+| 4 | Chrome extension missing on Sam's computer | The alert names no browser |
+| 5 | The alert email (worker log) | Generic "Openkin needs your attention", link `/family/alerts`, no child data |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-29 — "What my parent can see" for a teen and an under-13, with the help lines (FR-2, FR-77; SG) — pending build (slice 2a)
+- **Stories:** OK-129, OK-139 · **Role:** teen (Sam), under-13 child (Maya), parent preview · **Closes DEF-UAT-01**
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Parent preview and Sam's device | "What Ana and Marc Moreno can see": time by category, never apps, sites or videos; every active rule; the never-collected list |
+| 2 | Maya's device (FR) | The same rules in French, plus "Always open to you, and never shown to your parents: Jeunesse, J'écoute, …" |
+| 3 | Change a rule | The change appears on the child's screen within 60 s |
+| 4 | Parent preview vs device output | Identical item sets (parity test OK-139) |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-30 — Help lines and teen detail on a child's day and Activity (FR-5, FR-77; SG) — pending build (slices 2b, 2d)
+- **Stories:** OK-130, OK-131, OK-136, OK-137, OK-138, OK-132 · **Role:** parent (Ana), teen (Sam), under-13 child (Maya) · **Boards:** `ChildDay.dc.html`, `Activity.dc.html`, `TeenActivity.dc.html`
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Maya's day and Activity after the seed's `kidshelpphone.ca` and `sexandu.ca` visits | Neither appears in sites, blocked attempts or totals |
+| 2 | Sam's Activity | "TEEN · 15", "Since Sam turned 13 you see time by category only: not the apps, sites or videos."; "Blocked today: 2 tries · Sam saw the block page"; teen DOM check 0 hits |
+| 3 | Ana opens Maya's day | Maya's device shows "Ana looked at your day at 16:07"; no help line in "who looked" |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+---
+
+## 3. Traceability: UAT script → stories → FRs
+
+| Script | SG | Batch | Stories | FRs (NFRs) | Journey |
+|---|---|---|---|---|---|
+| UAT-01 | | 1 | OK-119, OK-108 | FR-48, FR-79 (NFR-17) | — |
+| UAT-02 | ✔ | 1 | OK-120, OK-105a | FR-31, FR-5, FR-22, FR-17 (NFR-2, NFR-10) | P2 step 2 |
+| UAT-03 | ✔ | 1 | OK-116b, OK-105b, OK-104 | FR-5, FR-42 (NFR-2) | P4, T1 |
+| UAT-04 | ✔ | 1 | OK-113, OK-120, OK-105a (step 5: OK-129) | FR-5, FR-2, FR-29 | P2 step 5 |
+| UAT-05 | ✔ | 1 | OK-106, OK-112, OK-105b | FR-77, FR-25, FR-26 | P3 edge |
+| UAT-06 | ✔ | 1 | OK-116b, OK-105b, OK-119 | FR-77, FR-42, FR-6 | C1 |
+| UAT-07 | ✔ | 1 | OK-106, OK-113 | FR-77, FR-2, FR-29 | P1 step 6 |
+| UAT-08 | ✔ | 1 | OK-116a, OK-102 | FR-6, FR-42, FR-70 (NFR-1) | — |
+| UAT-09 | ✔ | 1 | OK-101a, OK-101b, OK-102, OK-103 | FR-5 (NFR-6) | — |
+| UAT-10 | ✔ | 1 | OK-102 | FR-6 (NFR-1, NFR-6) | — |
+| UAT-11 | | 1 | OK-102 | — (NFR-8) | — |
+| UAT-12 | ✔ | 1 | OK-108 | FR-79, FR-3 (NFR-17) | P1 edge (leaves at consent) |
+| UAT-13 | ✔ | 1 | OK-108 | FR-79 (NFR-17, NFR-9) | — |
+| UAT-14 | ✔ | 1 | OK-112, OK-113 | FR-21, FR-29 (NFR-11) | P3 step 3 |
+| UAT-15 | ✔ | 1 | OK-113, OK-115a | FR-29, FR-21 (NFR-7) | P3 step 3 |
+| UAT-16 | | 1 | OK-112 | FR-21, FR-22, FR-25 (NFR-9) | P3 edge (two parents) |
+| UAT-17 | ✔ | 1 | OK-107, OK-159 | FR-39 (NFR-4, NFR-16) | P2 step 1 |
+| UAT-18 | ✔ | 1 | OK-159, OK-107 | FR-39, FR-14, FR-51 (NFR-4) | P2 step 1 |
+| UAT-19 | | 1 | OK-104 | FR-4, FR-13, FR-3 | P1 step 3 and edge |
+| UAT-20 | ✔ | 1 | OK-101a, OK-101b, OK-102, OK-103, OK-104, OK-105a, OK-105b, OK-106, OK-107, OK-159, OK-108, OK-112, OK-113, OK-115a, OK-116a, OK-116b, OK-119, OK-120 | FR-5, FR-77, FR-29, FR-79, FR-39, FR-6 (NFR-2, NFR-4, NFR-6, NFR-7) | — |
+| UAT-21 | ✔ | 2 | OK-109a, OK-109b, OK-110a, OK-111, OK-155, OK-157, OK-146 | FR-18, FR-78, FR-79, FR-1 | P1 step 4 |
+| UAT-22 | | 2 | OK-114 | FR-21, FR-22 | P3 |
+| UAT-23 | ✔ | 2 | OK-121, OK-150a | FR-31, FR-5 | P2 step 2, P1 edge |
+| UAT-24 | ✔ | 2 | OK-122, OK-123, OK-160, OK-124, OK-125, OK-126 | FR-34, FR-35, FR-36, FR-39, FR-77 | P2 steps 1–4 |
+| UAT-25 | | 2 | OK-123, OK-124 | FR-36 | P2 edge (E7) |
+| UAT-26 | | 2 | OK-149 | — (NFR-14, NFR-21) | — |
+| UAT-27 | ✔ | 2 | OK-126, OK-115b, OK-117, OK-156, OK-157 | FR-21, FR-29, FR-42, FR-17 (NFR-11) | P3 step 3 |
+| UAT-28 | ✔ | 2c | OK-133, OK-134, OK-135 | FR-37, FR-5, FR-39 | — |
+| UAT-29 | ✔ | 2a | OK-129, OK-139 | FR-2, FR-77, FR-30, FR-45 | P1 step 6, C1 |
+| UAT-30 | ✔ | 2b, 2d | OK-130, OK-131, OK-132, OK-136, OK-137, OK-138 | FR-5, FR-77, FR-32, FR-43, FR-44, FR-47 | P2 steps 5–6, P4 |
+
+**Coverage check.** Every Batch 1 story has at least one script: OK-101a/b (UAT-09, 20), OK-102 (08–11), OK-103 (09, 20), OK-104 (03, 19), OK-105a (02, 04), OK-105b (03, 05, 06), OK-106 (05, 07), OK-107 (17, 18), OK-159 (17, 18), OK-108 (01, 12, 13), OK-112 (05, 14, 16), OK-113 (04, 07, 14, 15), OK-115a (15), OK-116a (08), OK-116b (03, 06), OK-119 (01, 06), OK-120 (02, 04). Every Batch 2 screen story (OK-149, OK-109b, OK-114, OK-121, OK-124) has one. The four Batch 1 safety rules each have API scripts: teen category-only (UAT-02, 03, 04), crisis and health (05, 06, 07), fail-closed tenancy (09, 10), no child data in email (17, 18); plus the consent gate (12, 13) and signed rules (14, 15).
+
+---
+
+## 4. Dry-run log and findings
+
+**Run:** 2026-11-02, local dev, PostgreSQL 16, Node 22, a fresh database seeded with `pnpm db:seed`, `pnpm dev:api` and `pnpm dev:worker` with the §0.1 variables, head `5973b33`. UAT-01 – UAT-17 and UAT-19 were run with the §0 helpers and the commands above (one shell script); UAT-18 and UAT-20 as the test commands shown.
+
+| Script | Result | Observed |
+|---|---|---|
+| UAT-01 | Pass | Both families, names only, consent `verified` |
+| UAT-02 | Pass | Sam `category`, no `top_apps`, 0 forbidden strings; Maya Minecraft / Khan Academy / Chrome; Leo `no_devices`; old route 404 |
+| UAT-03 | Pass | `stored: {categories 3, apps 0, sites 0, videos 0, blocked 1}`; limit event → `forbidden_field`; DB 0/0/0/0 |
+| UAT-04 | Pass, step 5 **Fail** | Payload `tier: category`, adults by name; 0 app strings. Step 5: DEF-UAT-01 |
+| UAT-05 | Pass | 6 forms → 422, 3 URL/port forms → 400, version unchanged; FR message |
+| UAT-06 | Pass | `stored.sites 1`, `stored.blocked 1`; URL/port forms `forbidden_field`; 0 protected rows in the database |
+| UAT-07 | Pass | FR names; 8 protected domains in Maya's signed payload |
+| UAT-08 | Pass | `url`, `content`, `message`, `keystrokes`, `window_title` → `forbidden_field` with paths |
+| UAT-09 | Pass | 6 routes and the reverse → 404; cross-family approval → 404; Ada unchanged; no auth → 401; step 6: 15 tests passed (after one unexplained first-run failure, F-8) |
+| UAT-10 | Pass | 6 Track routes and 2 business routes → 403 `not_available`; FR message |
+| UAT-11 | Pass | `csrf_failed`; `HttpOnly; SameSite=Lax` (dev has no `Secure`, by config); 429 on the 11th attempt in the minute |
+| UAT-12 | Pass | Consent `none`; approval 403 EN and FR; token `pending`; 0 devices |
+| UAT-13 | Pass | Usage 403 after revocation, family-rules 200; flip back refused (`consent_transition_forbidden`); new record restores |
+| UAT-14 | Pass | Held sync woke **0.07 s** after the save (revision 1 → 2); `sat: 240` in the signed document; second concurrent sync 429 |
+| UAT-15 | Pass | Node: valid, 3 flipped bytes invalid. Rust `family_rules_fixture` on the live envelope: 2 passed; tampered (240 → 999): `InvalidSignature` |
+| UAT-16 | Pass | Marc first → v+1; Ana 409 `stale_revision`; `sat 180` from `child`, `sun` from `family`; 1441 → 400; `rule_conflict` |
+| UAT-17 | Pass | Generic "A change to your Openkin account" emails only; 0 child-data matches; reset for Ana withheld (`family email refused`), 202 both; bell and rows hold keys |
+| UAT-18 | Pass | 3 files, 21 tests passed |
+| UAT-19 | Pass | Boundaries 2028-05-01 / 2030-09-01 / 2024-03-01; 18+ → 422 `adult` |
+| UAT-20 | Pass | API 3 files, 19 tests passed (12 s); Rust 2 passed |
+| UAT-21 – UAT-30 | Not run | Pending build |
+
+**Findings** (log them in the defect tracker with these ids):
+
+| Id | Severity | Finding | Owner |
+|---|---|---|---|
+| **DEF-UAT-01** | **Major** (safeguard copy, no data leak) | `GET /v1/family/children/:id/transparency` for a teen lists "Which apps you use and for how long each day, as totals." (`family.see.apps.teen`), rendered on the web child page. A teen's parents see categories, not apps (PRD §5.9, FR-2, FR-5). | OK-129 (child transparency DTO); fix the catalogue line now if the page stays reachable |
+| F-2 | Minor (docs) | The root README says to sign in as `parent@family.example`; the seed's accounts are `ana@morenos.example`, `marc@morenos.example`, `jin@lees.example` (apps/api/README.md is right). | Docs |
+| F-3 | Minor (dev setup) | `cp apps/api/.env.example apps/api/.env` has no effect: nothing loads it. With the default `MFA_REQUIRED_FOR_ADMINS=true` a tester's first sign-in asks for an authenticator. | Eng (load `--env-file` in the dev scripts, or fix the README) |
+| F-4 | Minor (dev setup) | Without `POLICY_SIGNING_KEY_PEM` the dev API makes a new signing key at each start; devices enrolled earlier then refuse every new rules document. | Docs / ops (UAT sets a fixed key, §0.1) |
+| F-5 | **Blocker for staging UAT** | Staging runs `NODE_ENV=production` (Terraform `app-stack`, `ecs`): `seed.ts` refuses to run and `seeded` consent is refused unless `SEEDED_CONSENT_ALLOWED=true`. There is no way yet to load "seeded demo families only" (architecture §8). The seed's `.example` addresses also can't receive SES mail. | Ops + eng: a staging-only seed task with deliverable tester addresses |
+| F-6 | Info | No operator route to revoke consent before E3; UAT-13 uses SQL as `rd_system`. | E3 |
+| F-7 | Info | Rules saves answer `400 validation_failed` for URL, port and path forms of a protected domain (UAT-05) rather than `422 protected_resource`; nothing is saved either way. The Rules screen (OK-128) should show "Use a domain such as example.com." for them. | OK-128 |
+| F-8 | Info (test hygiene) | Several sessions share the dry-run machine's Postgres and ports (another session's API was on :4100 with `openkin_e2e`). Testers use their own database and port; the exit test drops its schema, so never point `TEST_DATABASE_URL` at a shared database. The roles `rd_app`, `rd_platform` and `rd_system` are cluster-wide, so parallel suites on one cluster can still meet: UAT-09 step 6 failed once on its first run (error not captured) and passed on three reruns, including on a fresh database. | QA lead (one Postgres cluster per tester or CI job) |
