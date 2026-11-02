@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { type NotificationCategory, type NotificationPreference } from '@openkin/contracts';
 import { ApiTokens } from '@/components/developers/ApiTokens';
+import { InsetGroupedRow, InsetGroupedSection } from '@/components/hig/InsetGrouped';
 import { ActionError, ErrorState, Loading } from '@/components/ui/DataState';
 import { Card, PageHeader, TableBox, tableClass } from '@/components/ui/Layout';
 import { rd } from '@/lib/api';
-import { can, type Access } from '@/lib/nav';
+import { can, roleLabel, type Access } from '@/lib/nav';
 import { t, type MessageKey } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
 import { useAction, useApi } from '@/lib/useApi';
@@ -54,6 +55,11 @@ export default function SettingsPage() {
         title={t('settings.title')}
         description={t('settings.description', { email: me.user.email })}
       />
+      {/* Who is signed in, as an inset grouped section (OK-162). */}
+      <InsetGroupedSection title={t('settings.account')}>
+        <InsetGroupedRow label={t('settings.accountEmail')} detail={me.user.email} />
+        <InsetGroupedRow label={t('settings.accountRole')} detail={roleLabel(me)} />
+      </InsetGroupedSection>
       <ProfileCard />
       <LanguageCard />
       <SecurityCard />

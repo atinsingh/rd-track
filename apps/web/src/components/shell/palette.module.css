@@ -4,16 +4,14 @@
   width: min(600px, calc(100vw - 32px));
   max-height: min(560px, calc(100vh - 24vh));
   border: 1px solid var(--glass-edge);
-  border-radius: var(--radius-panel);
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: 0 24px 64px rgb(11 12 15 / 0.24), 0 2px 6px rgb(11 12 15 / 0.08);
+  border-radius: var(--radius-alert);
+  background: var(--bg-cell);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.24);
   color: var(--text);
   overflow: hidden;
 }
 .palette::backdrop {
-  background: rgb(11 12 15 / 0.32);
+  background: var(--dim);
 }
 @media (forced-colors: active) {
   .palette {
@@ -88,11 +86,11 @@
   cursor: pointer;
 }
 .optionActive {
-  background: var(--ink);
-  color: #fff;
+  background: var(--tint);
+  color: var(--on-tint);
 }
 .optionActive .optionHint {
-  color: var(--ink-text);
+  color: var(--on-tint);
 }
 @media (forced-colors: active) {
   .optionActive {

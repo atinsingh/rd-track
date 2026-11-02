@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { TabBar } from '@/components/hig/TabBar';
 import { OrgLogo } from '@/components/OrgLogo';
 import { rd } from '@/lib/api';
 import { cx } from '@/lib/cx';
@@ -11,7 +12,7 @@ import { onApprovalsChanged, onFamilyChanged } from '@/lib/events';
 import { initials } from '@/lib/format';
 import { useMe } from '@/lib/me';
 import { useT } from '@/lib/i18n';
-import { HOME_KEY, activeHref, can, familyNav, groupOf, homesFor, roleLabel, sendsFamilyHome, type NavGroupKey } from '@/lib/nav';
+import { HOME_KEY, activeHref, can, familyNav, familyTabs, groupOf, homesFor, roleLabel, sendsFamilyHome, type NavGroupKey } from '@/lib/nav';
 import { useApi } from '@/lib/useApi';
 import { ClosingBanner } from './ClosingBanner';
 import { CommandPalette } from './CommandPalette';
@@ -105,7 +106,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className={s.rail} aria-label={t('shell.mainNav')}>
         <div className={s.bar}>
           <Link href="/" className={s.brand} aria-label={t('shell.home')}>
-            <Image src="/brand/openkin-logo-reversed.svg" alt="" width={112} height={24} priority unoptimized />
+            <Image className={s.logoLight} src="/brand/openkin-logo-color.svg" alt="" width={112} height={24} priority unoptimized />
+            <Image className={s.logoDark} src="/brand/openkin-logo-reversed.svg" alt="" width={112} height={24} unoptimized />
             <span className={s.product} aria-hidden="true">
               FAMILY
             </span>
@@ -256,6 +258,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
+        {/* Narrow screens (< 1024px): the HIG tab bar, inside this one navigation landmark. The
+            menu sheet covers it while open. */}
+        {family ? <TabBar as="div" className={s.tabs} label={t('fam.tab.label')} items={familyTabs(pathname)} hidden={menuOpen} /> : null}
       </nav>
       <main id="main" className={s.main} tabIndex={-1}>
         <LicenceBanner />

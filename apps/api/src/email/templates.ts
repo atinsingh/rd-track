@@ -10,19 +10,46 @@ import type { EmailMessage } from './sender';
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** The one email layout: eyebrow, title, a short body, one button. */
-function layout(p: { orgName: string; title: string; body: string; actionLabel: string; url: string; footer: string; lang: string }): string {
-  return `<!doctype html><html lang="${escape(p.lang)}"><body style="margin:0;background:#fff7ec;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#0e1013">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px">
-<tr><td style="padding:24px 28px 0;font:500 11px/1.4 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#53595f">
-<span style="display:inline-block;width:16px;height:2px;background:#f5a524;vertical-align:middle;margin-right:8px"></span>${escape(p.orgName)} · Openkin</td></tr>
-<tr><td style="padding:14px 28px 0"><h1 style="margin:0;font:700 22px/1.25 'Inter Tight',Inter,system-ui,sans-serif;letter-spacing:-.02em">${escape(p.title)}</h1></td></tr>
-<tr><td style="padding:10px 28px 0;font-size:15px;line-height:1.5;color:#3f444b">${escape(p.body)}</td></tr>
-<tr><td style="padding:22px 28px 26px"><a href="${escape(p.url)}" style="display:inline-block;background:#b4460c;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 18px;border-radius:10px">${escape(p.actionLabel)}</a></td></tr>
-</table>
-<p style="max-width:560px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#53595f">${escape(p.footer)}</p>
+/**
+ * The Apple HIG tokens of docs/design/design-system.md §1 (ADR-0017, OK-162), light only: email
+ * clients ignore most dark-mode CSS. The grouped background, a white cell with a 10px radius,
+ * black and secondary labels, the tint for the one filled button, the system font stack (no web
+ * fonts: Inter only if it is installed).
+ */
+const HIG = {
+  grouped: '#F2F2F7',
+  cell: '#FFFFFF',
+  label: '#000000',
+  secondary: '#6C6C70',
+  separator: '#C6C6C8',
+  tint: '#B4460C',
+  font: `-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',Inter,system-ui,sans-serif`,
+  mono: `ui-monospace,'SF Mono',SFMono-Regular,Menlo,monospace`,
+} as const;
+
+/** The page around every email: the grouped background and one inset cell holding `inner`. */
+function page(p: { lang?: string; width: number; inner: string; footer?: string }): string {
+  const lang = p.lang ? ` lang="${escape(p.lang)}"` : '';
+  const footer = p.footer ? `\n<p style="max-width:${p.width}px;margin:7px auto 0;padding:0 16px;font-size:13px;line-height:18px;color:${HIG.secondary}">${p.footer}</p>` : '';
+  return `<!doctype html><html${lang}><body style="margin:0;background:${HIG.grouped};font-family:${HIG.font};color:${HIG.label};-webkit-text-size-adjust:100%">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${HIG.grouped}"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${p.width}px;background:${HIG.cell};border-radius:10px">
+${p.inner}
+</table>${footer}
 </td></tr></table></body></html>`;
+}
+
+/** The one email layout: a Footnote line, the title (Title 2), a short body, one filled button. */
+function layout(p: { eyebrow: string; title: string; body: string; actionLabel: string; url: string; footer: string; lang: string }): string {
+  return page({
+    lang: p.lang,
+    width: 560,
+    footer: escape(p.footer),
+    inner: `<tr><td style="padding:20px 16px 0;font-size:13px;line-height:18px;letter-spacing:-.08px;text-transform:uppercase;color:${HIG.secondary}">${escape(p.eyebrow)}</td></tr>
+<tr><td style="padding:6px 16px 0"><h1 style="margin:0;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.35px;color:${HIG.label}">${escape(p.title)}</h1></td></tr>
+<tr><td style="padding:8px 16px 0;font-size:17px;line-height:22px;letter-spacing:-.41px;color:${HIG.label}">${escape(p.body)}</td></tr>
+<tr><td style="padding:20px 16px"><a href="${escape(p.url)}" style="display:inline-block;background:${HIG.tint};color:${HIG.cell};text-decoration:none;font-weight:600;font-size:17px;line-height:22px;letter-spacing:-.41px;padding:14px 20px;border-radius:12px">${escape(p.actionLabel)}</a></td></tr>`,
+  });
 }
 
 export function notificationEmail(p: {
@@ -43,7 +70,7 @@ export function notificationEmail(p: {
     ? l.t(p.category === 'billing' ? 'email.why.billing' : p.category === 'privacy' ? 'email.why.privacy' : 'email.why.account')
     : l.t('email.why.category', { category: l.t(`cat.${p.category}`), url: settings });
   const text = `${p.title}\n\n${p.body}\n\n${l.t('email.openTrack', { url })}\n\n—\n${p.orgName} · Openkin\n${why}\n`;
-  return { to: p.to, subject: p.title, text, html: layout({ orgName: p.orgName, title: p.title, body: p.body, actionLabel: l.t('email.openInTrack'), url, footer: why, lang: l.locale }) };
+  return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Openkin`, title: p.title, body: p.body, actionLabel: l.t('email.openInTrack'), url, footer: why, lang: l.locale }) };
 }
 
 /**
@@ -53,7 +80,7 @@ export function notificationEmail(p: {
 export function actionEmail(p: { to: string; orgName: string; title: string; body: string; actionLabel: string; url: string; expires: string; ignore: string; l: Lang }): EmailMessage {
   const footer = p.l.t('email.linkFooter', { expires: p.expires, ignore: p.ignore });
   const text = `${p.title}\n\n${p.body}\n\n${p.actionLabel}: ${p.url}\n\n—\n${p.orgName} · Openkin\n${footer}\n`;
-  return { to: p.to, subject: p.title, text, html: layout({ ...p, footer, lang: p.l.locale }) };
+  return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Openkin`, title: p.title, body: p.body, actionLabel: p.actionLabel, url: p.url, footer, lang: p.l.locale }) };
 }
 
 /**
@@ -97,29 +124,31 @@ export function invoiceEmail(p: {
     '',
     l.t('invoice.reply', { org: p.orgName }),
   ].join('\n');
+  const cell = `padding:8px 0;border-top:0.5px solid ${HIG.separator}`;
   const rows = p.lines
     .map(
       (l) =>
-        `<tr><td style="padding:8px 0;border-top:1px solid #e3e6ea">${escape(l.label)}</td><td style="padding:8px 0;border-top:1px solid #e3e6ea;text-align:right;font-family:ui-monospace,monospace">${escape(l.hours)} h</td><td style="padding:8px 0;border-top:1px solid #e3e6ea;text-align:right;font-family:ui-monospace,monospace">${escape(l.rate)}</td><td style="padding:8px 0;border-top:1px solid #e3e6ea;text-align:right;font-family:ui-monospace,monospace">${escape(l.amount)}</td></tr>`,
+        `<tr><td style="${cell}">${escape(l.label)}</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${escape(l.hours)} h</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${escape(l.rate)}</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${escape(l.amount)}</td></tr>`,
     )
     .join('');
   const sum = (label: string, value: string, strong = false) =>
-    `<tr><td colspan="3" style="padding:6px 0;text-align:right;${strong ? 'font-weight:700' : ''}">${escape(label)}</td><td style="padding:6px 0;text-align:right;font-family:ui-monospace,monospace;${strong ? 'font-weight:700' : ''}">${escape(value)}</td></tr>`;
-  const html = `<!doctype html><html lang="${escape(l.locale)}"><body style="margin:0;background:#fff7ec;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#0e1013">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:16px"><tr><td style="padding:24px 28px">
-<p style="margin:0;font:500 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#53595f">${escape(l.t('invoice.eyebrow', { org: p.orgName }))}</p>
-<h1 style="margin:12px 0 4px;font:700 22px/1.25 Inter,system-ui,sans-serif">${escape(p.number)}</h1>
-<p style="margin:0 0 16px;color:#3f444b">${escape(p.clientName)} · ${escape(p.period)}${p.due ? ` · ${escape(l.t('invoice.dueShort', { date: p.due }))}` : ''}</p>
+    `<tr><td colspan="3" style="padding:6px 0;text-align:right;${strong ? 'font-weight:700' : ''}">${escape(label)}</td><td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;${strong ? 'font-weight:700' : ''}">${escape(value)}</td></tr>`;
+  const html = page({
+    lang: l.locale,
+    width: 640,
+    footer: escape(l.t('invoice.reply', { org: p.orgName })),
+    inner: `<tr><td style="padding:20px 16px">
+<p style="margin:0;font-size:13px;line-height:18px;text-transform:uppercase;color:${HIG.secondary}">${escape(l.t('invoice.eyebrow', { org: p.orgName }))}</p>
+<h1 style="margin:8px 0 4px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.35px">${escape(p.number)}</h1>
+<p style="margin:0 0 16px;color:${HIG.secondary}">${escape(p.clientName)} · ${escape(p.period)}${p.due ? ` · ${escape(l.t('invoice.dueShort', { date: p.due }))}` : ''}</p>
 ${p.message ? `<p style="margin:0 0 16px;white-space:pre-line">${escape(p.message)}</p>` : ''}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:20px">
 <tr><th align="left" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.item'))}</th><th align="right" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.hours'))}</th><th align="right" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.rate'))}</th><th align="right" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.amount'))}</th></tr>
 ${rows}${sum(l.t('invoice.subtotal'), p.subtotal)}${p.tax ? sum(l.t('invoice.tax'), p.tax) : ''}${sum(l.t('invoice.total'), p.total, true)}
 </table>
-${p.notes ? `<p style="margin:16px 0 0;white-space:pre-line;color:#3f444b">${escape(p.notes)}</p>` : ''}
-</td></tr></table>
-<p style="max-width:640px;margin:16px auto 0;font-size:12px;color:#53595f">${escape(l.t('invoice.reply', { org: p.orgName }))}</p>
-</td></tr></table></body></html>`;
+${p.notes ? `<p style="margin:16px 0 0;white-space:pre-line;color:${HIG.secondary}">${escape(p.notes)}</p>` : ''}
+</td></tr>`,
+  });
   return { to: p.to, replyTo: p.replyTo, subject, text, html };
 }
 
@@ -130,11 +159,10 @@ ${p.notes ? `<p style="margin:16px 0 0;white-space:pre-line;color:#3f444b">${esc
  */
 export function certificateEmail(to: string, c: DeletionCertificateDTO, certificateText: string): EmailMessage {
   const text = `${certificateText}\n\nCertificate ${c.id} · SHA-256 ${c.digest}`;
-  const html = `<!doctype html><html><body style="margin:0;background:#fff7ec;font-family:Inter,system-ui,sans-serif;color:#0e1013">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:16px"><tr><td style="padding:24px 28px">
-<pre style="margin:0;white-space:pre-wrap;font:13px/1.55 ui-monospace,monospace">${escape(text)}</pre>
-</td></tr></table></td></tr></table></body></html>`;
+  const html = page({
+    width: 640,
+    inner: `<tr><td style="padding:20px 16px"><pre style="margin:0;white-space:pre-wrap;font:13px/1.55 ${HIG.mono}">${escape(text)}</pre></td></tr>`,
+  });
   return { to, subject: `Certificate of deletion — ${c.organization_name}`, text, html };
 }
 
@@ -191,16 +219,7 @@ export function familyEmail(to: string, p: FamilyEmailParams): EmailMessage {
   const query = p.token ? `?token=${encodeURIComponent(p.token)}` : p.certificateId ? `?id=${encodeURIComponent(p.certificateId)}` : '';
   const url = `${p.webUrl}${FAMILY_EMAIL_PATH[p.template]}${query}`;
   const text = `${subject}\n\n${body}\n\n${open}: ${url}\n\n—\n${footer}\n`;
-  const html = `<!doctype html><html lang="${htmlLang}"><body style="margin:0;background:#fff7ec;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#0e1013">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px">
-<tr><td style="padding:24px 28px 0;font:500 11px/1.4 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#53595f">Openkin</td></tr>
-<tr><td style="padding:14px 28px 0"><h1 style="margin:0;font:700 22px/1.25 'Inter Tight',Inter,system-ui,sans-serif;letter-spacing:-.02em">${escape(subject)}</h1></td></tr>
-<tr><td style="padding:10px 28px 0;font-size:15px;line-height:1.5;color:#3f444b">${escape(body)}</td></tr>
-<tr><td style="padding:22px 28px 26px"><a href="${escape(url)}" style="display:inline-block;background:#b4460c;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 18px;border-radius:10px">${escape(open)}</a></td></tr>
-</table>
-<p style="max-width:560px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#53595f">${escape(footer)}</p>
-</td></tr></table></body></html>`;
+  const html = layout({ eyebrow: 'Openkin', title: subject, body, actionLabel: open, url, footer, lang: htmlLang });
   const m: EmailMessage = Object.freeze({ to, subject, text, html, fromName: 'Openkin', tags: Object.freeze([{ name: 'template', value: p.template }]) as EmailMessage['tags'], familyTemplate: p.template });
   builtByFamilyEmail.add(m);
   return m;

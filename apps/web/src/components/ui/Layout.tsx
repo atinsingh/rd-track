@@ -1,9 +1,11 @@
 import { useId, type ReactNode } from 'react';
+import { LargeTitleHeader } from '@/components/hig/LargeTitle';
 import { cx } from '@/lib/cx';
 import { t, type MessageKey } from '@/lib/i18n';
 import { en } from '@/lib/messages/en';
 import s from './ui.module.css';
 
+/** A page's header: the HIG large title (OK-162), with its date or place line above it. */
 export function PageHeader({
   eyebrow,
   title,
@@ -15,16 +17,7 @@ export function PageHeader({
   description?: ReactNode;
   actions?: ReactNode;
 }) {
-  return (
-    <header className={s.pageHeader}>
-      <div className={s.pageHeaderText}>
-        <span className="eyebrow">{eyebrow}</span>
-        <h1>{title}</h1>
-        {description ? <p>{description}</p> : null}
-      </div>
-      {actions ? <div className={s.pageActions}>{actions}</div> : null}
-    </header>
-  );
+  return <LargeTitleHeader eyebrow={eyebrow} title={title} description={description} actions={actions} />;
 }
 
 export function Card({

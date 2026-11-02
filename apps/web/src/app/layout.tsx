@@ -1,12 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Inter_Tight, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { DocumentLang } from '@/components/DocumentLang';
 import '@/styles/globals.css';
 
-const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter', display: 'swap' });
-const interTight = Inter_Tight({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-inter-tight', display: 'swap' });
-const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-jetbrains-mono', display: 'swap' });
+// No web fonts (OK-162, NFR-5): the system stack in tokens.css names Inter only as an installed
+// font, so production never fetches a font from a third party.
 
 export const metadata: Metadata = {
   title: { default: 'Openkin', template: '%s · Openkin' },
@@ -16,16 +14,23 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0B0C0F',
+  // The bar colours of the HIG tokens (bg.bar), light and dark.
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F9F9F9' },
+    { media: '(prefers-color-scheme: dark)', color: '#1E1E1E' },
+  ],
+  colorScheme: 'light dark',
   width: 'device-width',
   initialScale: 1,
+  // Lets the tab bar reach the bottom edge and pad itself with the safe-area inset.
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // `lang` is the server's default; DocumentLang sets the page's locale after hydration, so the
     // attribute is expected to differ from the server's markup (suppressHydrationWarning).
-    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${interTight.variable} ${mono.variable}`}>
+    <html lang="en" suppressHydrationWarning>
       <body>
         <DocumentLang />
         {children}

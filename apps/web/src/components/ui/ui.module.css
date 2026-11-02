@@ -1,4 +1,4 @@
-/* ───── Buttons ───── */
+/* ───── Buttons (HIG: filled, tinted, gray, destructive; radius 12) ───── */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -7,11 +7,11 @@
   min-height: var(--target);
   padding: 0 18px;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  font: 600 14px var(--font-ui);
+  border-radius: var(--radius-button);
+  font: 600 17px/22px var(--font-ui);
+  letter-spacing: -0.41px;
   text-decoration: none;
   white-space: nowrap;
-  line-height: 1.2;
 }
 .btn:disabled,
 .btn[aria-disabled='true'] {
@@ -20,71 +20,71 @@
 .sm {
   min-height: var(--target-sm);
   padding: 0 12px;
-  font-size: 13px;
+  font-size: 15px;
+  letter-spacing: -0.24px;
 }
+/* Filled: the tint. */
 .primary {
-  background: var(--action-red);
-  color: #fff;
+  background: var(--tint);
+  color: var(--on-tint);
 }
-.primary:hover:not(:disabled) {
-  background: var(--action-red-hover);
-  color: #fff;
+.primary:hover:not(:disabled),
+.primary:active:not(:disabled) {
+  background: var(--tint-pressed);
+  color: var(--on-tint);
 }
+/* Tinted. */
 .secondary {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--text);
+  background: var(--tint-soft);
+  color: var(--tint);
 }
 .secondary:hover:not(:disabled) {
-  background: var(--canvas);
-  color: var(--text);
+  color: var(--tint-pressed);
 }
+/* Gray. */
 .quiet {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--control-border);
+  background: var(--fill);
+  color: var(--label);
   font-weight: 500;
 }
 .quiet:hover:not(:disabled) {
-  border-color: var(--text-3);
-  color: var(--text);
+  color: var(--label);
+  border-color: var(--separator);
 }
+/* Destructive, on a cell so the red keeps ≥ 4.5:1. */
 .danger {
-  background: var(--surface);
-  color: var(--danger-text);
-  border-color: var(--control-border);
+  background: var(--bg-cell);
+  color: var(--destructive);
+  border-color: var(--separator);
   font-weight: 500;
 }
 .danger:hover:not(:disabled) {
-  border-color: var(--danger-text);
-  color: var(--danger-text);
+  border-color: var(--destructive);
+  color: var(--destructive);
 }
 .inverse {
-  background: #fff;
-  color: var(--text);
+  background: var(--bg-cell);
+  color: var(--label);
 }
 .inverse:hover:not(:disabled) {
-  background: var(--canvas);
-  color: var(--text);
+  background: var(--bg-grouped);
+  color: var(--label);
 }
 .linkBtn {
   min-height: 0;
   padding: 4px 0;
   border: 0;
   background: none;
-  color: var(--link);
-  font-weight: 500;
-  font-size: 13px;
+  color: var(--tint);
+  font-weight: 400;
+  font-size: 15px;
 }
 .linkBtn:hover:not(:disabled) {
   color: var(--link-hover);
   text-decoration: underline;
 }
 .monoLink {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 15px;
   text-decoration: none;
   color: var(--link);
   background: none;
@@ -97,49 +97,19 @@
   text-decoration: underline;
 }
 
-/* ───── Page header ───── */
-.pageHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-.pageHeaderText {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-.pageHeaderText p {
-  color: var(--text-2);
-  max-width: 72ch;
-}
-.pageActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 /* ───── Cards ───── */
+/* An inset grouped cell holding a block of content (bg.cell, radius 10). */
 .card {
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge);
-  box-shadow: var(--glass-shadow);
-  border-radius: var(--radius-panel);
-  padding: 20px 22px;
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
 }
 .cardInk {
-  background: var(--ink-glass);
-  border-color: var(--ink-glass-edge);
-  box-shadow: var(--ink-glass-shadow);
+  background: var(--ink);
   color: var(--ink-text);
 }
 .cardInk h2 {
@@ -179,14 +149,14 @@
 .input {
   min-height: var(--target);
   padding: 0 12px;
-  border: 1px solid var(--control-border);
+  border: 1px solid var(--separator);
   border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--bg-cell);
+  color: var(--label);
   width: 100%;
 }
 .input:hover {
-  border-color: var(--text-3);
+  border-color: var(--label-tertiary);
 }
 .input[aria-invalid='true'] {
   border-color: var(--danger-text);
@@ -234,7 +204,7 @@ select.input {
   width: 18px;
   height: 18px;
   margin: 1px 0 0;
-  accent-color: var(--text);
+  accent-color: var(--tint);
   flex: none;
 }
 .formGrid {
@@ -259,27 +229,16 @@ select.input {
 .segments {
   display: inline-flex;
   flex-wrap: wrap;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
+  gap: 2px;
+  padding: 2px;
+  background: var(--fill);
+  border-radius: 9px;
   width: fit-content;
   max-width: 100%;
-}
-/* Round the outer segments rather than clipping, so the focus ring stays visible. */
-.segment:first-child span {
-  border-radius: calc(var(--radius-control) - 1px) 0 0 calc(var(--radius-control) - 1px);
-}
-.segment:last-child span {
-  border-radius: 0 calc(var(--radius-control) - 1px) calc(var(--radius-control) - 1px) 0;
-}
-.segment:only-child span {
-  border-radius: calc(var(--radius-control) - 1px);
 }
 .segment {
   position: relative;
   display: inline-flex;
-}
-.segment + .segment {
-  border-left: 1px solid var(--control-border);
 }
 .segment input {
   position: absolute;
@@ -291,19 +250,21 @@ select.input {
 .segment span {
   display: inline-flex;
   align-items: center;
-  min-height: var(--target-sm);
+  min-height: 28px;
   padding: 0 12px;
+  border-radius: 7px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-2);
-  background: var(--surface);
+  color: var(--label);
 }
+/* The selected segment: a cell with the HIG shadow. */
 .segment input:checked + span {
-  background: var(--text);
-  color: #fff;
+  background: var(--bg-cell);
+  font-weight: 600;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
 }
 .segment input:focus-visible + span {
-  outline: 2px solid var(--text);
+  outline: 2px solid var(--tint);
   outline-offset: 2px;
   position: relative;
   z-index: 1;
@@ -312,35 +273,34 @@ select.input {
   cursor: not-allowed;
 }
 .segment input:disabled + span {
-  color: var(--text-3);
-  background: var(--canvas);
+  color: var(--label-secondary);
 }
-.segment input:disabled:checked + span {
-  background: var(--text-3);
-  color: #fff;
+@media (forced-colors: active) {
+  .segment input:checked + span {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* ───── Badges ───── */
+/* Caption 1 chips. */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
   padding: 2px 8px;
-  border: 1px solid var(--control-border);
+  border: 1px solid transparent;
   border-radius: var(--radius-badge);
-  background: var(--surface);
-  color: var(--text-2);
+  background: var(--fill);
+  color: var(--label);
   white-space: nowrap;
-  line-height: 1.5;
 }
 .badgeSolid {
-  background: var(--text);
-  border-color: var(--text);
-  color: #fff;
+  background: var(--label);
+  color: var(--bg-cell);
 }
 .badgeWarn {
   background: var(--warn-bg);
@@ -358,14 +318,11 @@ select.input {
   display: flex;
   gap: 14px;
   align-items: flex-start;
-  padding: 14px 16px;
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge);
-  box-shadow: var(--glass-shadow);
-  border-radius: var(--radius-panel);
-  color: var(--text-2);
+  padding: 12px 16px;
+  background: var(--bg-cell);
+  border: 1px solid transparent;
+  border-radius: var(--radius-cell);
+  color: var(--label-secondary);
 }
 .bannerBody {
   display: flex;
@@ -385,9 +342,7 @@ select.input {
   align-items: center;
 }
 .bannerInk {
-  background: var(--ink-glass);
-  border-color: var(--ink-glass-edge);
-  box-shadow: var(--ink-glass-shadow);
+  background: var(--ink);
   color: var(--ink-text);
   padding: 16px 20px;
 }
@@ -485,24 +440,27 @@ select.input {
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
 }
+/* Column headers: Footnote, uppercase, secondary (the HIG section-header style). */
 .table th {
   text-align: left;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: -0.08px;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--label-secondary);
   padding: 8px;
-  border-bottom: 1px solid var(--text);
+  border-bottom: var(--hairline) solid var(--separator);
   white-space: nowrap;
   vertical-align: bottom;
 }
 .table td {
   padding: 12px 8px;
-  border-bottom: 1px solid var(--rule-soft);
+  border-bottom: var(--hairline) solid var(--separator);
   vertical-align: middle;
 }
 /* Row headers read like cells; only column headers use the small mono caps. */
@@ -512,7 +470,7 @@ select.input {
   text-transform: none;
   color: var(--text);
   padding: 12px 8px;
-  border-bottom: 1px solid var(--rule-soft);
+  border-bottom: var(--hairline) solid var(--separator);
   white-space: normal;
   vertical-align: middle;
 }
@@ -526,7 +484,6 @@ select.input {
 }
 .num {
   text-align: right !important;
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -537,15 +494,18 @@ select.input {
   flex-direction: column;
   gap: 8px;
 }
+/* HIG progress: an 8px fill track with radius 4, filled in the tint. */
 .meterTrack {
   position: relative;
-  height: 12px;
-  background: var(--data-track);
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fill);
 }
 .meterFill {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--data-1);
+  border-radius: 4px;
+  background: var(--tint);
 }
 .meterOver {
   position: absolute;
@@ -563,9 +523,9 @@ select.input {
 .meterScale {
   display: flex;
   justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-secondary);
 }
 
 /* ───── Info popover ───── */
@@ -594,19 +554,19 @@ select.input {
 .popover {
   margin: auto;
   max-width: min(440px, calc(100vw - 32px));
-  border: 1px solid var(--text);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-alert);
+  background: var(--bg-cell);
+  color: var(--label);
   padding: 20px 22px;
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 15px;
   letter-spacing: 0;
   text-transform: none;
   line-height: 1.5;
 }
 .popover::backdrop {
-  background: rgb(11 12 15 / 0.2);
+  background: var(--dim);
 }
 .popover h2 {
   font-size: 16px;

@@ -10,44 +10,50 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* HIG Body (17/22) on the grouped background (design-system.md §1). */
 body {
   margin: 0;
-  background: var(--backdrop);
-  background-attachment: fixed;
-  color: var(--text);
+  background: var(--bg-grouped);
+  color: var(--label);
   font-family: var(--font-ui);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
   -webkit-font-smoothing: antialiased;
 }
 
 a {
-  color: var(--link);
+  color: var(--tint);
 }
-a:hover {
-  color: var(--link-hover);
+a:hover,
+a:active {
+  color: var(--tint-pressed);
 }
 
+/* Large Title, Title 3 and Headline. */
 h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  font-weight: 700;
   margin: 0;
 }
 h1 {
   font-size: 34px;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
+  line-height: 41px;
+  font-weight: 700;
+  letter-spacing: 0.37px;
 }
 h2 {
-  font-size: 18px;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 600;
+  letter-spacing: 0.38px;
 }
 h3 {
-  font-size: 15px;
-  letter-spacing: -0.01em;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
 }
 p {
   margin: 0;
@@ -69,7 +75,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--text);
+  outline: 2px solid var(--tint);
   outline-offset: 2px;
 }
 
@@ -78,49 +84,37 @@ table {
 }
 
 dialog {
-  color: var(--text);
+  color: var(--label);
 }
 
 /* Shared utilities */
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
-.eyebrow {
+/* Footnote, uppercase, secondary: the HIG section-header style. */
+.eyebrow,
+.label-mono {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.14em;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
   text-transform: uppercase;
-  color: var(--text-3);
-}
-.eyebrow::before {
-  content: '';
-  width: 16px;
-  height: 2px;
-  background: var(--brand-red);
-  flex: none;
+  color: var(--label-secondary);
 }
 
-.label-mono {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-
-.muted {
-  color: var(--text-3);
-}
+.muted,
 .secondary {
-  color: var(--text-2);
+  color: var(--label-secondary);
 }
+/* Footnote */
 .small {
   font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
 }
 
 .visually-hidden {
@@ -151,26 +145,16 @@ dialog {
   min-width: 0;
 }
 
-/* A frosted panel. Browsers without backdrop-filter get the nearly opaque fill instead. */
+/* A cell-coloured card (the older "glass" name, re-based on bg.cell). */
 .glass {
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-edge);
-  box-shadow: var(--glass-shadow);
-  border-radius: var(--radius-panel);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass {
-    background: var(--glass-strong);
-  }
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
 }
 
 /* Forced colours (Windows high contrast): drop the effects, keep the edges. */
 @media (forced-colors: active) {
   .glass {
-    backdrop-filter: none;
-    border-color: CanvasText;
+    border: 1px solid CanvasText;
   }
 }
 

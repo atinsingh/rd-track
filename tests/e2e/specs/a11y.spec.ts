@@ -24,6 +24,14 @@ test.describe('Accessibility (axe)', () => {
     expect(await seriousViolations(page)).toEqual([]);
   });
 
+  // OK-162 AC3: the inset grouped list, the large title and (on phones) the tab bar.
+  test('Settings has no serious or critical violations', async ({ page }) => {
+    await signIn(page, SEED.ana);
+    await page.goto('/me/settings');
+    await expect(page.getByRole('region', { name: 'Account', exact: true })).toBeVisible();
+    expect(await seriousViolations(page)).toEqual([]);
+  });
+
   test('Sign-in has no serious or critical violations', async ({ page }) => {
     await page.goto('/login');
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();

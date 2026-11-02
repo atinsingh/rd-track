@@ -153,6 +153,30 @@ export function familyNav(children: readonly Pick<ChildDTO, 'id' | 'display_name
   return groups;
 }
 
+export type TabIcon = 'today' | 'rules' | 'connect' | 'account';
+export interface TabItem {
+  href: string;
+  label: string;
+  icon: TabIcon;
+  current: boolean;
+}
+
+/**
+ * The tab bar below 1024px (OK-162, design-system.md §2): the family's day, the rules,
+ * connecting a computer and the parent's account. Every tab is also a sidebar page; the rest
+ * of the sidebar (each child, data, support) stays in the menu.
+ */
+export function familyTabs(pathname: string): TabItem[] {
+  const tabs: Omit<TabItem, 'current'>[] = [
+    { href: '/family', label: t('fam.tab.today'), icon: 'today' },
+    { href: '/family/rules', label: t('fam.tab.rules'), icon: 'rules' },
+    { href: '/family/connect', label: t('fam.tab.connect'), icon: 'connect' },
+    { href: '/me/settings', label: t('fam.tab.account'), icon: 'account' },
+  ];
+  const current = activeHref([{ key: 'family', label: '', items: tabs.map((i) => ({ ...i, capability: 'me' as const })) }], pathname);
+  return tabs.map((i) => ({ ...i, current: i.href === current }));
+}
+
 /** Pages a family organization uses; everything else belongs to the workforce app. */
 export function isFamilyPath(pathname: string): boolean {
   return ['/family', '/me/settings', '/connect', '/admin/data', '/admin/support'].some((p) => pathname === p || pathname.startsWith(`${p}/`));

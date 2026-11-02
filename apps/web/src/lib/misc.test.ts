@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Me } from '@openkin/contracts';
 import { buildPath, parseErrorBody, unwrapList } from './api';
-import { accessFor, activeHref, can, familyNav, groupOf, homesFor, sendsFamilyHome } from './nav';
+import { accessFor, activeHref, can, familyNav, familyTabs, groupOf, homesFor, sendsFamilyHome } from './nav';
 
 describe('api helpers', () => {
   it('parses the error envelope', () => {
@@ -43,5 +43,28 @@ describe('family navigation', () => {
     for (const path of ['/timesheets', '/projects', '/team', '/team/123', '/no-such-page']) expect(sendsFamilyHome(true, path), path).toBe(true);
     for (const path of ['/', '/family', '/family/rules', '/me/settings', '/connect', '/admin/data']) expect(sendsFamilyHome(true, path), path).toBe(false);
     expect(sendsFamilyHome(false, '/timesheets')).toBe(false);
+  });
+});
+
+describe('the family tab bar (OK-162 AC3, AC7: narrow screens)', () => {
+  it('has four tabs: Today, Rules, Connect and the account, each a page of the sidebar too', () => {
+    const tabs = familyTabs('/family');
+    expect(tabs.map((t) => [t.href, t.icon])).toEqual([
+      ['/family', 'today'],
+      ['/family/rules', 'rules'],
+      ['/family/connect', 'connect'],
+      ['/me/settings', 'account'],
+    ]);
+    expect(tabs.map((t) => t.label)).toEqual(['Today', 'Rules', 'Connect', 'Account']);
+    const sidebar = familyNav([]).flatMap((g) => g.items.map((i) => i.href));
+    for (const t of tabs) expect(sidebar).toContain(t.href);
+  });
+  it('marks one current tab, by the longest matching path (a child\u2019s page is under Today)', () => {
+    const current = (p: string) => familyTabs(p).filter((t) => t.current).map((t) => t.href);
+    expect(current('/family')).toEqual(['/family']);
+    expect(current('/family/rules')).toEqual(['/family/rules']);
+    expect(current('/family/children/c1')).toEqual(['/family']);
+    expect(current('/me/settings')).toEqual(['/me/settings']);
+    expect(current('/admin/data')).toEqual([]);
   });
 });
