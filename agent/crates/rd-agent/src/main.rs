@@ -289,7 +289,7 @@ fn run(paths: &Paths, args: RunArgs) -> Result<ExitCode, String> {
     let (identity, credential) = setup::load_for_run(paths, creds.as_ref())?;
     if identity.is_family() {
         // A family device: the sync loop; Track capture never starts (OK-115b AC4).
-        return run_family(paths, creds.as_ref(), &identity, credential, args.duration);
+        return run_family(paths, creds.as_ref(), &identity, credential, &args);
     }
     let seed = args.seed.unwrap_or_else(rand::random);
     type Collectors = (
@@ -381,9 +381,26 @@ fn run_family(
     creds: &dyn rd_agent_core::platform::CredentialStore,
     identity: &rd_agent_core::identity::DeviceIdentity,
     credential: String,
-    duration: Option<u64>,
+    args: &RunArgs,
 ) -> Result<ExitCode, String> {
+    let duration = args.duration;
     let mut agent = family::open(paths, creds, identity, credential)?;
+    // OK-117: the foreground app for usage.v1 (simulated in CI). Only the foreground source
+    // is kept: input counts and screen capture never start on a family device.
+    let mut foreground: Option<Box<dyn ForegroundApp>> = if args.simulate {
+        let seed = args.seed.unwrap_or_else(rand::random);
+        Some(Box::new(match &args.foreground_app {
+            Some(id) => simulated::SimForeground::pinned(id),
+            None => simulated::SimForeground::new(seed),
+        }))
+    } else {
+        native::platform().map(|n| -> Box<dyn ForegroundApp> {
+            Box::new(BrowserAware::new(n.foreground, &paths.root))
+        })
+    };
+    if foreground.is_none() {
+        log::info!("no foreground collector on this OS: no usage is counted (pass --simulate)");
+    }
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = stop.clone();
     ctrlc::set_handler(move || {
@@ -395,7 +412,11 @@ fn run_family(
         duration: duration.map(Duration::from_secs),
         ..family::FamilyRun::default()
     };
-    match family::run(&mut agent, paths, &stop, &opts) {
+    let fg = foreground
+        .as_mut()
+        .map(|b| -> &mut dyn ForegroundApp { b.as_mut() });
+    let exit = family::run_with_foreground(&mut agent, paths, &stop, &opts, fg);
+    match exit {
         family::FamilyExit::Stopped => {
             println!(
                 "Stopped. Family rules revision {} applies.",

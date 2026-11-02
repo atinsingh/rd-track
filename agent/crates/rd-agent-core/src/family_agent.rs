@@ -39,7 +39,11 @@ use crate::api::{
 };
 use crate::clock::Clock;
 use crate::family_rules::{FamilyRules, FamilyRulesDocument, FamilyRulesStore, SignedEnvelope};
+use crate::family_usage::{
+    CategoryMap, Protected, Tier, UploadOutcome, UsageStatus, UsageUploader,
+};
 use crate::i18n::Lang;
+use crate::platform::ForegroundAppInfo;
 use crate::removal::{OffReason, ProtectionState};
 use crate::removal_guard::RemovalGuard;
 
@@ -144,6 +148,8 @@ pub struct FamilyAgentDeps {
     pub account_type: AccountType,
     /// Seed for the refresh jitter.
     pub seed: u64,
+    /// The `usage.v1` producer (OK-117); `None` sends no usage.
+    pub usage: Option<UsageUploader>,
 }
 
 /// What the loop reports (`rd-agent status`, the tray in E2).
@@ -184,6 +190,8 @@ pub struct FamilyStatus {
     pub last_error: Option<String>,
     /// Shown to the child (in the child's language).
     pub message: Option<String>,
+    /// The usage producer (OK-117), when it runs.
+    pub usage: Option<UsageStatus>,
 }
 
 /// The loop's state; one thread drives it (the long-poll may run on another, see
@@ -209,6 +217,8 @@ pub struct FamilyAgent {
     last_heartbeat_ok: bool,
     last_rules_at: Option<DateTime<Utc>>,
     last_error: Option<String>,
+    usage: Option<UsageUploader>,
+    category_map: CategoryMap,
 }
 
 impl std::fmt::Debug for FamilyAgent {
@@ -268,6 +278,8 @@ impl FamilyAgent {
             last_heartbeat_ok: false,
             last_rules_at: None,
             last_error: None,
+            usage: deps.usage,
+            category_map: CategoryMap::default(),
             clock: deps.clock,
         };
         agent.child_day = agent.child_local_date();
@@ -372,6 +384,97 @@ impl FamilyAgent {
             message: self
                 .disconnected
                 .then(|| self.lang().messages().family_disconnected.to_owned()),
+            usage: self.usage.as_ref().map(UsageUploader::status),
+        }
+    }
+
+    // ----- usage (OK-117) -------------------------------------------------------------------
+
+    /// One foreground sample (about once a second): the app in front, and for the detail tier
+    /// the active tab's domain (see [`Self::wants_domains`]).
+    pub fn record_foreground(&mut self, app: Option<&ForegroundAppInfo>, domain: Option<String>) {
+        if self.disconnected || self.usage.is_none() {
+            return;
+        }
+        let mono = self.clock.monotonic();
+        let ctx = self.usage_context();
+        let date = ctx.as_ref().and(self.child_local_date());
+        let (tier, protected) = ctx.unwrap_or((Tier::Category, Protected::default()));
+        // A teen's domain is never even kept in memory (FR-5).
+        let domain = domain.filter(|_| tier == Tier::Detail);
+        if let Some(u) = self.usage.as_mut() {
+            u.record(mono, date, app, domain.as_deref(), &protected);
+        }
+    }
+
+    /// Whether to ask the browser extension for domains: the detail tier only (a teen's are
+    /// never collected, FR-5).
+    pub fn wants_domains(&self) -> bool {
+        self.usage.is_some()
+            && self
+                .usage_context()
+                .is_some_and(|(tier, _)| tier == Tier::Detail)
+    }
+
+    /// Before the process stops: what was counted goes to the store and, unless held for
+    /// consent, one last time to the server (what isn't acknowledged goes on the next start).
+    pub fn stop(&mut self) {
+        let mono = self.clock.monotonic();
+        if let Some(u) = self.usage.as_mut() {
+            u.flush(mono);
+            u.reconnected(mono);
+        }
+        self.upload_usage();
+    }
+
+    /// The tier and the protected resources of the document in force, when it lets the device
+    /// report usage: an `active` lifecycle with a child (a lifecycle-only document — ended,
+    /// released, paused — carries none).
+    fn usage_context(&self) -> Option<(Tier, Protected)> {
+        let doc = self.current_document()?;
+        if doc.lifecycle.state != "active" {
+            return None;
+        }
+        let child = doc.child.as_ref()?;
+        Some((
+            Tier::from_signed(&child.tier),
+            Protected {
+                domains: doc.protected_domains.clone(),
+                apps: doc.protected_apps.clone(),
+            },
+        ))
+    }
+
+    /// Sends the pending days when due (every 5 minutes, after a backoff, on reconnect).
+    fn usage_due(&mut self) {
+        let mono = self.clock.monotonic();
+        if self.usage.as_ref().is_some_and(|u| u.due(mono)) {
+            self.upload_usage();
+        }
+    }
+
+    fn upload_usage(&mut self) {
+        if self.disconnected {
+            return;
+        }
+        let (Some((tier, _)), Some(today)) = (self.usage_context(), self.child_local_date()) else {
+            return;
+        };
+        let mono = self.clock.monotonic();
+        let sent_at = self.trusted_now();
+        let Some(u) = self.usage.as_mut() else {
+            return;
+        };
+        if !u.due(mono) {
+            return;
+        }
+        let outcome = u.upload(&self.api, mono, today, tier, &self.category_map, sent_at);
+        let offline = u.status().last_error.as_deref() == Some("offline");
+        match outcome {
+            UploadOutcome::Revoked => self.on_revoked(),
+            UploadOutcome::Retry if offline => self.set_online(false),
+            UploadOutcome::Retry | UploadOutcome::Nothing => {}
+            _ => self.set_online(true),
         }
     }
 
@@ -405,6 +508,9 @@ impl FamilyAgent {
         if !self.disconnected && now >= self.next_heartbeat {
             self.next_heartbeat = now + self.cfg.heartbeat_interval;
             self.heartbeat();
+        }
+        if !self.disconnected {
+            self.usage_due();
         }
     }
 
@@ -583,6 +689,11 @@ impl FamilyAgent {
     fn on_heartbeat(&mut self, resp: HeartbeatResponse) {
         self.set_online(true);
         self.last_heartbeat_ok = true;
+        // A 200 ends a consent hold of the usage uploads (OK-117 AC5).
+        let mono = self.clock.monotonic();
+        if let Some(u) = self.usage.as_mut() {
+            u.heartbeat_ok(mono);
+        }
         if let (Some(server), Some(signer)) = (resp.server_time, self.api.signer()) {
             signer.observe_server_time(server, self.clock.wall());
         }
@@ -607,6 +718,10 @@ impl FamilyAgent {
         }
         self.disconnected = true;
         self.last_error = Some("device_revoked".into());
+        // Usage uploads stop and the outbox is cleared (OK-117 AC5).
+        if let Some(u) = self.usage.as_mut() {
+            u.revoked();
+        }
         if let Err(e) = self.guard.tick(self.clock.monotonic()) {
             log::error!("removal guard tick: {e}");
         }
@@ -627,6 +742,13 @@ impl FamilyAgent {
         if online != self.online {
             log::info!("{}", if online { "back online" } else { "offline" });
             self.online = online;
+            // On reconnect the queued usage goes at once (OK-117 AC1, AC4).
+            if online {
+                let mono = self.clock.monotonic();
+                if let Some(u) = self.usage.as_mut() {
+                    u.reconnected(mono);
+                }
+            }
         }
     }
 

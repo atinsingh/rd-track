@@ -917,6 +917,19 @@ impl ApiClient {
         )
     }
 
+    /// `POST /v1/device/usage` (`usage.v1`, OK-117).
+    pub fn post_usage(
+        &self,
+        body: &crate::family_usage::UsageV1,
+    ) -> Result<crate::family_usage::UsageResponse, ApiError> {
+        self.call(
+            Method::Post,
+            self.url("/device/usage"),
+            Some(Self::json(body)?),
+            true,
+        )
+    }
+
     /// `GET /v1/device/family-rules`: the signed envelope (verified by the caller).
     pub fn family_rules(&self) -> Result<crate::family_rules::SignedEnvelope, ApiError> {
         self.call(Method::Get, self.url("/device/family-rules"), None, true)
