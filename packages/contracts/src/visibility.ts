@@ -90,9 +90,10 @@ export interface OpenRequestDetailDTO {
   id: string;
   kind: string;
   created_at: string;
-  minutes?: number;
-  note?: string;
-  target?: string;
+  /** The server leaves an absent field out; `null` is allowed in the type for clients' own models. */
+  minutes?: number | null;
+  note?: string | null;
+  target?: string | null;
 }
 /**
  * A teen's request on Today: the kind and the minutes only. The note and the target could name an
@@ -103,7 +104,7 @@ export interface OpenRequestCategoryDTO {
   id: string;
   kind: string;
   created_at: string;
-  minutes?: number;
+  minutes?: number | null;
 }
 /** A child's card on Today: `top_apps` (≤ 3) for the detail tier, `categories` (≤ 3) for a teen. */
 export type ChildCardDTO =
