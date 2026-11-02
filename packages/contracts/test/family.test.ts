@@ -24,12 +24,14 @@ describe('family rules', () => {
     expect(r.rules.allow_requests).toBe(false);
     expect(r.sources.allow_requests).toBe('family');
     expect(r.rules.web).toEqual(FAMILY_RULE_DEFAULTS.web);
-    expect(r.sources.web).toBe('default');
+    expect(r.sources['web.block_adult']).toBe('default');
   });
 
   it('documents are strict and validate what they set', () => {
     expect(partialFamilyRulesSchema.safeParse({ screenshots: true }).success).toBe(false);
-    expect(partialFamilyRulesSchema.safeParse({ web: { block_adult: true } }).success).toBe(false); // a field is replaced whole
+    // OK-112: web and daily_budget resolve per sub-field, so a document may set only some of them.
+    expect(partialFamilyRulesSchema.safeParse({ web: { block_adult: true } }).success).toBe(true);
+    expect(partialFamilyRulesSchema.safeParse({ web: { block_adult: true, filter: 'x' } }).success).toBe(false);
     expect(
       partialFamilyRulesSchema.safeParse({
         web: { block_adult: true, safe_search: true, blocked_domains: ['https://x.com/a'], allowed_domains: [] },

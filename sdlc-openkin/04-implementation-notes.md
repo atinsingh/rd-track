@@ -359,3 +359,28 @@ web 33, Rust `rd-agent-core` 170.
 - `family.test.ts`: `beforeAll` inserts a verified `seeded` consent record for the signed-up family.
 - `migration-lint.test.ts`: `KEEP_LIST` is now `['consent_records']` (was asserted empty "until OK-161").
 - Snapshot `route-audiences.json`: `GET /v1/family` (family: allowed; business: `not_family`).
+
+---
+
+## OK-112 — Rules API: revision check, always-allowed apps, sub-field resolution, grants
+
+**Tests added (written first)**
+- `packages/contracts/test/rules-resolver.test.ts` (unit): AC6 "takes Saturday from Maya and every other weekday from the family document"; "falls back to the default for a weekday neither document sets"; "resolves web.* one field at a time"; "has always-allowed apps, empty by default" (≤ 200); AC7 "unions active grants into allowed_domains and always_allowed_apps without touching the documents"; "the PUT body needs the version the editor started from".
+- `apps/api/test/rules-api.test.ts` (integration): AC1 "holds the document, the resolved rules, sources per sub-field, grants and the version"; AC2 "saves at the current version, returns the next, bumps the revision, notifies and audits field names only" (a real `LISTEN rules_changed` client hears `<org>:<revision>`); AC3 "refuses a stale version with 409 stale_revision and changes nothing" (Ana and Marc edit the same document); "versions each document separately"; AC4 budget > 1440, < 0, non-integer → 400 with the path, never the value; AC5 "refuses an app both blocked and always allowed" (also when the conflict appears only once the child's document meets the family's) and "a protected domain → 422 protected_resource"; AC6 over the API; AC7 "an active grant joins the resolved allowed_domains, is listed separately, Maya's document is unchanged" (a revoked grant and Leo don't get it).
+
+**Red → green.** Red: contracts 6 failing, API 11 of 12 failing. Green after the code plus 9 existing tests updated (below): contracts **61**, API **279 passed (42 files)**; web 33, typecheck and lint green.
+
+**Decisions**
+- Contracts: `always_allowed_apps` (≤ 200, default `[]`); the stored document schema makes `daily_budget` and `web` **partial** (a child may set only Saturday); `resolveFamilyRules(family, child, grants)` resolves `daily_budget.<weekday>` and `web.<setting>` one sub-field at a time and returns `sources` keyed by `RuleSourceKey` (`daily_budget.sat`, `web.blocked_domains`, or a top-level field); active grants are unioned into `web.allowed_domains` / `always_allowed_apps` on a copy. `ruleConflict()` helper. `familyRulesPut` requires `version` (int ≥ 0). `FamilyRulesDTO` gains `version` and `grants: RuleGrantDTO[]` (it keeps `revision`).
+- Migration **043**: `family_rules.version` (per document, starts at 1; a document not yet saved is version 0) and `rule_grants` (family table: composite FK to `child_profiles`, FORCE RLS, one active grant per child/kind/target, registrable-domain CHECK for domains). The writer of grants is OK-123.
+- `putRules(…, version)`: version 0 inserts with `ON CONFLICT DO NOTHING`, otherwise `UPDATE … WHERE version = $v`; 0 rows → 409 `stale_revision`. The conflict check runs on every resolution the document takes part in (a child's with the family's; the family's alone and with each child's). The revision bump is `UPDATE … RETURNING`, then `pg_notify('rules_changed', '<org>:<revision>')` in the same transaction (delivered at commit). Audit metadata is unchanged (top-level field names, never values).
+
+**Deviations**
+- The schema-failure code stays the API's existing `validation_failed` (architecture §5.1 names it `validation`); renaming it is cross-cutting (the web maps `validation_failed`).
+- No grant-revoke route yet (`DELETE …/grants/:grant_id`, architecture §5.2) — it is not an OK-112 criterion; OK-123 writes grants.
+
+**Existing tests changed (deliberately)**
+- `packages/contracts/test/family.test.ts`: `sources.web` → `sources['web.block_adult']`; a document with only `web.block_adult` is now **valid** (sub-field resolution), and an unknown web key is still refused.
+- `apps/api/test/family.test.ts`: a `putRules(url, rules)` helper sends the current version; `sources.web` → sub-field keys.
+- `protected.test.ts`, `isolation.test.ts`: PUT bodies carry `version`.
+- Web (to keep the build and the rules screen working): `rd.family.setRules/setChildRules(rules, version)`, and `RulesForm` keeps the document's version and sends it.

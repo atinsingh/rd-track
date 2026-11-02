@@ -53,23 +53,28 @@ export const routineSchema = z.strictObject({
 });
 export type Routine = z.infer<typeof routineSchema>;
 
+const dailyBudgetShape = Object.fromEntries(WEEKDAYS.map((d) => [d, budget])) as Record<Weekday, typeof budget>;
+const webShape = {
+  /** Adult, gambling, malware and phishing sites (a family DNS resolver's categories). */
+  block_adult: z.boolean(),
+  /** Forces SafeSearch and YouTube Restricted Mode. */
+  safe_search: z.boolean(),
+  blocked_domains: z.array(hostname).max(500),
+  /** Always allowed, even when a category would block them (school sites). */
+  allowed_domains: z.array(hostname).max(500),
+};
+
 export const familyRulesSchema = z.strictObject({
   /** Screen time a day across all devices. */
-  daily_budget: z.strictObject(Object.fromEntries(WEEKDAYS.map((d) => [d, budget])) as Record<Weekday, typeof budget>),
+  daily_budget: z.strictObject(dailyBudgetShape),
   routines: z.array(routineSchema).max(10),
   /** Never allowed. */
   blocked_apps: z.array(appId).max(200),
+  /** Allowed even in a routine or past the budget (FR-25; OK-112). */
+  always_allowed_apps: z.array(appId).max(200),
   /** Minutes a day per app, within the daily budget. */
   app_limits: z.array(z.strictObject({ app: appId, minutes: z.int().min(0).max(1440) })).max(100),
-  web: z.strictObject({
-    /** Adult, gambling, malware and phishing sites (a family DNS resolver's categories). */
-    block_adult: z.boolean(),
-    /** Forces SafeSearch and YouTube Restricted Mode. */
-    safe_search: z.boolean(),
-    blocked_domains: z.array(hostname).max(500),
-    /** Always allowed, even when a category would block them (school sites). */
-    allowed_domains: z.array(hostname).max(500),
-  }),
+  web: z.strictObject(webShape),
   /** Everything but calls is paused until then. */
   pause_until: z.iso.datetime({ offset: true }).nullable(),
   /** The child may ask for more time from their device. */
@@ -77,8 +82,14 @@ export const familyRulesSchema = z.strictObject({
 });
 export type FamilyRules = z.infer<typeof familyRulesSchema>;
 
-/** A stored document: any subset of the top-level fields. */
-export const partialFamilyRulesSchema = familyRulesSchema.partial();
+/**
+ * A stored document: any subset of the fields. `daily_budget` and `web` are resolved one
+ * sub-field at a time (OK-112), so a document may set only some weekdays or web settings.
+ */
+export const partialFamilyRulesSchema = familyRulesSchema.extend({
+  daily_budget: z.strictObject(dailyBudgetShape).partial(),
+  web: z.strictObject(webShape).partial(),
+}).partial();
 export type PartialFamilyRules = z.infer<typeof partialFamilyRulesSchema>;
 export const FAMILY_RULE_FIELDS = Object.keys(familyRulesSchema.shape) as (keyof FamilyRules)[];
 
@@ -87,6 +98,7 @@ export const FAMILY_RULE_DEFAULTS: FamilyRules = {
   daily_budget: { mon: 120, tue: 120, wed: 120, thu: 120, fri: 180, sat: 240, sun: 240 },
   routines: [{ id: 'bedtime', kind: 'bedtime', name: 'Bedtime', days: [...WEEKDAYS], start: '21:00', end: '07:00', allow_apps: [] }],
   blocked_apps: [],
+  always_allowed_apps: [],
   app_limits: [],
   web: { block_adult: true, safe_search: true, blocked_domains: [], allowed_domains: [] },
   pause_until: null,
@@ -95,26 +107,62 @@ export const FAMILY_RULE_DEFAULTS: FamilyRules = {
 
 export type RuleSource = 'child' | 'family' | 'default';
 
-export interface ResolvedFamilyRules {
-  rules: FamilyRules;
-  /** Where each field came from. */
-  sources: Record<keyof FamilyRules, RuleSource>;
+/** The fields resolved one sub-field at a time, and their sub-fields. */
+const NESTED = { daily_budget: WEEKDAYS as readonly string[], web: Object.keys(webShape) } as const;
+type NestedField = keyof typeof NESTED;
+/** `daily_budget.<weekday>`, `web.<setting>`, or a top-level field that is replaced whole. */
+export type RuleSourceKey = Exclude<keyof FamilyRules, NestedField> | `daily_budget.${Weekday}` | `web.${keyof typeof webShape}`;
+export const RULE_SOURCE_KEYS: RuleSourceKey[] = FAMILY_RULE_FIELDS.flatMap((f) =>
+  f in NESTED ? NESTED[f as NestedField].map((k) => `${f}.${k}` as RuleSourceKey) : [f as RuleSourceKey],
+);
+
+/** An approved request (OK-123): unioned into the resolved rules, never written into a document. */
+export interface RuleGrantInput {
+  kind: 'domain' | 'app';
+  target: string;
 }
 
-/** The child's document wins field by field over the family's, which wins over the defaults. */
-export function resolveFamilyRules(family: PartialFamilyRules | null, child: PartialFamilyRules | null): ResolvedFamilyRules {
-  const rules = { ...FAMILY_RULE_DEFAULTS } as Record<keyof FamilyRules, unknown>;
-  const sources = {} as Record<keyof FamilyRules, RuleSource>;
+export interface ResolvedFamilyRules {
+  rules: FamilyRules;
+  /** Where each field (or sub-field of `daily_budget` and `web`) came from. */
+  sources: Record<RuleSourceKey, RuleSource>;
+}
+
+/**
+ * The child's document wins over the family's, which wins over the defaults — field by field,
+ * and for `daily_budget` and `web` sub-field by sub-field. Active grants are then unioned into
+ * `web.allowed_domains` (domains) and `always_allowed_apps` (apps).
+ */
+export function resolveFamilyRules(family: PartialFamilyRules | null, child: PartialFamilyRules | null, grants: readonly RuleGrantInput[] = []): ResolvedFamilyRules {
+  const rules = { ...FAMILY_RULE_DEFAULTS, daily_budget: { ...FAMILY_RULE_DEFAULTS.daily_budget }, web: { ...FAMILY_RULE_DEFAULTS.web } } as unknown as Record<string, unknown>;
+  const sources = {} as Record<RuleSourceKey, RuleSource>;
   for (const f of FAMILY_RULE_FIELDS) {
-    if (child && child[f] !== undefined) {
-      rules[f] = child[f];
-      sources[f] = 'child';
-    } else if (family && family[f] !== undefined) {
-      rules[f] = family[f];
-      sources[f] = 'family';
-    } else sources[f] = 'default';
+    if (f in NESTED) {
+      const out = rules[f] as Record<string, unknown>;
+      for (const k of NESTED[f as NestedField]) {
+        const c = (child?.[f] as Record<string, unknown> | undefined)?.[k];
+        const m = (family?.[f] as Record<string, unknown> | undefined)?.[k];
+        const key = `${f}.${k}` as RuleSourceKey;
+        if (c !== undefined) [out[k], sources[key]] = [c, 'child'];
+        else if (m !== undefined) [out[k], sources[key]] = [m, 'family'];
+        else sources[key] = 'default';
+      }
+    } else if (child && child[f] !== undefined) [rules[f], sources[f as RuleSourceKey]] = [child[f], 'child'];
+    else if (family && family[f] !== undefined) [rules[f], sources[f as RuleSourceKey]] = [family[f], 'family'];
+    else sources[f as RuleSourceKey] = 'default';
   }
-  return { rules: rules as FamilyRules, sources };
+  // A copy: the stored documents (and their arrays) are never changed by a grant.
+  const r = JSON.parse(JSON.stringify(rules)) as FamilyRules;
+  for (const g of grants) {
+    const list = g.kind === 'domain' ? r.web.allowed_domains : r.always_allowed_apps;
+    if (!list.includes(g.target)) list.push(g.target);
+  }
+  return { rules: r, sources };
+}
+
+/** An app that is both blocked and always allowed (422 `rule_conflict`), or null. */
+export function ruleConflict(rules: Pick<FamilyRules, 'blocked_apps' | 'always_allowed_apps'>): string | null {
+  return rules.blocked_apps.find((a) => rules.always_allowed_apps.includes(a)) ?? null;
 }
 
 // ───────────────────────── ages ─────────────────────────
@@ -191,7 +239,11 @@ export const childUpdate = z
   .partial();
 
 /** Replaces a family's or a child's rule document (null fields are not allowed: omit them). */
-export const familyRulesPut = z.strictObject({ rules: partialFamilyRulesSchema });
+export const familyRulesPut = z.strictObject({
+  rules: partialFamilyRulesSchema,
+  /** The document's version the editor started from; a stale one is refused (409, OK-112). */
+  version: z.int().min(0),
+});
 
 export const familySignupFields = z.strictObject({
   kind: z.enum(ORG_KINDS).default('business'),
@@ -243,9 +295,22 @@ export interface FamilyRulesDTO {
   document: PartialFamilyRules;
   /** The result for the child (for the family document: what a child with no overrides gets). */
   resolved: FamilyRules;
-  sources: Record<keyof FamilyRules, RuleSource>;
+  sources: Record<RuleSourceKey, RuleSource>;
+  /** This document's version (optimistic concurrency, OK-112); 0 before it is first saved. */
+  version: number;
+  /** Active grants from answered requests, listed apart from the document (child only). */
+  grants: RuleGrantDTO[];
+  /** The family's policy revision (what devices hold). */
   revision: number;
   updated_at: string | null;
+}
+
+export interface RuleGrantDTO {
+  id: string;
+  kind: 'domain' | 'app';
+  target: string;
+  request_id: string | null;
+  created_at: string;
 }
 
 export interface ChildTodayDTO {

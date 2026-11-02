@@ -34,15 +34,15 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/v1/family/rules', user, async (req) => f.getRules(pool, userOf(req), null, req.headers['accept-language']));
   app.put('/v1/family/rules', user, async (req) => {
-    const { rules } = parse(familyRulesPut, req.body);
-    return withTx(pool, (tx) => f.putRules(deps, tx, userOf(req), null, rules, req.id, req.headers['accept-language']));
+    const { rules, version } = parse(familyRulesPut, req.body);
+    return withTx(pool, (tx) => f.putRules(deps, tx, userOf(req), null, rules, version, req.id, req.headers['accept-language']));
   });
   app.get<{ Params: { id: string } }>('/v1/family/children/:id/rules', user, async (req) =>
     f.getRules(pool, userOf(req), id(req), req.headers['accept-language']),
   );
   app.put<{ Params: { id: string } }>('/v1/family/children/:id/rules', user, async (req) => {
-    const { rules } = parse(familyRulesPut, req.body);
-    return withTx(pool, (tx) => f.putRules(deps, tx, userOf(req), id(req), rules, req.id, req.headers['accept-language']));
+    const { rules, version } = parse(familyRulesPut, req.body);
+    return withTx(pool, (tx) => f.putRules(deps, tx, userOf(req), id(req), rules, version, req.id, req.headers['accept-language']));
   });
   app.get('/v1/family/protected-resources', user, async (req) => f.protectedResources(pool, userOf(req), req.headers['accept-language']));
   app.get<{ Params: { id: string } }>('/v1/family/children/:id/today', user, async (req) => f.childToday(deps, pool, userOf(req), id(req)));

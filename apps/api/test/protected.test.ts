@@ -75,7 +75,7 @@ describe('OK-106 AC2 GET /v1/family/protected-resources', () => {
 describe('OK-106 AC3 refusing a block of a help line', () => {
   it('refuses a family document that blocks kidshelpphone.ca, with the help-line message, and saves nothing', async () => {
     const before = (await ana.get('/v1/family/rules')).body;
-    const r = await ana.put('/v1/family/rules', { rules: { web: { block_adult: true, safe_search: true, blocked_domains: ['roblox.com', 'kidshelpphone.ca'], allowed_domains: [] } } });
+    const r = await ana.put('/v1/family/rules', { rules: { web: { block_adult: true, safe_search: true, blocked_domains: ['roblox.com', 'kidshelpphone.ca'], allowed_domains: [] } }, version: before.version });
     expect(r.status).toBe(422);
     expect(r.body.error).toMatchObject({ code: 'protected_resource', message: HELP_LINE_EN, details: { message_key: 'error.protected_resource' } });
     const after = (await ana.get('/v1/family/rules')).body;
@@ -89,14 +89,14 @@ describe('OK-106 AC3 refusing a block of a help line', () => {
       method: 'PUT',
       url: `/v1/family/children/${maya}/rules`,
       headers: { cookie: ana.cookie, 'x-rd-csrf': '1', 'accept-language': 'fr-CA' },
-      payload: { rules: { web: { block_adult: true, safe_search: true, blocked_domains: ['chat.kidshelpphone.ca'], allowed_domains: [] } } },
+      payload: { rules: { web: { block_adult: true, safe_search: true, blocked_domains: ['chat.kidshelpphone.ca'], allowed_domains: [] } }, version: 0 },
     });
     expect(r.statusCode).toBe(422);
     expect(JSON.parse(r.body).error).toMatchObject({ code: 'protected_resource', message: HELP_LINE_FR });
   });
 
   it('still saves an ordinary block list', async () => {
-    const r = await ana.put('/v1/family/rules', { rules: { web: { block_adult: true, safe_search: true, blocked_domains: ['roblox.com'], allowed_domains: [] } } });
+    const r = await ana.put('/v1/family/rules', { rules: { web: { block_adult: true, safe_search: true, blocked_domains: ['roblox.com'], allowed_domains: [] } }, version: (await ana.get('/v1/family/rules')).body.version });
     expect(r.status).toBe(200);
   });
 

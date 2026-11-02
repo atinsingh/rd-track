@@ -9,6 +9,7 @@ import {
   matchLocale,
   partialFamilyRulesSchema,
   resolveFamilyRules,
+  ruleConflict,
   jurisdictionToRegion,
   localDateOf,
   regionToJurisdiction,
@@ -21,6 +22,7 @@ import {
   type FamilyRulesResponse,
   type PartialFamilyRules,
   type ProtectedResourceDTO,
+  type RuleGrantDTO,
   type Routine,
   type SignedFamilyRulesPayload,
   type Weekday,
@@ -224,36 +226,55 @@ export async function familyHeader(q: Queryable, actor: UserActor): Promise<Fami
 
 // ───────────── rules ─────────────
 
-async function documentOf(q: Queryable, orgId: string, childId: string | null): Promise<{ document: PartialFamilyRules; updated_at: string | null } | null> {
-  const r = await one<{ document: PartialFamilyRules; updated_at: string }>(
+interface StoredDocument {
+  document: PartialFamilyRules;
+  version: number;
+  updated_at: string | null;
+}
+
+async function documentOf(q: Queryable, orgId: string, childId: string | null): Promise<StoredDocument | null> {
+  const r = await one<{ document: PartialFamilyRules; version: number; updated_at: string }>(
     q,
-    'SELECT document, updated_at FROM family_rules WHERE organization_id = $1 AND child_user_id IS NOT DISTINCT FROM $2',
+    'SELECT document, version, updated_at FROM family_rules WHERE organization_id = $1 AND child_user_id IS NOT DISTINCT FROM $2',
     [orgId, childId],
   );
-  return r ? { document: r.document, updated_at: new Date(r.updated_at).toISOString() } : null;
+  return r ? { document: r.document, version: r.version, updated_at: new Date(r.updated_at).toISOString() } : null;
 }
 
 async function revisionOf(q: Queryable, orgId: string): Promise<number> {
   return (await one<{ policy_revision: number }>(q, 'SELECT policy_revision FROM organizations WHERE id = $1', [orgId]))!.policy_revision;
 }
 
-/** The rules that apply to a child now. */
+/** A child's active grants (approved requests, OK-123), oldest first. */
+async function grantsOf(q: Queryable, orgId: string, childId: string): Promise<RuleGrantDTO[]> {
+  return many<RuleGrantDTO>(
+    q,
+    `SELECT id, kind, target, request_id, created_at FROM rule_grants
+     WHERE organization_id = $1 AND child_id = $2 AND revoked_at IS NULL ORDER BY created_at, id`,
+    [orgId, childId],
+  );
+}
+
+/** The rules that apply to a child now: their document over the family's, plus active grants. */
 export async function rulesForChild(q: Queryable, orgId: string, childId: string): Promise<ReturnType<typeof resolveFamilyRules>> {
   const family = await documentOf(q, orgId, null);
   const child = await documentOf(q, orgId, childId);
-  return resolveFamilyRules(family?.document ?? null, child?.document ?? null);
+  return resolveFamilyRules(family?.document ?? null, child?.document ?? null, await grantsOf(q, orgId, childId));
 }
 
 async function rulesDTO(q: Queryable, orgId: string, childId: string | null, l?: Lang): Promise<FamilyRulesDTO> {
   const family = await documentOf(q, orgId, null);
   const own = childId ? await documentOf(q, orgId, childId) : family;
-  const resolved = resolveFamilyRules(family?.document ?? null, childId ? (own?.document ?? null) : null);
+  const grants = childId ? await grantsOf(q, orgId, childId) : [];
+  const resolved = resolveFamilyRules(family?.document ?? null, childId ? (own?.document ?? null) : null, grants);
   return {
     child_id: childId,
     document: own?.document ?? {},
     // Only the untouched built-in default is renamed; a stored document is the parent's words.
     resolved: l && resolved.sources.routines === 'default' ? localizeDefaults(resolved.rules, l) : resolved.rules,
     sources: resolved.sources,
+    version: own?.version ?? 0,
+    grants,
     revision: await revisionOf(q, orgId),
     updated_at: own?.updated_at ?? null,
   };
@@ -265,13 +286,40 @@ export async function getRules(q: Queryable, actor: UserActor, childId: string |
   return rulesDTO(q, actor.organizationId, childId, await readerLang(q, actor.userId, acceptLanguage));
 }
 
-/** Replaces the family's or a child's document; devices refetch on their next heartbeat. */
+const staleRevision = () => new AppError(409, 'stale_revision', 'These rules changed since you opened them. Reload to see the latest.');
+const ruleConflictError = () => new AppError(422, 'rule_conflict', 'An app can’t be both blocked and always allowed.');
+
+/**
+ * The resolutions a document takes part in must not block and always allow the same app: a
+ * child's document with the family's; the family's on its own and with each child's.
+ */
+async function assertNoConflict(q: Queryable, orgId: string, childId: string | null, document: PartialFamilyRules): Promise<void> {
+  const pairs: [PartialFamilyRules | null, PartialFamilyRules | null][] = [];
+  if (childId) pairs.push([(await documentOf(q, orgId, null))?.document ?? null, document]);
+  else {
+    pairs.push([document, null]);
+    const children = await many<{ document: PartialFamilyRules }>(q, 'SELECT document FROM family_rules WHERE organization_id = $1 AND child_user_id IS NOT NULL', [orgId]);
+    for (const c of children) pairs.push([document, c.document]);
+  }
+  for (const [family, child] of pairs) if (ruleConflict(resolveFamilyRules(family, child).rules)) throw ruleConflictError();
+}
+
+/** Tells every held `sync` of this family that the signed rules changed (delivered at commit). */
+export async function notifyRulesChanged(q: Queryable, orgId: string, revision: number): Promise<void> {
+  await q.query(`SELECT pg_notify('rules_changed', $1)`, [`${orgId}:${revision}`]);
+}
+
+/**
+ * Replaces the family's or a child's document if it is still at `version` (else 409
+ * `stale_revision`, nothing changed), bumps the family's policy revision and wakes its devices.
+ */
 export async function putRules(
   deps: Deps,
   q: Queryable,
   actor: UserActor,
   childId: string | null,
   rules: PartialFamilyRules,
+  version: number,
   requestId?: string,
   acceptLanguage?: string,
 ): Promise<FamilyRulesDTO> {
@@ -281,13 +329,28 @@ export async function putRules(
   // FR-77: a help line is never blocked, for any child this document applies to (OK-106).
   const jurisdictions = await jurisdictionsOf(q, actor.organizationId, childId);
   assertNotBlocked(document, await protectedFor(q, jurisdictions), await readerLang(q, actor.userId, acceptLanguage));
+  await assertNoConflict(q, actor.organizationId, childId, document);
   const before = (await documentOf(q, actor.organizationId, childId))?.document ?? {};
-  await q.query(
-    `INSERT INTO family_rules (organization_id, child_user_id, document, updated_at, updated_by) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (organization_id, child_user_id) DO UPDATE SET document = EXCLUDED.document, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
-    [actor.organizationId, childId, JSON.stringify(document), deps.now().toISOString(), actor.userId],
-  );
-  await q.query('UPDATE organizations SET policy_revision = policy_revision + 1 WHERE id = $1', [actor.organizationId]);
+  const now = deps.now().toISOString();
+  const written =
+    version === 0
+      ? await q.query(
+          `INSERT INTO family_rules (organization_id, child_user_id, document, version, updated_at, updated_by) VALUES ($1, $2, $3, 1, $4, $5)
+           ON CONFLICT (organization_id, child_user_id) DO NOTHING`,
+          [actor.organizationId, childId, JSON.stringify(document), now, actor.userId],
+        )
+      : await q.query(
+          `UPDATE family_rules SET document = $3, version = version + 1, updated_at = $4, updated_by = $5
+           WHERE organization_id = $1 AND child_user_id IS NOT DISTINCT FROM $2 AND version = $6`,
+          [actor.organizationId, childId, JSON.stringify(document), now, actor.userId, version],
+        );
+  if (written.rowCount !== 1) throw staleRevision();
+  const revision = (await one<{ policy_revision: number }>(
+    q,
+    'UPDATE organizations SET policy_revision = policy_revision + 1 WHERE id = $1 RETURNING policy_revision',
+    [actor.organizationId],
+  ))!.policy_revision;
+  await notifyRulesChanged(q, actor.organizationId, revision);
   // Which fields changed, never their values (domains and apps say a lot about a child).
   const changed = FAMILY_RULE_FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(document[f]));
   await audit(q, {

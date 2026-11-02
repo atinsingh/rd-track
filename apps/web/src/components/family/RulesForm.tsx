@@ -25,19 +25,22 @@ export function RulesForm({
   dto: FamilyRulesDTO;
   base?: FamilyRules;
   childName?: string;
-  save: (doc: PartialFamilyRules) => Promise<FamilyRulesDTO>;
+  /** Saves `doc` over the document at `version` (a stale version is refused with 409, OK-112). */
+  save: (doc: PartialFamilyRules, version: number) => Promise<FamilyRulesDTO>;
   onSaved?: (dto: FamilyRulesDTO) => void;
 }) {
   const t = useT();
   const { timezone } = useMe();
   const [saved, setSaved] = useState<PartialFamilyRules>(dto.document);
   const [doc, setDoc] = useState<PartialFamilyRules>(dto.document);
+  const [version, setVersion] = useState(dto.version);
   const [justSaved, setJustSaved] = useState(false);
   const action = useAction();
   const dirty = !sameDoc(doc, saved);
   const submit = async () => {
-    const r = await action.run(() => save(doc));
+    const r = await action.run(() => save(doc, version));
     if (r) {
+      setVersion(r.version);
       setSaved(r.document);
       setDoc(r.document);
       setJustSaved(true);

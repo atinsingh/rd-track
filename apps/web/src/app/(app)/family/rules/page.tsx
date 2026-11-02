@@ -15,7 +15,7 @@ export default function FamilyRulesPage() {
     <>
       <PageHeader eyebrow={t('fam.nav.group')} title={t('fam.rules.title')} description={t('fam.rules.description')} />
       <Resource {...rules} label={t('fam.rules.loading')}>
-        {(dto) => <RulesForm key={dto.revision} dto={dto} save={(doc) => rd.family.setRules(doc)} />}
+        {(dto) => <RulesForm key={dto.revision} dto={dto} save={(doc, version) => rd.family.setRules(doc, version)} />}
       </Resource>
     </>
   );

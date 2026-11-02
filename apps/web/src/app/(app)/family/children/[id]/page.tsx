@@ -102,7 +102,7 @@ function Rules({ child }: { child: ChildDTO }) {
                 dto={dto}
                 base={f.resolved}
                 childName={child.display_name}
-                save={(doc) => rd.family.setChildRules(child.id, doc)}
+                save={(doc, version) => rd.family.setChildRules(child.id, doc, version)}
               />
             )}
           </Resource>

@@ -52,6 +52,12 @@ async function auditOf(action: string) {
 const maya = { display_name: 'Maya', birth_year: 2014, birth_month: 5, region: 'CA-QC', color: 'amber' };
 const leo = { display_name: 'Leo', birth_year: 2017, birth_month: 9, region: 'CA-QC', color: 'teal' };
 
+/** OK-112: a PUT names the document's version it started from; these tests always start from the latest. */
+async function putRules(url: string, rules: object) {
+  const version = (await parent.get(url)).body.version;
+  return parent.put(url, { rules, version });
+}
+
 async function addChild(body: object = maya) {
   const r = await parent.post('/v1/family/children', body);
   expect(r.status, JSON.stringify(r.body)).toBe(201);
@@ -184,15 +190,15 @@ describe('rules', () => {
   it('starts from the defaults, then the family’s document, then the child’s', async () => {
     const empty = (await parent.get('/v1/family/rules')).body;
     expect(empty).toMatchObject({ child_id: null, document: {}, updated_at: null });
-    expect(empty.sources.web).toBe('default');
+    expect(empty.sources['web.blocked_domains']).toBe('default');
     const rev0 = empty.revision;
 
-    const fam = await parent.put('/v1/family/rules', { rules: { blocked_apps: ['com.roblox.client'], allow_requests: false } });
+    const fam = await putRules('/v1/family/rules', { blocked_apps: ['com.roblox.client'], allow_requests: false });
     expect(fam.status, JSON.stringify(fam.body)).toBe(200);
     expect(fam.body.revision).toBe(rev0 + 1);
-    expect(fam.body.sources).toMatchObject({ blocked_apps: 'family', allow_requests: 'family', web: 'default' });
+    expect(fam.body.sources).toMatchObject({ blocked_apps: 'family', allow_requests: 'family', 'web.block_adult': 'default' });
 
-    const own = await parent.put(`/v1/family/children/${child.id}/rules`, { rules: { blocked_apps: [] } });
+    const own = await putRules(`/v1/family/children/${child.id}/rules`, { blocked_apps: [] });
     expect(own.status).toBe(200);
     expect(own.body.document).toEqual({ blocked_apps: [] });
     expect(own.body.resolved.blocked_apps).toEqual([]);
@@ -200,7 +206,7 @@ describe('rules', () => {
     expect(own.body.sources).toMatchObject({ blocked_apps: 'child', allow_requests: 'family' });
     expect(own.body.revision).toBe(rev0 + 2);
 
-    const bad = await parent.put('/v1/family/rules', { rules: { screenshots: true } });
+    const bad = await putRules('/v1/family/rules', { screenshots: true });
     expect(bad.status).toBe(400);
     const audit = await auditOf('family.rules_changed');
     expect(audit[0].metadata).toMatchObject({ fields: ['blocked_apps'], scope: 'child' });
@@ -246,14 +252,12 @@ describe('today, transparency and the child’s computer', () => {
     // 01:30 on Tuesday 27 Oct in Toronto (EDT): bedtime runs until 07:00.
     env.clock.t = new Date('2026-10-27T05:30:00Z').getTime();
     parent = await login(env.app, 'ana@family.test', 'a-long-enough-password');
-    await parent.put('/v1/family/rules', {
-      rules: {
-        routines: [{ id: 'bedtime', kind: 'bedtime', name: 'Bedtime', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], start: '21:00', end: '07:00', allow_apps: [] }],
-        daily_budget: { mon: 60, tue: 90, wed: 60, thu: 60, fri: 120, sat: 180, sun: 180 },
-        // A PUT replaces the whole document: keep what the family set before.
-        blocked_apps: ['com.roblox.client'],
-        allow_requests: false,
-      },
+    await putRules('/v1/family/rules', {
+      routines: [{ id: 'bedtime', kind: 'bedtime', name: 'Bedtime', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], start: '21:00', end: '07:00', allow_apps: [] }],
+      daily_budget: { mon: 60, tue: 90, wed: 60, thu: 60, fri: 120, sat: 180, sun: 180 },
+      // A PUT replaces the whole document: keep what the family set before.
+      blocked_apps: ['com.roblox.client'],
+      allow_requests: false,
     });
     const sid = randomUUID();
     await env.sys.query(
@@ -290,7 +294,7 @@ describe('today, transparency and the child’s computer', () => {
     const fresh = await addChild({ ...leo, display_name: 'Zoé' });
     // The family document now sets routines; a child-only view of the defaults needs none set.
     const famDoc = (await parent.get('/v1/family/rules')).body.document;
-    await parent.put('/v1/family/rules', { rules: { ...famDoc, routines: undefined } });
+    await putRules('/v1/family/rules', { ...famDoc, routines: undefined });
     const fr = await env.app.inject({
       method: 'GET',
       url: `/v1/family/children/${fresh.id}/rules`,
@@ -305,7 +309,7 @@ describe('today, transparency and the child’s computer', () => {
     const en = await env.app.inject({ method: 'GET', url: `/v1/family/children/${fresh.id}/transparency`, headers: { cookie: parent.cookie, 'accept-language': 'fr' } });
     expect(JSON.parse(en.body).never_sees).toContain('Your messages, chats or emails.');
     await env.sys.query(`UPDATE users SET locale = NULL WHERE id = $1`, [parentId]);
-    await parent.put('/v1/family/rules', { rules: famDoc });
+    await putRules('/v1/family/rules', famDoc);
     await parent.req('DELETE', `/v1/family/children/${fresh.id}`);
   });
 
