@@ -1,17 +1,22 @@
 # 01 — Openkin PRD
 
-**Version:** v1 · **Status:** draft · **Brief:** [brief.md](brief.md) · **Summary:** [00-brief-summary.md](00-brief-summary.md)
-**Date:** 2026-11-02 · **Sources:** `docs/plan.md` (§n = plan section), `docs/research/recon.md` (R§n), `docs/research/brand.md` (B§n), "Openkin app designs" canvas (D: screen title), current code.
+**Version:** v1.1 · **Status:** revised after Review 1, Review 2 and Counsel; ready for Phase 2 · **Brief:** [brief.md](brief.md) · **Summary:** [00-brief-summary.md](00-brief-summary.md)
+**Date:** 2026-11-02 · **Sources:** `docs/plan.md` (§n = plan section), `docs/research/recon.md` (R§n), `docs/research/brand.md` (B§n), the design boards in `docs/design/screens/*.dc.html` (D: board file), current code.
+**Reviews resolved:** [01-prd-review1.md](01-prd-review1.md) (R1-n), [01-prd-review2.md](01-prd-review2.md) (R2-n), [01-prd-counsel.md](01-prd-counsel.md) (REC-n). Every finding's resolution is in **Appendix A**.
 
 **Conventions:**
-- **Priority** is MoSCoW within the requirement's release.
+- **Priority:**
+  - **SG** = a safeguard (§5.1). Non-negotiable in every release and kept outside MoSCoW (R2-1). A release that fails one does not ship.
+  - **M / S / C / W** = MoSCoW within the requirement's release.
 - **Release:**
-  - **R1** = MVP, "family computers": the backend, the parent web/PWA and the Windows/macOS child app (plan phases 1–2);
-  - **R2** = Android child plus location (phase 3);
-  - **R3** = iOS child plus the native iOS parent view (phase 4);
+  - **R1** = **"Founding families" paid beta, family computers**: the backend, the parent web/PWA and the Windows/macOS child app (plan phases 1–2). Canada first. No full-price billing in R1 (REC-1, R2-4).
+  - **R2** = Android child, location, and **paid GA** (full pricing and tiers, decided by the R1 pricing test) (plan phase 3).
+  - **R3** = iOS child plus the native iOS parent view (phase 4).
   - **Later** = after R3.
-- **E1** = in the first implementation epic: the parent web app in `apps/web` plus the API it needs in `apps/api`, built to the designs. ✔ means fully in E1. "API" means E1 delivers only the server/ingestion side, with seeded demo data until the client exists.
+  - Whether Android starts in parallel with epic 2 (the "Android pull-forward") is an **owner decision, Q-14**.
+- **Epics** (§9.2): **E1** = the parent web app in `apps/web` plus the API it needs in `apps/api` (this run's Phases 4–6). **E2** = the child computer app. **E3** = accounts, consent, billing and trust operations. In the FR tables, the **E1** column reads: ✔ = delivered in E1; API = E1 delivers only the server or ingestion side, with seeded data; built = already in the code, E1 keeps its tests green; — = another epic.
 - "Child" without qualification means any minor profile. "Under-13" means under the region's teen age (13, or 14 in Québec, `CA-QC`). "Teen" means teen age to 17.
+- Split requirements keep the original ID for the Must core and add a **b**/**c** suffix for the part with a different priority (e.g. FR-43 Must, FR-43b Should). New requirements in v1.1 are FR-77 to FR-86. Retired IDs are listed in §5.16.
 
 ---
 
@@ -23,18 +28,26 @@ Openkin is **transparent parental control**: daily budgets, routines, app and we
 
 The outcome: one calm place to set rules that are actually enforced, which children understand and are less motivated to fight.
 
+### 1.1 R1 value hypothesis, segment and competitive frame (REC-1, R2-4)
+
+- **Value hypothesis (one line):** *a parent can set a budget, routines and web rules on a child's computer, which the child can see and which hold.* Every R1 Must traces to this line or to a safeguard.
+- **R1 segment:** families in Canada (about half in Québec) with children aged 8–13 who use a home Windows or Mac computer, often a mix of both, with one or two parents who want rules the child can read. School-managed Chromebooks and iPads are out of reach (the school controls them) and are named as such in Connect devices.
+- **The real competitors in R1 are free and built in:** Microsoft Family Safety (Windows, Edge-centric, needs Microsoft accounts) and Apple Screen Time on the Mac (Apple-only, needs Family Sharing). Qustodio, Bark and Net Nanny are the paid frame (R§5).
+- **Why pay over free (to be tested, D-1):** one place for Windows *and* Mac, then phones; a child-facing screen that lists exactly what the parent sees and who looked; asking for time and unblocking a site in one tap; enforcement claims that are true and say where they stop; French that reads as Québec French; data held in Canada.
+- **R1 is therefore a paid beta, not a launch.** Founding families pay a founding price (this payment is also the consent method, FR-79). Full-price billing waits until a phone platform ships (R2). Whether a phone platform is pulled forward is Q-14.
+
 ## 2. Goals and non-goals
 
-### Goals (measurable; targets in §8)
+### Goals (measurable; targets, windows and owners in §8)
 
 | ID | Goal |
 |---|---|
-| G-1 | A parent connects the first child and the first device in **≤ 10 minutes** from signup, in one app. |
-| G-2 | Rules are enforced reliably. A rule change reaches an online device in **≤ 60 s (p95)**, and enforcement continues offline. |
-| G-3 | Tampering is noticed. The parent and the child are told within **≤ 35 min** of a device going silent, and within **≤ 5 min** of a detected uninstall or permission revocation. |
-| G-4 | Children trust it. The child app is rated **≥ 4.0★** on each store (versus Qustodio's Kids App at 1.4★ Play and 2.2★ iOS). |
-| G-5 | Zero privacy violations: **0** content fields stored, **0** teen site or video rows stored, and **0** cross-family data reads. |
-| G-6 | A sellable R1 within about 2 months of the epic-1 start (plan §6: phases 1 + 2). |
+| G-1 | A parent connects the first child and the first computer in a **median ≤ 10 minutes** from signup, in one app. Measured in two parts: "app connected" and "filtering active" (R1-30, R2-18). |
+| G-2 | Rules are enforced reliably and honestly. A rule change reaches an online device in **≤ 60 s (p95)**; enforcement continues offline; and every enforcement line shown to parent and child is true for that device (FR-30, FR-81, FR-82). |
+| G-3 | Tampering is noticed. The parent and the child are told within **≤ 35 min** of a device going silent, and within **≤ 5 min** of a reported removal or revocation, with **≤ 1 false alert per device per week** (R1-17). |
+| G-4 | Children find it fair. **R1:** ≥ 70% of child-pulse answers are "yes" or "mostly" to "Do the rules feel fair?" (FR-83), and unexplained device loss stays under target (§8). **From R2:** the child app is rated **≥ 4.0★** on each store (REC-8, R2-6). |
+| G-5 | Zero privacy violations: **0** content fields stored, **0** teen site, title or per-app rows stored, **0** protected-resource rows stored, and **0** cross-family data reads. |
+| G-6 | R1 proves people will pay: **≥ 25 founding families** paying and connected, **≥ 70%** still active at 30 days, within 10 weeks of the beta's start (R2-4, R2-6). The v1 "sellable R1 in about 2 months" delivery goal is withdrawn (R2-2). |
 
 ### Non-goals (explicit)
 
@@ -45,11 +58,13 @@ The outcome: one calm place to set rules that are actually enforced, which child
   - stealth or hidden mode, or a renamed app;
   - making uninstall difficult;
   - monitoring adults;
-  - full page URLs.
+  - full page URLs;
+  - blocking or reporting the protected resources (FR-77).
 - No consumer MDM or VPN on iOS, and no side-loaded Android APK (§2, R§0).
 - No native parent app in R1 or R2. The parent app is the web/PWA (A-2).
-- No licensed URL-category database at launch: DNS family categories plus allow and block lists (A-3).
-- No UK or EU marketing before a DPIA (A-1).
+- No licensed URL-category database at launch: a Canadian family DNS resolver plus allow and block lists (A-3, §7.2).
+- No UK or EU marketing before a DPIA (A-1). The US is admitted in R1 only once LQ-1 clears (§7.3).
+- No support for two separate households per child in R1 (stated in the product; FR-86 Later) and no shared computers between siblings in R1 (FR-18; FR-84 Later).
 - Not in this run's implementation: the child computer app, Android and iOS are specified here and built in later epics.
 
 ## 3. Users and personas
@@ -57,111 +72,119 @@ The outcome: one calm place to set rules that are actually enforced, which child
 | Persona | Context | Top jobs to be done |
 |---|---|---|
 | **Parent (Ana, 41, Toronto)**, account owner and legal guardian; 1–2 per family | Uses her phone between meetings and the desktop at night; two kids with mixed devices (MacBook, iPhone, Android tablet); has tried Qustodio and given up | 1. Set fair limits once and trust they hold. 2. See at a glance how each child's day is going. 3. Answer "can I have more time?" in two taps. 4. Know when something is wrong (device off, app removed). 5. Avoid fights: show the child the same rules. |
-| **Second parent (Marc)** | Invited by Ana; uses the same app | Same as Ana; sees and answers the same requests; doesn't duplicate answers. |
-| **Child under 13 (Leo, 9; Maya, 12 in Québec)** | Has a tablet and a laptop; cannot consent alone (COPPA, OPC, Law 25) | 1. Know how much time is left. 2. Ask for more without nagging. 3. Know exactly what the parent sees. 4. Not be locked out of calls or schoolwork. |
-| **Teen (Sam, 15)** | Has an Android phone and a Windows laptop; wants autonomy and privacy | 1. Know that parents see categories, not sites or videos. 2. See and propose rule changes. 3. See a parent's location when sharing theirs. 4. Not be surprised: notices before any change. |
-| **Support operator** (secondary) | Uses the operator console `/platform` | Handle abuse reports (use against an adult), close accounts, answer billing issues. |
+| **Second parent (Marc)** | Invited by Ana; uses the same app; makes his own guardian attestation | Same as Ana; sees and answers the same requests; doesn't duplicate answers. |
+| **Child under 13 (Leo, 9; Maya, 12 in Québec)** | Has a tablet and a laptop; cannot consent alone (COPPA, OPC, Law 25) | 1. Know how much time is left. 2. Ask for more without nagging. 3. Know exactly what the parent sees, and who looked. 4. Not be locked out of calls, schoolwork or help lines. |
+| **Teen (Sam, 15)** | Has an Android phone and a Windows laptop; wants autonomy and privacy | 1. Know that parents see categories, not apps, sites or videos. 2. See and propose rule changes. 3. See a parent's location when sharing theirs, and see when it was viewed. 4. Not be surprised: notices before any change. 5. Reach help privately. |
+| **Support operator** (secondary) | Uses the operator console `/platform` | Triage misuse reports within 1 business day, review consent forms, close accounts, answer billing issues, run the data-rights requests. |
+| **Non-user at risk** (design constraint, not a customer) | An adult whose computer is enrolled by a partner, or a parent in a high-conflict separation | Recognise that the device is monitored and by whom (FR-1, FR-2), and report it without an account (FR-9). |
+
+Stakeholders who decide or own parts of the product are in §7.4.
 
 ## 4. User journeys
 
 Notation: **[Pn]** parent, **[Cn]** child under 13, **[Tn]** teen, **[En]** error or edge journey. FR references are in brackets.
 
-### P1 — Onboarding: sign up, add a child, connect devices, set rules (happy path)
+### P1 — Onboarding: sign up, add a child, verify, connect a computer, set rules (happy path)
 
-1. Ana opens openkin on her phone and chooses "Start your family: free for one child."
-2. She enters her email, password and language (EN/FR). She ticks "I am the parent or legal guardian of the children I add" and accepts the terms, which forbid monitoring adults [FR-10, FR-3, FR-9].
-3. "Step 1 of 3 — Add a child": first name "Maya", birth month May, year 2014, "Where Maya lives: Québec", colour.
+1. Ana opens openkin on her phone and chooses "Become a founding family."
+2. She enters her email, password and language (EN/FR). She ticks "I am the parent, legal guardian or person with parental authority of the children I add" and accepts the terms, which forbid monitoring adults [FR-10, FR-3, FR-9]. She reads the direct notice: what Openkin collects for each age, what it never collects, who processes data and where (§7.2) [NFR-17].
+3. "Step 1 of 3 — Add a child": first name "Maya", birth month May, year 2014, "Where Maya lives: Québec", Maya's language (French), colour. The timezone defaults to the family's.
    - The form explains: "Maya is 12. At 14 (the age in Québec) she gets teen settings." [FR-13, FR-4]
-4. "Step 2 of 3 — Connect Maya's devices" lists four options:
-   - iPhone or iPad;
-   - Android phone or tablet;
-   - Mac or Windows computer;
-   - Chromebook ("Coming later").
-
-   Ana picks Mac, installs the app on Maya's MacBook, chooses **Sign in with your browser**, signs in as herself and picks Maya. The device shows "Connected" on her screen within 10 s [FR-17, FR-18].
-5. "Step 3 of 3 — Rules" shows the family defaults in plain language: 2 h on weekdays, bedtime 21:00–07:00, adult sites blocked, SafeSearch on, asking for more time on. Ana adjusts the bedtime and saves: "Saved. Maya's devices will use the new rules within a minute." [FR-21–FR-30]
-6. Maya's MacBook shows the "What your parents can see" screen with the same rules, word for word [FR-2, FR-30].
+4. "Step 2 of 3 — Connect Maya's devices" lists four options: Mac or Windows computer; Android ("Coming soon"); iPhone or iPad ("Coming soon"); Chromebook ("Coming later"). A line reads "School-managed computers and tablets can't be connected." [FR-17]
+   - Before the first device, Ana sees "Confirm you're Maya's parent." She completes the founding-family checkout with her card. That payment is Openkin's verifiable parental consent [FR-79, FR-50]. ("No card? Sign a consent form instead" is the fallback, reviewed within 1 business day.)
+   - Ana installs the app on Maya's MacBook, chooses **Sign in with your browser**, signs in as herself, picks Maya and confirms "This computer is used by my child, Maya, who is under 18" [FR-78].
+   - The app checks Maya's macOS account. It is an administrator account, so setup shows how to make a standard account for Maya and why ("Otherwise Maya could turn some rules off") [FR-82].
+   - The MacBook shows a full-screen first-run notice: "Openkin is on. Ana Moreno (ana@…) can see what's listed here." [FR-1]
+   - The device shows "Connected" on Ana's screen within 10 s [FR-17, FR-18].
+5. "Step 3 of 3 — Rules" shows the family defaults in plain language: 2 h on weekdays, bedtime 21:00–07:00, "Adult sites blocked in Chrome and Edge", SafeSearch on, asking for more time on, "Help lines and health sites are always open and private." Ana adjusts the bedtime and saves: "Saved. Maya's devices will use the new rules within a minute." [FR-21–FR-30, FR-77]
+6. Maya's MacBook shows "What Ana Moreno can see" with the same rules, in French, plus "Always open to you, and never shown to your parents: Jeunesse, J'écoute, …" [FR-2, FR-30, FR-77].
 
 **Edge cases:**
-- Ana taps "I'll do this later" at step 2. Today shows the empty state "No devices yet. Add Maya's phone or computer to see today here." [FR-15, FR-31]
+- Ana taps "I'll do this later" at step 2. Today shows the empty state "No devices yet. Add Maya's computer to see today here." [FR-15, FR-31]
 - The birth year makes the child 18 or older: "Openkin is for children under 18." The profile is refused [FR-3, E5].
-- A sixth child, or a second child on Free: refused, with the plan's limit and an upgrade link [FR-49, E6].
+- A sixth child: refused, with the limit [FR-13].
+- Ana leaves at the consent step: the profile exists (only what Ana typed), but no device can connect and no data is accepted from a child device (E9) [FR-79].
+- The computer is shared by Maya and Leo: "In this version, one computer belongs to one child." (E15) [FR-18]
 
 ### P2 — Daily check and answering a request (happy path)
 
-1. At 16:05 Ana gets an email and an in-app alert: "Maya asks for 15 more minutes: 'Finishing my Minecraft build with Zoe'" [FR-34, FR-39].
-2. Today shows a request banner at the top. Below it is one card per child: Maya "25 min left of 3 h", Leo "2 h 20 left", each with a status line ("MacBook and iPhone online") [FR-31].
+1. At 16:05 Ana gets an in-app alert and an email: "There's a new request in Openkin. Open the app to answer." The email carries no child name, note or activity [FR-39, NFR-4].
+2. Today shows a request banner at the top: "Maya asks for 15 more minutes: 'Finishing my Minecraft build with Zoe'". Below it is one card per child: Maya "25 min left of 3 h", Leo "2 h 20 left", Sam (teen) "1 h 10 left of 2 h · Social, Video, Games", each with a device line ("MacBook online") [FR-31, FR-5].
 3. Ana taps **Answer** and opens Requests and alerts. She picks **+15 min**, optionally adds a note ("Then dinner!") and sends [FR-36].
 4. Maya's device shows "Your parent said yes: +15 min" within 60 s, and her time left increases [FR-29, FR-36].
-5. Ana opens Maya's day. She sees the time used against the budget, a timeline from 8 am to 9 pm with the School routine shaded, and apps today with each rule note ("Minecraft — Limit 1 h 30 a day — 1 h 10") [FR-32].
+5. Ana opens Maya's day. She sees time used against the budget and apps today with each rule note ("Minecraft — 1 h 10") [FR-32]. On Sam's day she sees time used against the budget and time by category, with no app names [FR-32, FR-5].
+6. Each view is logged; Maya and Sam can see "Ana looked at your day at 16:07" [FR-47].
 
 **Edge cases:**
 - Marc answers the same request first. Ana sees "Marc already answered: +30 min" and her answer is not applied [E7].
-- The request is still open at the child's local midnight. It expires as "Not answered" and both parties see that [FR-36].
+- A request expires at the child's local midnight, or 30 min after it was sent if that is later. Both parties see "Not answered" [FR-36].
 - Ana chooses **Not now**. The child sees "Not now", plus the note if one was written. Nothing changes.
 
 ### P3 — Changing rules for one child
 
-1. Ana opens Rules. The tabs are Everyone | Maya | Leo [FR-21].
-2. On Maya she edits "Apps": Roblox is not allowed, Minecraft has 1 h 30 a day. The Maya tab shows "Maya differs" next to fields that override the family's [FR-24].
-3. She adds `khanacademy.org` to always allowed [FR-26] and saves.
-4. Maya's devices apply the change within 60 s. Maya's home screen lists the new rule [FR-2, FR-29].
+1. Ana opens Rules. The tabs are Everyone | Maya | Leo | Sam [FR-21].
+2. On Maya she adds Khan Academy to always-allowed apps [FR-25] and `khanacademy.org` to always-allowed sites [FR-26]. The Maya tab shows "Maya differs" next to fields that override the family's [FR-21].
+3. She saves. Maya's devices apply the change within 60 s. Maya's home screen lists the new rule [FR-2, FR-29].
 
 **Edge cases:**
 - An invalid domain ("khan academy") gets the inline error "Use a domain such as example.com." Nothing is saved [FR-26].
 - Two parents save the same document at once. The second save gets "These rules changed since you opened them. Reload to see Marc's changes." (revision check) [FR-21].
+- Ana tries to block `kidshelpphone.ca`: "This is a help line. Openkin keeps help lines open for every child." [FR-77]
 - Saving fails (network): "That didn't work. Nothing changed. Try again in a moment." (B§5 #10).
 
 ### P4 — Reviewing activity (under-13 and teen)
 
-1. Ana opens Maya's activity. The tabs are **Websites | YouTube | Social**, for Today or the last 7 days [FR-43]:
+1. Ana opens Maya's activity, for Today or the last 7 days [FR-43]:
    - **Websites:** `google.com`, Search · SafeSearch on, 12 min; `roblox.com`, Games · 2 tries, **Blocked**.
-   - **YouTube:** "How to build a redstone door in Minecraft", Gaming · 14 min · 4:10 pm.
-   - **Social:** time in each social app.
-   - A footer reads: "From Maya's MacBook and Android tablet. iPhone browsing stays private to Apple; its screen time is still counted. Maya can see this same list. Messages and posts are never shown." [FR-46]
-2. Ana opens Sam's activity (15). She sees "TEEN · 15" and "Since Sam turned 13 you see time by category, not the sites or videos. Blocked attempts still show." [FR-44]
-   - Categories: Social 1 h 05, Video 50 min, Games 40 min, School and learning 25 min, Other 10 min.
-   - "Blocked today: 2 tries on an adult site · Sam saw the block page."
+   - **Apps and social:** time in each app, including each social app.
+   - **YouTube** (when the region flag is on, FR-43b): "How to build a redstone door in Minecraft", Gaming · 14 min · 4:10 pm.
+   - A footer reads: "From Maya's MacBook. Maya can see this same list. Messages and posts are never shown." [FR-45, FR-46]
+2. Ana opens Sam's activity (15). She sees "TEEN · 15" and "Since Sam turned 13 you see time by category only: not the apps, sites or videos." [FR-44]
+   - Categories: Social 1 h 05, Video 50 min, Games 40 min, School 25 min, Other 10 min.
+   - "Blocked today: 2 tries · Sam saw the block page." No category or site is named [FR-44].
    - A link: "Talk about it with Sam: tips for parents."
 3. Each view is logged. Maya's "Who looked" list shows "Ana viewed your activity at 19:12" [FR-47].
 
 ### C1 — Under-13: knowing what is seen, and time's up
 
-1. Leo opens Openkin from the tray or the app. He sees "Hi Leo · 25 minutes left today · Bedtime starts at 8:30 pm", **Ask for more time**, "What your parents can see" (a list) and "What they never see: your messages, chats and posts, what you type, your photos, and screenshots of your screen." [FR-2, FR-53]
-2. At 10 and 5 minutes left he gets a gentle notice [FR-54].
-3. At 0 the computer shows a full-screen "That's today's screen time. It's back at 4 pm tomorrow, or ask for more." His always-allowed apps still open [FR-54, FR-25].
-4. He taps **Ask for 15 more minutes**, adds an optional note and sends. The screen shows "Asked. Your parent will see it now." [FR-34]
+1. Leo opens Openkin from the tray or the app. He sees "Hi Leo · 25 minutes left today · Bedtime starts at 8:30 pm", **Ask for more time**, "What Ana and Marc can see" (a list), "What they never see: your messages, chats and posts, what you type, your photos, and screenshots of your screen", "Always open to you: Kids Help Phone, …" and "Who looked" [FR-2, FR-53, FR-77, FR-47].
+2. At 10 and 5 minutes left he gets a gentle notice [FR-54b].
+3. At 0 the computer shows a full-screen "That's today's screen time. It's back at 4 pm tomorrow, or ask for more." His always-allowed apps and the help lines still open [FR-54, FR-25, FR-77].
+4. He taps **Ask for more**, picks 15, 30 or 60 minutes, adds an optional note and sends. The screen shows "Asked. Your parent will see it now." [FR-34]
 5. The answer arrives. On yes the lock lifts with the new time; on "Not now" the lock stays and the note shows [FR-36].
 
 **Edge cases:**
 - Asking is turned off: the button is replaced by "Talk to your parent about more time." [FR-28]
 - At bedtime the lock shows "Bedtime until 7:00 am". Asking at bedtime follows the same rule [FR-23].
 - The site is blocked: the block page reads "This site isn't allowed. Ask to unblock it", and a request is sent [FR-35, FR-55].
+- Leo opens a browser without the Openkin extension: it is closed with "This browser can't use your family's web rules. Use Chrome or Edge." and his parents get an alert [FR-81].
 
 ### T1 — Turning teen
 
-1. Thirty days before Maya's 14th birthday month (Québec), Ana and Maya are told: "From May, Maya gets teen settings: you'll see time by category, not sites or videos. Maya can suggest rule changes." [FR-16]
-2. On the first day of the birth month, the server switches Maya's profile to teen. From that moment the ingestion stores no site or video detail. Under-13 detail already stored ages out on its normal 30-day retention and is no longer shown to the parent after the switch [FR-4, FR-5, FR-42].
-3. Maya's home screen updates "What your parents can see" to the teen list [FR-2].
+1. Thirty days before Maya's 14th birthday month (Québec), Ana and Maya are told: "From May, Maya gets teen settings: you'll see time by category only, not the apps, sites or videos. Maya can suggest rule changes." [FR-16]
+2. On the first day of the birth month, Maya's profile is a teen profile. From that moment the ingestion stores no app, site or video detail, whatever the event date. The under-13 detail already stored is deleted at the switch, for both Ana and Maya [FR-4, FR-5, FR-16, FR-42].
+3. Because Maya lives in Québec and is 14, her device asks her to acknowledge the teen notice ("I've read what my parents can see"). The acknowledgement is recorded [FR-16, LQ-4].
+4. Maya's home screen updates "What Ana can see" to the teen list [FR-2].
 
-### T2 — A teen proposes a rule change
+### T2 — A teen proposes a rule change (Should, FR-35b)
 
-1. Sam opens "See all your rules" and taps **Suggest a change** on "Games: 1 h a day". He picks "1 h 30 on weekends" and adds a note [FR-35].
-2. Ana gets the request and answers **Accept** (the rule is changed for Sam), **Not now**, or **Talk about it**, with a note [FR-36].
+1. Sam opens "See all your rules" and taps **Suggest a change** on "Games: 1 h a day". He picks "1 h 30 on weekends" and adds a note [FR-35b].
+2. Ana gets the request and answers **Accept** (the rule is changed for Sam), **Not now**, or **Talk about it** (the request stays open as "Talking about it" until answered), with a note [FR-36].
 3. Sam sees the outcome and the updated rules [FR-2].
 
-### T3 — Two-way location (R2, paid plan)
+### T3 — Two-way location (R2, paid plan only)
 
 1. On Family + location, Ana turns on location sharing for Sam. Sam's phone shows "Your location is shared with your parents" for as long as sharing is on [FR-65, FR-67].
 2. Because Sam is a teen, Sam's app shows Ana's location too, once Ana's PWA shares it. Ana is told this before she turns sharing on [FR-4, FR-65].
-3. Ana adds a place, "School". She gets "Sam arrived at School · 8:22 am". Sam can see the same alert in their list [FR-66].
+3. The map shows only the latest position, never a trail. Sam sees "Ana viewed your location at 17:40" each time [FR-65, FR-47].
+4. Ana adds a place, "School". She gets "Sam arrived at School · 8:22 am". Sam can see the same alert in their list [FR-66].
 
-**Edge case:** Ana is on the Family plan. The Places tab shows "Location is in Family + location" with an upgrade link, and the location API returns 402 [FR-49].
+**Edge case:** Ana is on a plan without location. The Places tab shows "Location is in Family + location" with an upgrade link, and the location API returns 402 [FR-49].
 
-### E1 — Tamper: device silent, app removed, permission revoked
+### E1 — Tamper: computer silent, extension removed, clock changed
 
 1. Maya's MacBook stops checking in at 14:00 during non-bedtime hours, and no "going offline" (shutdown or sleep) event was sent. At 14:30 Ana and Maya's other devices get "Maya's MacBook stopped checking in. It may be off, or the app was removed." [FR-38]
-2. On Android, Leo revokes the accessibility permission. Within 5 min the parent sees "Leo turned off a permission Openkin needs on his tablet: blocking apps won't work until it's back on." Leo's notification reads "Openkin can't block apps right now. Your parent has been told." [FR-7, FR-61]
+2. Leo removes the browser extension. His next heartbeat reports it; within 5 min the parent sees "The Openkin extension is off in Chrome on Leo's computer: web rules don't apply there until it's back." Leo sees "Web rules are off in Chrome. Your parent has been told." [FR-38, FR-81]
 3. Ana sees the alert in Requests and alerts. When the device checks in again, a follow-up line reads "Back online at 2:05 pm." [FR-37]
 4. Openkin never blocks the uninstall and never hides. The alert is the whole response [FR-7].
 
@@ -169,190 +192,221 @@ Notation: **[Pn]** parent, **[Cn]** child under 13, **[Tn]** teen, **[En]** erro
 - A computer that is shut down normally or sleeping sends "going offline" and gives no alert.
 - During the bedtime routine, silence alerts are suppressed until 30 min after bedtime ends.
 - The same device stays silent for days: one alert, not repeated more than once every 24 h.
+- (R2) On Android, a revoked accessibility permission reported by heartbeat alerts within 5 min; silence alone follows the 30-min rule, because Doze and dead batteries are normal [FR-38, FR-61].
 
-### E2 — Aged out at 18
+### E2 — Aged out at 18 (Should in R1, FR-16b; operator runbook as the R1 fallback)
 
-1. Thirty days before Sam's 18th birthday month: "Sam turns 18 in June. Openkin is for children, so Sam's profile will end on June 1. Sam can download everything Openkin has about them before then." This goes to the parents and to Sam's devices [FR-16, FR-51].
-2. On June 1 the profile ends:
-   - devices stop enforcing and show "Openkin is off: you're 18";
-   - device credentials are revoked;
-   - usage, alerts and requests are deleted within 30 days.
+1. Thirty days before Sam's 18th birthday month: "Sam turns 18 in June. Openkin is for children, so Sam's profile will end on June 1. Sam can download everything Openkin has about them before then." This goes to the parents and to Sam's devices [FR-16b, FR-51b].
+2. On June 1 the profile ends: devices stop enforcing and show "Openkin is off: you're 18"; device credentials are revoked; usage, alerts and requests are deleted within 30 days.
 3. Ana's Today no longer shows Sam, and a dismissible notice explains why.
 4. Editing the birth year so that the child is already 18 or older is refused [FR-3].
 
-### E3 — iPhone limits (R3; the copy in E1 already)
+### E3 — iPhone limits (R3; the copy is in E1 already)
 
-1. Ana picks "iPhone or iPad". The setup screen explains: "Openkin works through Apple Screen Time. Apple keeps the details on the iPhone. You'll see time used and limits reached, and Apple's own screens tell Maya when a rule applies." [FR-68]
+1. Ana picks "iPhone or iPad". The setup screen explains: "Openkin works through Apple Screen Time. Apple keeps the details on the iPhone. You'll see time used and limits reached here; app times stay in Screen Time on the iPhone, and Apple's own screens tell Maya when a rule applies." [FR-68, FR-46]
 2. If Maya isn't a child in Ana's Family Sharing group, the screen shows "Maya isn't in our Apple family yet" with Apple's steps, and connecting stops there [FR-3, FR-68].
-3. Before R3 ships (the Apple entitlement is pending), "iPhone or iPad" shows "Coming soon. We'll email you when it's ready", with an opt-in [FR-17].
-4. In Activity, iPhone browsing and YouTube never appear. The footer states it plainly [FR-46].
+3. Before R3 ships, "iPhone or iPad" shows "Coming soon" with an optional email opt-in [FR-17b].
+4. In Activity, iPhone browsing, YouTube and app times never appear. The footer states it plainly [FR-46].
 
 ### E4 — Offline
 
 1. **Child device offline** (no Wi-Fi in the car):
    - the device enforces the last signed rules: budget, routines, blocks;
+   - for the shared daily budget, it enforces **the remaining budget as of its last sync**; usage on two offline devices can overspend, and the overspend is reconciled and shown to both sides on reconnect ("Leo used 20 min more than his budget while offline") [FR-22, FR-56];
    - it counts usage locally and uploads it when back online;
    - requests queue and send on reconnect;
    - the child sees "You're offline. Your rules still apply. Your request will be sent when you're back online." [FR-56]
-2. **Clock changed on the child device:** the budget day follows the server-anchored time and monotonic counters. A manual clock change does not reset the budget, and it is logged as a tamper signal [FR-56].
-3. **Parent offline:** the installed PWA opens the last loaded Today, with the banner "You're offline. Showing Today as of 16:05." Actions (answer, save rules) are disabled with "Connect to the internet to change rules." [FR-31, NFR-21]
+2. **Clock changed on the child device:** the budget day follows the child's timezone (FR-13) anchored to server time and monotonic counters. A manual clock change does not reset the budget, and it is reported as a tamper signal [FR-56].
+3. **Parent offline:** the installed PWA opens the last loaded Today, with the banner "You're offline. Showing Today as of 16:05." Actions (answer, save rules) are disabled with "Connect to the internet to change rules." [FR-31, NFR-14]
 
-### E5–E8 — Other edges
+### E5–E16 — Other edges
 
-- **E5:** a profile for an adult is refused. A report of use against an adult goes to the support queue, and the account can be closed [FR-3, FR-9].
-- **E6:** a plan limit is reached (a second child on Free, location on Family) [FR-49].
+- **E5:** a profile for an adult is refused. A report of use against an adult goes to the support queue, an operator can suspend the device credentials at once, and the account can be closed [FR-3, FR-9].
+- **E6:** a plan limit is reached (a sixth child; location without the location plan) [FR-13, FR-49].
 - **E7:** two parents act at once. The first answer wins, and rule saves use a revision check [FR-21, FR-36].
-- **E8:** the child is removed by a parent. The child's devices show "Openkin was turned off by your parent" and stop enforcing. Their data is deleted within 30 days [FR-14].
+- **E8:** a parent removes a child. The child's devices show "Openkin was turned off by your parent" and stop enforcing. Their data is deleted within 30 days [FR-14].
+- **E9 — Consent not verified:** the card payment fails or the consent form is rejected. Ana sees "We couldn't confirm you're Maya's parent. No device can connect until we do", with the two methods again. The device-link approval and every device endpoint return 403 `consent_required` [FR-79].
+- **E10 — Payment failure, lapse, downgrade (Should in R1, Must at GA, FR-80):** a failed renewal is retried for 14 days and the parent is told by email (no child data). After a lapse, connected devices keep the last rules for 30 days with a notice to parent and child ("Ana's plan ended. Openkin stops on <date>"), then stop enforcing. Location stops at once and its points are deleted per FR-8. Within 30 days of a first payment, a refund is given on request.
+- **E11 — Password reset and MFA lockout:** reset by email link (valid 30 min, single use); MFA recovery codes; if both are lost, an operator verifies identity against the billing record and the consent record before resetting MFA. Child devices keep enforcing throughout.
+- **E12 — Second-parent invite (Should, FR-11):** an invite expires after 7 days. Accepting requires the guardian attestation. The children are told on their devices ("Marc Moreno can now see …"). A parent can remove the other parent (not the billing owner); the removed parent loses access at once.
+- **E13 — Device linking fails or times out:** the link code expires after 10 min; the device shows "This code expired. Start again on this computer." No partial binding is stored. A device that is offline during approval connects on its next check-in.
+- **E14 — Teen to under-13 by an edit (R1-7):** a parent changes Sam's region or birth year so that Sam would be under the teen age. Sam's devices show the change and ask Sam to acknowledge it; the change takes effect 7 days later, is audited, and is visible in Sam's "Who looked and what changed". Until then Sam stays a teen [FR-4].
+- **E15 — Shared computer:** R1 binds one device to one child. Connect devices says so, and a second child can't be bound to the same device (409) [FR-18]. Per-OS-user binding is Later (FR-84).
+- **E16 — Device already enrolled in another family:** enrolling it here revokes the old binding and alerts both families' parents, and the device shows the new account holders' names [FR-78].
+- **Lock-screen Sign out (R1-30):** the LockScreen board's **Sign out** signs the OS user out. Enforcement continues for that child's profile at the next sign-in; it never unlocks the device.
 
 ---
 
 ## 5. Functional requirements
 
-### 5.1 Safeguards (plan §3): hard requirements, every release
+### 5.1 Safeguards (plan §3): non-negotiable, every release (SG)
 
-These cannot be traded off by prioritisation. A release that fails any of them does not ship.
-
-| ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
-|---|---|---|---|---|---|---|
-| FR-1 | **Always visible.** Every child client shows that Openkin is on: an Android persistent notification with Openkin's unique icon; on iOS the app plus Screen Time system UI; on desktop the tray icon and a "monitoring is on" line. There is no setting, API field or build flag for stealth, hiding or renaming. | M | all | API | Contract and policy schemas contain no hide or stealth field (schema test). Per client: the indicator is present in 100% of states on the device test matrix. | §3.1, R§3, brief |
-| FR-2 | **"What my parent can see"** is the child app's home screen, worded for the child's age. It lists every active rule and the activity categories the parent sees. Every rule change shows there within 60 s. Parents can preview it in the web app. | M | all | ✔ | The parent preview and the device endpoint render from one DTO (`ChildTransparencyDTO`). A test asserts that the rules text equals the parent's rules summary. Under-13 and teen wording differ. | §3.2, brief |
-| FR-3 | **Minors only.** Each profile needs a birth month and year. Creating or editing a profile whose age is 18 or more is refused (422). The parent attests to being the legal guardian at signup (stored with a timestamp and audited). On iOS the child must be a Family Sharing child account. | M | all | ✔ | API tests: age 18 → 422; a signup without the attestation → 422; an attestation row exists. iOS setup blocks a non-child Apple account. | §3.3 |
-| FR-4 | **Teen mode** applies automatically from the teen age (13; 14 for `CA-QC`), computed from birth month and year. Teens get fewer details (FR-5), can see all rules and propose changes (FR-35), and location sharing is two-way (FR-65). | M | all | ✔ | Unit tests on `teenAge`/`ageOn` at month boundaries for `CA-QC` and the other regions. The teen flag is in the child DTO. | §3.4, brief |
-| FR-5 | **Activity visibility matrix** (§3.5; see §5.9) is enforced on the server at **ingestion** (teen detail is dropped, never stored) and at **read** (the API shapes by tier). | M | all | ✔ | Ingesting site or video events for a teen stores 0 rows (integration test). The parent and child activity endpoints return identical item sets for the same child and date. | §3.5, brief |
-| FR-6 | **Never collected:** message, chat, post or call content, keystrokes, screenshots, camera, contacts, full URLs. Ingestion schemas are strict and reject unknown fields. Screenshots stay forced off for family organizations in the policy resolver. | M | all | ✔ | Strict zod: a payload with a `content`, `url` (with a path), `message` or `keystrokes` field → 400. Resolver test: family org → screenshots off, whatever the input. | §3.6, R§3 |
-| FR-7 | **Tamper means an alert, not a trap.** A silent device, an app removal or a revoked permission alerts the parents and notifies the child (FR-38). No client prevents or delays uninstalling, and none uses device-admin tricks to resist removal. | M | all | API | Store and design review checklist. Uninstall on each platform completes in ≤ 3 standard OS steps. | §3.7, R§3 |
-| FR-8 | **Minimal data:** retention jobs delete location points after 7 days, usage after 30 days, alerts and requests after 90 days. There are no ads and no analytics SDKs in child apps. | M | all | ✔ | The retention job's integration test, with rows at N−1 and N+1 days. A CI dependency allow-list for the child clients. | §3.8 |
-| FR-9 | **Abuse path:** a public "Report misuse" form (also linked in the child app) creates a support-queue item in `/platform`. An operator can close the family account. The terms forbid monitoring adults. | M | R1 | — | A report creates a queue item visible to operators. Closing an account revokes all its device credentials. | §3.9, R§3 |
-
-### 5.2 Accounts and family
+These sit outside MoSCoW. A release that fails any of them does not ship.
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-10 | Family signup creates an `organizations.kind = 'family'` org with the signer as parent (`org_admin`). It records the guardian attestation, the accepted terms version, language and timezone. This is the COPPA verifiable-parental-consent step (method per Q-11). | M | R1 | ✔ | E2E: sign up → land on step 1 "Add a child". DB: kind = family, attestation and terms version stored. | §4, §6 ph1, R§3 |
-| FR-11 | A parent can invite a second parent by email, using the existing invite flow. There are at most 2 parents per family; both are `org_admin`, and the inviter is the billing owner (Q-7). | S | R1 | ✔ | A third invite → 409. The invitee lands in the same family and sees all children. | brief Users, §4 |
-| FR-12 | Parent settings: language (EN/FR), timezone, and notification preferences per channel (in-app, email, web push) for requests, tamper alerts, limit reached and the weekly digest. | M | R1 | ✔ | Changing the language switches all UI, emails and server strings. Turning email off for requests stops those emails (test). | §4, NFR-16 |
+| FR-1 | **Always visible.** Every child client shows that Openkin is on, and there is no setting, API field or build flag for stealth, hiding or renaming. **Desktop** (absorbs v1 FR-52): a tray or menu-bar icon (lamp mark) with a "monitoring is on" line; **plus**, because tray icons are hidden by default on Windows 11 and behind the macOS notch, a full-screen first-run notice on the device, a notice at each OS sign-in and a weekly reminder. Each notice names the account holders (name and email). **Android:** a persistent notification with Openkin's unique icon. **iOS:** the app plus Screen Time system UI. | SG | all | API (schema) | Contract and policy schemas contain no hide or stealth field (schema test). Desktop: the first-run notice, sign-in notice and weekly reminder appear in the device test matrix, including offline and paused; each shows the account holders' names. | §3.1, R§3, REC-3 |
+| FR-2 | **"What my parent can see"** is the child app's home screen, worded for the child's age and in the child's language. It names the actual adults ("What Ana and Marc Moreno can see"), lists every active rule and the activity the parent sees, states what is never seen, and shows the protected resources (FR-77). It is also the Law 25 s.8.1 notice to the child: what can locate or profile them and how it is turned on or off. Every rule change shows there within 60 s. Parents can preview it in the web app. | SG | all | built | The parent preview and the device endpoint render from one structured DTO (`ChildTransparencyDTO`). A test asserts that the **rule facts** equal the parent's rules summary facts (not strings, R1-22). Under-13 and teen wording differ; EN and FR both render. | §3.2, brief, REC-3, R1-22 |
+| FR-3 | **Minors only.** Each profile needs a birth month and year. Creating or editing a profile whose age is 18 or more is refused (422). Every parent attests at signup or invite acceptance to being a parent, legal guardian or person with parental authority (stored with a timestamp and audited). On iOS the child must be a Family Sharing child account. | SG | all | built | API tests: age 18 → 422; a signup or invite acceptance without the attestation → 422; an attestation row exists per parent. | §3.3, R1-19, REC-10 |
+| FR-4 | **Teen mode** applies automatically from the teen age (13; 14 for `CA-QC`), computed from birth month and year. Teens get fewer details (FR-5), can see all rules and propose changes (FR-35b), and location sharing is two-way (FR-65). **Downgrade protection (R1-7):** an edit of birth year or region that would turn a teen into an under-13 is shown to the teen, needs the teen's acknowledgement on a device, takes effect 7 days later and is audited (E14). | SG | all | ✔ (downgrade rule) | Unit tests on `teenAge`/`ageOn` at month boundaries for `CA-QC` and other regions. API test: a downgrading edit creates a pending change, not an immediate one; ingestion still treats the child as a teen until it applies. | §3.4, brief, R1-7 |
+| FR-5 | **The visibility matrix (§5.9) is enforced on every surface**, not only Activity: Today, a child's day, Activity, alerts, requests, the weekly summary, emails, push, exports, and the iOS parent view. It is enforced at **ingestion** (teen detail is dropped, never stored; the tier is evaluated at ingestion time, whatever the event date) and at **read** (the API shapes each surface by tier). | SG | all | ✔ | Ingesting app, site or video events for a teen stores 0 rows (integration test), including events dated before the switch. A DOM test on every E1 page renders a seeded teen and finds no seeded app, site or title string. The parent and child endpoints return identical item sets per surface. | §3.5, brief, R1-1, R1-6 |
+| FR-6 | **Never collected:** message, chat, post or call content, keystrokes, screenshots, camera, contacts, full URLs. Ingestion schemas are strict and reject unknown fields. There is **no `url` field anywhere**: sites are sent as a registrable `domain` only, and anything else is rejected. Screenshots stay forced off for family organizations in the policy resolver. | SG | all | ✔ | Strict zod: a payload with a `content`, `url`, `message` or `keystrokes` field, or a `domain` containing `/`, `?` or `#` → 400. Resolver test: family org → screenshots off, whatever the input. | §3.6, R§3, R1-11 |
+| FR-7 | **Tamper means an alert, not a trap.** A silent device, an app or extension removal, or a revoked permission alerts the parents and notifies the child (FR-38). Openkin adds no uninstall friction of its own and uses no device-admin tricks. Per platform: **desktop** — standard OS uninstall, which on a standard child account needs the computer's admin password (an OS gate, disclosed to the child: "An adult with this computer's admin password can remove Openkin"); **Android** — standard uninstall in ≤ 3 steps; **iOS** — Apple blocks deleting an app under Family Controls `.child` authorization unless the Family Sharing parent allows it; Openkin discloses this to the child and adds nothing. | SG | all | API | Store and design review checklist. Desktop and Android: uninstall completes in ≤ 3 standard OS steps (plus the OS admin prompt where it applies). iOS: the disclosure appears in the child's home screen. | §3.7, R§3, REC-7 |
+| FR-8 | **Minimal data:** retention jobs delete location points after 7 days, usage after 30 days, alerts and requests (including request notes) after 90 days, and the other retention periods in NFR-3. There are no ads and no analytics SDKs in child apps. | SG | all | ✔ | The retention job's integration test, with rows at N−1 and N+1 days per table. A CI dependency allow-list for the child clients. | §3.8, R1-20 |
+| FR-9 | **Abuse path:** a public "Report misuse" form, reachable **without an account** from the public site, the child app, the tray menu and the first-run notice. It creates a support-queue item in `/platform`. Reports are triaged within 1 business day; an operator can suspend a device's credentials at once and close the family account. The terms forbid monitoring adults. **Gate:** live before the first beta family outside the team's friends and family. | SG | R1 | — (E3) | A report from a signed-out browser creates a queue item visible to operators. Suspending revokes the device's credentials within 60 s. Closing an account revokes all its device credentials. | §3.9, R§3, REC-3, R2-12 |
+| FR-77 | **Protected resources (all ages).** A server-maintained, non-editable list, per region and in EN/FR, of crisis and health resources: Kids Help Phone / Jeunesse, J'écoute, 988, Trevor Project, Interligne, provincial health lines (e.g. 811), and vetted sexual-health and LGBTQ+ youth sites. They are **never blocked** (not by parent block lists, family DNS categories, bedtime, pause or a zero budget), **never count against the budget**, and **never appear** in activity, blocked attempts, alerts, "who looked", the weekly summary, exports or emails. Clients resolve them through a non-filtering resolver and send nothing about them; the server also drops them at ingestion. The child sees "These are always open to you, and never shown to your parents." The parent's rules summary says "Help lines and health sites are always open and private." The list is reviewed quarterly by the trust-and-safety advisor (§7.4). | SG | all | ✔ (list, ingestion filter, summary line, block-list refusal) | Ingesting a protected domain stores 0 rows. Adding one to a block list → 422 with the help-line message. The rules summary contains the protected line for EN and FR. | REC-4, counsel R-6 |
+| FR-78 | **Device enrollment attestation and one device, one family.** When a parent approves a device link, they confirm "This device is used by my child, <Name>, who is under 18"; the confirmation is stored with the parent, time and device, and audited (*Retina-X*-style record). A device belongs to one child in one family: enrolling an already-enrolled device revokes the old binding and alerts both families' parents, and the device shows the new account holders' names. | SG | R1 | ✔ (API and approval screen) | Approval without the confirmation → 422. Re-enrolment test: the old family's credential → 401 and both families get an alert. | REC-3, R1-14 |
+
+### 5.2 Accounts, family and consent
+
+| ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
+|---|---|---|---|---|---|---|
+| FR-10 | Family signup creates an `organizations.kind = 'family'` org with the signer as parent (`org_admin`). It records the guardian attestation (FR-3), the accepted terms version, the direct notice version shown, language and timezone. **The attestation is an abuse safeguard, not the COPPA consent**; consent is FR-79. | M | R1 | — (E3) | E2E: sign up → land on step 1 "Add a child". DB: kind = family; attestation, terms and notice versions stored. | §4, §6 ph1, R1-2, REC-2 |
+| FR-79 | **Verifiable parental consent (VPC) gates the first real child data.** Before a family's first device can be linked, a parent completes an FTC-recognised VPC method. **Primary:** a card used in a monetary transaction through Stripe — in R1 the founding-family subscription payment itself (FR-50); for any later free plan, a small charge whose amount and refund treatment counsel confirms (LQ-1). **Fallback:** a signed consent form (e-signed in the app, or printed, signed and uploaded), reviewed by an operator within 1 business day; plus "text plus" (2025 amendment, for operators that don't disclose to third parties) if counsel confirms it (LQ-1). The record holds the method, time, parent, Stripe PaymentIntent ID or form reference and reviewer, never card data. **Until it exists, link approval and every device endpoint return 403 `consent_required`, and no data from a child device is accepted.** It applies to every family in every region (one flow; it is also the Law 25 parental-consent record for under-14s). Methods are pluggable so counsel's answer changes configuration, not the data model. | M | R1 | ✔ (gate and "Confirm you're the parent" state on Connect devices; seeded consent for demo) · E3 (methods) | API: no consent record → link approval, ingestion and request endpoints → 403 `consent_required`. With a record → 200. Stripe test-mode E2E (E3): a completed checkout writes the record. | R1-2, R2-3, REC-2 |
+| FR-11 | A parent can invite a second parent by email (at most 2 parents; both `org_admin`; the inviter is the billing owner, Q-7). Accepting requires the guardian attestation; the children are told on their devices; invites expire after 7 days; a parent can remove the other (non-billing) parent (E12). | S | R1 | — (E3) | A third invite → 409. Acceptance without attestation → 422. The child's FR-2 screen names the new parent. | brief Users, §4, R1-19 |
+| FR-12 | Parent settings: language (EN/FR), timezone, and notification preferences per channel (in-app, email, web push) and per type. The minimum in R1 is the language chosen at signup and email on for requests and tamper alerts. | S | R1 | — (E3) | Changing the language switches all UI, emails and server strings. Turning email off for requests stops those emails (test). | §4, NFR-16, R2 MoSCoW |
 
 ### 5.3 Children
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-13 | **Add a child** with first name or nickname (1–60 characters), birth month and year (never the day), "where they live" region (`CA`, `CA-QC`, `US`, `GB`, `EU`, `OTHER`) and colour. A live hint gives the current age and when teen settings start ("In Québec, teen settings start at 14"). At most 5 children (Free: 1). | M | R1 | ✔ | E2E on the AddChild design. The `CA-QC` hint shows 14. The sixth child → 409. | D: Add a child, §5 |
-| FR-14 | Edit and remove a child. Removal asks for confirmation by name, revokes the child's device credentials (devices show "turned off by your parent") and deletes the child's data within 30 days. | M | R1 | ✔ | Existing settings tab. Integration test: after removal, `/v1/device/family-rules` → 401 for that child's devices. | code, E8 |
-| FR-15 | **Three-step onboarding** after signup and after "Add a child": 1 Add a child → 2 Connect devices → 3 Rules, with "Step n of 3" and "I'll do this later" on step 2. | S | R1 | ✔ | E2E: the full flow and the skip path. The step indicator is announced to screen readers. | D: Add a child, Connect |
-| FR-16 | **Age transitions.** A daily job: (a) 30 days before the teen month, notifies the parents and the child; (b) on the first day of the teen month, switches to teen and notifies; (c) 30 days before the 18th-birthday month, notifies and offers the teen an export; (d) on that month's first day, ends the profile (FR-14 path, "Openkin is off: you're 18"). | M | R1 | ✔ | A job test with a frozen clock at T−31, T−30, T, T+1, for `CA-QC` and `CA`. Each notice exists once (idempotent). | §3.3, §3.5, brief |
+| FR-13 | **Add a child** with first name or nickname (1–60 characters), birth month and year (never the day), "where they live" region (`CA`, `CA-QC`, `US`, `GB`, `EU`, `OTHER`), **language** (EN/FR; default the parent's), **timezone** (default the family's) and colour. A live hint gives the current age and when teen settings start ("In Québec, teen settings start at 14"). At most 5 children (`MAX_CHILDREN`). The budget day is 00:00–24:00 in the child's timezone (R1-15). | M | R1 | ✔ | E2E on `AddChild.dc.html`. The `CA-QC` hint shows 14. The sixth child → 409. Language and timezone stored and used by FR-2 and FR-22. | D: AddChild, §5, R1-15, R1-22 |
+| FR-14 | Edit and remove a child. Removal asks for confirmation by name, revokes the child's device credentials (devices show "turned off by your parent") and deletes the child's data within 30 days. Edits that would downgrade a teen follow FR-4. | M | R1 | built | Existing settings tab. Integration test: after removal, `/v1/device/family-rules` → 401 for that child's devices. | code, E8 |
+| FR-15 | **Three-step onboarding** after signup and after "Add a child": 1 Add a child → 2 Connect devices → 3 Rules, with "Step n of 3" and "I'll do this later" on step 2. | S | R1 | — (E3; E1 screens are reachable on their own) | E2E: the full flow and the skip path. The step indicator is announced to screen readers. | D: AddChild, ConnectDevices |
+| FR-16 | **Teen switch.** A daily job: (a) 30 days before the teen month, notifies the parents and the child; (b) on the first day of the teen month, notifies both, and **deletes the child's stored under-13 app, site and video detail** (both sides lose it; R1-6); (c) in `CA-QC`, asks the teen to acknowledge the teen notice on a device and records it (non-blocking unless LQ-4 says otherwise). | M | R1 | — (E3) | A job test with a frozen clock at T−31, T−30, T, T+1, for `CA-QC` and `CA`. Each notice exists once (idempotent). After T, 0 detail rows remain for the child. | §3.3, §3.5, R1-6, R1-19, REC-2 |
+| FR-16b | **Aged out at 18:** 30 days before the 18th-birthday month, notify and offer the teen an export (FR-51b); on that month's first day, end the profile (FR-14 path, "Openkin is off: you're 18"). In R1 an operator runbook is the fallback. | S | R1 | — | Job test as FR-16. | R2-15 |
 
 ### 5.4 Devices
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-17 | **Connect devices** page per child, with four options: iPhone or iPad ("Uses Apple Screen Time"), Android phone or tablet ("From Google Play"), Mac or Windows computer, and Chromebook ("Coming later"). Each opens platform steps. A platform not yet released shows "Coming soon" with an email opt-in. A line reads: "Openkin shows Maya a notice on every device, and she can always open it to see what you see." | M | R1 | ✔ | E2E on the ConnectDevices design. Platform availability comes from a server flag (not hard-coded). | D: Connect, §5 |
-| FR-18 | **Sign in to connect:** on the child's device the parent signs in, in the browser, and picks the child. The device is bound to `child_profile_id`. This extends the existing computer flow to Android and iOS. | M | R1 (computer), R2, R3 | API | The device appears as "Connected" on the parent's page within 10 s of approval (polling or push). The link request records `approved_by`. | §4, code |
-| FR-19 | **Devices list** per child: name, platform, online (heartbeat within 5 min), last seen, and permission state (usage access, accessibility, VPN, location, notifications, Screen Time authorization) with a plain-language warning for each missing permission. | M | R1 | ✔ | Seeded devices in each state render correctly. "MacBook online · iPhone last seen 4 min ago". | §5 API, D: Maya's day |
-| FR-20 | Remove a device from a child. The device's credentials are revoked and the device shows that it was disconnected. | S | R1 | ✔ | After removal, the device's next call → 401. | §4 |
+| FR-17 | **Connect devices** page per child, with four options: Mac or Windows computer; Android phone or tablet ("From Google Play"); iPhone or iPad ("Uses Apple Screen Time"); Chromebook ("Coming later"). A platform not yet released shows "Coming soon". Lines read "Openkin shows <Name> a notice on every device, and she can always open it to see what you see", "One device belongs to one child" and "School-managed computers and tablets can't be connected." Before the family's first device, the page shows the consent step (FR-79). It lists the child's connected devices with name, platform, **online** (a heartbeat within 10 min, i.e. twice the heartbeat interval; R1-28) and last seen. | M | R1 | ✔ | E2E on `ConnectDevices.dc.html`. Platform availability comes from a server flag (not hard-coded). Seeded devices render "MacBook online · Windows laptop last seen 2 h ago". | D: ConnectDevices, §5, R1-14 |
+| FR-17b | "Coming soon" platforms offer an email opt-in ("We'll email you when it's ready"). | S | R1 | — | Opt-in stored; one email when the platform flag turns on. | R2-1 |
+| FR-18 | **Sign in to connect:** on the child's device the parent signs in, in the browser, picks the child and confirms FR-78. The device is bound to one `child_profile_id`; binding a second child to the same device → 409 (E15). Link codes expire after 10 min (E13). This extends the existing computer flow to Android (R2) and iOS (R3). | M | R1 (computer), R2, R3 | built (computer) | The device appears as "Connected" on the parent's page within 10 s of approval. The link request records `approved_by`. Expired code → 410. | §4, code, R1-13, R1-14 |
+| FR-19 | **Device permission states** (usage access, accessibility, VPN, location, notifications, Screen Time authorization) with a plain-language warning for each missing permission. | M | R2 | — | Seeded devices in each state render correctly. | §5 API, R2 MoSCoW |
+| FR-20 | Remove a device from a child. The device's credentials are revoked and the device shows that it was disconnected. | S | R1 | — | After removal, the device's next call → 401. | §4 |
 
 ### 5.5 Rules
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-21 | **Rules page** with tabs Everyone \| one per child. A child's tab shows the family value unless overridden, marks overrides with "<Name> differs", and can reset a field to the family value. Saves use a revision check: a stale revision → 409 with a reload prompt. | M | R1 | ✔ | Resolver: child → family → default, per field (exists). E2E: override then reset. 409 on a stale save. | D: Rules, §4, code |
-| FR-22 | **Daily screen-time budget** per weekday (0–1440 min, or no limit), across all of the child's devices. | M | R1 | ✔ | Edit Mon–Sun. Today shows that day's budget. Usage from two devices sums against one budget (seeded). | §5, code |
-| FR-23 | **Routines** (bedtime, school, homework, custom; up to 10): days, start and end (may cross midnight), and allowed apps during the routine. Calls are never blocked. | M | R1 | ✔ | `routineAt` unit tests across midnight and DST. The design summary reads "Every day, 8:30 pm – 7:00 am". | §5, D: Rules |
-| FR-24 | **App rules:** block an app (up to 200), or set a per-app daily limit (up to 100) within the budget. | M | R1 | ✔ | Summary: "Roblox not allowed · Minecraft 1 h 30 a day". | §5, D: Rules |
-| FR-25 | **Always-allowed apps:** they don't count against the budget and stay usable when time is up (not during bedtime unless listed in the routine). | S | R1 | ✔ | The contract gains `always_allowed_apps`. Maya's day shows "Khan Academy — Always allowed". | D: Maya's day |
-| FR-26 | **Web rules:** block adult content (DNS family categories: adult, gambling, malware, phishing), SafeSearch plus YouTube Restricted Mode, blocked domains and always-allowed domains (up to 500 each, domain-validated). | M | R1 | ✔ | Invalid domain → inline error. Summary: "Adult sites blocked · SafeSearch on". | §5, code |
-| FR-27 | **Pause now** until a chosen time (everything but calls), and **Resume**. | M | R1 | ✔ | Pause from Maya's day. The state shows on Today. The device locks within 60 s. | §5, D: Maya's day |
-| FR-28 | **Allow asking for more time**, on or off per child. | M | R1 | ✔ | Off → the device endpoint rejects requests (403), and the child sees the "talk to your parent" copy. | §5, code |
-| FR-29 | **Signed delivery and propagation:** every save bumps the revision, and devices fetch signed rules (`/v1/device/family-rules`). Online devices are nudged (desktop long-poll or poll ≤ 30 s; FCM on R2; APNs on R3) and apply within 60 s. The confirmation copy reads "Saved. <Name>'s devices will use the new rules within a minute." | M | R1 | ✔ | A device rejects an unsigned or older revision (contract test). p95 latency is measured (NFR-11). | §4, B§5 |
-| FR-30 | **Plain-language rules summary** (one line per rule group: daily screen time, bedtime, school, apps, websites, asking for more time), generated server-side in the reader's language. It is shown identically to the parent ("Your children see these rules on their devices, word for word.") and to the child. | M | R1 | ✔ | Snapshot test: the parent summary equals the child home rules for EN and FR. | D: Rules, §3.2 |
+| FR-21 | **Rules page** with tabs Everyone \| one per child. A child's tab shows the family value unless overridden, marks overrides with "<Name> differs", and can reset a field to the family value. Saves use a revision check: a stale revision → 409 with a reload prompt. | M | R1 | ✔ | Resolver: child → family → default, per field (exists). E2E: override then reset. 409 on a stale save. **Thin end-to-end check (R2-2):** a rule saved in E1 is fetched and verified by the existing Rust agent through the existing signed delivery. | D: Rules, §4, code |
+| FR-22 | **Daily screen-time budget** per weekday (0–1440 min, or no limit), shared across all of the child's devices, in the child's timezone. Offline, each device enforces the remaining budget as of its last sync; overspend is reconciled and shown on reconnect (E4). On iOS (R3) the budget is enforced per device by DeviceActivity, and the parent web says so. | M | R1 | ✔ | Edit Mon–Sun. Today shows that day's budget. Usage from two devices sums against one budget (seeded). Reconciliation test with two offline devices. | §5, code, R1-15, R1-16 |
+| FR-23 | **Routines: bedtime and school**: days, start and end (may cross midnight), and allowed apps during the routine. Calls (and, on phones, the platform's default phone and SMS apps) are never blocked; other messaging apps follow the rules unless the parent adds them to always-allowed (Q-16; the `TimeUp` board copy is aligned to this). | M | R1 | ✔ | `routineAt` unit tests across midnight and DST. The summary reads "Every day, 8:30 pm – 7:00 am". | §5, D: Rules, R1-18 |
+| FR-23b | Homework and custom routines (up to 10 routines in total). | S | R1 | ✔ if time (the contract already holds them) | As FR-23. | R2-1 |
+| FR-24 | **App rules:** block an app (up to 200), or set a per-app daily limit (up to 100) within the budget. | S | R1 | ✔ if time (the contract already holds them) | Summary: "Roblox not allowed · Minecraft 1 h 30 a day". | §5, D: Rules, R2-1 |
+| FR-25 | **Always-allowed apps:** they don't count against the budget and stay usable when time is up (not during bedtime unless listed in the routine). | M | R1 | ✔ | The contract gains `always_allowed_apps`. Maya's day shows "Khan Academy — Always allowed". | D: ChildDay, R2 MoSCoW |
+| FR-26 | **Web rules:** block content through the family DNS resolver's categories (adult, gambling, malware, phishing), SafeSearch, blocked domains and always-allowed domains (up to 500 each, domain-validated; protected resources can't be blocked, FR-77). | M | R1 | ✔ | Invalid domain → inline error. A protected domain → 422 with the help-line message. Summary per FR-30. | §5, code |
+| FR-26b | YouTube Restricted Mode. | S | R1 | ✔ if time | Toggle stored; extension enforces it (E2). | R2-1 |
+| FR-27 | **Pause now** until a chosen time (everything but calls and the protected resources), and **Resume**. | S | R1 | ✔ if time | Pause from a child's day. The state shows on Today. The device locks within 60 s. | §5, D: ChildDay, R2-1 |
+| FR-28 | **Allow asking for more time**, on or off per child (default on). | S | R1 | ✔ if time (field exists) | Off → the device endpoint rejects requests (403), and the child sees the "talk to your parent" copy. | §5, code |
+| FR-29 | **Signed delivery and propagation:** every save bumps the revision, and devices fetch signed rules (`/v1/device/family-rules`). Online devices are nudged (desktop long-poll or poll ≤ 30 s; FCM on R2; APNs on R3, both as data-only nudges with no child data) and apply within 60 s. The confirmation copy reads "Saved. <Name>'s devices will use the new rules within a minute." | M | R1 | built | A device rejects an unsigned or older revision (contract test). p95 latency is measured (NFR-11). | §4, B§5 |
+| FR-30 | **Plain-language rules summary** (one line per rule group: daily screen time, bedtime, school, apps, websites, asking for more time, protected resources), generated server-side as structured facts and rendered in each reader's language and age register. Parent ("Your children see these rules on their devices") and child see the same facts. **Every enforcement line is true for the child's devices (REC-5):** "Adult sites blocked" appears only where filter coverage is complete; otherwise it names the coverage ("Adult sites blocked in Chrome and Edge"). If a child's computer account is an administrator, both sides see "Some rules can be turned off on this computer" (FR-82). | M | R1 | ✔ | Structured-facts test: the parent summary facts equal the child home facts (EN and FR rendered separately). Seeded admin-account and extension-only devices produce the qualified lines. | D: Rules, §3.2, REC-5, R1-22 |
 
 ### 5.6 Today and a child's day
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-31 | **Today:** the date, the family name, a banner for each pending request (who, how much, the note, **Answer**), and one card per child with initial and colour, name, age, device status line, time left and budget ("25 min left of 3 h"), and the state now (routine, paused, limit reached). Empty state per B§5 #5. | M | R1 | ✔ | E2E on the ParentToday design with seed data. With 0 devices → empty-state copy. Updates without a reload within 30 s. | D: Parent Today, code |
-| FR-32 | **A child's day:** screen time against the budget; an hourly timeline (8 am–9 pm) shading routine hours with an explanation ("Darker hours were during the School routine, Khan Academy only."); apps today, each with its rule note and time; links to Sites and videos (FR-43) and to <Name>'s rules; devices line. | M | R1 | ✔ | E2E on the ChildDay design. App rows show "Roblox — Not allowed — 0 min". | D: Maya's day |
-| FR-33 | **Quick actions** on a child's day: **Pause now** (FR-27) and **+15 min today**. The latter adds a one-day bonus to today's budget without changing rules, and the child sees it. | M | R1 | ✔ | The bonus is stored per child per local date, gone the next day. `used/budget` reflects it. | D: Maya's day |
+| FR-31 | **Today:** the date, the family name, a banner for each pending request (who, how much, the note, **Answer**), and one card per child with initial and colour, name, age, device status line, time left and budget ("25 min left of 3 h"), and the state now (routine, paused, limit reached). **Under-13 cards** may show the top apps with time; **teen cards show category totals only, never app names** (FR-5). Empty state per B§5 #5. The page refreshes on load and on focus. | M | R1 | ✔ | E2E on `ParentToday.dc.html` with seed data, including a teen card with no app strings (DOM test). With 0 devices → empty-state copy. | D: ParentToday, code, R1-1 |
+| FR-31b | Live refresh of Today without a reload, within 30 s. | S | R1 | ✔ if time | Polling or SSE test. | R2-1 |
+| FR-32 | **A child's day:** screen time against the budget; **under-13:** apps today, each with its rule note and time ("Minecraft — Limit 1 h 30 a day — 1 h 10"); **teen:** time by category only, and the rules without per-app minutes; links to Activity (FR-43/FR-44) and to <Name>'s rules; devices line. | M | R1 | ✔ | E2E on `ChildDay.dc.html` for an under-13 and a teen. Teen DOM test: no seeded app string. | D: ChildDay, R1-1 |
+| FR-32b | The hourly timeline (8 am–9 pm) shading routine hours, with the explanation "Darker hours were during the School routine, Khan Academy only." For teens, the timeline shows totals per hour only. | S | R1 | ✔ if time | E2E; text equivalent for screen readers (NFR-15). | R2-1 |
+| FR-33 | **+15 min today** on a child's day: a one-day bonus to today's budget without changing rules; the child sees it. | S | R1 | ✔ if time | The bonus is stored per child per local date, gone the next day. | D: ChildDay, R2 MoSCoW |
 
 ### 5.7 Requests and alerts
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-34 | **Ask for more time** from a child device: 15 or 30 min, with an optional note (≤ 140 characters). At most 1 open request per child at a time, and at most 10 a day. Endpoint `POST /v1/device/requests`. | M | R1 (desktop), R2, R3 | API | Device-auth test. A second open request → 409. A note over 140 characters → 400. Seeded requests appear in E1. | §5, D: Ask for more |
-| FR-35 | **Ask to unblock** an app or site (from the block page or screen), and, for teens, **suggest a rule change** from a predefined set (more time on given days, unblock app or site, change a routine time) with a note (Q-8). | S | R1 (desktop), R2, R3 | API | Request kinds in the contract: `more_time`, `unblock_app`, `unblock_site`, `rule_change` (teen only; under-13 → 403). | §3.4, D: Requests |
-| FR-36 | **Answer a request** in Requests and alerts: **+15 min**, **+30 min** or **Not now** for time; **Allow** (adds to always allowed or unblocks) or **Not now** for unblock; **Accept**, **Not now** or **Talk about it** for rule changes. An optional note to the child. The first parent's answer wins. Unanswered requests expire at the child's local midnight. The answer reaches the device within 60 s. | M | R1 | ✔ | E2E on the Requests design. A concurrent answer → 409 "already answered by Marc". Expiry job test. Unblock "Allow" puts the domain on always allowed ("It is on the always-allowed list now."). | D: Requests, §5 |
-| FR-37 | **Alerts list** ("Earlier today", newest first, 90-day retention), per family, filterable by child: request outcomes, limit reached, device stopped checking in / back online, app removed, permission revoked, clock changed, routine started or ended, place arrive/leave (paid), age notices. Each alert is also visible to the child it concerns. | M | R1 | ✔ | Seeded alert of each kind renders with the B§5 copy. The child's endpoint returns the same alerts for that child. | §3.7, §5, D: Requests |
-| FR-38 | **Tamper detection (server):** a device that was online and is silent for 30 min outside bedtime, with no "going offline" event, creates a "stopped checking in" alert. An uninstall or permission revocation reported by heartbeat, or inferred from a missing heartbeat on mobile, creates an alert within 5 min. The parents and the child's other devices are notified. Repeated alerts for the same device are suppressed for 24 h, and "Back online at hh:mm" closes the alert. | M | R1 | ✔ | A worker test with a frozen clock: silent 29 min → no alert; 31 min → 1 alert; bedtime → none; second silence within 24 h → none. | §3.7, R§3, E1 |
-| FR-39 | **Notifications:** new requests and tamper alerts reach each parent in-app (bell) and by email (default on), per the FR-12 preferences, in the parent's language. | M | R1 | ✔ | Email template tests EN/FR. A notification is created ≤ 10 s after the request (test). | §4 notify |
-| FR-40 | **Web push** for the installed PWA (requests, tamper alerts). | S | R1 | ✔ | Permission prompt only after a user action. A push is received on Chrome Android (manual UAT). | A-11 |
-| FR-41 | **Weekly digest email** per parent (Sunday 18:00 family time): per child, total screen time against budgets, top categories or apps (per tier), requests and answers, and alerts. EN/FR. No site or video detail for teens. | S | R1 | ✔ | Template snapshot. Teen section contains only categories (test). | §4, §6 ph1 |
+| FR-34 | **Ask for more time** from a child device: 15, 30 or 60 min, with an optional note (≤ 140 characters). At most 1 open request per child, and at most 10 a day. Endpoint `POST /v1/device/requests`. Gated by FR-79. | M | R1 (desktop), R2, R3 | API | Device-auth test. A second open request → 409. A note over 140 characters → 400. No consent → 403. Seeded requests appear in E1. | §5, D: AskMore, R1-23 |
+| FR-35 | **Ask to unblock a site** from the block page (`unblock_site`). | M | R1 (desktop), R2, R3 | API | Request kind in the contract. Seeded unblock requests appear in E1. | §3.4, D: Requests, R2-11 |
+| FR-35b | **Ask to unblock an app** (`unblock_app`) and, for teens, **suggest a rule change** (`rule_change`) from a predefined set (more time on given days, unblock app or site, change a routine time) with a note (Q-8). | S | R1 (desktop), R2, R3 | — | Under-13 `rule_change` → 403. | §3.4, R2 MoSCoW |
+| FR-36 | **Answer a request** in Requests and alerts: **+15**, **+30**, **+60 min** or **Not now** for time; **Allow** (adds to always-allowed) or **Not now** for unblock; **Accept**, **Not now** or **Talk about it** for rule changes ("Talk about it" keeps the request open as "Talking about it" until answered or expired). An optional note to the child. The first parent's answer wins. Unanswered requests expire at the child's local midnight or 30 min after creation, whichever is later. The answer reaches the device within 60 s. | M | R1 | ✔ | E2E on `Requests.dc.html`. A concurrent answer → 409 "already answered by Marc". Expiry job test at 23:55. Unblock "Allow" puts the domain on always-allowed ("It is on the always-allowed list now."). | D: Requests, §5, R1-23, R1-29 |
+| FR-37 | **Alerts list** ("Earlier today", newest first, 90-day retention) of the kinds R1 clients produce: request outcomes, limit reached, device stopped checking in / back online, extension missing or unsupported browser (FR-81), admin account (FR-82), clock changed, age notices. Each alert is also visible to the child it concerns. **Teen limit alerts name the rule only, with no time** ("Sam reached a Games limit"). | M | R1 | ✔ | Seeded alert of each kind renders with the B§5 copy. The child's endpoint returns the same alerts for that child. Teen alert DOM test. | §3.7, §5, D: Requests, R1-26, R2 MoSCoW |
+| FR-37b | Filter alerts by child; routine started or ended alerts. (Permission revoked and place alerts arrive with R2.) | S | R1 | ✔ if time | Filter E2E. | R2 MoSCoW |
+| FR-38 | **Tamper detection (server)**, three separate cases (R1-17): **(a) silence:** a device that was online and is silent for 30 min outside bedtime, with no "going offline" event → "stopped checking in" (all platforms); **(b) reported removal or revocation** (heartbeat or push reports the extension or a permission off) → alert within 5 min; **(c) mobile uninstall** is treated as silence unless the OS gives a signal. The parents and the child's other devices are notified. Repeats for the same device are suppressed for 24 h, and "Back online at hh:mm" closes the alert. Target ≤ 1 false alert per device per week (lab). | M | R1 | — (E2) | A worker test with a frozen clock: silent 29 min → no alert; 31 min → 1 alert; bedtime → none; second silence within 24 h → none; reported extension-off → alert ≤ 5 min. | §3.7, R§3, R2-2 |
+| FR-39 | **Notifications:** new requests and tamper alerts reach each parent in-app (bell) and by email (default on), in the parent's language. **Emails carry no child data**: no child name, note, site, app or category, only "There's a new request in Openkin" or "Openkin needs your attention" and a link. Sent through Amazon SES in ca-central-1 (§7.2). | M | R1 | — (E3) | Email template tests EN/FR, with a test that no seeded child name or note appears in any rendered email. A notification is created ≤ 10 s after the request. | §4 notify, R1-3 |
+| FR-40 | **Web push** for the installed PWA (requests, tamper alerts). The payload is a nudge with no child data; the app fetches the detail. Prompt only after a user action; an "Add to Home Screen" prompt in onboarding for iPhone parents (iOS web push works only from the home screen). | C | R1 | — | Push received on Chrome Android and on an iOS 16.4+ home-screen PWA (manual UAT). Payload test: no child data. | A-11, R2-17, R1-3 |
+| FR-41 | **Weekly summary** per parent (Sunday 18:00 family time) as an **in-app page**; the email only says it is ready, with a link (FR-39). Per child: total screen time against budgets, top categories (and top apps for under-13s only), requests and answers, alerts. Teens: categories only. EN/FR. The child sees their own section. | S (R1) · M (R2, paid GA) | R1, R2 | — | Template snapshot. Teen section contains only categories (test). Email contains no child data. Not listed as a plan feature until it ships (R2-19). | §4, §6 ph1, R1-1, R2-19 |
 
 ### 5.8 Activity
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-42 | **Usage ingestion contract** `POST /v1/device/usage` (device-auth, idempotent by device + date + key): per-day app minutes (with category), site minutes by registrable domain, YouTube titles with minutes and time, and blocked attempts per app or site. iOS sends only threshold events and total minutes. The server applies FR-5 and FR-6 at ingestion, stores into `usage_days` and related tables, and caps clock skew. | M | R1 | ✔ | Zod contract tests; replaying a batch → no duplicates; teen → only category totals stored; a full URL is reduced to its domain, or rejected if it carries a path. | §5, brief scope |
-| FR-43 | **Under-13 activity view** (`/family/children/:id/activity`): Today or 7 days; tabs **Websites** (domain, category meta, time, **Blocked** plus attempts), **YouTube** (title, category, minutes, time, total "YouTube today · 45 min") and **Social** (time per social app, e.g. Facebook, Instagram, TikTok, Snapchat). | M | R1 | ✔ | E2E on the Activity design with seed data. Sorted by time descending. | D: Activity, §3.5 |
-| FR-44 | **Teen activity view:** a "TEEN · <age>" badge; the explanation "Since <Name> turned <teen age> you see time by category, not the sites or videos. Blocked attempts still show."; total against budget; time per category with percentage bars; blocked attempts as category plus count ("2 tries on an adult site · Sam saw the block page"); a "Talk about it" tips link. **No app names, site names or video titles** (Q-13: the design's per-category app list is removed pending the owner's decision). | M | R1 | ✔ | E2E on the TeenActivity design. A DOM test: no element contains a seeded app, site or title string for a teen. The API returns no such fields. | D: Teen activity, brief |
-| FR-45 | **The child sees the same list:** a device endpoint `GET /v1/device/activity` returns the same DTO as the parent view for that child and date. | M | R1 | ✔ | Integration: parent DTO deep-equals device DTO (minus viewer metadata). | §3.5, brief |
-| FR-46 | **Per-platform coverage notes:** activity shows which devices contributed, and states plainly what a platform cannot provide ("iPhone browsing stays private to Apple; its screen time is still counted.") plus "Messages and posts are never shown." | M | R1 | ✔ | A seed with an iPhone shows the note. Without an iPhone, no note. | §3.5, D: Activity |
-| FR-47 | **"Who looked":** each parent view of a child's activity or day is logged (viewer, time, page). The child and teen can see the log in their app, and parents see it in the child's settings. | S | R1 | ✔ (API + parent) | Opening the activity creates 1 audit row per view per 10 min. The device endpoint lists it. | §4 privacy module |
-| FR-48 | **Demo data and seed:** the seed creates "The Moreno family" (Maya 12 `CA-QC`, Leo 9 `CA`) plus a teen (Sam 15, `CA`). It includes devices on each platform and states, 7 days of usage, sites, YouTube titles, categories, requests and alerts, so every E1 screen renders before the native clients exist. | M | R1 | ✔ | `pnpm db:seed` → every E1 page has non-empty data. The seed goes through the ingestion service, not raw SQL, so FR-5 applies. | brief scope |
+| FR-42 | **Usage ingestion contract** `POST /v1/device/usage` (device-auth, gated by FR-79, idempotent by device + date + key): per-day app minutes (with category), site minutes by registrable `domain` only, YouTube titles with minutes and time (only where the region's title flag is on, LQ-2), and blocked attempts per app or site. iOS sends only threshold events and total minutes. At ingestion the server: evaluates the tier **at ingestion time** (FR-5) and keeps only category totals and a blocked-attempt count for teens; drops protected resources (FR-77); rejects anything FR-6 forbids; rejects events dated more than 10 min in the future or more than 8 days in the past (R1-21). | M | R1 | ✔ | Zod contract tests; replaying a batch → no duplicates; teen → only category totals stored, including back-dated under-13 events; a protected domain → 0 rows; skewed events → 400; `url` field → 400. | §5, brief scope, R1-6, R1-11 |
+| FR-43 | **Under-13 activity view** (`/family/children/:id/activity`): Today or 7 days; **Websites** (domain, category meta, time, **Blocked** plus attempts) and **Apps and social** (time per app, including each social app such as Facebook, Instagram, TikTok, Snapchat). | M | R1 | ✔ | E2E on `Activity.dc.html` with seed data. Sorted by time descending. | D: Activity, §3.5, R2-14 |
+| FR-43b | **YouTube tab** for under-13s (title, category, minutes, time; "YouTube today · 45 min"), shown only where the region's title flag is on (LQ-2). The owner's decision to show titles stands; the flag only lets counsel's answer apply per region without a code change. | S | R1 | ✔ if time | Flag off → tab absent and ingestion drops titles. | R2-3, R2-14, REC-6 |
+| FR-44 | **Teen activity view:** a "TEEN · <age>" badge; the explanation "Since <Name> turned <teen age> you see time by category only: not the apps, sites or videos."; total against budget; time per category with percentage bars; blocked attempts as **a total count only**, with no category or site named ("Blocked today: 2 tries · Sam saw the block page"); a "Talk about it" tips link. **No app names, site names or video titles** (the board's `apps` sample field must not be bound). | M | R1 | ✔ | E2E on `TeenActivity.dc.html`. A DOM test: no element contains a seeded app, site, title or blocked-category string for a teen. The API returns no such fields. | D: TeenActivity, brief, R1-5, REC-4 |
+| FR-45 | **The child sees the same, on every surface:** one "what the parent can see about this child" DTO set (activity, a child's day and Today card content, alerts, requests, who looked, and later location state). Each has a device endpoint (`GET /v1/device/activity`, `/day`, `/alerts`, `/requests`, `/views`) returning the same DTO as the parent's view for that child and date. | M | R1 | ✔ (API and parity tests) | Per surface: parent DTO deep-equals device DTO, minus viewer metadata (integration). | §3.5, brief, R1-4 |
+| FR-46 | **Per-platform coverage notes:** activity shows which devices contributed and states plainly what a platform cannot provide: iPhone — "iPhone browsing, YouTube and app times stay in Apple Screen Time on the iPhone; its total screen time is counted here"; Android — "sites visited, without minutes" (Q-15). Every activity view ends with "Messages and posts are never shown." | S | R1 | ✔ if time (the "never shown" line is in FR-43/FR-44 copy regardless) | A seed with an iPhone shows the note. Without one, no note. | §3.5, D: Activity, R1-8, R1-9 |
+| FR-47 | **"Who looked":** each parent view of a child's activity, day or location is logged (viewer, time, page; 1 row per view per 10 min; 90-day retention). The child and teen see the log in their app ("Ana looked at your day at 16:07"), and parents see it in the child's settings. | M | R1 | ✔ (API, logging and parent display) | Opening the activity creates 1 audit row per view per 10 min. The device endpoint lists it. | §4 privacy module, R1-25, R2-16, REC-3 |
 
-### 5.9 Activity visibility matrix (decision §3.5, 2026-10-31)
+### 5.9 Activity visibility matrix (decision §3.5, 2026-10-31; extended in v1.1)
 
-| Data | Under-13 (under-14 in QC) | Teen (13/14–17) | Any age |
-|---|---|---|---|
-| Total screen time against the budget | ✔ | ✔ | |
-| Time per app (including Facebook, Instagram, TikTok, Snapchat) | ✔ | ✘ (category totals only) | |
-| Time per category (Social, Video, Games, School and learning, Other…) | ✔ | ✔ | |
-| Websites by site name, with time per site | ✔ (computer, Android) | ✘ | |
-| YouTube video titles | ✔ (computer; Android later via accessibility) | ✘ | |
-| Blocked attempts | ✔ (site or app plus count) | ✔ (category plus count) | |
-| Full page URLs | | | ✘ never collected |
-| Message, chat or post content; calls; keystrokes; screenshots; camera; contacts | | | ✘ never collected |
-| iPhone/iPad browsing and YouTube | | | ✘ unavailable (Apple); screen time and limits only |
-| Location (paid plan only) | ✔ one-way | ✔ two-way | |
+| Data | Under-13 (under-14 in QC) | Teen (13/14–17) | Any age | Surfaces where it may appear |
+|---|---|---|---|---|
+| Total screen time against the budget | ✔ | ✔ | | Today, child's day, Activity, weekly summary |
+| Time per app (including Facebook, Instagram, TikTok, Snapchat) | ✔ (computer, Android; iPhone stays in Apple Screen Time) | ✘ (category totals only) | | Under-13 only: Today, child's day, Activity, weekly summary, iOS parent view (R3) |
+| Time per category (Social, Video, Games, School, Creativity, Communication, Browsing, Other) | ✔ | ✔ | | Today, child's day, Activity, weekly summary, iOS parent view |
+| Websites by site name, with time per site | ✔ computer; Android: sites visited without minutes (DNS can't time a site; Q-15) | ✘ | | Under-13 Activity only |
+| YouTube video titles | ✔ computer, where the region flag is on (LQ-2); Android titles deferred (FR-63) | ✘ | | Under-13 Activity only |
+| Blocked attempts | ✔ (site or app plus count) | ✔ (**total count only**, no category or site) | | Activity, child's day |
+| Limit-reached alerts | ✔ (app and time) | ✔ (rule name only, no time) | | Alerts |
+| The child's own requests (e.g. "unblock reddit.com") | ✔ as asked | ✔ as asked (the teen chose to send it) | | Requests and alerts |
+| Protected resources (FR-77) | | | ✘ never blocked, counted or shown | none |
+| Full page URLs | | | ✘ never collected | none |
+| Message, chat or post content; calls; keystrokes; screenshots; camera; contacts | | | ✘ never collected | none |
+| iPhone/iPad browsing and YouTube | | | ✘ unavailable (Apple); screen time and limits only | none |
+| Location (paid plan only) | ✔ one-way, latest position only | ✔ two-way, latest position only | | Places (R2) |
 
 **Rules:**
-- The child sees the same rows.
-- Switching to teen is automatic, with notices (FR-16).
+- The child sees the same rows, on the same surfaces (FR-45).
+- Emails and push notifications carry none of these rows (FR-39, FR-40).
+- Switching to teen is automatic, with notices, and deletes stored under-13 detail (FR-16).
+- Teen blocked categories are mapped from the DNS category or the app-category map, else Other, for the server's own use only; only the count is shown (R1-26).
 
 ### 5.10 Plans, billing and data rights
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-49 | **Entitlements enforced on the server:**<br>• Free: 1 child, 1 computer, budget and routines.<br>• Family: up to 5 children, unlimited devices, all rules, web filtering, digest.<br>• Family + location: adds location, places and place alerts.<br>The UI shows the limit and an upgrade link. | M | R1 | ✔ | API: location endpoints → 402 on Free and Family. Second child on Free → 402. The UI shows the upgrade card. | §7, brief |
-| FR-50 | **Stripe checkout and portal** for Family and Family + location, annual, in CAD and USD; easy cancellation in ≤ 3 clicks (R§4 #8). | M | R1 | — | Stripe test mode E2E. Cancel works from settings. | §7, §4 |
-| FR-51 | **Data rights:** a parent exports the family's data (JSON plus CSV); a teen can "download everything about me" from their app; closing the account deletes everything within 30 days, with a deletion certificate. | S | R1 | — | Reuses the Track export and erasure modules. Export contains no data of other families. | §4, Law 25 |
+| FR-49 | **Entitlements enforced on the server, read from configuration** so pricing tests need no code change. Fixed by the owner's decision: **location, places and place alerts are paid-only** (the location API returns 402 without the location plan). Everything else (Free tier contents, device counts, the weekly summary's tier) is provisional until the R1 pricing test (Q-4, REC-9). R1 has one founding-family plan with every R1 feature; the child cap is `MAX_CHILDREN = 5`. | S (R1) · M (R2, paid GA) | R1, R2 | — | API: location endpoints → 402 without the location entitlement (R2). Entitlement table change → behaviour change with no deploy. | §7, brief, R1-12, R2-8 |
+| FR-50 | **Stripe-hosted Checkout and Customer Portal** for the founding-family plan, annual, in CAD and USD, with **Stripe Tax** (GST/HST, QST; US states as thresholds are reached). Cancellation in ≤ 3 clicks through the portal. The checkout payment is the primary VPC method (FR-79). Stripe receives parent billing data only. | M | R1 | — (E3) | Stripe test-mode E2E: checkout → consent record → device can link. Cancel works from settings. Tax lines appear for `CA-QC` addresses. | §7, §4, R2-8, REC-2 |
+| FR-80 | **Payment failure, lapse, downgrade and refund** (E10): 14-day retry with parent email (no child data); after a lapse, connected devices keep the last rules for 30 days with notices to parent and child, then stop enforcing; location stops at once and its points are deleted; children beyond a lower plan's limit become read-only (rules keep enforcing, no new devices); a refund on request within 30 days of a first payment. | S (R1) · M (R2) | R1, R2 | — | Stripe test-clock E2E for each path. | R1-13, R2-8 |
+| FR-51 | **Data rights, operator-assisted:** a parent's request to access, export (JSON plus CSV) or delete the family's data, or a child's own request, is handled through `/platform` within 30 days, reusing the Track export and erasure modules; closing the account deletes everything within 30 days, with a deletion certificate. | M | R1 | — (E3) | Export contains no other family's data. Deletion removes rows and schedules backup expiry (NFR-3). | §4, Law 25, COPPA, R2-10 |
+| FR-51b | **Self-serve** export for parents, and "download everything about me" for teens in their app. | S | R1 | — | As FR-51. | R2-10 |
 
 ### 5.11 Child computer app (Windows/macOS, Tauri agent in family mode) — R1, epic 2
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-52 | A tray icon (lamp mark) is always present, with a "monitoring is on" line. There is no hide setting. Autostart at login. | M | R1 | — | Visible in every agent state, including offline and paused. | §3.1, D: tray |
-| FR-53 | The tray popover and child home: name, time left, next routine, **Ask for more time**, "What your parents can see" and "What they never see", "See all your rules", "Who looked". | M | R1 | — | Renders FR-2 and FR-45 DTOs. Dark and amber design. | D: Child Home, tray |
-| FR-54 | Enforcement: budget, routines, app blocks and limits; warnings at 10 and 5 minutes; a full-screen lock at 0 or at a routine (time's up, bedtime) with ask-for-more; always-allowed apps still open. | M | R1 | — | Test lab: the lock appears ≤ 5 s after the budget hits 0. A blocked app is closed ≤ 3 s after launch. | §6 ph2, D: Lock screen, Time's up, Bedtime |
-| FR-55 | The browser extension (Chrome, Edge, Firefox, Safari on macOS): DNS-category and domain blocking, SafeSearch and YouTube Restricted, a block page with "Ask to unblock", site minutes and YouTube titles for under-13 only. The extension's absence is reported in the heartbeat. | M | R1 | — | Per-browser tests. A teen profile sends no domains (test). | §5 web, §3.5 |
-| FR-56 | Offline and clock: the device enforces the last signed rules offline for ≥ 7 days, buffers usage and requests for ≥ 7 days, and resists clock changes (monotonic counter plus server time; a change is reported). | M | R1 | — | Offline test, 48 h. Clock moved back 3 h → budget not reset, and a tamper event is sent. | §8 risk 3, E4 |
-| FR-57 | A heartbeat every ≤ 5 min with agent and extension state, plus "going offline" on shutdown and sleep. | M | R1 | — | Server sees `going_offline` before shutdown in ≥ 95% of clean shutdowns (test lab). | §5, FR-38 |
+| FR-53 | The tray popover and child home: name, time left, next routine, **Ask for more time**, "What <adults' names> can see" and "What they never see", the protected resources, "See all your rules", "Who looked", and "Report misuse". Autostart at login. | M | R1 | — | Renders FR-2, FR-45 and FR-77 DTOs. Dark and amber design. | D: ChildHome, TrayPopover |
+| FR-54 | Enforcement: budget, routines, always-allowed apps; a full-screen lock at 0 or at a routine (time's up, bedtime) with ask-for-more; always-allowed apps and protected resources still open. | M | R1 | — | Test lab: the lock appears ≤ 5 s after the budget hits 0. | §6 ph2, D: LockScreen, TimeUp, Bedtime |
+| FR-54b | Warnings at 10 and 5 minutes left; app blocks and per-app limits (with FR-24): a blocked app is closed ≤ 3 s after launch. | S | R1 | — | Test lab. | R2-1 |
+| FR-55 | The browser extension for **Chrome and Edge**: DNS-category and domain blocking, SafeSearch, a block page with "Ask to unblock", site minutes (and YouTube titles where flagged) for under-13 only. Teens' browsers send no domains. The extension's state is reported in the heartbeat. Submitted to the Chrome Web Store and Edge Add-ons at the start of E2. | M | R1 | — | Per-browser tests. A teen profile sends no domains (test). | §5 web, §3.5, R2 MoSCoW |
+| FR-55b | The extension for Firefox (AMO). | S | R1 | — | Per-browser tests. | R2 MoSCoW |
+| FR-55c | Safari on macOS (needs an Xcode-built app wrapper and Swift skills, Q-9). Until then Safari is handled by FR-81. | C | R1 | — | — | R2-7 |
+| FR-56 | Offline and clock: the device enforces the last signed rules offline for ≥ 7 days, buffers usage and requests for ≥ 7 days, enforces the remaining shared budget as of its last sync (FR-22), and resists clock changes (monotonic counter plus server time; a change is reported). | M | R1 | — | Offline test, 48 h. Clock moved back 3 h → budget not reset, and a tamper event is sent. | §8 risk 3, E4, R1-16 |
+| FR-57 | A heartbeat every ≤ 5 min with agent state, extension state per browser, OS account type and "going offline" on shutdown and sleep. | M | R1 | — | Server sees `going_offline` before shutdown in ≥ 95% of clean shutdowns (test lab). | §5, FR-38 |
+| FR-81 | **Unsupported browsers and private windows (REC-5, R2-5):** on a profile with web rules, browsers without the Openkin extension (including portable browsers and Safari until FR-55c) are closed as blocked apps, with a child message ("This browser can't use your family's web rules. Use Chrome or Edge."), and private windows are disabled through browser policy where the extension isn't allowed in them. A missing or disabled extension → child message and parent alert (FR-37, FR-38 case (b)). System-wide DNS filtering (macOS Network Extension, Windows WFP/DNS) is an R1.x item with a date set in Phase 3. | M | R1 | — | Lab: install Firefox Portable → closed ≤ 3 s, alert ≤ 5 min. Incognito/InPrivate unavailable on a child profile. | R2-5, REC-5, counsel R-4 |
+| FR-82 | **Child OS account type (REC-5):** the agent reports whether the child's OS account is a standard account. Setup guides the parent to create one (counted in G-1's "filtering active" time). On an admin account, the rules summary on both sides reads "Some rules can be turned off on this computer" (FR-30) and the parent gets an alert. | M | R1 | — (E1 renders the seeded state) | Seeded admin device → qualified summary line and alert. Lab: setup guide on Windows 11 and macOS. | REC-5, counsel R-4 |
+| FR-83 | **Child pulse (REC-8):** once a week the child app asks "Do the rules feel fair?" (yes / mostly / no). Answers are used only in aggregate for G-4, never shown to parents, and the child is told so. No third-party SDK. | S | R1 | — | Aggregate query; no per-child answer reachable by a parent endpoint (test). | REC-8, R2-6 |
 
 ### 5.12 Android child (Google Play) — R2
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-58 | `isMonitoringTool=child_monitoring`, a persistent foreground-service notification with a unique icon, a prominent disclosure, and consent before each permission (usage access, accessibility, VPN, location, notifications). | M | R2 | — | Play pre-launch report clean. Disclosure screens match the declaration forms. | §2, R§2.3, D: Android setup |
-| FR-59 | Enforcement via usage stats plus an accessibility-service blocker and overlay; calls and emergency are never blocked. | M | R2 | — | Device lab (Samsung, Pixel, Xiaomi): a blocked app is covered ≤ 2 s after launch. | §5 |
-| FR-60 | A local VpnService **DNS-only** filter for categories, SafeSearch and domains; site minutes for under-13 only. | M | R2 | — | No full-traffic tunnel (code review). Battery per NFR-20. | §5 web |
-| FR-61 | Permission state in each heartbeat; revocation or removal → alert ≤ 5 min (FR-38), and a child notice. | M | R2 | — | Revoke accessibility → parent alert ≤ 5 min (lab). | §5 API |
-| FR-62 | FCM pushes for rules changed, request answers and pause. | M | R2 | — | Apply ≤ 60 s p95. | §5 |
-| FR-63 | YouTube titles for under-13 via the accessibility service, declared to Play. | S | R2 | API (seeded) | Titles appear in FR-43 from the Android source. | §3.5 |
-| FR-64 | Child screens: home, ask for more, time's up, bedtime (dark and amber), worded for age. | M | R2 | — | Matches the D: Child screens. | D |
+| FR-58 | `isMonitoringTool=child_monitoring`, a persistent foreground-service notification with a unique icon, a prominent disclosure that names the account holders, and consent before each permission (usage access, accessibility, VPN, location, notifications). | M | R2 | — | Play pre-launch report clean. Disclosure screens match the declaration forms. | §2, R§2.3, D: AndroidSetup |
+| FR-59 | Enforcement via usage stats plus an accessibility-service blocker and overlay, **used only to detect the foreground app and draw the block screen**; calls, emergency and the protected resources are never blocked. | M | R2 | — | Device lab (Samsung, Pixel, Xiaomi): a blocked app is covered ≤ 2 s after launch. Code review: no accessibility text extraction. | §5, R1-10, REC-6 |
+| FR-60 | A local VpnService **DNS-only** filter for categories, SafeSearch and domains; for under-13, sites visited (no minutes; Q-15). | M | R2 | — | No full-traffic tunnel (code review). Battery per NFR-20. | §5 web, R1-8 |
+| FR-61 | Permission state in each heartbeat; reported revocation → alert ≤ 5 min (FR-38 case (b)), and a child notice. | M | R2 | — | Revoke accessibility → parent alert ≤ 5 min (lab). | §5 API |
+| FR-62 | FCM data-only pushes (no child data) for rules changed, request answers and pause. | M | R2 | — | Apply ≤ 60 s p95. Payload test. | §5, R1-3 |
+| FR-63 | YouTube titles for under-13 via the accessibility service. **Won't until** a written s.184 opinion (LQ-2) and a Play pre-review both clear it. If cleared: the YouTube package only, the title node only, processed on device, only the title and minutes sent; a code-review and test checklist item; Play declaration wording to match. | W (until cleared) | R2+ | — | — | R1-10, REC-6 |
+| FR-64 | Child screens: home, ask for more, time's up, bedtime (dark and amber), worded for age. | M | R2 | — | Matches the D: child boards. | D |
 
 ### 5.13 Location (paid plan only) — R2 (Android), R3 (iOS)
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-65 | Location sharing on or off per child (Family + location only). The parent sees the latest position and time. For teens it is two-way: the teen sees the sharing parent's location. | M | R2 | — | 402 without the plan. A teen view shows the parent's position. Points are deleted after 7 days. | §3.4, §3.8, brief |
+| FR-65 | Location sharing on or off per child (**Family + location only**, owner decision). The parent sees the **latest position and time only, never a trail**. For teens it is two-way: the teen sees the sharing parent's location. Every parent view of a location is logged and shown to the child (FR-47). Map tiles are self-hosted or served by a no-logging provider in Canada; child positions are never sent to a third-party geocoder (§7.2). | M | R2 | — | 402 without the plan. A teen view shows the parent's position. Only the latest point is readable; points are deleted after 7 days at most. A view creates a "who looked" row. | §3.4, §3.8, brief, REC-3 |
 | FR-66 | **Places** (up to 10 per family) with arrive and leave alerts to the parents and the child; the Places page (D: Location). | M | R2 | — | Geofence enter → alert ≤ 2 min (lab). | §5, D: Location |
 | FR-67 | While location is shared, the child's device shows a notice ("Maya and Leo see a notice while their location is shared"). | M | R2 | — | Notice visible whenever sharing is on. | D: Location, §3.1 |
 
@@ -360,11 +414,11 @@ These cannot be traded off by prioritisation. A release that fails any of them d
 
 | ID | Requirement | Pri | Rel | E1 | Acceptance hint | Source |
 |---|---|---|---|---|---|---|
-| FR-68 | iPhone setup: Family Controls `.child` authorization through a Family Sharing parent; a guided screen; the "not in our Apple family yet" path (E3). | M | R3 | — (copy and "coming soon" in E1 via FR-17) | TestFlight: authorization succeeds for a child account and fails gracefully for an adult account. | §2, D: iPhone setup |
-| FR-69 | ManagedSettings shields (apps, categories, web domains), the adult web filter, and DeviceActivity schedules for routines and budgets. | M | R3 | — | A shield appears on a blocked app. A routine applies at its start minute. | §5 |
+| FR-68 | iPhone setup: Family Controls `.child` authorization through a Family Sharing parent; a guided screen; the "not in our Apple family yet" path (E3). | M | R3 | — (copy and "coming soon" in E1 via FR-17) | TestFlight: authorization succeeds for a child account and fails gracefully for an adult account. | §2, D: IOSSetup |
+| FR-69 | ManagedSettings shields (apps, categories, web domains), the adult web filter, and DeviceActivity schedules for routines and budgets (per device, FR-22). Protected resources are never shielded. | M | R3 | — | A shield appears on a blocked app. A routine applies at its start minute. | §5 |
 | FR-70 | Threshold events (limit reached, 50/75/100% of budget, routine started) and total minutes go to the server. No per-app minutes or browsing leave the device. | M | R3 | API (contract) | FR-42 accepts the iOS event shape. The server has no per-app iOS rows. | §2 |
 | FR-71 | Screen Time authorization revoked or app removed → alert (FR-38). | M | R3 | — | Lab test. | §3.7 |
-| FR-72 | Native iOS parent view (parent mode in the iOS app) shows per-app time through DeviceActivityReport. | S | R3 | — | Report renders on the parent's iPhone in Family Sharing. | §5 clients |
+| FR-72 | Native iOS parent view (parent mode in the iOS app) through DeviceActivityReport: **per-app time for under-13s only; category totals only for teens** (FR-5). **Child parity:** the iOS child app shows its own report with the same rows. | S | R3 | — | Report renders on the parent's iPhone; a teen report shows no app names; the child's report matches. | §5 clients, R1-1, R1-9 |
 | FR-73 | iOS location and places (FR-65, FR-66). | S | R3 | — | As FR-65, FR-66. | §5 |
 
 ### 5.15 Later
@@ -374,6 +428,17 @@ These cannot be traded off by prioritisation. A release that fails any of them d
 | FR-74 | SOS button: share location and notify the parents. | C | Later | — | — | §6 Later |
 | FR-75 | Chromebook (Android build) and Kindle. | C | Later | — | — | §6 Later |
 | FR-76 | On-device AI alert *categories* (never transcripts). | W (this year) | Later | — | — | §6 Later, §3.6 |
+| FR-84 | Shared family computers: bind per OS user on desktop, so siblings on one computer each have their own profile. | C | Later | — | — | R1-14 |
+| FR-85 | Teen autonomy step at 16: a parent-and-teen "graduation" option (e.g. location only, or the teen can pause location for set hours with a notice to the parent). | C | Later | — | — | REC-11 |
+| FR-86 | Two households per child (separated parents), with independent rules and visibility of each other's access. Until then the product states that one child belongs to one family. | C | Later | — | — | REC-10, D-7 |
+
+### 5.16 Delivery enablers and retired IDs
+
+| ID | Item | Rel | E1 | Note |
+|---|---|---|---|---|
+| FR-48 | **Demo data and seed** (an E1 enabler, not product scope; outside the MoSCoW count): "The Moreno family" (Maya 12 `CA-QC`, French; Leo 9 `CA`; Sam 15 `CA`, teen), a consent record, devices on each platform and state (including an admin-account computer and an extension-missing browser), 7 days of usage, sites, YouTube titles, categories, a protected-resource visit (which must be dropped), requests and alerts, so every E1 screen renders before the native clients exist. It goes through the ingestion service, not raw SQL, so FR-5, FR-6 and FR-77 apply. | R1 | ✔ | `pnpm db:seed` → every E1 page has non-empty data; 0 teen detail rows; 0 protected rows. |
+| FR-52 | Retired: merged into FR-1 (desktop visibility). | — | — | R1 visibility work is in FR-1 (E2). |
+| FR-19 (v1 scope) | Online and last seen moved into FR-17; permission states stay in FR-19 and move to R2. | — | — | R2 MoSCoW. |
 
 ---
 
@@ -381,138 +446,355 @@ These cannot be traded off by prioritisation. A release that fails any of them d
 
 | ID | Category | Requirement and measurable target | Rel | E1 |
 |---|---|---|---|---|
-| NFR-1 | Privacy | The content prohibition (FR-6) is enforced by strict schemas, and the database has no column able to hold content. CI test: 0 forbidden-field acceptances across all device endpoints. | all | ✔ |
-| NFR-2 | Privacy | Teen tier: 0 site, title or per-app rows stored for teen profiles (DB assertion in integration tests and a weekly production check query). | all | ✔ |
-| NFR-3 | Privacy / retention | Location 7 d, usage 30 d, alerts and requests 90 d, aged-out or removed child data ≤ 30 d. The nightly job's lag is ≤ 24 h. | all | ✔ |
-| NFR-4 | Compliance / residency | All primary data, backups, logs and object storage are in AWS ca-central-1. No child data goes to a third-party processor except the transactional email provider (parent emails only) and Stripe (parent billing only). | all | ✔ |
-| NFR-5 | Privacy | No ads and no analytics or crash SDKs that send data to third parties, in the child apps or on parent pages showing child data. CI dependency allow-list; network egress test of the child apps. | all | ✔ (parent web) |
+| NFR-1 | Privacy | The content prohibition (FR-6) is enforced by strict schemas, and the database has no column able to hold content or a URL. CI test: 0 forbidden-field acceptances across all device endpoints. | all | ✔ |
+| NFR-2 | Privacy | Teen tier: 0 app, site or title rows stored for profiles that are teens (DB assertion in integration tests and a weekly production check query, tolerating the teen-switch job's ≤ 24 h lag, FR-16). 0 protected-resource rows for any profile (FR-77). | all | ✔ |
+| NFR-3 | Privacy / retention | Location 7 d; usage 30 d; alerts, requests and request notes 90 d; "who looked" rows 90 d; audit log 1 year; aged-out or removed child data ≤ 30 d; consent records for as long as the account exists plus 3 years (counsel to confirm, LQ-1); **backups expire within 35 days**, so deletion is complete within 35 days of its due date. The nightly job's lag is ≤ 24 h. | all | ✔ |
+| NFR-4 | Compliance / residency / processors | All primary data, backups, logs and object storage are in AWS ca-central-1; the API is served from ca-central-1 and its responses are not cached at the CDN edge (CloudFront serves static assets only). **Every third party that receives data is named in §7.2** with what it receives, whether that includes child data, its region and the decision. In short: the **DNS resolver** (CIRA Canadian Shield, in Canada) receives the domains a child's device looks up and the device's IP; **email** (Amazon SES, ca-central-1) carries **no child data**; **push** (web push, FCM, APNs) carries **no child data**, only a nudge; **Stripe** (US) receives parent billing data only. No other processor receives child data. Each has a DPA; a Law 25 s.17 assessment covers each transfer outside Québec. | all | ✔ |
+| NFR-5 | Privacy | No ads and no analytics or crash SDKs that send data to third parties, in the child apps or on parent pages showing child data. Error tracking and metrics are self-hosted in ca-central-1. CI dependency allow-list; network egress test of the child apps (only Openkin's API, the family resolver and the platform push service). | all | ✔ (parent web) |
 | NFR-6 | Security | Tenant isolation by Postgres RLS on every family table. A cross-family read or write returns 404 (an integration test per endpoint). | all | ✔ |
 | NFR-7 | Security | Rules are signed (existing signing key). Devices reject unsigned, tampered or older-revision documents. Device credentials can be revoked within 60 s. | all | ✔ |
-| NFR-8 | Security | Parent MFA available (TOTP); rate limits on auth (10/min per IP) and on device requests (FR-34); OWASP ASVS L2 controls for auth and session; secrets only in AWS Secrets Manager. | all | ✔ |
-| NFR-9 | Security / audit | Rule changes, request answers, child create, edit and remove, and activity views (FR-47) are written to the audit log with the actor and time. | R1 | ✔ |
-| NFR-10 | Performance | Parent web p75 LCP ≤ 2.5 s and INP ≤ 200 ms on a mid-range Android over 4G. API p95 ≤ 300 ms for Today, child day, activity and rules, with 10k families seeded. | R1 | ✔ |
+| NFR-8 | Security | Parent MFA available (TOTP, with recovery codes); rate limits on auth (10/min per IP) and on device requests (FR-34); OWASP ASVS L2 controls for auth and session; secrets only in AWS Secrets Manager. A written information-security programme (COPPA 2025) with a named owner. | all | ✔ (controls) |
+| NFR-9 | Security / audit | Rule changes, request answers, child create, edit and remove, consent records, device attestations, and activity and location views (FR-47) are written to the audit log with the actor and time. | R1 | ✔ |
+| NFR-10 | Performance | Parent web p75 LCP ≤ 2.5 s and INP ≤ 200 ms on a mid-range Android (Moto G-class) over throttled 4G. API p95 ≤ 300 ms for Today, child's day, activity and rules, with 10k families seeded. | R1 | ✔ |
 | NFR-11 | Performance | Rule change or request answer to an online device: p95 ≤ 60 s. Request created to parent notification: p95 ≤ 10 s. | all | ✔ (server side) |
-| NFR-12 | Reliability | Tamper alert after a silence threshold: p95 ≤ 5 min after the 30-min threshold (≤ 35 min total). Detected revocation or removal: ≤ 5 min. | all | ✔ |
+| NFR-12 | Reliability | Tamper alert after a silence threshold: p95 ≤ 5 min after the 30-min threshold (≤ 35 min total). Reported revocation or removal: ≤ 5 min. False alerts ≤ 1 per device per week (lab, 7-day run per platform). | all | — (E2) |
 | NFR-13 | Availability | API monthly availability ≥ 99.5%. Child enforcement never depends on server availability (NFR-14). RPO ≤ 24 h, RTO ≤ 4 h. | all | — |
 | NFR-14 | Offline | Child devices enforce the last rules offline for ≥ 7 days and buffer usage and requests for ≥ 7 days. The parent PWA shows the last loaded data, marked stale, and blocks writes offline. | all | ✔ (PWA) |
 | NFR-15 | Accessibility | WCAG 2.2 AA: text contrast ≥ 4.5:1 (large text ≥ 3:1) using the brand tokens; full keyboard operation; visible focus; targets ≥ 24 px; screen-reader labels on meters, timelines and charts (with a text equivalent). axe: 0 serious or critical violations on every E1 page in CI. | all | ✔ |
-| NFR-16 | i18n | EN and FR (Canadian French) catalogues at 100% key parity (CI check), covering UI, emails, server-generated summaries and notifications. Dates, times and durations formatted per locale. No string concatenation for sentences. | all | ✔ |
-| NFR-17 | Compliance (COPPA) | Verifiable parental consent before any child data is collected (FR-10); a direct notice to parents; written information-security program and retention policy (2025 amendments, compliance required from 2026-04-22); no third-party disclosure; parent review and deletion of a child's data. | R1 | ✔ (consent and deletion) |
-| NFR-18 | Compliance (Québec Law 25 / PIPEDA) | Consent for under-14 given by the parent (region `CA-QC` → teen age 14); a privacy officer named in the policy; a privacy impact assessment before launch; privacy by default (the most private settings); access, portability and deletion requests answered ≤ 30 days; FR privacy policy and UI. | R1 | ✔ (age split, FR) |
-| NFR-19 | Compliance (stores and law) | Google Play: stalkerware and monitoring-tool policy, plus the accessibility, VPN and background-location declarations. Apple: Family Controls entitlement, and no MDM or VPN. Criminal Code s.184: no interception of communications. UK Children's Code Std 11 met by FR-1 and FR-2. | R2, R3 | — |
-| NFR-20 | Performance (child devices) | Android: Openkin uses ≤ 4% battery per day (typical use, lab). Desktop agent: ≤ 1% average CPU, ≤ 150 MB RAM. | R1, R2 | — |
-| NFR-21 | Usability / PWA | Parent web responsive 360–1440 px with no horizontal scroll; installable PWA (manifest, service worker, icons); usable one-handed on a phone (primary actions in the thumb zone). | R1 | ✔ |
-| NFR-22 | Design and voice | Parent screens use cream `#FFF7EC`, orange actions `#B4460C` and Figtree; child screens use ink `#0B0C0F` and amber `#F5A524`. Copy follows the brand voice (honest, calm, two-sided; B§5). Every E1 screen is reviewed against its canvas board. | all | ✔ |
-| NFR-23 | Observability | Structured logs and metrics for propagation latency, tamper-alert latency, ingestion errors and retention-job runs. Logs never contain site names, video titles, notes or child names (log-scrubbing test). | R1 | ✔ |
+| NFR-16 | i18n | EN and FR (Canadian French) catalogues at 100% key parity (CI check), covering UI, emails, server-generated summaries and notifications. Each text is rendered in its reader's language (parent or child, FR-13). Dates, times and durations formatted per locale. No string concatenation for sentences. FR copy for the key screens passes a 5-person Québec comprehension test before the beta (D-9). | all | ✔ (parity) |
+| NFR-17 | Compliance (COPPA, 2025 amendments) | **VPC before any child data is collected (FR-79), gating the first real family, not only launch.** A direct notice to parents before consent (what is collected per age tier, why, retention, processors, parent rights). A **written information-security programme** and a **written retention policy published in the privacy notice** (compliance required from 2026-04-22). No third-party disclosure of children's data (so no separate disclosure consent is needed; LQ-3 confirms that the §7.2 processors are service providers). Parent review and deletion of a child's data (FR-51). | R1 | ✔ (gate) |
+| NFR-18 | Compliance (Québec Law 25 / PIPEDA) — **requirements now, before the first real family** | (a) **Privacy officer:** the owner is the person in charge of the protection of personal information by default (Law 25 s.3.1) until delegated in writing; title and contact published in the privacy policy and in-app. (b) **PIA** completed before the first real family, and before each new collection (location in R2). (c) Parental consent for under-14s (`CA-QC` teen age 14, recorded through FR-79). (d) **s.8.1 notice to the child** about anything that can identify, locate or profile them and how it is turned on or off (FR-2). (e) **s.9.1 privacy by default**: location off; web push off; YouTube titles off unless the region flag is on; email on only for requests and tamper alerts; "who looked" always on. (f) **s.17 transfer assessments** for Stripe and any other processor outside Québec (§7.2). (g) Teen acknowledgement at 14 in `CA-QC` (FR-16). (h) Access, portability and deletion requests answered ≤ 30 days (FR-51). (i) FR privacy policy and UI. (j) A **confidentiality-incident register** (NFR-26). | R1 | ✔ (age split, FR, defaults) |
+| NFR-19 | Compliance (stores and law) | Google Play: stalkerware and monitoring-tool policy; accessibility, VPN and background-location declarations; the **Families policy** if it applies to the child app (to confirm with Google); Play developer verification. Apple: Family Controls entitlement, and no MDM or VPN. Criminal Code s.184: no interception of communications. UK Children's Code Std 11 met by FR-1 and FR-2. | R2, R3 | — |
+| NFR-20 | Performance (child devices) | Android: Openkin uses ≤ 4% battery per day on the test profile (8 h screen-on: 2 h video, 3 h browsing, 3 h games; Pixel 8 and a Galaxy A-series; location sharing on). Desktop agent: ≤ 1% average CPU and ≤ 150 MB RAM over an 8 h mixed-use run. | R1, R2 | — |
+| NFR-21 | Usability / PWA / navigation | Parent web responsive 360–1440 px with no horizontal scroll; installable PWA (manifest, service worker, icons). On phone viewports, primary actions sit in the bottom 40% of a 360×780 viewport with targets ≥ 44 px. **Navigation (R1-27):** a bottom tab bar on phones (a side bar ≥ 1024 px) with Today · Rules · Places · Family as on the boards; Requests and alerts open from the Today banner and a bell in the header; Activity opens from a child's day; Places shows the "Coming soon" state before R2 and the upgrade state on plans without location. | R1 | ✔ |
+| NFR-22 | Design and voice | Parent screens use cream `#FFF7EC`, orange actions `#B4460C` and Figtree; child screens use ink `#0B0C0F` and amber `#F5A524`. Copy follows the brand voice (honest, calm, two-sided; B§5). **Design match:** every E1 screen passes a per-board checklist (section order, copy, tokens, states) against its file in `docs/design/screens/`, with a Playwright screenshot attached to the review. Where v1.1 changes a board's copy (TeenActivity "apps" field and blocked-attempt line; TimeUp "messages"), the PRD wins and the board is annotated. | all | ✔ |
+| NFR-23 | Observability | Structured logs and metrics for propagation latency, tamper-alert latency, false-alert rate, ingestion errors, consent-gate refusals and retention-job runs. Logs never contain site names, video titles, notes or child names (log-scrubbing test). | R1 | ✔ |
 | NFR-24 | Quality bar | typecheck, lint, unit, integration (real Postgres), build and Playwright E2E (desktop and mobile viewports) all green in CI before merge. | all | ✔ |
-| NFR-25 | Maintainability | All wire shapes are zod contracts in `packages/contracts`, shared by the API, the web and (by codegen or a mirrored schema) the clients. Migrations are plain SQL with RLS (030+). | all | ✔ |
+| NFR-25 | Maintainability | All wire shapes are zod contracts in `packages/contracts`, shared by the API, the web and (by codegen or a mirrored schema) the clients; contracts are versioned. Migrations are plain SQL with RLS (030+). Legal outcomes are configuration (VPC methods, per-region title flag, teen-acknowledgement blocking), not code branches (§7.3). | all | ✔ |
+| NFR-26 | Compliance / security incidents | A confidentiality-incident register (Law 25), a written response runbook, and notification of a serious incident to the regulator(s) and affected parents per counsel's timeline (default: as soon as possible, target ≤ 72 h after discovery), plus the PIPEDA breach record. | R1 | — (E3) |
 
-## 7. Constraints and dependencies
+## 7. Constraints, dependencies, processors, legal questions and stakeholders
 
-| Type | Item | Impact |
-|---|---|---|
-| Stack | Fastify + Postgres (RLS), Next.js 16, zod contracts, Rust/Tauri agent and browser extension, AWS ca-central-1 (Terraform). Kotlin (Android) and Swift (iOS) are new to the codebase. | Reuse is mandatory (brief). Native engineers needed (Q-9). |
-| Existing code | Phase 1 built: children CRUD, family and child rules with the resolver, today, transparency, signed device rules, computer connect. Missing for E1: requests, alerts, usage ingestion and activity, age jobs, guardian attestation, entitlements for location, design-conformant UI. | E1 = rework of existing pages to the designs, plus new modules. |
-| Platform — Apple | Family Controls distribution entitlement (per app and per extension, no timeline); Family Sharing child accounts; no browsing or per-app data off-device. | R3 is gated. The parent web must explain iPhone limits (FR-46). |
-| Platform — Google | Play declarations (accessibility, VPN, background location), `child_monitoring`, persistent notification, no SMS or call logs, developer verification. | R2 review loops (plan §8 risk 2). |
-| Third parties | Stripe (billing), a transactional email provider, a family DNS resolver (e.g. Cloudflare 1.1.1.3) or a hosted DNS-filtering service, FCM, APNs. | DNS resolver choice affects category quality (Q-3). |
-| Legal | COPPA (2025 rule), Québec Law 25, PIPEDA/OPC, Criminal Code s.184, Play and Apple policies, UK Children's Code (later market), a DPIA. Trademark clearance for "Openkin". | Counsel sign-off is needed before public launch (Q-11, Q-10). |
-| Design | "Openkin app designs" canvas, 18 boards. It is currently outside the repo (session scratchpad `openkin-design/project/*.dc.html`). | Copy it into `docs/design/` for traceability (Q-5). |
+### 7.1 Constraints and dependencies
+
+| Type | Item | Impact | Owner · due |
+|---|---|---|---|
+| Stack | Fastify + Postgres (RLS), Next.js 16, zod contracts, Rust/Tauri agent and browser extension, AWS ca-central-1 (Terraform). Kotlin (Android) and Swift (iOS) are new to the codebase. | Reuse is mandatory (brief). Native engineers needed (Q-9, §7.4). | Eng lead |
+| Existing code | Phase 1 built: children CRUD, family and child rules with the resolver, today, transparency, signed device rules, computer connect. Missing for E1: requests, alerts, usage ingestion and activity, the consent gate, device attestation, protected resources, teen variants of Today and a child's day, design-conformant UI. | E1 = rework of existing pages to the designs, plus new modules. | Eng lead |
+| Code signing (R1) | Windows Authenticode/EV certificate; Apple Developer ID and notarization, which need the Apple organization account and a D-U-N-S number (plan phase-2 gate "G10"). | Blocks R1 beta install. Also serves RK-1. | Owner · start by 2026-11-09 |
+| Browser-extension stores (R1) | Chrome Web Store and Edge Add-ons reviews (Firefox AMO for FR-55b), each with a policy on extensions that observe browsing. | Blocks R1 web rules. Submit at the start of E2. | E2 lead · E2 start |
+| Safari (R1, Could) | Safari Web Extensions ship inside an Xcode-built macOS app (Swift tooling). | FR-55c is Could; FR-81 covers Safari until then. | Eng lead |
+| Billing and tax | Stripe Checkout, Portal and Stripe Tax; GST/HST and **QST** registrations; US state registrations as thresholds are reached. | Blocks the paid beta (FR-50) and so the primary VPC method. | Owner · before E3 billing stories |
+| Platform — Apple | Family Controls distribution entitlement (per app and per extension, no timeline); Family Sharing child accounts; no browsing or per-app data off-device. Development builds don't need distribution approval. | R3 is gated; an iOS prototype on the development entitlement can start earlier (Q-14). | Owner · file by 2026-11-09 |
+| Platform — Google | Play declarations (accessibility, VPN, background location), `child_monitoring`, persistent notification, no SMS or call logs, developer verification, and the Families policy question. | R2 review loops (plan §8 risk 2). | Android lead (to staff, §7.4) |
+| Legal | COPPA (2025 rule), Québec Law 25, PIPEDA/OPC, Criminal Code s.184, Play and Apple policies, UK Children's Code (later market), a DPIA. Trademark clearance for "Openkin". | See §7.3: architecture supports both outcomes of each open question; answers gate the beta and GA, not Phase 2. | Owner + counsel |
+| Design | The "Openkin app designs" canvas: 18 boards in `docs/design/screens/*.dc.html` plus `canvas.json` (now in the repo; Q-5 and RK-7 closed). | Stories and UAT cite boards by file name. | Designer |
+
+### 7.2 Third parties that receive data (R1-3, NFR-4)
+
+| Processor | Purpose | What it receives | Child data? | Region | Decision |
+|---|---|---|---|---|---|
+| AWS | Hosting, database, storage, logs, backups | Everything Openkin stores | Yes | ca-central-1 | Primary host. CloudFront serves static assets only; API responses are not edge-cached. |
+| **CIRA Canadian Shield, Family tier** (DNS-over-HTTPS) | Family DNS categories (adult, malware, phishing) for child devices | Each domain a child's device looks up, and the device's public IP. No account, child or family identifiers. | **Yes** (domains looked up, IP) | Canada | **Chosen for R1** (Canadian, not-for-profit operator; verify current terms and logging in the PIA, LQ-6). Protected resources (FR-77) bypass it through the non-filtering tier. **Fallback** if the PIA or counsel rejects it: a resolver self-hosted in ca-central-1 with a licensed or open family blocklist. |
+| **Amazon SES** | Transactional email | Parent email address and a notification with **no child data** (FR-39) | No | ca-central-1 | Chosen. |
+| **Stripe** (Checkout, Portal, Tax) | Billing and the primary VPC method | Parent name, email, card, billing address, plan | No | US (and Stripe's sub-processors) | Chosen. s.17 transfer assessment (NFR-18); billing tables hold no child data. |
+| Browser push services (Google, Mozilla, Apple) | Web push (FR-40, Could) | An encrypted nudge with **no child data**, and the push endpoint | No | US | Only if FR-40 ships. |
+| FCM (R2), APNs (R3) | Wake child and parent apps | Device token and a data-only nudge with **no child data** | No content; the token is a device identifier | US | R2/R3; disclosed in the notice. |
+| Map tiles (R2) | The Places map | The map viewport (close to a child's position) and IP | **Yes** if third-party | — | **R2 decision:** self-host tiles in ca-central-1 or use a Canadian no-logging provider; never send child positions to a third-party geocoder. |
+| Extension stores, code-signing authorities | Distribution | No user data | No | — | — |
+| Analytics, crash reporting | — | — | — | — | None third-party (NFR-5). |
+
+### 7.3 Legal questions: architecture supports both outcomes; answers gate the beta and GA (R2-3)
+
+A counsel answer cannot be due before Phase 2, so Phase 2 must design for **both** outcomes of each question, and the answers become **launch gates**. Counsel is engaged by **2026-11-16** (owner accountable).
+
+| ID | Question for counsel | Outcome A / Outcome B | What the architecture must support | Gate |
+|---|---|---|---|---|
+| LQ-1 | Which VPC methods may Openkin use? Is the founding-family payment a "monetary transaction" VPC? For a later free plan, may a small charge be refunded? Is "text plus" available given no third-party disclosure? How long must consent records be kept? | A: card transaction suffices, text plus allowed / B: only card or signed form | Pluggable VPC methods with a consent record per method (FR-79); configuration chooses the methods per region and plan. | **Beta gate** for US families; Canadian beta families use the card or the signed form meanwhile. |
+| LQ-2 | Are under-13 YouTube titles and per-site names, captured on the device, a "private communication" or its "substance" under s.184? Do they need extra notice under Law 25? Does the answer differ for teens, desktop DOM reading and Android accessibility? | A: allowed with notice / B: not allowed (or not in some regions or on some platforms) | A per-region, per-platform server flag that turns title (and, if needed, site-name) collection off at ingestion and hides the tab (FR-43b); notice text in the catalogue. | **Beta gate** for turning the title flag on; GA gate for site names. FR-63 waits for it. |
+| LQ-3 | Are the §7.2 processors "service providers" under COPPA 2025, so that no separate third-party-disclosure consent is needed? | A: yes / B: a separate consent is needed for some | Processors list as data; a separate, optional consent record type is available. | Beta gate. |
+| LQ-4 | For 14–17-year-olds in Québec, does the parent's consent suffice for continued collection, or is the teen's own consent needed? | A: parent suffices, teen acknowledges / B: teen consent required | The teen acknowledgement (FR-16 (c)) can be made blocking per region by configuration. | GA gate (beta: acknowledgement recorded, non-blocking). |
+| LQ-5 | Is the Stripe transfer outside Québec acceptable under s.17 with Stripe's terms? | A: yes / B: extra contract terms needed | Billing isolated from child data (no child data in Stripe metadata). | Beta gate. |
+| LQ-6 | Is a device IP plus looked-up domains sent to CIRA Canadian Shield acceptable as a processor flow, or must the resolver be self-hosted? | A: CIRA acceptable / B: self-host | The resolver endpoint is configuration; the self-hosted fallback (§7.2) is sized in Phase 2. | Beta gate. |
+| LQ-7 | What device attestation and record-keeping would satisfy a regulator after a misuse incident (cf. *Retina-X*)? | A: FR-78 suffices / B: more is needed | Attestation records are versioned and auditable (FR-78, NFR-9). | Beta gate. |
+| LQ-8 | Is the protected-resources list (FR-77) acceptable as designed (never shown, even to a parent who asks)? Any duty to disclose? | A: yes / B: show an aggregate count | The list and the drop rule are server-side; an aggregate counter can be added without storing detail. | GA gate. |
+| LQ-9 | Trademark clearance for "Openkin" and the production domain (Q-10). | — | Name in configuration and catalogue. | GA gate. |
+
+**Beta gate (before the first real family):** LQ-1 (for US families), LQ-2 (title flag), LQ-3, LQ-5, LQ-6, LQ-7 answered; privacy officer published (NFR-18a); PIA done (NFR-18b); FR-9 live; incident register in place (NFR-26); the direct notice and retention policy published (NFR-17). **Paid GA gate (R2):** all LQs answered, and the beta exit criteria in §9.3.
+
+### 7.4 Stakeholders (R2-12)
+
+| Role | Person | Decides or owns | By |
+|---|---|---|---|
+| Product owner (accountable) | Owner | Scope, pricing, Q-14–Q-17, beta admission, launch gates | — |
+| Privacy officer (Law 25) | Owner by default, until delegated in writing | PIA, privacy policy, incident register, data-rights requests | Published before the beta |
+| Counsel | To engage | LQ-1–LQ-9, terms, privacy notice, trademark | Engaged by 2026-11-16 |
+| Engineering lead | Eng lead | Architecture, E1, contracts, CI quality bar | Phase 2 |
+| E2 (computer app) lead | Eng lead until named | Tauri agent, extension, code signing, store submissions | Named before E2 starts |
+| Android lead | To hire or contract | R2 | Hire-or-contract decision by 2026-12-14 (≥ 6 weeks before R2), or by 2026-11-23 if Q-14 pulls Android forward |
+| iOS lead | To hire or contract | R3 and the iOS prototype | Decision when the entitlement is approved, or with Q-14 |
+| Designer | Canvas owner | Boards in `docs/design/screens/`, annotations where the PRD changes copy | — |
+| Support | Owner until hired | Misuse triage ≤ 1 business day (FR-9), consent-form review ≤ 1 business day (FR-79), data-rights requests ≤ 30 days | Before the beta |
+| Trust-and-safety advisor | A Canadian shelter or tech-safety group (D-10) | Protected-resources list review (FR-77), misuse model | Consulted before the beta; quarterly list review |
 
 ## 8. Success metrics
 
-Measured server-side from our own events and store data. There are no analytics SDKs (NFR-5).
+Measured server-side from our own events and Stripe. There are no analytics SDKs (NFR-5). Windows run from the beta's start unless stated. The owner is the product owner unless stated.
 
-| Metric | Baseline | Target | How measured |
-|---|---|---|---|
-| Time from signup to first device connected (median) | Qustodio: "many hours" anecdotal (R§4 #3); no internal baseline | ≤ 10 min median; ≥ 70% of signups connect a device within 24 h | Server timestamps: signup → first `device_link` approved |
-| Rule propagation, save to device applied (p95) | none | ≤ 60 s | Device ack of revision versus the save timestamp |
-| Tamper alert latency (p95) | Qustodio: "not quick enough to update me" (R§4 #1) | ≤ 35 min (silence), ≤ 5 min (revocation or removal) | Alert `created_at` versus the last heartbeat or revocation event |
-| Requests answered within 10 min | none | ≥ 60% | `time_requests.answered_at − created_at` |
-| Child app store rating | Qustodio Kids App 1.4★ (Play), 2.2★ (iOS) | ≥ 4.0★ on each store 6 months after its launch | Store consoles |
-| "Bypass" or "uninstall" share of 1–2★ reviews and support tickets | Qustodio's #1 complaint (R§4) | ≤ 10% | Monthly tagged review and ticket sample |
-| Privacy violations (content stored, teen detail stored, cross-tenant read) | — | 0 | CI tests (NFR-1, NFR-2, NFR-6) plus the weekly production check query |
-| Weekly active parents (opened the app or answered a request) / paying families | — | ≥ 60% | Server sessions |
-| Free → paid conversion within 30 days | — | ≥ 8% (to confirm, A-9) | Stripe plus signups |
-| E1 quality gate | — | 100% of E1 FRs passing E2E; axe 0 serious or critical; EN/FR parity 100% | CI |
+| Metric | Goal | Baseline | Target | Window | How measured |
+|---|---|---|---|---|---|
+| Signup → first computer "app connected" (median) | G-1 | Measured in a timed setup test with 5 parents before E1 ends (R2-18) | ≤ 10 min, adjusted after the baseline | Beta | Server timestamps: signup → first approved `device_link` |
+| Signup → "filtering active" (extension on, standard account) (median) | G-1 | Same test | Set after the baseline | Beta | First heartbeat with the extension on and a standard account |
+| Families that connect a device within 24 h of verifying | G-1 | — | ≥ 70% | Beta | Consent record → first device |
+| Rule propagation, save to device applied (p95) | G-2 | — | ≤ 60 s | Continuous | Device ack of revision versus save time |
+| Unexplained device loss (devices silent or removed without a parent action, per 100 active devices per week) | G-2, G-4 | — | ≤ 5 | Beta | Tamper alerts not closed by "back online" within 24 h |
+| Extension-missing hours per device per week | G-2 | — | ≤ 2 h | Beta | Heartbeat extension state |
+| Tamper alert latency (p95) | G-3 | Qustodio: "not quick enough to update me" (R§4 #1) | ≤ 35 min (silence), ≤ 5 min (reported) | Continuous | Alert `created_at` versus the last heartbeat or report |
+| False tamper alerts per device per week | G-3 | — | ≤ 1 | Lab and beta | Alerts closed by "back online" within 10 min with a known cause |
+| Child pulse "rules feel fair" (yes or mostly) | G-4 (R1) | — | ≥ 70% | Beta | FR-83 aggregates |
+| Child app store rating | G-4 (from R2) | Qustodio Kids App 1.4★ (Play), 2.2★ (iOS) | ≥ 4.0★ per store | 6 months after each store launch | Store consoles |
+| Privacy violations (content stored, teen detail stored, protected rows stored, cross-tenant read) | G-5 | — | 0 | Continuous | CI tests (NFR-1, NFR-2, NFR-6) plus the weekly production check |
+| Founding families paying and connected | G-6 | — | ≥ 25 | 10 weeks after beta start | Stripe plus device links |
+| 30-day parent retention (a parent opened the app or answered a request in days 24–30) | G-6 | — | ≥ 70% | Beta | Server sessions |
+| Refunds and cancellations within 30 days | G-6 | — | ≤ 10% | Beta | Stripe |
+| Free → paid conversion within 30 days | G-6 (GA) | — | 3–5% (to confirm after the pricing test; REC-9) | 90 days after GA | Stripe plus signups |
+| E1 quality gate | — | — | 100% of E1 FRs passing E2E; axe 0 serious or critical; EN/FR parity 100% | E1 | CI |
+
+Removed from v1: "requests answered within 10 min" (not tied to a goal; kept as an operational metric) and the mixed-denominator weekly-active metric (replaced by 30-day retention) (R2-6).
 
 ## 9. Release scope
 
-### R1 — MVP "family computers" (plan phases 1 and 2)
+### 9.1 R1 — "Founding families" paid beta, family computers (plan phases 1 and 2)
 
-**Must:**
-- FR-1–FR-10, FR-12–FR-14, FR-16–FR-19, FR-21–FR-24, FR-26–FR-34, FR-36–FR-39, FR-42–FR-46, FR-48–FR-50, FR-52–FR-57.
-- NFR-1–NFR-18 and NFR-20–NFR-25 (except the Android part of NFR-20).
+**Value hypothesis (§1.1):** a parent can set a budget, routines and web rules on a child's computer, which the child can see and which hold.
 
-**Should:** FR-11, FR-15, FR-20, FR-25, FR-35, FR-40, FR-41, FR-47, FR-51.
+| Priority | FRs | Count |
+|---|---|---|
+| **SG** (safeguards, non-negotiable) | FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-77, FR-78 | 11 |
+| **Must** | FR-10, FR-13, FR-14, FR-16, FR-17, FR-18, FR-21, FR-22, FR-23, FR-25, FR-26, FR-29, FR-30, FR-31, FR-32, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-42, FR-43, FR-44, FR-45, FR-47, FR-50, FR-51, FR-53, FR-54, FR-55, FR-56, FR-57, FR-79, FR-81, FR-82 | 36 |
+| **Should** | FR-11, FR-12, FR-15, FR-16b, FR-17b, FR-20, FR-23b, FR-24, FR-26b, FR-27, FR-28, FR-31b, FR-32b, FR-33, FR-35b, FR-37b, FR-41, FR-43b, FR-46, FR-49, FR-51b, FR-54b, FR-55b, FR-80, FR-83 | 25 |
+| **Could** | FR-40, FR-55c | 2 |
+| **Total** | | **74** |
 
-**MVP FR IDs** (R1 Musts):
-- FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-10, FR-12, FR-13, FR-14, FR-16, FR-17, FR-18, FR-19;
-- FR-21, FR-22, FR-23, FR-24, FR-26, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-33, FR-34;
-- FR-36, FR-37, FR-38, FR-39, FR-42, FR-43, FR-44, FR-45, FR-46, FR-48, FR-49, FR-50;
-- FR-52, FR-53, FR-54, FR-55, FR-56, FR-57.
+**Must share (R2-1):** **36 of 63 = 57%** excluding the safeguards, which is the method Review 2 asked for; **47 of 74 = 64%** if the 11 safeguards are counted as Musts. (v1: 48 of 57 = 84%.) Phase 3 re-checks the share against story points, safeguards excluded, and cuts further if Musts exceed 60% of the estimate.
 
-### Epic 1 — Parent web app, plus the API it needs (this run's Phases 4–6)
+**NFRs in R1:** NFR-1–NFR-18 and NFR-20–NFR-26 (the desktop part of NFR-20).
 
-**Fully in E1 (✔):**
-- FR-2, FR-3, FR-4, FR-5, FR-6, FR-8, FR-10, FR-11, FR-12, FR-13, FR-14, FR-15, FR-16, FR-17, FR-19, FR-20;
-- FR-21–FR-33, FR-36–FR-49.
+### 9.2 Epics
 
-**API or contract only in E1:**
-- FR-1 (schema has no stealth field), FR-7 (alerting side), FR-18 (link binding);
-- FR-34 and FR-35 (device request endpoints plus seed);
-- FR-63 and FR-70 (ingestion shapes, seeded).
+#### Epic 1 — Parent web app, plus the API it needs (this run's Phases 4–6)
+
+Scoped to the brief's seven screens and the reads and writes behind them (R2-2). **25 FRs:**
+
+| Area | FRs |
+|---|---|
+| Safeguards built into E1 | FR-4 (downgrade rule), FR-5 (every surface tier-aware), FR-6 (strict schemas), FR-77 (protected resources), FR-78 (device attestation) |
+| Consent | FR-79 (the gate and the "Confirm you're the parent" state; the methods are E3) |
+| Add a child | FR-13 |
+| Connect devices | FR-17 |
+| Rules (family and per child) | FR-21, FR-22, FR-23, FR-25, FR-26, FR-30 |
+| Today | FR-31 |
+| A child's day | FR-32 |
+| Requests and alerts | FR-34 (API), FR-35 (API), FR-36, FR-37 |
+| Activity (under-13 detail and teen categories) | FR-42, FR-43, FR-44, FR-45, FR-47 |
+
+- **Enabler:** FR-48 (seed through the ingestion service).
+- **Already built, regression only:** FR-2, FR-3, FR-14, FR-18, FR-29. E1 adds the thin end-to-end check that a rule saved in E1 reaches the existing Rust agent through signed delivery (FR-21).
+- **Stretch (Should, only after the 25 are green):** FR-23b, FR-24, FR-26b, FR-27, FR-28 (fields the contract already holds), FR-31b, FR-32b, FR-33, FR-37b, FR-43b, FR-46.
+- **NFRs in E1:** NFR-1, NFR-2, NFR-3 (retention jobs for the new tables), NFR-4, NFR-5, NFR-6, NFR-9, NFR-10, NFR-14 (PWA), NFR-15, NFR-16, NFR-21, NFR-22, NFR-23, NFR-24, NFR-25.
+- **Moved out of E1 since v1:** FR-10, FR-11, FR-12, FR-15, FR-16, FR-20, FR-38, FR-39, FR-40, FR-41, FR-49 (to E2, E3 or later).
 
 **E1 screens → FRs:**
 
-| Screen | FRs |
+| Screen (board) | FRs |
 |---|---|
-| Today | FR-31 |
-| A child's day | FR-32, FR-33 |
-| Rules (family and per-child) | FR-21–FR-30 |
-| Requests and alerts | FR-36, FR-37 |
-| Activity | FR-43–FR-46 |
-| Add a child | FR-13, FR-15 |
-| Connect devices | FR-17, FR-19 |
+| Today (`ParentToday`) | FR-31, FR-5 |
+| A child's day (`ChildDay`) | FR-32, FR-5, FR-47 |
+| Rules (`Rules`) | FR-21, FR-22, FR-23, FR-25, FR-26, FR-30, FR-77 |
+| Requests and alerts (`Requests`) | FR-36, FR-37 (fed by FR-34, FR-35) |
+| Activity (`Activity`, `TeenActivity`) | FR-42, FR-43, FR-44, FR-45, FR-47 |
+| Add a child (`AddChild`) | FR-13, FR-4 |
+| Connect devices (`ConnectDevices`) | FR-17, FR-78, FR-79 |
 
-Out of E1 although R1: FR-9, FR-50, FR-51 (operator console, billing pages, export UI) and FR-52–FR-57 (epic 2, the computer app).
+#### Epic 2 — Child computer app (Windows/macOS)
 
-### R2 — Android and location
+FR-1 and FR-7 (desktop parts), FR-38, FR-53, FR-54, FR-54b, FR-55, FR-55b, FR-55c, FR-56, FR-57, FR-81, FR-82, FR-83. **Exit criterion:** the bypass bounty (D-5) passes on a standard-account and an admin-account laptop, and the FR-30 enforcement lines match what held.
 
-- **Must:** FR-58–FR-62, FR-64, FR-65–FR-67; FR-18 and FR-34 on Android; NFR-19 and NFR-20.
-- **Should:** FR-63.
+#### Epic 3 — Accounts, consent, billing and trust operations
 
-### R3 — iOS
+FR-9 (and the operator queue), FR-10, FR-11, FR-12, FR-15, FR-16, FR-16b, FR-17b, FR-20, FR-39, FR-41, FR-49, FR-50, FR-51, FR-51b, FR-79 (methods: Stripe and the signed form), FR-80; NFR-17 and NFR-18 documents, NFR-26. D-1 and D-2 run before the billing stories (REC-1).
+
+**R1 beta = E1 + E2 + E3 + the beta gate (§7.3).**
+
+### 9.3 The beta: admission, discovery and exit criteria (R2-13, REC-1, REC-12)
+
+- **Admission:** 25–30 founding families, Canada first, about half in Québec (French flows and the age-14 rule). US families only after LQ-1 clears. A first cohort of friendly families may be comped; they verify through the signed consent form (FR-79 fallback).
+- **Founding price:** set by D-1; test $49 vs $69 per year vs $5.99 per month (REC-9). No full-price billing until a phone platform ships.
+- **Discovery (counsel §3), before more surface is built:**
+
+| # | Question | When |
+|---|---|---|
+| D-1 | Will parents pay for computers only, against free first-party tools, and at what price? | Before the E3 billing stories |
+| D-2 | Which devices do children use, and who controls them (school-managed, admin vs standard account)? | Before the E3 billing stories |
+| D-3 | Does transparency reduce the motivation to bypass? (boards are enough) | During E1 |
+| D-4 | Will parents of 12-year-olds stay when detail drops at 13/14? | During E1 |
+| D-5 | Can kids beat the desktop agent? (bypass bounty) | E2 exit criterion |
+| D-6 | What do teens want from two-way location and "suggest a change"? | Before R2 location stories |
+| D-7 | Which households don't fit "1–2 parents, one family"? | Before deciding Q-7 and FR-86 |
+| D-8 | Does setup really take ≤ 10 minutes? (timed test, 5–6 parents) | Before E1 ends (G-1 baseline) |
+| D-9 | Is the Québec French natural? | Before the beta |
+| D-10 | How would a shelter or tech-safety group see Openkin misused? | Before the beta |
+
+- **Exit criteria to paid GA (R2):** G-1 met for ≥ 70% of beta families; unexplained device loss ≤ target; 0 Critical privacy defects open; one price test completed; G-6 met; all LQs answered; D-5 passed.
+
+### 9.4 R2 — Android, location and paid GA
+
+- **Must:** FR-19, FR-58–FR-62, FR-64, FR-65–FR-67; FR-18, FR-34 and FR-35 on Android; FR-41, FR-49 and FR-80 (paid GA); NFR-19 and NFR-20.
+- **Should:** FR-40.
+- **Won't until cleared:** FR-63 (LQ-2 and a Play pre-review).
+- **Start:** after the Android staffing milestone (§7.4). **Q-14 (owner decision):** pull Android forward to run in parallel with E2, so the first paid release includes a phone, and start an iOS prototype on the development entitlement now (REC-1). Cost: native hiring or contracting now. Default if undecided: Android follows E2.
+
+### 9.5 R3 — iOS
 
 - **Must:** FR-68–FR-71.
-- **Should:** FR-72, FR-73.
+- **Should:** FR-72 (teen-aware, with child parity), FR-73.
 
-### Later
+### 9.6 Later
 
-- **Could:** FR-74, FR-75.
+- **Could:** FR-74, FR-75, FR-84, FR-85, FR-86.
 - **Won't (this year):** FR-76.
 - **Won't (ever):** the non-goals in §2.
+- **Explore, outside this PRD:** B2B2C channels (telcos, Québec school service centres, paediatric practices) and a "family agreement first" honour-system mode (counsel alternatives 3 and 6).
 
 ## 10. Risks and open issues
 
 | ID | Description | Owner | Due |
 |---|---|---|---|
-| RK-1 | The Apple Family Controls distribution entitlement may be slow or refused, which blocks R3 entirely. Mitigation: file on day 1; R1 and R2 don't depend on it; the "Coming soon" path (FR-17). | Owner (product) | File by 2026-11-09 |
-| RK-2 | Google Play review loops on the accessibility, VPN and location declarations. Mitigation: disclosures written before code; record the videos early. | Android lead (TBD, Q-9) | Before the R2 build starts |
-| RK-3 | Enforcement reliability (OEM killers, clock changes, offline). Mitigation: FR-56, a device lab, battery budgets. | Eng lead | R1 epic 2 |
-| RK-4 | Web filter quality (over- and under-blocking) with DNS-only categories. Mitigation: allow-list plus one-tap "ask to unblock" (FR-35); decide Q-3. | Owner | Before R1 GA |
-| RK-5 | Legal: the COPPA VPC method, Law 25 PIA, whether s.184 counsel considers YouTube titles and site names (not content) safe, and the DPIA. | Owner + counsel | Before R1 GA (Q-11) |
-| RK-6 | Design-to-brief conflict: the teen activity board lists app names per category, but the brief says "time by category only". Resolved in the PRD in favour of the brief (FR-44); owner confirmation needed (Q-13). | Owner | Before E1 Activity story |
-| RK-7 | The design canvas is outside the repo, so it can be lost and is not reviewable (Q-5). | PRD author / Eng lead | Before Phase 4 |
-| RK-8 | Usage data from future clients is simulated in E1. The contracts may need changes when real clients arrive. Mitigation: the seed goes through the ingestion service (FR-48); the contracts are versioned. | Eng lead | Epic 2 start |
-| RK-9 | Residual Track workforce modules in the API (`docs/origin.md`) could expose employee features to families. Mitigation: a family-org guard test so workforce routes → 403 for family orgs. | Eng lead | E1 |
-| RK-10 | No native engineers on the team (Q-9). | Owner | Before R2 |
-| RK-11 | "Openkin" name clearance and the production domain (Q-10). | Owner + counsel | Before R1 GA |
+| RK-1 | The Apple Family Controls distribution entitlement may be slow or refused, which blocks R3. Mitigation: file now; R1 and R2 don't depend on it; "Coming soon" (FR-17); an iOS prototype on the development entitlement (Q-14). | Owner | File by 2026-11-09 |
+| RK-2 | Google Play review loops on the accessibility, VPN and location declarations, and the Families-policy question. Mitigation: accessibility limited to foreground detection and the block screen (FR-59); disclosures written before code; videos recorded early; FR-63 deferred. | Android lead | Before the R2 build starts |
+| RK-3 | Enforcement reliability (OEM killers, clock changes, offline). Mitigation: FR-56, a device lab, battery budgets. | Eng lead | E2 |
+| RK-4 | Web filter quality (over- and under-blocking) with DNS categories. Mitigation: one-tap "ask to unblock" (FR-35, Must); protected resources (FR-77); Q-3. | Owner | Before the beta |
+| RK-5 | Legal answers arrive after Phase 2. Mitigation: §7.3 — architecture supports both outcomes; answers gate the beta and GA. | Owner + counsel | Counsel engaged by 2026-11-16 |
+| RK-6 | *Closed:* the TeenActivity board agrees with the brief; its `apps` field is unbound sample data (R1-5). | — | — |
+| RK-7 | *Closed:* the canvas is in `docs/design/screens/` (R1-24). | — | — |
+| RK-8 | Usage data from future clients is simulated in E1, so contracts may change. Mitigation: the seed goes through ingestion (FR-48); contracts are versioned (NFR-25); the thin E2E check against the existing agent (FR-21). | Eng lead | E2 start |
+| RK-9 | Residual Track workforce modules in the API could expose employee features to families. Mitigation: a family-org guard test so workforce routes → 403 for family orgs. | Eng lead | E1 |
+| RK-10 | No native engineers on the team (Q-9). Mitigation: staffing milestones (§7.4). | Owner | 2026-12-14 (or 2026-11-23 with Q-14) |
+| RK-11 | "Openkin" name clearance and the production domain (Q-10, LQ-9). | Owner + counsel | Paid GA gate |
+| RK-12 | Brand bleed between Openkin and RoundDigital Track (plan risk 5). Mitigation: RK-9's guard test, separate store listings, separate domains and email senders. | Owner + Eng lead | Before the beta |
+| RK-13 | Free first-party tools (Microsoft Family Safety, Apple Screen Time) make a computers-only product hard to sell. Mitigation: paid beta, D-1, Q-14. | Owner | D-1 before E3 billing |
+| RK-14 | Desktop enforcement is bypassable and the summary could over-promise. Mitigation: FR-30 coverage-qualified lines, FR-81, FR-82, D-5. | E2 lead | E2 exit |
+| RK-15 | An adult abuser enrolls a partner's computer as a "child". Mitigation: FR-1 named notices, FR-2 names, FR-9 without an account, FR-78, D-10. | Owner | Before the beta |
+| RK-16 | Teen harms: a blocked attempt or a crisis-line visit outs a teen. Mitigation: FR-77, teen blocked attempts as a count only (FR-44). | Owner + T&S advisor | Before the beta |
+| RK-17 | Teen-switch churn: parents lose detail at 13/14. Mitigation: D-4; measure 30-day retention around the switch. | Owner | Beta |
+| RK-18 | Browser-extension store review delays or rejections. Mitigation: submit at E2 start; FR-81 limits the damage. | E2 lead | E2 start |
 
-The open questions Q-1–Q-12 are in `00-brief-summary.md` §11. **Q-13** is new here: may teens' category rows list the app names that make up the category (no per-app time)? The PRD defaults to no. Non-blocking.
+### Open questions
+
+The base list Q-1–Q-12 is in `00-brief-summary.md` §11. Status changes in v1.1:
+- **Q-5 closed:** the canvas is in the repo.
+- **Q-11 restated** as LQ-1–LQ-9 (§7.3); it now gates the first real family, not only public launch.
+- **Q-13 closed:** teens' category rows list no app names; the board's `apps` field is unbound sample data (R1-5).
+- **Q-4** narrowed: the R1 founding price is tested in the beta (§9.3); only the location gate is fixed.
+- **Q-7** default stands (both parents `org_admin`, one billing owner); separated households are unsupported in R1 (FR-86 Later).
+
+**New owner questions:**
+
+| ID | Question | Default until answered | Blocks? |
+|---|---|---|---|
+| Q-14 | Pull Android forward to run in parallel with E2 (so the first paid release includes a phone), and start an iOS prototype on the development entitlement now? | No: Android follows E2; no iOS prototype until an iOS engineer is staffed. | Non-blocking for E1. Blocks the R2 start date and staffing (§7.4) — decide by 2026-11-23. |
+| Q-15 | On Android, DNS can't time a site, so under-13 site rows would show "visited" without minutes. Accept, or ask for a measurement source (with its own privacy review)? | Accept "visited, no minutes" on Android; computers keep sites with time. | Non-blocking for E1. Blocks R2 Android stories. |
+| Q-16 | At time's up, bedtime and pause, do messaging apps stay open? | Calls (and on phones the default phone and SMS apps) always work; other messaging apps follow the rules unless added to always-allowed. | Non-blocking for E1 (rules copy). Blocks E2 lock-screen copy. |
+| Q-17 | R1 has no Free tier: every beta family pays the founding price (or is comped and signs the consent form). Confirm. | Yes. Free-tier contents are decided by the pricing test for GA. | Non-blocking for E1. Blocks the E3 billing stories. |
 
 ## 11. Change log
 
 | Version | Date | Change |
 |---|---|---|
 | v1 | 2026-11-02 | First draft from the brief, plan §3/§5/§6/§9, recon, brand, the design canvas (18 boards) and the existing phase-1 code. |
+| v1.1 | 2026-11-02 | Revised after Review 1 (3 Critical, 19 Major, 8 Minor), Review 2 (3 Critical, 10 Major, 7 Minor) and Counsel (REC-1–REC-12). **Teens see category totals only on every surface** (Today, a child's day, Activity, alerts, the weekly summary, the iOS parent view), and teen blocked attempts are a count only. **Consent:** the guardian tick box is an abuse safeguard; a new FR-79 requires FTC-recognised VPC (a Stripe card payment, with a signed-form fallback) before any child device can connect. **Law 25** obligations (privacy officer, PIA, s.8.1, s.17, incident register) are requirements now. **NFR-4** names every processor (§7.2): CIRA Canadian Shield for DNS, Amazon SES in ca-central-1 for email, data-only push, Stripe for parent billing; emails and push carry no child data. **Safeguards added:** protected crisis and health resources (FR-77), device enrollment attestation and one device, one family (FR-78), named notices on desktop (FR-1). **Scope:** R1 becomes a paid "founding families" beta; R1 Musts fall from 84% to 57% (excluding safeguards); epic 1 is cut to the brief's seven screens (25 FRs); new epics E2 and E3. **Legal questions** become LQ-1–LQ-9, designed for both outcomes and used as beta and GA gates. New FRs for honest desktop enforcement (FR-81, FR-82), lapse and refunds (FR-80), a child pulse (FR-83) and Later items (FR-84–FR-86). New error journeys E9–E16. Metrics, dependencies, stakeholders, beta plan and discovery added. Q-5, Q-13, RK-6 and RK-7 closed; Q-14–Q-17 added. |
+
+---
+
+## Appendix A — Review resolution
+
+Every finding from [01-prd-review1.md](01-prd-review1.md), [01-prd-review2.md](01-prd-review2.md) and [01-prd-counsel.md](01-prd-counsel.md). "Fixed" means the PRD now states it; "Deferred" gives the reason.
+
+### Review 1 — product and technical consistency
+
+| ID | Sev | Resolution |
+|---|---|---|
+| R1-1 | Critical | **Fixed.** Teen variants on Today (FR-31) and a child's day (FR-32); FR-5 makes every surface tier-aware with a DOM test on every E1 page; FR-37 teen limit alerts name the rule only; FR-41 teen sections are categories only; FR-72 iOS parent view is per-app for under-13s only; §5.9 gains a "Surfaces" column; NFR-2 extended. |
+| R1-2 | Critical | **Fixed.** FR-10 records the attestation only and says it is not consent; new FR-79 specifies FTC-recognised VPC (Stripe card payment; signed-form fallback; text plus if counsel confirms) and gates link approval and every device endpoint (403 `consent_required`); NFR-17 rewritten; LQ-1 is a beta gate. |
+| R1-3 | Critical | **Fixed.** NFR-4 rewritten; §7.2 lists every processor with what it receives and its region (CIRA Canadian Shield in Canada for DNS, SES in ca-central-1, Stripe, push services, map tiles for R2); emails (FR-39) and push (FR-29, FR-40, FR-62) carry no child data; s.17 assessments in NFR-18(f); LQ-6 covers the DNS flow with a self-hosted fallback. |
+| R1-4 | Major | **Fixed.** FR-45 defines one DTO set per surface with device endpoints and a parity test per surface. |
+| R1-5 | Major | **Fixed.** FR-44, P4 and T1 use the board's wording ("not the apps, sites or videos"); Q-13 and RK-6 closed; the `apps` sample field must not be bound. |
+| R1-6 | Major | **Fixed.** FR-16(b) deletes under-13 detail at the switch for both sides; FR-5 and FR-42 evaluate the tier at ingestion time whatever the event date; NFR-2 tolerates only the job's lag. |
+| R1-7 | Major | **Fixed.** FR-4 downgrade protection (teen acknowledgement, 7-day delay, audit) and journey E14. |
+| R1-8 | Major | **Fixed (owner confirmation asked).** Android site rows are "visited, no minutes" (§5.9, FR-46, FR-60); Q-15. |
+| R1-9 | Major | **Fixed.** FR-46 copy covers iPhone app times; FR-72 requires child parity on iOS; §5.9 footnote. |
+| R1-10 | Major | **Fixed and deferred.** FR-59 limits accessibility to foreground detection and the block screen; FR-63 is Won't until LQ-2 and a Play pre-review clear it, with the bounded scope written down. |
+| R1-11 | Major | **Fixed.** FR-6 and FR-42: no `url` field anywhere; `domain` only; anything else → 400. |
+| R1-12 | Major | **Fixed.** FR-49 is configuration-driven with only the location gate fixed; R1 has one founding plan (Q-17), so P1 no longer conflicts with a Free tier. |
+| R1-13 | Major | **Fixed.** Journeys E9 (consent), E10 (payment failure, lapse, downgrade, refund; FR-80), E11 (password reset, MFA), E12 (invites), E13 (link timeout). |
+| R1-14 | Major | **Fixed.** One device, one child (FR-18, E15) and one device, one family (FR-78, E16); per-OS-user binding is FR-84 Later. |
+| R1-15 | Major | **Fixed.** Child timezone (FR-13); the budget day is 00:00–24:00 in the child's timezone (FR-13, FR-22, E4). |
+| R1-16 | Major | **Fixed.** FR-22 and FR-56: each offline device enforces the remaining budget as of its last sync; overspend reconciled and shown; iOS per device. |
+| R1-17 | Major | **Fixed.** FR-38 separates silence, reported removal or revocation, and mobile uninstall; false-alert target in G-3, NFR-12 and §8. |
+| R1-18 | Major | **Fixed (owner confirmation asked).** FR-23 default: calls and default phone/SMS apps always work, other messaging apps follow the rules; board copy aligned (NFR-22); Q-16. |
+| R1-19 | Major | **Fixed.** Second parent attests on acceptance and the children are told (FR-3, FR-11, E12); Québec teen acknowledgement at 14 (FR-16 (c), LQ-4). |
+| R1-20 | Major | **Fixed.** NFR-26 incident register and notification; NFR-3 retention for audit log, "who looked", notes, consent records and backups (35 days). |
+| R1-21 | Major | **Fixed.** Privacy-by-default list (NFR-18e), battery test profile (NFR-20), thumb zone in px (NFR-21), per-board design checklist (NFR-22), clock-skew cap (FR-42). |
+| R1-22 | Major | **Fixed.** Child language (FR-13); parity is on structured rule facts rendered in each reader's language (FR-2, FR-30, NFR-16). |
+| R1-23 | Minor | **Fixed.** 15, 30 or 60 min in FR-34 and FR-36, matching `AskMore`. |
+| R1-24 | Minor | **Fixed.** Boards cited from `docs/design/screens/`; Q-5 and RK-7 closed. |
+| R1-25 | Minor | **Fixed.** FR-47 is Must. |
+| R1-26 | Minor | **Fixed.** §5.9 rows for teens' own requests, teen limit alerts and teen blocked-attempt mapping. |
+| R1-27 | Minor | **Fixed.** Navigation and the pre-R2 Places state in NFR-21. |
+| R1-28 | Minor | **Fixed.** Online = a heartbeat within 10 min (FR-17). |
+| R1-29 | Minor | **Fixed.** "Talk about it" keeps the request open; expiry at local midnight or 30 min after creation, whichever is later (FR-36). |
+| R1-30 | Minor | **Fixed.** G-1 says median; lock-screen Sign out specified in §4. |
+
+### Review 2 — business value and feasibility
+
+| ID | Sev | Resolution |
+|---|---|---|
+| R2-1 | Critical | **Fixed.** Safeguards separated as SG; R1 re-tiered by splitting and demoting (FR-24, FR-27, FR-28, FR-33, FR-49, FR-12 to Should; FR-16b, FR-17b, FR-23b, FR-26b, FR-31b, FR-32b, FR-35b, FR-37b, FR-43b, FR-51b, FR-54b, FR-55b split out); Must share 57% excluding safeguards (64% including); value hypothesis in §1.1 and §9.1; Phase 3 re-checks by points. |
+| R2-2 | Critical | **Fixed.** E1 limited to the seven screens: 25 FRs listed in §9.2; FR-38/FR-57 in E2; FR-10, FR-11, FR-12, FR-15, FR-16, FR-39, FR-40, FR-41, FR-49 out of E1; thin E2E check against the existing agent (FR-21); G-6 rewritten as a market goal with no "2 months" claim. |
+| R2-3 | Critical | **Fixed (re-framed).** A counsel due date before architecture is impossible, so §7.3 lists LQ-1–LQ-9 with both outcomes and what the architecture must support; the answers are beta and GA gates; counsel engaged by 2026-11-16; privacy officer and PIA are requirements now (NFR-18a, b); YouTube titles behind a per-region flag (FR-43b). |
+| R2-4 | Major | **Fixed.** §1.1 segment, value hypothesis and competitive frame (Microsoft Family Safety, Apple Screen Time); R1 is a paid beta; paid GA moves to R2. Adding Family Safety to `recon.md` §5 is left to the recon owner (outside the PRD). |
+| R2-5 | Major | **Fixed.** FR-81 (unsupported browsers and private windows blocked, missing extension alerted); system-wide DNS as a dated R1.x item set in Phase 3. |
+| R2-6 | Major | **Fixed.** §8 rebuilt: R1-measurable metrics with goal, window and owner; G-4 store rating from R2 only; G-6 defined; retention and refunds added. |
+| R2-7 | Major | **Fixed.** §7.1 adds code signing, D-U-N-S, extension stores and Safari, with owners and dates; Safari is Could (FR-55c). |
+| R2-8 | Major | **Fixed.** FR-50 in E3 (hosted Checkout and Portal, Stripe Tax, QST); FR-49 configuration-driven; FR-80 downgrade, lapse and refund; billing and tax in §7.1. |
+| R2-9 | Major | **Fixed.** Staffing milestones in §7.4 (Android decision by 2026-12-14, or 2026-11-23 with Q-14); E2 lead named before E2. |
+| R2-10 | Major | **Fixed.** FR-51 operator-assisted is Must; self-serve is FR-51b Should. |
+| R2-11 | Major | **Fixed.** FR-35 `unblock_site` is Must; FR-35b Should. |
+| R2-12 | Major | **Fixed.** Stakeholder table §7.4 (privacy officer, counsel, support targets, T&S advisor, designer); Play Families policy and verification in NFR-19 and §7.1; FR-9 triage ≤ 1 business day. |
+| R2-13 | Major | **Fixed.** §9.3 beta (25–30 families, half in Québec), discovery and exit criteria. |
+| R2-14 | Minor | **Fixed.** YouTube titles are FR-43b Should behind the per-region flag; sites and social stay Must. |
+| R2-15 | Minor | **Fixed.** FR-16 (teen switch) Must; FR-16b (age 18) Should with a runbook fallback. |
+| R2-16 | Minor | **Fixed.** FR-47 Must. |
+| R2-17 | Minor | **Fixed.** FR-40 (now Could) includes the iOS home-screen UAT case and an Add to Home Screen prompt; email stays the default. |
+| R2-18 | Minor | **Fixed.** G-1 split into "app connected" and "filtering active"; baseline from a timed test before E1 ends (§8, D-8). |
+| R2-19 | Minor | **Fixed.** FR-41 is Should in R1, Must at paid GA, and not sold as a plan feature until it ships. |
+| R2-20 | Minor | **Fixed.** RK-12 brand bleed. |
+
+### Counsel recommendations
+
+| ID | Disposition requested | Resolution |
+|---|---|---|
+| REC-1 | Incorporate | **Incorporated.** R1 is a paid "founding families" beta with no full-price billing until a phone ships (§1.1, Conventions, §9.1); competitive frame with Family Safety and Screen Time (§1.1); D-1 and D-2 before billing stories (§9.2 E3). **Android pull-forward and an iOS prototype now are recorded as owner decision Q-14**, because they need native staffing the team does not have; default: Android follows E2. |
+| REC-2 | Incorporate | **Incorporated.** FR-10 rewritten; FR-79 VPC per method with no child device before consent; NFR-17 (published retention policy, security programme, direct notice); NFR-18 (s.8.1, s.17, teen acknowledgement); Q-11 now gates the first real family (§7.3). |
+| REC-3 | Incorporate | **Incorporated.** FR-1 desktop first-run, sign-in and weekly notices naming the account holders; FR-2 names the adults; FR-78 enrollment attestation and one device, one family; FR-9 reachable without an account and a beta gate; FR-65 latest position only, with each view shown to the child (FR-47). |
+| REC-4 | Incorporate | **Incorporated.** FR-77 protected resources (never blocked, never counted, never in reports, the child is told); teen blocked attempts shown as a total count only, no category (FR-44, §5.9). |
+| REC-5 | Incorporate | **Incorporated.** FR-82 (standard-account check, setup guide, qualified summary line); FR-81 (unsupported browsers blocked or alerted); FR-30 enforcement lines name their coverage; D-5 is the E2 exit criterion. |
+| REC-6 | Consider | **Accepted.** Written s.184 opinion is LQ-2; FR-63 is Won't until LQ-2 and a Play pre-review clear; titles are desktop-only meanwhile. |
+| REC-7 | Consider | **Accepted.** FR-7 restated per platform, with Apple's deletion gate disclosed on iOS. |
+| REC-8 | Consider | **Accepted.** G-4 for R1 is the child pulse (FR-83) plus unexplained device loss; store ratings from R2. |
+| REC-9 | Consider | **Accepted.** Price test ($49 / $69 / $5.99 per month, founding price) in §9.3; conversion target lowered to 3–5%; Free-tier contents left to the test (FR-49, Q-17). |
+| REC-10 | Consider | **Partly accepted.** Attestation widened to "person with parental authority" (FR-3, FR-10); two households per child **deferred** to FR-86 (Later) and stated as unsupported in R1, because D-7 has not yet shown the demand and the abuse model for it needs design. |
+| REC-11 | Consider | **Deferred** to FR-85 (Later): it builds on location (R2) and needs D-6 first. |
+| REC-12 | Consider | **Partly accepted.** The beta is Canada first (US after LQ-1, §9.3). B2B2C channels **deferred** to "Explore, outside this PRD" (§9.6): they don't change R1 requirements. |
+| Counsel §3 (D-1–D-10) | — | **Incorporated** as the discovery plan with timing (§9.3). |
+| Counsel alternatives 3, 5, 6 | — | **Not adopted for R1.** "Family agreement first" and B2B2C are listed to explore (§9.6); the interim iOS DNS profile is not adopted, because counsel rates it weak and it needs an Apple guideline check. |
