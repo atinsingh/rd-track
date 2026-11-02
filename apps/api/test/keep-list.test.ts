@@ -55,11 +55,11 @@ const ANA = () => a.parents[0]!.id;
 const ack = (orgId: string, childId: string, deviceId: string | null) => [
   `INSERT INTO child_acknowledgements (organization_id, child_id, device_id, kind, version, acknowledged_at) VALUES ($1, $2, $3, 'downgrade', '2026-10', now())`,
   [orgId, childId, deviceId],
-] as const;
+] as [string, unknown[]];
 const guardian = (orgId: string, userId: string) => [
   `INSERT INTO guardian_attestations (organization_id, user_id, statement_version, context, attested_at) VALUES ($1, $2, 'guardian-v1', 'add_child', now())`,
   [orgId, userId],
-] as const;
+] as [string, unknown[]];
 
 describe('OK-161 AC1 the keep-list in the migration lint', () => {
   it('names the four tables, each exists, and the migrated schema passes', async () => {
@@ -108,7 +108,7 @@ describe('OK-161 AC1 the keep-list in the migration lint', () => {
 describe('OK-161 AC2 the same-organization trigger', () => {
   it('refuses another family’s child, device or parent with cross_org_reference, and stores nothing', async () => {
     const before = await Promise.all(KEEP_LIST.map((t) => count(t, a.orgId)));
-    const refused: [string, readonly unknown[]][] = [
+    const refused: [string, unknown[]][] = [
       ack(a.orgId, b.children[0]!.id, null),
       ack(a.orgId, MAYA(), boDevice.id),
       guardian(a.orgId, b.parents[0]!.id),
@@ -128,24 +128,24 @@ describe('OK-161 AC2 the same-organization trigger', () => {
   });
 
   it('refuses a device of the family that belongs to another child, and a child id that is a parent', async () => {
-    await expect(asA(...(ack(a.orgId, a.children[1]!.id, mayaDevice.id) as [string, unknown[]]))).rejects.toThrow(/cross_org_reference/);
-    await expect(asA(...(ack(a.orgId, ANA(), null) as [string, unknown[]]))).rejects.toThrow(/cross_org_reference/);
-    await expect(asA(...(guardian(a.orgId, MAYA()) as [string, unknown[]]))).rejects.toThrow(/cross_org_reference/);
+    await expect(asA(...ack(a.orgId, a.children[1]!.id, mayaDevice.id))).rejects.toThrow(/cross_org_reference/);
+    await expect(asA(...ack(a.orgId, ANA(), null))).rejects.toThrow(/cross_org_reference/);
+    await expect(asA(...guardian(a.orgId, MAYA()))).rejects.toThrow(/cross_org_reference/);
   });
 
   it('accepts the family’s own child, device and parent', async () => {
     const n0 = await count('child_acknowledgements', a.orgId);
-    await asA(...(ack(a.orgId, MAYA(), mayaDevice.id) as [string, unknown[]]));
-    await asA(...(ack(a.orgId, MAYA(), null) as [string, unknown[]]));
-    await asA(...(guardian(a.orgId, ANA()) as [string, unknown[]]));
+    await asA(...ack(a.orgId, MAYA(), mayaDevice.id));
+    await asA(...ack(a.orgId, MAYA(), null));
+    await asA(...guardian(a.orgId, ANA()));
     expect(await count('child_acknowledgements', a.orgId)).toBe(n0 + 2);
   });
 });
 
 describe('OK-161 AC3 erasing a child never cascades into the keep-list', () => {
   it('deleting Maya’s profile and devices (rd_system) leaves her attestations, acknowledgements and the family’s consent records', async () => {
-    await asA(...(ack(a.orgId, MAYA(), mayaDevice.id) as [string, unknown[]]));
-    await asA(...(guardian(a.orgId, ANA()) as [string, unknown[]]));
+    await asA(...ack(a.orgId, MAYA(), mayaDevice.id));
+    await asA(...guardian(a.orgId, ANA()));
     const mine = async () => ({
       device_attestations: (await env.sys.query(`SELECT count(*)::int AS n FROM device_attestations WHERE child_id = $1`, [MAYA()])).rows[0].n,
       child_acknowledgements: (await env.sys.query(`SELECT count(*)::int AS n FROM child_acknowledgements WHERE child_id = $1`, [MAYA()])).rows[0].n,

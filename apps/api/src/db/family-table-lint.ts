@@ -30,11 +30,16 @@ export const GLOBAL_TABLES: readonly { name: string; app: 'select' | 'none' }[] 
 ];
 
 /**
- * Records that must outlive a child's erasure (OK-161, RC-7): FORCE RLS and organization_id,
- * but no foreign key to child_profiles or devices and no cascade. OK-108 adds consent_records;
- * OK-161 adds the rest.
+ * Records that must outlive a child's erasure (OK-161, RC-7; architecture §4.3): organization_id
+ * NOT NULL, FORCE RLS and the tenant policy, but no foreign key to child_profiles or devices and
+ * no cascade (the same-organization rule is the `family_assert_same_org` trigger). Pseudonymous:
+ * no column may hold a name, a birth date, a device name or free text (NFR-1). Deleted by
+ * retention at account closure + 3 years (OK-148), never at a child's erasure.
  */
-export const KEEP_LIST: readonly string[] = ['consent_records', 'device_attestations'];
+export const KEEP_LIST: readonly string[] = ['consent_records', 'guardian_attestations', 'device_attestations', 'child_acknowledgements'];
+
+/** A keep-list column whose name says it could hold a person's or device's name, a birth date or free text. */
+const KEEP_LIST_DENIED_COLUMN = /name|birth|note|comment|message|content|title|email|url|domain|target|description|body|label/;
 
 /**
  * Track tables that existed before E1 (migrations 001–030) and predate the composite-key rule.
@@ -83,8 +88,8 @@ interface Fk {
 
 export async function lintFamilyTables(q: Queryable, opts: { keepList?: readonly string[] } = {}): Promise<string[]> {
   const keep = new Set(opts.keepList ?? KEEP_LIST);
-  const cols = await q.query<{ table_name: string; column_name: string; is_nullable: string }>(
-    `SELECT c.table_name, c.column_name, c.is_nullable FROM information_schema.columns c
+  const cols = await q.query<{ table_name: string; column_name: string; is_nullable: string; data_type: string }>(
+    `SELECT c.table_name, c.column_name, c.is_nullable, c.data_type FROM information_schema.columns c
      JOIN information_schema.tables t USING (table_schema, table_name)
      WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'`,
   );
@@ -101,6 +106,13 @@ export async function lintFamilyTables(q: Queryable, opts: { keepList?: readonly
             ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(n, i) JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.n ORDER BY k.i) AS ref_cols,
             c.confdeltype AS deltype
      FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.contype = 'f'`,
+  );
+  // Which columns a CHECK constraint constrains (a keep-list text column needs one, OK-161 AC4).
+  const checks = await q.query<{ tbl: string; col: string }>(
+    `SELECT c.conrelid::regclass::text AS tbl, a.attname::text AS col
+     FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+     WHERE n.nspname = 'public' AND c.contype = 'c'`,
   );
   const grants = await q.query<{ table_name: string; privilege_type: string }>(
     `SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE table_schema = 'public' AND grantee = 'rd_app'`,
@@ -121,6 +133,9 @@ export async function lintFamilyTables(q: Queryable, opts: { keepList?: readonly
 
   const globals = new Map(GLOBAL_TABLES.map((g) => [g.name, g]));
   const problems: string[] = [];
+  // Every keep-list table must exist: dropping or renaming one would silently lose the rule.
+  for (const k of [...keep].sort()) if (!tables.has(k)) problems.push(`${k}: a keep-list table is missing`);
+  const constrained = new Set(checks.rows.map((c) => `${c.tbl}.${c.col}`));
   for (const t of [...tables.values()].sort((x, y) => x.name.localeCompare(y.name))) {
     const g = globals.get(t.name);
     if (g) {
@@ -142,6 +157,17 @@ export async function lintFamilyTables(q: Queryable, opts: { keepList?: readonly
     need('enable_rls', t.rls, 'ENABLE ROW LEVEL SECURITY is missing');
     need('force_rls', t.force, 'FORCE ROW LEVEL SECURITY is missing');
     if (keep.has(t.name)) {
+      need('policy', t.policy, 'the tenant_isolation policy using rd_org_visible(organization_id) is missing');
+      const names = [...t.columns.keys()].sort();
+      for (const c of names) {
+        if (KEEP_LIST_DENIED_COLUMN.test(c)) problems.push(`${t.name}: a keep-list column may not hold a name, birth date, device name or free text (${c})`);
+      }
+      for (const c of names) {
+        if (KEEP_LIST_DENIED_COLUMN.test(c)) continue;
+        const type = cols.rows.find((r) => r.table_name === t.name && r.column_name === c)!.data_type;
+        const textual = type === 'text' || type === 'character varying' || type === 'jsonb' || type === 'json';
+        if (textual && !constrained.has(`${t.name}.${c}`)) problems.push(`${t.name}: a keep-list text column must be constrained to a fixed form by a CHECK (${c})`);
+      }
       if (fksOf(t.name).some((f) => f.ref === 'child_profiles')) problems.push(`${t.name}: a keep-list table must have no foreign key to child_profiles`);
       if (fksOf(t.name).some((f) => f.ref === 'devices')) problems.push(`${t.name}: a keep-list table must have no foreign key to devices`);
       if (fksOf(t.name).some((f) => f.cascade)) problems.push(`${t.name}: a keep-list table must have no ON DELETE CASCADE foreign key`);
