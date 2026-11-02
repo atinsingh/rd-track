@@ -1748,3 +1748,83 @@ The Today screen found two gaps on the server. Commits: `a07f467` (tests, red), 
 - Web unit tests: **328**.
 - Rust `rd-agent-core`: **279** unit tests plus 6 in `contract_fixtures`; clippy `-D warnings` and `cargo fmt --check` are clean.
 - `pnpm -r typecheck` is green. The contracts package needed a fresh `pnpm install` after the merge, for its new `@types/node`.
+
+# OK-124 (Batch 2, sprint 7)
+
+Requests and alerts: answer a time request (FR-36, NFR-15, NFR-16, NFR-21, NFR-22; board `Requests.dc.html`). It replaces OK-121's read-only stand-in (`RequestsWaiting.tsx`, removed). Web only; no server or Rust change.
+
+**What was built**
+- `apps/web/src/lib/requests.ts` (pure): the card's title as asked (`askTitle`, "Maya asks for more time", "Sam asks to unblock reddit.com"), history's past title, the "2 min ago · 25 min left today" line, the answers per kind (`answerChoices`), the answer body (`answerBody`; the note only when there is one, ≤ 140), the outcomes ("You said yes: +15 min", "You said not now.", "You allowed it. It is on the always-allowed list now.", "Marc already answered: +30 min", "Not answered"), `outcomeOfError` (409 `already_answered` with its details, 410 `request_expired`; anything else changes nothing) and `splitRequests` (open requests wait, oldest first; a card answered on the page stays in place with its outcome; the rest is history, newest first).
+- `components/family/RequestsScreen.tsx`: `RequestCard`, `AnswerSheet`, `RequestHistory` and the screen.
+  - Answers per kind: more time gets **+15 / +30 / +60 min** and **Not now**, with the minutes asked for as the filled button. An unblock gets **Allow** and **Not now**. A rule change gets Not now only (Accept and Talk about it come with FR-35b, E2). A removal gets **Review** (a link to Protection, where OK-164's step-up approval lives; the server answers 422 to an `approve` of a removal) and Not now.
+  - The answers are a group, "Answer Maya’s request". The note field has a visible label ("Add a note for Maya (optional)"), a `maxLength` of 140 and a visible `n/140` counter tied by `aria-describedby`. The outcome is announced in a polite `role="status"` region. A network or 5xx failure shows "That didn’t work. Nothing changed. Try again in a moment." (`role="alert"`), and the buttons and the note stay.
+  - **Layout (NFR-21):** at ≥ 1024 px the answers are in the card, as on the board. Below 1024 px (phones and tablets, with the tab bar) the card has one **Answer** button that opens an HIG sheet (the AllowRemoval pattern): the request, the child's note and the note field, with the answers as full-width buttons in the sheet's footer, inside the bottom 40 % of a 360×780 viewport. Opened from Today's Answer (`?request=<id>`), the sheet opens by itself, so answering stays two taps. `useSyncExternalStore` on `matchMedia` picks one layout, so the DOM never holds both copies of the controls.
+  - "Earlier" lists answered and expired requests, each with "Marc answered: +30 min · 15:30" or "Not answered".
+  - Offline (OK-149), every answer control is disabled; the shell's fieldset does it too.
+  - After an answer the page reloads Today's data, so "left today" follows. Going back to Today refetches it: the banner is gone and the time left includes the bonus.
+- `lib/api.ts`: `rd.family.requests(query)` and `rd.family.answerRequest(id, body)`, typed from `packages/contracts/src/requests.ts`.
+- 45 EN and FR catalogue keys (`fam.requests.*`); `fam.requests.soon` is removed.
+
+**Teen rule and the OK-150a sweep**
+- The card and history show a teen's site and note as asked (PRD §5.9). Today's banner still hides them (`lib/today.ts` is unchanged).
+- `RouteEntry.teenOwnRequests` (`lib/routes.ts`) is the per-route allowance. Only `/family/requests` sets it, and a unit test pins that (`quality/routes.test.ts`).
+  - On that route, the sweep first gives Sam an answered "Not now" unblock of `reddit.com`, whose note names Discord (both are in `SEED.samDetail`). The row has a fixed id, so it is history only, and Today and the one-open rule are untouched.
+  - The sweep takes Sam's own request elements (`data-request-id` of his requests, from `GET /v1/family/requests?child=`) out of a copy of the page. It checks that each one holds nothing of his detail beyond that request's own target and note, then sweeps the rest of the page in full (text and markup).
+  - Every other route is swept as before, with nothing taken out.
+
+**Tests (written first)**
+- Unit tests:
+  - `lib/requests.test.ts`: 27 tests;
+  - `components/family/requests.test.tsx`: 16 render tests on the server markup;
+  - `quality/routes.test.ts`: +1.
+  - Web total: **368** (was 328 at the end of sprint 6, including OK-121's stand-in tests, now removed).
+- E2E: `tests/e2e/specs/requests.spec.ts`, 12 tests on each of the three profiles (the NFR-21 phone check is skipped on desktop).
+  - Against the server, these tests write Maya's one open request, so they run under a Postgres advisory lock (`tests/e2e/requests.ts`, `holdRequests('write')`). Today's Maya-numbers test takes the shared lock (`'read'`).
+    - Answer +15 with a note, from Today's Answer: AC1 copy, `aria-current`, the group and the counter. Then "You said yes: +15 min" in the card and in the live region, no buttons, and the row in the database. Back on Today, the banner is gone and the bonus is +15 (the API and the card agree).
+    - Two parents: Ana's and Marc's browser contexts, on the same profile. Marc answers +30; Ana's +15 gets "Marc already answered: +30 min", no buttons, and the row keeps Marc's 30.
+    - A request that expires while open: the SQL moves its expiry, then +15 gets 410 → "Not answered" and "This request expired before you answered."; after a reload it is under Earlier with no buttons.
+  - Mocked (the list and the answer):
+    - the network failure, then a retry that keeps the note;
+    - Not now with no note (the body is `{decision:'not_now'}`);
+    - keyboard only (focus visible, ≥ 44 px on phones and ≥ 24 px on desktop);
+    - the NFR-21 bottom-40 % check, then Cancel and reopening the sheet;
+    - offline, then back online;
+    - Sam's unblock as asked, with Allow;
+    - axe, the board screenshot, and fr-CA (copy, durations, no `[i18n]` warning, axe).
+- `batch2.fixme.spec.ts`: the two Requests fixmes are removed. The +15 one is now a real test. The Leo unblock one is covered by the mocked Sam unblock (Allow → "You allowed it. It is on the always-allowed list now."); OK-135 owns the unblock alert itself.
+- `today.spec.ts`:
+  - `withRequest` now mocks the Requests list too, and clears other children's open requests, since another project may have a real one open.
+  - Its OK-122 → OK-121 server test is superseded by the first `requests.spec.ts` test, so it is removed.
+
+**Red → green**
+- Unit: both new test files failed to import (`./requests`, `./RequestsScreen` missing; commit `0f55598`), then were green with `6214bb1`.
+- The routes allowance test failed (1 of 7) before `teenOwnRequests`.
+- The first-name test failed (2 of 26) before `parentName`.
+- E2E first run: 22 of `requests.spec.ts` failed:
+  - on phones, the helper raced the auto-opened sheet;
+  - the database holds "Ana Moreno", not "Ana";
+  - the copy read "Marc Moreno already answered".
+  - The second run left 2 failing: going offline closed the auto-opened sheet. Now it stays open, disabled.
+  - The first full run left 3 failing: the sweep's Sam row was joined to Marc by display name. It now joins by email.
+- Final full `pnpm e2e`: **394 passed, 26 skipped, 0 failed**:
+  - desktop-chromium 132 passed, 8 skipped;
+  - iPhone 14 131 passed, 9 skipped;
+  - Pixel 7 131 passed, 9 skipped.
+  - The skips are the Batch 2 fixmes and the profile-specific checks.
+- Web typecheck, lint and build pass. `pnpm -r typecheck` is green.
+
+**Decisions and deviations**
+- **Board deviation:**
+  - the board shows three buttons (+15, +30, Not now); +60 is added per FR-36 and the story's note, with Not now on its own row;
+  - the back button is "‹ Today" above the large title;
+  - on phones the answers move into a bottom sheet (NFR-21 wins over the board's in-card buttons there).
+  - The board itself is not edited here: annotating it is OK-150b's checklist.
+- **Parent names:** the 409 details and `answered_by_name` carry the account's display name ("Marc Moreno"). The screen says the first word ("Marc already answered: +30 min", as AC3 and FR-36 word it), through `parentName`. The server's own `error.already_answered` message (full name) is not shown.
+- **History:** it is "Earlier" and holds everything the list returns (the last 90 days). OK-135 brings "Earlier today" with the alerts. `RequestHistory` and `RequestCard` are its building blocks, and nothing here assumes requests are the only items.
+- **Teen notes:** the screen shows a teen's note and site exactly as asked, on the card and in the sheet. History rows show the site in the title, but not the note.
+- A request that passes its expiry while the page is open, with no answer attempted, still shows its buttons until the next refresh (page focus or reload). The 410 path covers an answer attempted after expiry.
+
+**Server gaps (reported, not changed)**
+- No first or given name in `RequestDTO.answered_by_name` or in the 409 `details`. The web takes the display name's first word; a `given_name`, or a short name in the family profile, would be better.
+- `RequestDTO` has no child name or colour, so the screen joins on `GET /v1/family/today`. That suits OK-124, which needs the time left anyway; OK-135's alerts may want the child's name on the item.
+- The 409's server-localised `message` uses the full display name ("Marc Moreno already answered: +30 min").
