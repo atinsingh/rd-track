@@ -534,3 +534,39 @@ web 33, Rust `rd-agent-core` 170.
 **Existing tests changed (deliberately)**
 - `family.test.ts` "shows today's screen time against the budget, the routine now and the devices": usage is posted as `usage.v1` by the child's computer (was raw `app_usage` rows) and read from `GET /v1/family/today`; the child is 13 in Canada by then, so it asserts categories and **no** `top_apps` (stronger), the budget, the routine and the device line.
 - Snapshot `route-audiences.json`: `GET /v1/family/children/:id/today` removed, `GET /v1/family/today` added.
+
+---
+
+## Batch 1 exit test (stories §10.4)
+
+**Test** — `apps/api/test/integration/batch1-exit.test.ts` (one file, 7 steps, on the OK-119 seed, signed with the CI key set) plus the Rust step `rd-agent-core --test family_rules_fixture` (`verifies_the_exit_test_envelope`).
+1. A held `GET /v1/device/sync` for Maya's MacBook returns the new revision **< 2 s** after Ana's `PUT` of Maya's rules; the device then fetches `GET /v1/device/family-rules`; the envelope (with the CI key set, the device id and the API clock) is written to `OPENKIN_EXIT_ENVELOPE`. Node checks the signature and that a one-byte change fails; **the Rust step verifies it with `FamilyRulesStore` and rejects a one-byte change at three positions** (shown failing on a tampered file → `WrongDevice`).
+2. `usage.v1` for Sam with apps, sites and a blocked target → 0 rows in `usage_app_days`, `activity_sites`, `video_views`, 0 blocked targets.
+3. Visits to `kidshelpphone.ca` and `sexandu.ca` (the seeded sexual-health site) for Maya → 0 rows; blocking `kidshelpphone.ca` → 422 `protected_resource`.
+4. `GET /v1/family/today` → category card for Sam (no `top_apps`, no app string), app card for Maya.
+5. Every device route marked [VPC] from a family without consent → 403 `consent_required`.
+6. Every user route of the family/shared audiences that takes an id, called by Ana with the Lees' ids → 404 `not_found` (generated from the route table); Maya's device on Track routes (`/v1/device/policy`, `/v1/ingestion/event-batches`, `/v1/device/projects`, `/v1/sessions`) → 403 `not_available`.
+7. Every sendable family email key (incl. `deletion_certificate`) rendered EN and FR to the seeded parents and sent through the family guard: no family, child or parent name, device name, app, domain, category or id in subject, text, HTML, From name, Reply-To or tags. The CI job also runs `test/integration/family-email-privacy.test.ts` and `test/family-email-guard.test.ts` (which covers the purge path of the deletion certificate).
+
+**Result: passes** (7/7; Rust 2/2). Red → green: written after the stories it checks, so it was green on the first run except step 4 — step 3's day snapshot had replaced Maya's seeded day without apps (snapshot semantics, correct); step 3 now posts a whole day.
+
+**CI:** new job `batch1-exit` ("Batch 1 exit (§10.4)") in `.github/workflows/ci.yml`: Postgres 16 service, Node 22 + Rust stable; runs the three API files, then `test -s $OPENKIN_EXIT_ENVELOPE` and `cargo test -p rd-agent-core --test family_rules_fixture`. **Required:** a workflow cannot make itself required — the repository admin must add "Batch 1 exit (§10.4)" as a required status check on `main` (branch protection). The exit file is also part of the regular API suite (`node` job). `apps/api/test/.out/` is git-ignored.
+
+---
+
+## Batch 1b summary and hand-off
+
+**Done:** OK-108, OK-112, OK-113, OK-115a, OK-116a, OK-116b, OK-119, OK-120 and the Batch 1 exit test (migrations 042–044). With Batch 1a, all 18 Batch 1 stories are implemented.
+**Counts:** API 254 → **340** tests (40 → 49 files); contracts 55 → **61**; web 33 → 33; Rust workspace 226 → **244** (`rd-agent-core` 170 → 186 unit + 2 integration). Typecheck, lint, `next build`, API build, `cargo fmt`, `clippy -D warnings` green.
+
+**What Batch 2 must know**
+1. **[VPC] is a route flag** (`config.vpc: true`), gated in `app.ts` for family organizations after auth and the audience gate. Every new `/v1/device/*` route of the family/shared audiences must set it (`consent.test.ts` fails otherwise). `makeFamily({consent: 'verified'})` for tests that are not about consent.
+2. **Rules PUT needs `version`** (per document; 0 = not yet saved); 409 `stale_revision`. Sources are per sub-field (`daily_budget.sat`, `web.blocked_domains`). Grants (`rule_grants`) are unioned by the resolver; OK-123 writes them (and should add the revoke route) and calls `notifyChildInbox` / `notifyRulesChanged` (`family/service.ts`, `family/sync.ts`).
+3. **Sync** is one LISTEN connection per API process; the one-concurrent limit is in-process. The shared Postgres limiter (heartbeat 2/min, usage 1/min, sync 1, requests 10/day) is still to build.
+4. **Equal revision ⇒ identical bytes** (OK-115a, ADR-0008): a re-fetch of the same revision is refused by the agent because the server re-signs with a new `issued_at`. OK-115b/OK-156 must pick a fix (serve stored bytes per device and revision, or bump before `not_after`).
+5. **The signer has one key**; the payload, fixture and Rust verifier handle a key set with rotation. OK-111 returns `signing_keys` at enrollment; the heartbeat's `key_rotation` (signed `type: key-rotation`) is OK-156.
+6. **Usage**: `usage.v1` and `family-rules.v1` live in `packages/contracts/src/family-device.ts` (OK-118 exports JSON Schema from them). The CI-signed fixture `agent/crates/rd-agent-core/tests/fixtures/family-rules.v1.json` is regenerated with `UPDATE_FIXTURES=1` when the payload shape changes (the API test fails until then).
+7. **Today**: `bonus_minutes` 0 and `open_requests` `[]` until OK-122/123; online = seen within 10 min; the web keeps working through an adapter in `apps/web/src/lib/api.ts` (`rd.family.today(id)` maps the new card) until OK-121 rebuilds the screen on `todayAll()`.
+8. **Seed**: `seedFamilies(deps, app)` (`src/seed/families.ts`) is the data source for later screen tests; v2 (OK-147) adds requests, alerts and device states. Leo has no device on purpose.
+9. **The schema-failure code is `validation_failed`** (architecture §5.1 says `validation`); decide once, API-wide.
+10. **Ops:** branch protection must list "Batch 1 exit (§10.4)" as required; `SEEDED_CONSENT_ALLOWED` must stay unset in production; `SYNC_HOLD_MS` ≤ 25 s needs an ALB idle timeout ≥ 30 s.

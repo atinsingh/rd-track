@@ -10,3 +10,4 @@ agent/target/
 
 # Parallel agent worktrees
 .claude/worktrees/
+apps/api/test/.out/

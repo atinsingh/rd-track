@@ -62,6 +62,49 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  # Batch 1 exit test (stories §10.4). Must be a required status check on `main`
+  # (branch protection: "Batch 1 exit (§10.4)"); it is also part of the API suite above.
+  batch1-exit:
+    name: Batch 1 exit (§10.4)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rd
+          POSTGRES_PASSWORD: rd
+          POSTGRES_DB: openkin_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rd" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://rd:rd@localhost:5432/openkin_test
+      OPENKIN_EXIT_ENVELOPE: ${{ runner.temp }}/batch1-exit-family-rules.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: agent
+          key: batch1-exit
+      - run: pnpm install --frozen-lockfile
+      # Steps 1–7 against a real Postgres; step 1 writes the envelope the device fetched.
+      # The every-family-email privacy file (OK-107/OK-159, incl. the deletion certificate) runs with it.
+      - name: Exit test (API) and the every-family-email privacy test
+        working-directory: apps/api
+        run: npx vitest run test/integration/batch1-exit.test.ts test/integration/family-email-privacy.test.ts test/family-email-guard.test.ts
+      # Step 1, device side: rd-agent-core verifies that envelope and rejects a one-byte change.
+      - name: Rust verifier (rd-agent-core) on the fetched envelope
+        working-directory: agent
+        run: |
+          test -s "$OPENKIN_EXIT_ENVELOPE"
+          cargo test -p rd-agent-core --test family_rules_fixture -- --nocapture
+
   e2e:
     name: Agent ↔ API end to end
     runs-on: ubuntu-24.04
