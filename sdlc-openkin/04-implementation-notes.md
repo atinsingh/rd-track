@@ -243,3 +243,30 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Deviations:** the trigger compares with the database clock (`now()`), the API with its own (`deps.now()`); they agree except in tests that move the API clock, which is why the guard tests use children far from their boundary. Pending downgrades (OK-142a) are not visible to the trigger yet; OK-142a must keep `category_tier_from` unchanged while a downgrade is pending (the trigger then still refuses).
 
 **Existing tests changed:** none.
+
+---
+
+## OK-107 — Family notification emails without child data
+
+**Tests added (written first)**
+- `apps/api/test/family-notifications.test.ts`
+  - AC1 "throws for a family org without an email template and a reference"; "with them, stores the template, the reference and generic keys — not the caller's words"; "the database refuses text in a family notification row"; "a business organization is unchanged: its notifications keep their text"; "the bell shows the generic text in the parent's language".
+  - AC2/AC4/AC6 "renders only the template, in the parent's language, from Openkin, linking to a generic page" (EN "Openkin needs your attention" / FR, `fromName: 'Openkin'`, link `/family/alerts`, no uuid, no family or child name; HTML `lang="en"` / `lang="fr-CA"`, plain-text part, link text "Open Openkin" / "Ouvrir Openkin"); "a new request links to the requests page" ("There's a new request in Openkin", `/family/requests`); "the email job never reads the stored title or body of a family row" (source check of the family path).
+  - AC3 "marks it email_refused, counts email_refused_total, and sends nothing" (a legacy family row without a template, inserted with the guard trigger disabled).
+- `apps/api/test/integration/family-email-privacy.test.ts` (AC5): `notify()` for every notification template with the Moreno family (parents Ana and Marc Moreno, children Maya, Leo, Sam), passing notes, a domain, an app, a video title, categories and the device name on purpose; EN and FR renders; 0 matches of any seeded string or id in subject, text or HTML.
+
+**Red → green.** Red: 10 failing. Green: **244 passed (38 files)** after two deliberate test updates (below); contracts 55, web 33.
+
+**Decisions**
+- Contracts `engine.ts`: `FAMILY_EMAIL_TEMPLATES` — the registry of every family email (sendable: `new_request`, `needs_attention`, `account_security`, `consent_status`, `deletion_certificate`; reserved: `verify_email`, `password_reset`, `invite`, `export_ready`, `weekly_summary_ready`, `payment`, `platform_available`); `FAMILY_NOTIFICATION_TEMPLATES` (the four a notification may carry). No family category was added to `MANDATORY_CATEGORIES`.
+- Migration **040**: `notifications.email_template` (CHECK on the four), `ref_type`, `ref_id`, `email_refused`. The "CHECK rejects text" is a **trigger** (`notifications_family_guard`, raises `family_notification_text`), because a CHECK cannot read `organizations.kind`: a family row needs a template, a reference and `notify.family.<t>.title|body` keys.
+- `notify()` looks up the organization's kind; for a family it throws `family_notification_needs_template` without `emailTemplate` and `ref`, and stores keys and the reference only (the caller's title and body are dropped). `sendNotificationEmail` branches: the family path selects only `email_template` and the recipient, refuses a row without a template (`email_refused`, `email_refused_total{template="none"}`, no throw so the job does not retry), and sends `familyEmail()`.
+- `familyEmail({to, template, l, webUrl, token?, certificateId?})` in `email/templates.ts`: subject/body from `email.family.<t>.{subject,body}` (EN/FR), eyebrow, sender (`fromName`) and footer "Openkin", link to a generic page (`/family/requests` for a new request, `/family/alerts` for needs-attention, `/me/settings` for account security, `/family/connect` for consent), SES tag `template` only. `EmailMessage` gains `fromName`, `tags`, `familyTemplate`; the SES sender uses them.
+- The bell (`listNotifications`) renders a family row's keys in the reader's language until OK-134 rebuilds items through `visibility.shapeNotification` from the reference.
+- Callers that can reach a family organization now pass a template and a reference: account-security notices (`identity.securityNotice`), domain-event notices (`events.ts`: `security` → `account_security`, others → `needs_attention`, ref = the event), data-export ready, organization closing/cancelled, erasure asked/declined. Scheduling, timesheets and policy notices are business-only (OK-102) and still pass text; for a family they would throw.
+
+**Deviations:** AC4 names `/family/requests` and `/family/alerts`; account-security and consent emails link to `/me/settings` and `/family/connect` (also generic, behind sign-in, no child id). The pages `/family/requests` and `/family/alerts` are built in later batches (OK-124, OK-135).
+
+**Existing tests changed (deliberately)**
+- `family.test.ts` "never lets a child sign in…": the device notice now passes `emailTemplate` and `ref`; it asserts the parents' row stores the generic key, not "Nina's laptop…", and that a family notice without a template is refused (stronger).
+- `isolation.test.ts`: the other family's notification fixture is now a valid family row (keys, template, reference).

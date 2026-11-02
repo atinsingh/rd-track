@@ -1,4 +1,5 @@
-import { MANDATORY_CATEGORIES, type DeletionCertificateDTO, type NotificationCategory } from '@openkin/contracts';
+import { FAMILY_EMAIL_TEMPLATES, MANDATORY_CATEGORIES, type DeletionCertificateDTO, type FamilyEmailTemplate, type NotificationCategory } from '@openkin/contracts';
+import type { ServerMessageKey } from '../i18n/messages/en';
 import type { Lang } from '../i18n';
 import type { EmailMessage } from './sender';
 
@@ -135,4 +136,64 @@ export function certificateEmail(to: string, c: DeletionCertificateDTO, certific
 <pre style="margin:0;white-space:pre-wrap;font:13px/1.55 ui-monospace,monospace">${escape(text)}</pre>
 </td></tr></table></td></tr></table></body></html>`;
   return { to, subject: `Certificate of deletion — ${c.organization_name}`, text, html };
+}
+
+/** Where each family email links: a page behind sign-in, never with a child's id (OK-107 AC4). */
+const FAMILY_EMAIL_PATH: Record<FamilyEmailTemplate, string> = {
+  new_request: '/family/requests',
+  needs_attention: '/family/alerts',
+  account_security: '/me/settings',
+  consent_status: '/family/connect',
+  deletion_certificate: '/family/certificates',
+  verify_email: '/signup/verify',
+  password_reset: '/reset',
+  invite: '/invite',
+  export_ready: '/admin/data',
+  weekly_summary_ready: '/family',
+  payment: '/family/settings',
+  platform_available: '/family/connect',
+};
+
+/**
+ * Every email to a member of a family organization (FR-39, NFR-4, ADR-0009, OK-107/OK-159):
+ * subject and body come only from the catalogue key of a registry template, in the reader's
+ * language; the sender and footer say "Openkin" and nothing else (the organization's name is
+ * usually the children's surname). The parameters have no free text: only the template, the
+ * reader's language, the web URL and, for a link that needs one, an opaque token or the
+ * certificate id.
+ */
+export interface FamilyEmailParams {
+  to: string;
+  template: FamilyEmailTemplate;
+  l: Lang;
+  webUrl: string;
+  /** An opaque single-use token for verify, reset and invite links (E3). */
+  token?: `tok_${string}`;
+  /** The deletion certificate's id: the link opens it behind sign-in. */
+  certificateId?: `cert_${string}`;
+}
+
+export function familyEmail(p: FamilyEmailParams): EmailMessage {
+  if (!FAMILY_EMAIL_TEMPLATES[p.template]?.sendable) throw new Error(`family email template ${p.template} is not sendable yet`);
+  const { l } = p;
+  const fr = l.locale.startsWith('fr');
+  const htmlLang = fr ? 'fr-CA' : 'en';
+  const subject = l.t(`email.family.${p.template}.subject` as ServerMessageKey);
+  const body = l.t(`email.family.${p.template}.body` as ServerMessageKey);
+  const open = l.t('email.family.open');
+  const footer = l.t('email.family.footer');
+  const query = p.token ? `?token=${encodeURIComponent(p.token)}` : p.certificateId ? `?id=${encodeURIComponent(p.certificateId)}` : '';
+  const url = `${p.webUrl}${FAMILY_EMAIL_PATH[p.template]}${query}`;
+  const text = `${subject}\n\n${body}\n\n${open}: ${url}\n\n—\n${footer}\n`;
+  const html = `<!doctype html><html lang="${htmlLang}"><body style="margin:0;background:#fff7ec;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#0e1013">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px">
+<tr><td style="padding:24px 28px 0;font:500 11px/1.4 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#53595f">Openkin</td></tr>
+<tr><td style="padding:14px 28px 0"><h1 style="margin:0;font:700 22px/1.25 'Inter Tight',Inter,system-ui,sans-serif;letter-spacing:-.02em">${escape(subject)}</h1></td></tr>
+<tr><td style="padding:10px 28px 0;font-size:15px;line-height:1.5;color:#3f444b">${escape(body)}</td></tr>
+<tr><td style="padding:22px 28px 26px"><a href="${escape(url)}" style="display:inline-block;background:#b4460c;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 18px;border-radius:10px">${escape(open)}</a></td></tr>
+</table>
+<p style="max-width:560px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#53595f">${escape(footer)}</p>
+</td></tr></table></body></html>`;
+  return { to: p.to, subject, text, html, fromName: 'Openkin', tags: [{ name: 'template', value: p.template }], familyTemplate: p.template };
 }

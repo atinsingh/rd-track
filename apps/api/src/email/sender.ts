@@ -9,6 +9,12 @@ export interface EmailMessage {
   html?: string;
   /** Where replies go, e.g. the person who sent an invoice to a client. */
   replyTo?: string;
+  /** The sender's display name; the address is always the configured one. */
+  fromName?: string;
+  /** SES message tags (family emails: the template key only). */
+  tags?: { name: string; value: string }[];
+  /** Set only by familyEmail(): the registry key it was built from (OK-159). */
+  familyTemplate?: string;
 }
 
 /**
@@ -58,9 +64,11 @@ export class SesEmailSender implements EmailSender {
   }
   async send(m: EmailMessage) {
     if (!deliverable(m.to)) return;
+    const address = /<([^>]+)>/.exec(this.from)?.[1] ?? this.from;
     await this.client.send(
       new SendEmailCommand({
-        FromEmailAddress: this.from,
+        FromEmailAddress: m.fromName ? `${m.fromName} <${address}>` : this.from,
+        ...(m.tags?.length ? { EmailTags: m.tags.map((t) => ({ Name: t.name, Value: t.value })) } : {}),
         Destination: { ToAddresses: [m.to] },
         ...(m.replyTo ? { ReplyToAddresses: [m.replyTo] } : {}),
         Content: {

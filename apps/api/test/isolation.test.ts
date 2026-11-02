@@ -55,7 +55,8 @@ beforeAll(async () => {
   );
   ids['support-grants/:id'] = grant.rows[0]!.id;
   const note = await env.sys.query<{ id: string }>(
-    `INSERT INTO notifications (organization_id, user_id, kind, title, body) VALUES ($1, $2, 'test', 'family.title', 'family.body') RETURNING id`,
+    `INSERT INTO notifications (organization_id, user_id, kind, title, body, email_template, ref_type, ref_id)
+     VALUES ($1, $2, 'test', 'notify.family.needs_attention.title', 'notify.family.needs_attention.body', 'needs_attention', 'event', $2) RETURNING id`,
     [b.orgId, b.parents[0]!.id],
   );
   ids['notifications/:id'] = note.rows[0]!.id;

@@ -185,6 +185,8 @@ export async function generateDataExport(deps: Deps, q: Queryable, id: string): 
     title: (l) => (job.kind === 'organization' ? l.t('export.orgReady') : l.t('export.mineReady')),
     body: (l) => l.t('export.body', { n: DATA_EXPORT_HOURS }),
     link,
+    emailTemplate: 'needs_attention',
+    ref: { type: 'data_export', id: job.id },
   });
 }
 
@@ -219,6 +221,8 @@ export async function scheduleClose(deps: Deps, q: Queryable, actor: UserActor, 
     title: (l) => l.t('closing.admins.title', { org: org.name, date: day(l, at) }),
     body: (l) => l.t(actor.orgRole === 'super_admin' ? 'closing.admins.body.super' : 'closing.admins.body.org'),
     link: '/admin/data',
+    emailTemplate: 'account_security',
+    ref: { type: 'organization', id: actor.organizationId },
   });
   // Everyone else's data goes too, so they hear about it and can download their own first.
   const admins = new Set(await orgAdmins(q, actor.organizationId));
@@ -231,6 +235,8 @@ export async function scheduleClose(deps: Deps, q: Queryable, actor: UserActor, 
     title: (l) => l.t('closing.everyone.title', { org: org.name, date: day(l, at) }),
     body: (l) => l.t('closing.everyone.body'),
     link: '/me/privacy',
+    emailTemplate: 'account_security',
+    ref: { type: 'organization', id: actor.organizationId },
   });
   return lifecycle(q, actor.organizationId);
 }
@@ -246,6 +252,8 @@ export async function cancelClose(deps: Deps, q: Queryable, actor: UserActor, re
     title: (l) => l.t('closing.cancelled.title', { org: org.name }),
     body: (l) => l.t('closing.cancelled.body'),
     link: '/admin/data',
+    emailTemplate: 'account_security',
+    ref: { type: 'organization', id: actor.organizationId },
   });
   return lifecycle(q, actor.organizationId);
 }

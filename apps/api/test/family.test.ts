@@ -158,11 +158,15 @@ describe('children', () => {
     expect(env.email.sent.length).toBe(before);
 
     // A notice about a child's computer goes to the parents, linking to the child; anything else is dropped.
-    const n1 = await notify(env.sys, familyId, [c.id], { kind: 'device_stale', category: 'devices', title: 'Nina’s laptop stopped syncing', body: '' });
+    // OK-107: a family notice carries a template and a reference, and stores no text (never the child's name).
+    const ref = { type: 'device', id: c.id };
+    const n1 = await notify(env.sys, familyId, [c.id], { kind: 'device_stale', category: 'devices', title: 'Nina’s laptop stopped syncing', body: '', emailTemplate: 'needs_attention', ref });
     expect(n1).toBe(1);
-    const mine = (await env.sys.query(`SELECT user_id, link FROM notifications WHERE title = 'Nina’s laptop stopped syncing'`)).rows;
-    expect(mine).toEqual([{ user_id: parentId, link: `/family/children/${c.id}` }]);
-    expect(await notify(env.sys, familyId, [c.id], { kind: 'todo', category: 'my_requests', title: 'For a child', body: '' })).toBe(0);
+    const mine = (await env.sys.query(`SELECT user_id, link, title FROM notifications WHERE kind = 'device_stale' AND organization_id = $1`, [familyId])).rows;
+    expect(mine).toEqual([{ user_id: parentId, link: `/family/children/${c.id}`, title: 'notify.family.needs_attention.title' }]);
+    expect(await notify(env.sys, familyId, [c.id], { kind: 'todo', category: 'my_requests', title: 'For a child', body: '', emailTemplate: 'needs_attention', ref })).toBe(0);
+    // Without a template a family notice is refused outright.
+    await expect(notify(env.sys, familyId, [parentId], { kind: 'todo', category: 'my_requests', title: 'For a parent', body: '' })).rejects.toThrow(/family_notification_needs_template/);
     await env.drain();
     expect(env.email.sent.some((m) => m.to.endsWith('@family.invalid'))).toBe(false);
     await parent.req('DELETE', `/v1/family/children/${c.id}`);

@@ -104,7 +104,7 @@ export async function startUserSession(deps: Deps, q: Queryable, u: { id: string
 }
 
 async function securityNotice(q: Queryable, orgId: string, userId: string, kind: string, title: Localized, body: Localized) {
-  await notify(q, orgId, [userId], { kind, category: 'security', title, body, link: '/me/settings' });
+  await notify(q, orgId, [userId], { kind, category: 'security', title, body, link: '/me/settings', emailTemplate: 'account_security', ref: { type: 'user', id: userId } });
 }
 
 // ───────────── invites (G1, G4) ─────────────

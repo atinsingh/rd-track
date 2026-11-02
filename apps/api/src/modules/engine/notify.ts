@@ -2,6 +2,7 @@ import {
   MANDATORY_CATEGORIES,
   NOTIFICATION_CATEGORIES,
   NOTIFICATION_DEFAULTS,
+  type FamilyNotificationTemplate,
   type NotificationCategory,
   type NotificationDTO,
   type NotificationPreference,
@@ -9,8 +10,10 @@ import {
 } from '@openkin/contracts';
 import type { Deps } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
-import { notificationEmail } from '../../email/templates';
+import { familyEmail, notificationEmail } from '../../email/templates';
 import { lang, localesOf, render, SERVER_DEFAULT_LOCALE, type Localized } from '../../i18n';
+import type { ServerMessageKey } from '../../i18n/messages/en';
+import { metrics } from '../../lib/metrics';
 import { enqueue } from '../../jobs/queue';
 
 /**
@@ -29,6 +32,13 @@ export interface NotificationInput {
   link?: string | null;
   /** The domain event behind it: one notification per person per event. */
   eventId?: string | null;
+  /**
+   * Required for a family organization (OK-107): the email template, and what the notice is
+   * about. A family row stores these and generic catalogue keys, never `title` or `body`.
+   * Ignored for a business organization.
+   */
+  emailTemplate?: FamilyNotificationTemplate;
+  ref?: { type: string; id: string };
 }
 
 type Pref = { in_app: boolean; email: boolean };
@@ -42,6 +52,8 @@ function effective(category: NotificationCategory, row: Pref | undefined): Pref 
 export async function notify(q: Queryable, orgId: string, userIds: Iterable<string>, n: NotificationInput): Promise<number> {
   let ids = [...new Set(userIds)];
   if (ids.length === 0) return 0;
+  const family = (await one<{ kind: string }>(q, 'SELECT kind FROM organizations WHERE id = $1', [orgId]))?.kind === 'family';
+  if (family && (!n.emailTemplate || !n.ref)) throw new Error('family_notification_needs_template');
   // Children (doc 08) are never notified. A notice about a child's computer goes to the parents
   // instead, linking to that child; anything else meant for a child is dropped.
   const children = await many<{ id: string }>(q, `SELECT id FROM users WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND org_role = 'child'`, [
@@ -74,12 +86,27 @@ export async function notify(q: Queryable, orgId: string, userIds: Iterable<stri
     const pref = effective(n.category, p.in_app === null ? undefined : { in_app: p.in_app, email: p.email! });
     if (!pref.in_app && !pref.email) continue;
     const l = lang(locales.get(p.id) ?? SERVER_DEFAULT_LOCALE);
+    // A family stores references and keys only: no child name, note, site, app or time (OK-107).
+    const t = family ? n.emailTemplate! : null;
     const row = await one<{ id: string }>(
       q,
-      `INSERT INTO notifications (organization_id, user_id, kind, category, title, body, link, event_id, in_app)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO notifications (organization_id, user_id, kind, category, title, body, link, event_id, in_app, email_template, ref_type, ref_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (event_id, user_id) WHERE event_id IS NOT NULL DO NOTHING RETURNING id`,
-      [orgId, p.id, n.kind, n.category, render(n.title, l), render(n.body, l), n.link ?? null, n.eventId ?? null, pref.in_app],
+      [
+        orgId,
+        p.id,
+        n.kind,
+        n.category,
+        t ? `notify.family.${t}.title` : render(n.title, l),
+        t ? `notify.family.${t}.body` : render(n.body, l),
+        n.link ?? null,
+        n.eventId ?? null,
+        pref.in_app,
+        t,
+        t ? n.ref!.type : null,
+        t ? n.ref!.id : null,
+      ],
     );
     if (!row) continue;
     if (pref.email) await enqueue(q, 'notification.email', { notification_id: row.id }, { organizationId: orgId, maxAttempts: 6 });
@@ -90,6 +117,12 @@ export async function notify(q: Queryable, orgId: string, userIds: Iterable<stri
 
 /** Worker: sends one notification's email once. Throws to let the queue retry. */
 export async function sendNotificationEmail(deps: Deps, q: Queryable, notificationId: string): Promise<void> {
+  const kind = await one<{ kind: string }>(
+    q,
+    'SELECT o.kind FROM notifications n JOIN organizations o ON o.id = n.organization_id WHERE n.id = $1',
+    [notificationId],
+  );
+  if (kind?.kind === 'family') return sendFamilyNotificationEmail(deps, q, notificationId);
   const n = await one<{ title: string; body: string; link: string | null; category: NotificationCategory; email: string; org_name: string; user_id: string }>(
     q,
     `SELECT n.title, n.body, n.link, n.category, u.email, o.name AS org_name, u.id AS user_id
@@ -103,15 +136,44 @@ export async function sendNotificationEmail(deps: Deps, q: Queryable, notificati
   await q.query('UPDATE notifications SET emailed_at = now() WHERE id = $1', [notificationId]);
 }
 
+/**
+ * A family notification's email (OK-107): only the template and the recipient are read, never
+ * the stored text. A family row without a template is refused, counted and never sent.
+ */
+async function sendFamilyNotificationEmail(deps: Deps, q: Queryable, notificationId: string): Promise<void> {
+  const n = await one<{ email_template: FamilyNotificationTemplate | null; email: string; user_id: string }>(
+    q,
+    `SELECT n.email_template, u.email, u.id AS user_id FROM notifications n JOIN users u ON u.id = n.user_id
+     WHERE n.id = $1 AND n.emailed_at IS NULL AND NOT n.email_refused AND u.status = 'active'`,
+    [notificationId],
+  );
+  if (!n) return;
+  if (!n.email_template) {
+    await q.query('UPDATE notifications SET email_refused = true WHERE id = $1', [notificationId]);
+    metrics.inc('email_refused_total', { template: 'none' });
+    return;
+  }
+  const l = lang((await localesOf(q, [n.user_id])).get(n.user_id) ?? SERVER_DEFAULT_LOCALE);
+  await deps.email.send(familyEmail({ to: n.email, template: n.email_template, l, webUrl: deps.config.webUrl }));
+  await q.query('UPDATE notifications SET emailed_at = now() WHERE id = $1', [notificationId]);
+}
+// ── end family email
+
 // ───────────── reads and preferences (the signed-in person only) ─────────────
 
-const SELECT = `SELECT id, kind, category, title, body, link, created_at, read_at FROM notifications`;
+const SELECT = `SELECT id, kind, category, title, body, link, created_at, read_at, email_template FROM notifications`;
 
 export async function listNotifications(q: Queryable, userId: string, opts: { unreadOnly?: boolean } = {}): Promise<NotificationsResponse> {
-  const items = await many<NotificationDTO>(
+  const rows = await many<NotificationDTO & { email_template: string | null }>(
     q,
     `${SELECT} WHERE user_id = $1 AND in_app AND ($2::boolean IS FALSE OR read_at IS NULL) ORDER BY created_at DESC LIMIT 100`,
     [userId, opts.unreadOnly ?? false],
+  );
+  // A family row holds catalogue keys: rendered here in the reader's language (the bell is
+  // rebuilt from its reference through visibility.shapeNotification in OK-134).
+  const l = rows.some((r) => r.email_template) ? lang((await localesOf(q, [userId])).get(userId) ?? SERVER_DEFAULT_LOCALE) : null;
+  const items = rows.map(({ email_template, ...r }) =>
+    email_template && l ? { ...r, title: l.t(r.title as ServerMessageKey), body: l.t(r.body as ServerMessageKey) } : r,
   );
   return { items, unread: await unreadCount(q, userId) };
 }

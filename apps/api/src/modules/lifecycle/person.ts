@@ -132,6 +132,8 @@ export async function requestErasure(q: Queryable, actor: UserActor, reason: str
     title: (l) => l.t('erasure.asked.title', { name: me!.display_name }),
     body: (l) => l.t('erasure.asked.body'),
     link: '/admin/requests',
+    emailTemplate: 'needs_attention',
+    ref: { type: 'erasure_request', id: r!.id },
   });
   return getRequest(q, actor.organizationId, r!.id);
 }
@@ -180,6 +182,8 @@ export async function decideErasure(
       title: (l) => l.t('erasure.declined.title'),
       body: (l) => l.t('erasure.declined.body', { reason: declineReason ?? '' }),
       link: '/me/privacy',
+      emailTemplate: 'needs_attention',
+      ref: { type: 'erasure_request', id },
     });
   }
   return getRequest(q, actor.organizationId, id);

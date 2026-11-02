@@ -49,6 +49,34 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 export const MANDATORY_CATEGORIES: readonly NotificationCategory[] = ['privacy', 'billing', 'security'];
 
+/**
+ * The registry of every email a member of a family organization can receive (OK-159, FR-39,
+ * NFR-4, ADR-0009). A family email is built only from one of these keys and carries no child
+ * data and no family name. `sendable` keys have their copy in the server catalogue
+ * (`email.family.<key>.{subject,body}`, EN and FR); the reserved keys belong to stories not yet
+ * built (E3, E7) and the sender refuses them until they ship. Family notification categories are
+ * not in MANDATORY_CATEGORIES.
+ */
+export const FAMILY_EMAIL_TEMPLATES = {
+  new_request: { sendable: true, notification: true },
+  needs_attention: { sendable: true, notification: true },
+  account_security: { sendable: true, notification: true },
+  consent_status: { sendable: true, notification: true },
+  deletion_certificate: { sendable: true, notification: false },
+  verify_email: { sendable: false, notification: false },
+  password_reset: { sendable: false, notification: false },
+  invite: { sendable: false, notification: false },
+  export_ready: { sendable: false, notification: false },
+  weekly_summary_ready: { sendable: false, notification: false },
+  payment: { sendable: false, notification: false },
+  platform_available: { sendable: false, notification: false },
+} as const;
+export type FamilyEmailTemplate = keyof typeof FAMILY_EMAIL_TEMPLATES;
+export const FAMILY_EMAIL_TEMPLATE_KEYS = Object.keys(FAMILY_EMAIL_TEMPLATES) as FamilyEmailTemplate[];
+export type FamilyNotificationTemplate = 'new_request' | 'needs_attention' | 'account_security' | 'consent_status';
+/** The templates a family notification may carry (OK-107). */
+export const FAMILY_NOTIFICATION_TEMPLATES: readonly FamilyNotificationTemplate[] = ['new_request', 'needs_attention', 'account_security', 'consent_status'];
+
 /** Defaults when a person hasn't chosen: everything in-app; email for what needs action or is about you. */
 export const NOTIFICATION_DEFAULTS: Record<NotificationCategory, { in_app: boolean; email: boolean }> = {
   approvals: { in_app: true, email: true },
