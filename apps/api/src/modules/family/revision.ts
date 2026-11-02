@@ -14,9 +14,10 @@ import { forEachOrganization } from '../../jobs/system-jobs';
 /**
  * `removal`: a removal approval or protection switch; `lifecycle`: a signed lifecycle change
  * (OK-163a); `consent`: a consent decision, which changes the signed `removal_protection`
- * (RC14-1; DEF-UAT-2G-01).
+ * (RC14-1; DEF-UAT-2G-01); `request`: an approved request, which changes the signed `bonus` or the
+ * rules' grants (OK-123).
  */
-export type RevisionReason = 'rules' | 'child' | 'teen_switch' | 'removal' | 'lifecycle' | 'consent';
+export type RevisionReason = 'rules' | 'child' | 'teen_switch' | 'removal' | 'lifecycle' | 'consent' | 'request';
 
 export async function bumpRevision(q: Queryable, orgId: string, reason: RevisionReason, at?: Date): Promise<number> {
   const r = await one<{ policy_revision: number }>(q, 'UPDATE organizations SET policy_revision = policy_revision + 1 WHERE id = $1 RETURNING policy_revision', [orgId]);

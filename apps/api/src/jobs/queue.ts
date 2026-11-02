@@ -25,6 +25,7 @@ export type JobKind =
   | 'organizations.purge'
   | 'audit.purge'
   | 'family.teen_switch'
+  | 'requests.expire'
   | 'person.erase';
 
 export interface Job {

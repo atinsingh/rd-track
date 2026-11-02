@@ -269,6 +269,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/family/requests": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/family/rules": {
   "audience": "family",
   "auth": "user",
@@ -816,6 +822,12 @@
   "business": "not_family"
  },
  "POST /v1/family/devices/:id/removal-code": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "POST /v1/family/requests/:id/answer": {
   "audience": "family",
   "auth": "user",
   "family": "allowed",

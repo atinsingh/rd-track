@@ -1,5 +1,6 @@
 import type { Deps } from '../context';
 import { runTeenSwitch } from '../modules/family/revision';
+import { runRequestExpiry } from '../modules/requests';
 import { withTx } from '../db/pool';
 import { withScope, withSystemScope } from '../db/tenant-scope';
 import { certificateEmail, familyEmail } from '../email/templates';
@@ -98,6 +99,9 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
       // Audit rows older than a year, through the one definer function that may delete them.
       await deps.pool.query('SELECT rd_audit_purge()');
       return;
+    case 'requests.expire':
+      await runRequestExpiry(deps);
+      return;
     case 'family.teen_switch':
       await runTeenSwitch(deps);
       return;
@@ -160,6 +164,8 @@ export async function scheduleRecurring(deps: Deps): Promise<void> {
     ['organizations.purge', 3600_000],
     ['audit.purge', 24 * 3600_000],
     ['family.teen_switch', 3600_000],
+    // OK-123 (FR-36): unanswered requests expire within a minute of their time.
+    ['requests.expire', 60_000],
   ];
   await withSystemScope('jobs.schedule', async () => {
     for (const [kind, everyMs] of schedule) {

@@ -145,7 +145,14 @@ describe('Batch 1 exit (§10.4)', () => {
        VALUES ($1, $2, 'test', 'notify.family.needs_attention.title', 'notify.family.needs_attention.body', 'needs_attention', 'event', $2) RETURNING id`,
       [lees.orgId, jinId],
     );
+    // OK-123: an open request from Ada; the answer route takes a request id.
+    const req = await env.sys.query(
+      `INSERT INTO time_requests (organization_id, child_id, kind, minutes, local_date, created_at, expires_at)
+       VALUES ($1, $2, 'more_time', 15, '2026-10-26', now(), now() + interval '1 day') RETURNING id`,
+      [lees.orgId, lees.children.ada],
+    );
     const ids: Record<string, string> = {
+      'requests/:id': req.rows[0].id,
       'children/:id': lees.children.ada!,
       'link-requests/:id': open.request_id,
       'support-grants/:id': grant.rows[0].id,
@@ -166,6 +173,7 @@ describe('Batch 1 exit (§10.4)', () => {
       'POST /v1/devices/link-requests/:id/approve': approveBody(env.deps, open.request_id, seeded.morenos.children.maya),
       'POST /v1/devices/link-requests/:id/deny': approveBody(env.deps, open.request_id),
       'PUT /v1/family/devices/:id/removal-protection': { state: 'off' },
+      'POST /v1/family/requests/:id/answer': { decision: 'approve', minutes: 15 },
     };
     const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && (r.audience === 'family' || r.audience === 'shared') && r.method !== 'HEAD');
     expect(routes.length).toBeGreaterThanOrEqual(10);

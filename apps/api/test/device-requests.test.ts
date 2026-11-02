@@ -140,7 +140,7 @@ describe('OK-122 AC2 one open request per child, ten a day', () => {
     for (let i = 0; i < 10; i++) {
       const r = await ask(maya, moreTime(15));
       expect(r.status, `#${i + 1} ${r.raw}`).toBe(201);
-      await env.sys.query(`UPDATE time_requests SET status = 'not_now' WHERE status = 'open'`);
+      await env.sys.query(`UPDATE time_requests SET status = 'not_now', answered_at = created_at WHERE status = 'open'`);
       env.clock.advance(60_000);
     }
     const eleventh = await ask(maya, moreTime(15));
@@ -258,7 +258,7 @@ describe('OK-122 AC7 the parents’ notifications are written with the request',
 describe('OK-122 AC8 teens and under-13s', () => {
   it('a teen may send both kinds; the note and the target are stored as asked (PRD §5.9)', async () => {
     expect((await ask(sam, moreTime(30, 'Finishing a game with Leo'))).status).toBe(201);
-    await env.sys.query(`UPDATE time_requests SET status = 'not_now'`);
+    await env.sys.query(`UPDATE time_requests SET status = 'not_now', answered_at = created_at`);
     env.clock.advance(60_000);
     const res = await ask(sam, unblock('reddit.com', 'For a school project'));
     expect(res.status, res.raw).toBe(201);

@@ -455,6 +455,8 @@ interface TodayHead {
   docs: { child_id: string | null; document: PartialFamilyRules }[];
   /** Open requests (OK-122): id, kind and time only. */
   requests: { id: string; child_id: string; kind: string; created_at: string }[];
+  /** Bonus minutes per child and local date, around today (OK-123). */
+  bonuses: { child_id: string; local_date: string; minutes: number }[];
 }
 
 /**
@@ -475,7 +477,11 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
        -- Open requests (OK-122), for every tier: past their expiry they are no longer open, even
        -- before the expiry job (OK-123) marks them.
        coalesce((SELECT json_agg(json_build_object('id', t.id, 'child_id', t.child_id, 'kind', t.kind, 'created_at', t.created_at) ORDER BY t.created_at, t.id)
-                 FROM time_requests t WHERE t.organization_id = o.id AND t.status IN ('open', 'talking') AND t.expires_at > $3), '[]'::json) AS requests
+                 FROM time_requests t WHERE t.organization_id = o.id AND t.status IN ('open', 'talking') AND t.expires_at > $3), '[]'::json) AS requests,
+       -- Bonuses (OK-123) around today; each child's own local date is picked below.
+       coalesce((SELECT json_agg(json_build_object('child_id', b.child_id, 'local_date', b.local_date::text, 'minutes', b.minutes))
+                 FROM daily_bonuses b WHERE b.organization_id = o.id
+                   AND b.local_date BETWEEN ($3::timestamptz AT TIME ZONE 'UTC')::date - 1 AND ($3::timestamptz AT TIME ZONE 'UTC')::date + 1), '[]'::json) AS bonuses
      FROM organizations o WHERE o.id = $1`,
     [actor.organizationId, actor.userId, deps.now().toISOString()],
   );
@@ -495,8 +501,8 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
     const { rules } = resolveFamilyRules(familyDoc, head.docs.find((d) => d.child_id === c.child_id)?.document ?? null);
     const card = usage[i]!;
     const mine = devices.filter((d) => d.user_id === c.child_id);
-    // Bonuses come from answered requests (OK-123); none yet.
-    const bonus = 0;
+    // Today's bonus from approved "more time" answers (OK-123), in the child's local date.
+    const bonus = head.bonuses.find((b) => b.child_id === c.child_id && b.local_date === local.date)?.minutes ?? 0;
     const budgetMinutes = rules.daily_budget[local.weekday];
     const time_left = budgetMinutes === null ? null : Math.max(0, budgetMinutes + bonus - card.used_minutes);
     const routine = routineAt(rules.routines, local.date, local.weekday, local.minutes);
@@ -631,6 +637,12 @@ async function lifecycleOnly(
   });
 }
 
+/** A child's bonus minutes for one local date (`daily_bonuses`, OK-123); 0 when none. */
+async function bonusFor(q: Queryable, orgId: string, childId: string, localDate: string): Promise<{ local_date: string; minutes: number }> {
+  const r = await one<{ minutes: number }>(q, 'SELECT minutes FROM daily_bonuses WHERE organization_id = $1 AND child_id = $2 AND local_date = $3', [orgId, childId, localDate]);
+  return { local_date: localDate, minutes: r?.minutes ?? 0 };
+}
+
 async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promise<FamilyRulesResponse> {
   // CC-1: one clock for what is signed — the database's, read first so that the snapshot can't
   // hold an approval stamped after it; refused when this instance's clock is more than 60 s off.
@@ -706,8 +718,8 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     resolver: { endpoint_id: RESOLVER_ENDPOINT_ID },
     child: { tier: tierAt(tierChild, now), language: child.locale ?? SERVER_DEFAULT_LOCALE, timezone: tierChild.timezone || 'UTC', adults },
     facts: { budget: { daily_minutes: rules.daily_budget } },
-    // Bonuses are written by answered requests (OK-123).
-    bonus: { local_date: localDateOf(now, tierChild.timezone || 'UTC'), minutes: 0 },
+    // Today's bonus (OK-123: approved "more time" answers), in the child's timezone.
+    bonus: await bonusFor(q, device.organizationId, device.userId, localDateOf(now, tierChild.timezone || 'UTC')),
     removal_protection: consentLost ? 'off' : dev.removal_protection,
     ...(approval ? { removal_allowed_until: new Date(approval.until).toISOString(), removal_allowed_issued_at: new Date(approval.approved_at).toISOString() } : {}),
     removal_secret_version: dev.removal_secret_version ?? 0,

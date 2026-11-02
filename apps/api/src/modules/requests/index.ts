@@ -7,19 +7,29 @@ import {
   localDateOf,
   normalizeDomain,
   requestExpiresAt,
+  answerMismatch,
+  familyRequestsQuery,
+  requestAnswer,
   type AppLocale,
   type DeviceRequestCreated,
   type DeviceRequestV1,
+  type RequestDTO,
+  type RequestList,
 } from '@openkin/contracts';
-import type { Deps, DeviceActor } from '../../context';
-import { many, one, type Queryable } from '../../db/pool';
-import { lang, SERVER_DEFAULT_LOCALE } from '../../i18n';
-import { AppError } from '../../lib/errors';
+import type { Deps, DeviceActor, UserActor } from '../../context';
+import { many, one, withTx, type Queryable } from '../../db/pool';
+import { lang, SERVER_DEFAULT_LOCALE, type Lang } from '../../i18n';
+import { AppError, errors } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
 import { parse } from '../../lib/validate';
+import { forEachOrganization } from '../../jobs/system-jobs';
+import { audit } from '../audit/service';
 import { notify } from '../engine/notify';
 import { dbNow } from '../family/clock';
-import { rulesForChild } from '../family/service';
+import { bumpRevision } from '../family/revision';
+import { assertFamily, readerLang, rulesForChild } from '../family/service';
+import { notifyChildInbox } from '../family/sync';
+import { shapeRequest, type RequestRow } from '../visibility';
 import { isProtectedDomain, protectedFor, protectedRefusal } from '../protected';
 import { rateLimited } from '../devices/limits';
 
@@ -148,4 +158,181 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
     created_at: new Date(row.created_at).toISOString(),
     expires_at: new Date(row.expires_at).toISOString(),
   };
+}
+
+// ───────────── answers (OK-123), the parents' list and expiry ─────────────
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Every read of a request: the row and the answering parent's name, for `visibility.shapeRequest`. */
+export const REQUEST_SELECT = `SELECT t.id, t.child_id, t.kind, t.minutes, t.target, t.note, t.status, t.created_at, t.expires_at,
+  t.answer_minutes, t.answer_note, p.display_name AS answered_by_name, t.answered_at
+  FROM time_requests t LEFT JOIN users p ON p.id = t.answered_by`;
+
+/** How an answer reads in a sentence ("+15 min", "Not now", "Allowed"), in `l`. */
+function answerLabel(l: Lang, row: Pick<RequestRow, 'status' | 'answer_minutes'>): string {
+  if (row.status === 'not_now') return l.t('request.answer.not_now');
+  return row.answer_minutes !== null ? l.t('request.answer.minutes', { minutes: row.answer_minutes }) : l.t('request.answer.allowed');
+}
+
+/**
+ * `POST /v1/family/requests/:id/answer` (OK-123, FR-36; architecture §5.2, §6.4). One
+ * conditional UPDATE decides: the first parent's answer wins, and a request past its expiry
+ * can't be answered. Then, in the same transaction:
+ * - an approved `more_time` adds the parent's minutes to the child's bonus for their local
+ *   date now (`daily_bonuses`); an approved unblock writes a `rule_grants` row (the resolver
+ *   unions it; the parents' documents are untouched);
+ * - either one changes the signed `family-rules.v1` (`bonus`, `rules`), so the family's
+ *   revision is bumped (`rules_changed`), and the device fetches it at its next wake;
+ * - every answer notifies `child_inbox` (the device reads `GET /v1/device/requests`, OK-160)
+ *   and is audited with the decision, the kind and the minutes: never a note or a target.
+ * A later answer is 409 `already_answered` naming who answered and what; an expired request is
+ * 410. Nothing is emailed: the answer goes to the child's device only.
+ */
+export async function answerRequest(
+  deps: Deps,
+  q: Queryable,
+  actor: UserActor,
+  id: string,
+  input: unknown,
+  requestId?: string,
+  acceptLanguage?: string,
+): Promise<RequestDTO> {
+  await assertFamily(q, actor);
+  if (!UUID.test(id)) throw errors.notFound('Request');
+  const body = parse(requestAnswer, input);
+  const req = await one<{ kind: RequestRow['kind'] }>(q, 'SELECT kind FROM time_requests WHERE id = $1 AND organization_id = $2', [id, actor.organizationId]);
+  if (!req) throw errors.notFound('Request');
+  const mismatch = answerMismatch(req.kind, body);
+  if (mismatch) {
+    throw errors.validation('Request validation failed', [
+      { path: mismatch, message: req.kind === 'more_time' ? 'approving more time needs minutes (15, 30 or 60)' : 'only more time is answered with minutes' },
+    ]);
+  }
+  // A `rule_change` (FR-35b, E2) and a `removal` (OK-163b: Allow is the removal approval, with
+  // step-up) are not approved here; neither can be created yet. Fail closed.
+  if (body.decision === 'approve' && (req.kind === 'rule_change' || req.kind === 'removal')) {
+    throw new AppError(422, 'answer_not_supported', 'This kind of request is answered elsewhere.');
+  }
+
+  const now = await dbNow(deps, q);
+  const status = body.decision === 'approve' ? 'approved' : 'not_now';
+  const won = await one<{ child_id: string; kind: RequestRow['kind']; target: string | null }>(
+    q,
+    `UPDATE time_requests SET status = $3, answer_minutes = $4, answer_note = $5, answered_by = $6, answered_at = $7
+     WHERE id = $1 AND organization_id = $2 AND status IN ('open', 'talking') AND expires_at > $7
+     RETURNING child_id, kind, target`,
+    [id, actor.organizationId, status, status === 'approved' && req.kind === 'more_time' ? body.minutes : null, body.note ?? null, actor.userId, now.toISOString()],
+  );
+  if (!won) {
+    // Someone answered first (a concurrent UPDATE waits for their commit, then finds nothing
+    // to change), or it expired.
+    const cur = (await one<RequestRow>(q, `${REQUEST_SELECT} WHERE t.id = $1 AND t.organization_id = $2`, [id, actor.organizationId]))!;
+    const l = await readerLang(q, actor.userId, acceptLanguage);
+    if (cur.status === 'approved' || cur.status === 'not_now') {
+      const name = cur.answered_by_name ?? '';
+      const answer = answerLabel(l, cur);
+      throw errors.conflict('already_answered', l.t('error.already_answered', { name, answer }), {
+        answered_by_name: name,
+        answer,
+        decision: cur.status === 'approved' ? 'approve' : 'not_now',
+        ...(cur.answer_minutes !== null ? { minutes: cur.answer_minutes } : {}),
+        answered_at: new Date(cur.answered_at!).toISOString(),
+      });
+    }
+    throw new AppError(410, 'request_expired', l.t('error.request_expired'));
+  }
+
+  if (status === 'approved') {
+    if (won.kind === 'more_time') {
+      const tz = (await one<{ tz: string }>(q, `SELECT coalesce(timezone, 'UTC') AS tz FROM users WHERE id = $1`, [won.child_id]))!.tz;
+      await q.query(
+        `INSERT INTO daily_bonuses (organization_id, child_id, local_date, minutes, source, granted_by, updated_at)
+         VALUES ($1, $2, $3, $4, 'request', $5, $6)
+         ON CONFLICT (organization_id, child_id, local_date)
+         DO UPDATE SET minutes = least(1440, daily_bonuses.minutes + EXCLUDED.minutes), source = 'request', granted_by = EXCLUDED.granted_by, updated_at = EXCLUDED.updated_at`,
+        [actor.organizationId, won.child_id, localDateOf(now, tz), body.minutes, actor.userId, now.toISOString()],
+      );
+    } else {
+      // An unblock: a grant the resolver unions into the child's rules (one active grant per
+      // target is enough).
+      await q.query(
+        `INSERT INTO rule_grants (organization_id, child_id, kind, target, request_id, granted_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (child_id, kind, target) WHERE revoked_at IS NULL DO NOTHING`,
+        [actor.organizationId, won.child_id, won.kind === 'unblock_site' ? 'domain' : 'app', won.target, id, actor.userId, now.toISOString()],
+      );
+    }
+    // Signed content changed (the bonus or the rules): the device needs a new document.
+    await bumpRevision(q, actor.organizationId, 'request');
+  }
+  await notifyChildInbox(q, won.child_id);
+  await audit(q, {
+    organizationId: actor.organizationId,
+    actor,
+    action: 'request.answered',
+    targetType: 'time_request',
+    targetId: id,
+    targetUserId: won.child_id,
+    requestId,
+    metadata: { decision: body.decision, kind: won.kind, ...(status === 'approved' && won.kind === 'more_time' ? { minutes: body.minutes } : {}) },
+  });
+  const row = (await one<RequestRow>(q, `${REQUEST_SELECT} WHERE t.id = $1`, [id]))!;
+  return shapeRequest(row, now);
+}
+
+/** The SQL condition of a list filter (`now` is `$2`). Open past expiry counts as expired. */
+const FILTERS: Record<string, string> = {
+  open: `t.status IN ('open', 'talking') AND t.expires_at > $2`,
+  answered: `t.status IN ('approved', 'not_now')`,
+  expired: `(t.status = 'expired' OR (t.status IN ('open', 'talking') AND t.expires_at <= $2))`,
+};
+/** Requests are kept 90 days (architecture §4.3); the list shows no more. */
+const LIST_DAYS = 90;
+const LIST_MAX = 200;
+
+/**
+ * `GET /v1/family/requests?status=&child=` (architecture §5.2; the Requests screen, OK-124):
+ * newest first, each shaped by `visibility.shapeRequest`, the same DTO the child's device
+ * reads (OK-160). A child id from another family matches nothing.
+ */
+export async function listFamilyRequests(deps: Deps, q: Queryable, actor: UserActor, query: unknown): Promise<RequestList> {
+  await assertFamily(q, actor);
+  const f = parse(familyRequestsQuery, query);
+  const now = await dbNow(deps, q);
+  const rows = await many<RequestRow>(
+    q,
+    `${REQUEST_SELECT} WHERE t.organization_id = $1 AND t.created_at > $2::timestamptz - make_interval(days => ${LIST_DAYS})
+       ${f.status ? `AND ${FILTERS[f.status]}` : ''} ${f.child ? 'AND t.child_id = $3' : ''}
+     ORDER BY t.created_at DESC, t.id DESC LIMIT ${LIST_MAX}`,
+    [actor.organizationId, now.toISOString(), ...(f.child ? [f.child] : [])],
+  );
+  return { items: rows.map((r) => shapeRequest(r, now)) };
+}
+
+/**
+ * System job `requests.expire` (every minute; OK-123 AC5, FR-36): an open request past
+ * `expires_at` (the child's local midnight, or 30 minutes after it was sent if later) becomes
+ * `expired`, and the child's devices are woken. Families are selected in the system scope, then
+ * each is handled in its own scope and transaction. Returns how many requests expired.
+ */
+export async function runRequestExpiry(deps: Deps): Promise<number> {
+  const now = (await dbNow(deps, deps.pool)).toISOString();
+  let expired = 0;
+  await forEachOrganization(
+    deps.pool,
+    'requests.expire',
+    `SELECT DISTINCT organization_id FROM time_requests WHERE status IN ('open', 'talking') AND expires_at <= $1`,
+    [now],
+    (orgId) =>
+      withTx(deps.pool, async (tx) => {
+        const rows = await many<{ child_id: string }>(
+          tx,
+          `UPDATE time_requests SET status = 'expired' WHERE organization_id = $1 AND status IN ('open', 'talking') AND expires_at <= $2 RETURNING child_id`,
+          [orgId, now],
+        );
+        expired += rows.length;
+        for (const child of new Set(rows.map((r) => r.child_id))) await notifyChildInbox(tx, child);
+      }),
+  );
+  return expired;
 }

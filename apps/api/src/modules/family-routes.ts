@@ -18,7 +18,7 @@ import * as f from './family/service';
 import * as removal from './family/removal';
 import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
-import { createDeviceRequest, parseDeviceRequest } from './requests';
+import { answerRequest, createDeviceRequest, listFamilyRequests, parseDeviceRequest } from './requests';
 import { takeDeviceToken } from './devices/limits';
 import { dbNow } from './family/clock';
 
@@ -64,6 +64,13 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/v1/family/today', user, async (req) => withTx(pool, (tx) => f.familyToday(deps, tx, userOf(req))));
   app.get<{ Params: { id: string } }>('/v1/family/children/:id/transparency', user, async (req) =>
     f.transparency(deps, pool, userOf(req), id(req), req.headers['accept-language']),
+  );
+
+  // Requests (OK-123): the parents' list and the answer (first answer wins). The notes and the
+  // target are never logged (no route logs a body or a query value of its own).
+  app.get('/v1/family/requests', user, async (req) => withTx(pool, (tx) => listFamilyRequests(deps, tx, userOf(req), req.query)));
+  app.post<{ Params: { id: string } }>('/v1/family/requests/:id/answer', user, async (req) =>
+    withTx(pool, (tx) => answerRequest(deps, tx, userOf(req), id(req), req.body, req.id, req.headers['accept-language'])),
   );
 
   // The Removal protection screen and the Rules row (OK-164): read only, no step-up.

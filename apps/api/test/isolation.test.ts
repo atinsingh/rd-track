@@ -31,6 +31,7 @@ const BODIES: Record<string, unknown> = {
   'PUT /v1/family/children/:id/rules': { rules: {}, version: 0 },
   'PUT /v1/family/devices/:id/removal-protection': { state: 'off' }, // OK-163a
   'POST /v1/devices/link-requests/:id/approve': { child_id: '00000000-0000-4000-8000-000000000000' },
+  'POST /v1/family/requests/:id/answer': { decision: 'approve', minutes: 15 }, // OK-123
 };
 
 beforeAll(async () => {
@@ -64,6 +65,13 @@ beforeAll(async () => {
     [b.orgId, b.parents[0]!.id],
   );
   ids['notifications/:id'] = note.rows[0]!.id;
+  // An open request from Bo (OK-123: the answer route takes a request id).
+  const req = await env.sys.query<{ id: string }>(
+    `INSERT INTO time_requests (organization_id, child_id, kind, minutes, local_date, created_at, expires_at)
+     VALUES ($1, $2, 'more_time', 15, '2026-10-26', now(), now() + interval '1 day') RETURNING id`,
+    [b.orgId, b.children[0]!.id],
+  );
+  ids['requests/:id'] = req.rows[0]!.id;
 });
 afterAll(() => env.close());
 
@@ -96,6 +104,8 @@ describe('CR1-9 another family’s id in a body', () => {
     children: (await env.sys.query(`SELECT id, display_name, status FROM users WHERE organization_id = $1 ORDER BY id`, [b.orgId])).rows,
     links: (await env.sys.query('SELECT id, status, approved_by FROM device_link_requests WHERE organization_id = $1 ORDER BY id', [b.orgId])).rows,
     notifications: (await env.sys.query('SELECT id, read_at FROM notifications WHERE organization_id = $1 ORDER BY id', [b.orgId])).rows,
+    requests: (await env.sys.query('SELECT id, status, answered_by FROM time_requests WHERE organization_id = $1 ORDER BY id', [b.orgId])).rows,
+    bonuses: (await env.sys.query('SELECT child_id, minutes FROM daily_bonuses WHERE organization_id = $1', [b.orgId])).rows,
   });
 
   it('Ana approving her own link request with the Betas’ child_id gets 404 and changes nothing in either family', async () => {

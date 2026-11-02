@@ -11,6 +11,10 @@ import {
   type FamilyExportDTO,
   type NotificationShapedDTO,
   type ProductCategory,
+  type RequestDecision,
+  type RequestDTO,
+  type RequestKind,
+  type RequestStatus,
   type SiteVisits,
   type SummaryDTO,
   type Tier,
@@ -354,6 +358,57 @@ export function shapeNotification(row: NotificationRow, tier: Tier, shield: Shie
   if (tier === 'category') return { tier, ...base, vars: { child_name, category: row.ref?.category } };
   const app = row.ref?.app;
   return { tier, ...base, vars: { child_name, app: app && !isProtectedApp(app, shield) ? app : undefined, minutes: row.ref?.minutes } };
+}
+
+/**
+ * A stored request (OK-122, OK-123): the row as `REQUEST_SELECT` (modules/requests) reads it.
+ * `answered_by_name` is the answering parent's display name.
+ */
+export interface RequestRow {
+  id: string;
+  child_id: string;
+  kind: RequestKind;
+  minutes: number | null;
+  target: string | null;
+  note: string | null;
+  status: RequestStatus;
+  created_at: string | Date;
+  expires_at: string | Date;
+  answer_minutes: number | null;
+  answer_note: string | null;
+  answered_by_name: string | null;
+  answered_at: string | Date | null;
+}
+
+/**
+ * One request, for the parents' list and the child's device alike (OK-123, OK-160; FR-45): one
+ * builder, no reader input. A request is shown **as asked** for every tier (PRD §5.9, "The
+ * child's own requests": the teen chose to send it), so it takes no tier: unlike activity, a
+ * teen's note and target are in it. `status` is the effective one: open past its expiry reads
+ * `expired`, before the `requests.expire` job gets to it (both sides see "Not answered").
+ * Optional fields are left out, never null.
+ */
+export function shapeRequest(row: RequestRow, now: Date): RequestDTO {
+  const iso = (v: string | Date) => new Date(v).toISOString();
+  const open = row.status === 'open' || row.status === 'talking';
+  const status: RequestStatus = open && new Date(row.expires_at).getTime() <= now.getTime() ? 'expired' : row.status;
+  const answered = status === 'approved' || status === 'not_now';
+  const decision: RequestDecision = status === 'approved' ? 'approve' : 'not_now';
+  return {
+    id: row.id,
+    child_id: row.child_id,
+    kind: row.kind,
+    ...(row.minutes !== null ? { minutes: row.minutes } : {}),
+    ...(row.target !== null ? { target: row.target } : {}),
+    ...(row.note !== null ? { note: row.note } : {}),
+    status,
+    created_at: iso(row.created_at),
+    expires_at: iso(row.expires_at),
+    ...(answered ? { answer: { decision, ...(row.answer_minutes !== null ? { minutes: row.answer_minutes } : {}) } } : {}),
+    ...(answered && row.answer_note !== null ? { note_from_parent: row.answer_note } : {}),
+    ...(answered && row.answered_by_name !== null ? { answered_by_name: row.answered_by_name } : {}),
+    ...(answered && row.answered_at !== null ? { answered_at: iso(row.answered_at) } : {}),
+  };
 }
 
 /** The weekly summary (FR-41, E7): typed now, built when its surface ships. */
