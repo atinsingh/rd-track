@@ -18,6 +18,8 @@ import * as f from './family/service';
 import * as removal from './family/removal';
 import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
+import { takeDeviceToken } from './devices/limits';
+import { dbNow } from './family/clock';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -134,6 +136,11 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   // CR2-8: its own body limit (the largest legal day fits; see USAGE_LIMITS).
   app.post('/v1/device/usage', { bodyLimit: USAGE_LIMITS.body_bytes, config: { auth: 'device', vpc: true } }, async (req) => {
     const parsed = parseUsage(req.body);
-    return withTx(pool, (tx) => ingestUsage(deps, tx, deviceOf(req), parsed));
+    const device = deviceOf(req);
+    return withTx(pool, async (tx) => {
+      // 1 upload per minute per credential, in the bucket every API task shares (OK-156 AC6).
+      await takeDeviceToken(tx, device, 'usage', deps.config.deviceRateLimits.usagePerMinute, await dbNow(deps, tx));
+      return ingestUsage(deps, tx, device, parsed);
+    });
   });
 }

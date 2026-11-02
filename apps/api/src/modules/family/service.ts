@@ -2,6 +2,7 @@ import {
   ADULT_AGE,
   FAMILY_RULES_V1_MINOR,
   USAGE_V1_MINOR,
+  HEARTBEAT_V1_MINOR,
   FAMILY_RULE_DEFAULTS,
   FAMILY_RULE_FIELDS,
   MAX_CHILDREN,
@@ -36,7 +37,7 @@ import {
 import type { z } from 'zod';
 import type { DeviceActor, Deps, UserActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
-import { signingNow } from './clock';
+import { dbNow, signingNow } from './clock';
 import { bumpRevision } from './revision';
 import { childEmail } from '../../email/sender';
 import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang, type ServerMessageKey } from '../../i18n';
@@ -354,7 +355,7 @@ export async function putRules(
           [actor.organizationId, childId, JSON.stringify(document), now, actor.userId, version],
         );
   if (written.rowCount !== 1) throw staleRevision(l);
-  await bumpRevision(q, actor.organizationId, 'rules');
+  await bumpRevision(q, actor.organizationId, 'rules', await dbNow(deps, q));
   // Which fields changed, never their values (domains and apps say a lot about a child).
   const changed = FAMILY_RULE_FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(document[f]));
   await audit(q, {
@@ -682,7 +683,7 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     type: 'family-rules',
     schema: 'family-rules.v1',
     minor: FAMILY_RULES_V1_MINOR,
-    accepts: { 'usage.v1': USAGE_V1_MINOR },
+    accepts: { 'usage.v1': USAGE_V1_MINOR, 'heartbeat.v1': HEARTBEAT_V1_MINOR },
     organization_id: device.organizationId,
     child_id: device.userId,
     device_id: device.deviceId,

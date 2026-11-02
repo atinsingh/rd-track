@@ -21,12 +21,13 @@ import {
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../context';
-import { withTx } from '../db/pool';
+import { one, withTx } from '../db/pool';
 import { deviceOf, userOf, defaultAudience } from '../http';
 import { AppError, errors } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { assertLicensedForTracking } from './billing/service';
 import { enroll, heartbeat } from './devices/service';
+import { familyHeartbeat, parseHeartbeatV1 } from './devices/heartbeat';
 import { approveLinkRequest, collectLinkToken, createLinkRequest, denyLinkRequest, viewLinkRequest } from './devices/links';
 import { deviceUpdate } from './devices/updates';
 import { extensionUninstalled } from './devices/uninstall';
@@ -102,9 +103,14 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
+  // A family device sends `heartbeat.v1` (OK-156); a business device keeps Track's shape.
   app.post('/v1/device/heartbeat', { config: { auth: 'device', audience: 'shared', vpc: 'rule_delivery' } }, async (req) => {
-    const body = parse(heartbeatRequest, req.body);
-    return withTx(pool, (tx) => heartbeat(deps, tx, deviceOf(req), body));
+    const device = deviceOf(req);
+    return withTx(pool, async (tx) => {
+      const org = await one<{ kind: string }>(tx, 'SELECT kind FROM organizations WHERE id = $1', [device.organizationId]);
+      if (org?.kind === 'family') return familyHeartbeat(deps, tx, device, parseHeartbeatV1(req.body));
+      return heartbeat(deps, tx, device, parse(heartbeatRequest, req.body));
+    });
   });
 
   // G10: the desktop app's updater asks here with its device credential.

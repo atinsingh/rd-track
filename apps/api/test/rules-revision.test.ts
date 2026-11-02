@@ -163,11 +163,11 @@ describe('CR1-2 the payload is read from one snapshot', () => {
 });
 
 describe('counsel F6 versioning: the payload names its minor and what the server accepts', () => {
-  it('carries minor 0 and accepts {usage.v1: USAGE_V1_MINOR}', async () => {
-    const { USAGE_V1_MINOR, FAMILY_RULES_V1_MINOR } = await import('@openkin/contracts');
+  it('carries minor 0 and accepts {usage.v1: USAGE_V1_MINOR, heartbeat.v1: HEARTBEAT_V1_MINOR}', async () => {
+    const { USAGE_V1_MINOR, HEARTBEAT_V1_MINOR, FAMILY_RULES_V1_MINOR } = await import('@openkin/contracts');
     const p = await fetchPayload();
     expect(p.schema).toBe('family-rules.v1');
     expect(p.minor).toBe(FAMILY_RULES_V1_MINOR);
-    expect(p.accepts).toEqual({ 'usage.v1': USAGE_V1_MINOR });
+    expect(p.accepts).toEqual({ 'usage.v1': USAGE_V1_MINOR, 'heartbeat.v1': HEARTBEAT_V1_MINOR });
   });
 });

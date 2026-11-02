@@ -2,8 +2,8 @@ import type { DeviceSyncResponse } from '@openkin/contracts';
 import pg from 'pg';
 import type { DeviceActor, Deps } from '../../context';
 import { one, type Queryable } from '../../db/pool';
-import { AppError } from '../../lib/errors';
-import { metrics } from '../../lib/metrics';
+import { acquireDeviceLease } from '../devices/limits';
+import { dbNow } from './clock';
 
 /**
  * The sync long-poll (OK-113, ADR-0008, architecture §6.3). A child's desktop holds
@@ -13,7 +13,8 @@ import { metrics } from '../../lib/metrics';
  * costs at most a minute: the device also learns the revision from its heartbeat.
  *
  * One LISTEN connection per API process, shared by every held request; one concurrent sync
- * per device credential (in this process: a second gets 429).
+ * per device credential across every API task: a lease row in Postgres (OK-156 AC6, carried
+ * from OK-113 AC6 / CR1-17); a second gets 429.
  */
 
 interface Waiter {
@@ -115,19 +116,16 @@ export async function notifyChildInbox(q: Queryable, childId: string): Promise<v
   await q.query(`SELECT pg_notify('child_inbox', $1)`, [childId]);
 }
 
-/** Credentials with a sync in flight in this process (architecture §5.3: 1 concurrent). */
-const inFlight = new Set<string>();
+/** A lease outlives the hold by this much, so a task that died mid-hold frees it soon after. */
+const LEASE_MARGIN_MS = 10_000;
 
 /**
  * `null` means 304: nothing changed while held. `signal` aborts the hold when the device drops
  * the connection, so its slot is free for the reconnect at once (CR1-6).
  */
 export async function deviceSync(deps: Deps, q: Queryable, device: DeviceActor, revision: number, signal?: AbortSignal): Promise<DeviceSyncResponse | null> {
-  if (inFlight.has(device.deviceId)) {
-    metrics.inc('device_rate_limited_total', { route: 'sync' });
-    throw new AppError(429, 'rate_limited', 'One sync at a time');
-  }
-  inFlight.add(device.deviceId);
+  // Architecture §5.3: 1 concurrent sync per credential, shared by every API task.
+  const release = await acquireDeviceLease(q, device, 'sync', await dbNow(deps, q), deps.config.syncHoldMs + LEASE_MARGIN_MS);
   try {
     const sub = await changeBus(deps).subscribe(device.organizationId, device.userId, revision);
     const current = async () => (await one<{ policy_revision: number }>(q, 'SELECT policy_revision FROM organizations WHERE id = $1', [device.organizationId]))!.policy_revision;
@@ -151,6 +149,6 @@ export async function deviceSync(deps: Deps, q: Queryable, device: DeviceActor, 
     if (!woke) return null;
     return { policy_revision: woke.revision ?? (await current()), inbox: woke.inbox };
   } finally {
-    inFlight.delete(device.deviceId);
+    await release();
   }
 }

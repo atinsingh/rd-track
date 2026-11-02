@@ -18,8 +18,18 @@ import { forEachOrganization } from '../../jobs/system-jobs';
  */
 export type RevisionReason = 'rules' | 'child' | 'teen_switch' | 'removal' | 'lifecycle' | 'consent';
 
-export async function bumpRevision(q: Queryable, orgId: string, _reason: RevisionReason): Promise<number> {
+export async function bumpRevision(q: Queryable, orgId: string, reason: RevisionReason, at?: Date): Promise<number> {
   const r = await one<{ policy_revision: number }>(q, 'UPDATE organizations SET policy_revision = policy_revision + 1 WHERE id = $1 RETURNING policy_revision', [orgId]);
+  // A parent's rules save (OK-156 AC2): the first heartbeat that has applied this revision, or
+  // a later one, observes `rules_propagation_seconds` once (devices/heartbeat.ts). `at` is the
+  // server time of the save (the database clock, CC-1).
+  if (reason === 'rules') {
+    await q.query(
+      `INSERT INTO policy_revision_saves (organization_id, revision, saved_at, observed_at) VALUES ($1, $2, coalesce($3::timestamptz, clock_timestamp()), NULL)
+       ON CONFLICT (organization_id) DO UPDATE SET revision = EXCLUDED.revision, saved_at = EXCLUDED.saved_at, observed_at = NULL`,
+      [orgId, r!.policy_revision, at?.toISOString() ?? null],
+    );
+  }
   await q.query(`SELECT pg_notify('rules_changed', $1)`, [`${orgId}:${r!.policy_revision}`]);
   return r!.policy_revision;
 }

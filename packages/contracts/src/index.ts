@@ -23,3 +23,4 @@ export * from './family-device';
 export * from './visibility';
 export * from './targets';
 export * from './removal-protection';
+export * from './heartbeat';
