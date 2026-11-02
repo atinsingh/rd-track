@@ -98,7 +98,7 @@ describe('Today offline, from the cached Today (AC4, AC5)', () => {
   });
   it('keeps the navigation: a Main landmark with Today · Rules · Places · Family, Today current', () => {
     expect(out).toMatch(/<nav[^>]*aria-label="Main"/);
-    const tabs = [...out.matchAll(/<a[^>]*href="([^"]+)"[^>]*>(?:(?!<\/a>).)*?<span[^>]*>([^<]+)<\/span><\/a>/gs)].map((m) => [m[1], m[2]]);
+    const tabs = [...out.slice(out.indexOf('aria-label="Tabs"')).matchAll(/<a[^>]*href="([^"]+)"[^>]*>(?:(?!<\/a>).)*?<span[^>]*>([^<]+)<\/span><\/a>/gs)].map((m) => [m[1], m[2]]);
     expect(tabs).toEqual([
       ['/family', 'Today'],
       ['/family/rules', 'Rules'],
