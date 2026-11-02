@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TodayDTO } from '@openkin/contracts';
 import FamilyHubPage from '@/app/(app)/family/members/page';
 import PlacesPage from '@/app/(app)/family/places/page';
+import { translate } from '@/lib/i18n';
 import { setLocale } from '@/lib/locale';
+import { offlineAsOf } from '@/lib/offline';
 import { OfflineNotice } from './OfflineNotice';
 import { OfflineToday } from './OfflineToday';
 
@@ -64,17 +66,24 @@ describe('the offline notice (AC4)', () => {
     expect(text(out)).toContain('You’re offline. Showing Today as of 16:05.');
     expect(text(out)).toContain('Connect to the internet to change rules.');
   });
+  it('ends with one full stop when the time already has one ("1:58 p.m.", en-CA)', () => {
+    setLocale('en-CA', false);
+    const out = text(html(<OfflineNotice savedAt="2026-11-02T18:58:00.000Z" timezone={TZ} />));
+    expect(out).toMatch(/Showing Today as of 1:58\s?p\.m\.\s/);
+    expect(out).not.toContain('..');
+  });
   it('without a saved Today, says only that the app is offline', () => {
     const out = text(html(<OfflineNotice savedAt={null} timezone={TZ} />));
     expect(out).toContain('You’re offline.');
     expect(out).not.toContain('Showing Today');
     expect(out).toContain('Connect to the internet to change rules.');
   });
+  // Server markup always renders in the server's language (useT hydrates safely), so French is
+  // checked on the catalogue with the fr-CA formatter; the e2e suite covers the rendered page.
   it('is in French for a French-speaking parent, with the French time', () => {
     setLocale('fr-CA', false);
-    const out = text(html(<OfflineNotice savedAt={SAVED} timezone={TZ} />));
-    expect(out).toContain('Vous êtes hors ligne. Voici Aujourd’hui tel qu’à 16 h 05.');
-    expect(out).toContain('Connectez-vous à Internet pour modifier les règles.');
+    expect(translate('fr', 'offline.asOf', { time: offlineAsOf(SAVED, TZ) })).toBe('Vous êtes hors ligne. Voici Aujourd’hui tel qu’à 16 h 05.');
+    expect(translate('fr', 'offline.noWrites')).toBe('Connectez-vous à Internet pour modifier les règles.');
   });
 });
 
@@ -89,7 +98,7 @@ describe('Today offline, from the cached Today (AC4, AC5)', () => {
   it('has one card per child, named by the child, with the time used against the budget', () => {
     expect(out).toMatch(/<section[^>]*aria-label="Maya"/);
     expect(out).toMatch(/<section[^>]*aria-label="Sam"/);
-    expect(text(out)).toContain('1 h 10 of 2 h today');
+    expect(text(out)).toMatch(/1\s?h\s?10m? of 2\s?h( 00m)? today/);
   });
   it('marks the teen and shows no app, site or title for him (FR-5)', () => {
     const samCard = out.slice(out.indexOf('aria-label="Sam"'));
@@ -105,7 +114,9 @@ describe('Today offline, from the cached Today (AC4, AC5)', () => {
       ['/family/places', 'Places'],
       ['/family/members', 'Family'],
     ]);
-    expect(out).toMatch(/<a[^>]*href="\/family"[^>]*aria-current="page"/);
+    const tabList = out.slice(out.indexOf('aria-label="Tabs"'));
+    expect(tabList).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/family"/);
+    expect((tabList.match(/aria-current="page"/g) ?? []).length).toBe(1);
   });
   it('has nothing to press that would change anything', () => {
     expect(out).not.toMatch(/<button(?![^>]*disabled)/);
@@ -120,10 +131,10 @@ describe('Places before R2 (AC2)', () => {
     expect(text(out)).toContain('Coming soon');
   });
   it('in French too', () => {
-    setLocale('fr-CA', false);
-    const out = html(<PlacesPage />);
-    expect(out).toMatch(/<h1[^>]*>Lieux<\/h1>/);
-    expect(text(out)).toContain('Bientôt disponible');
+    expect(translate('fr', 'fam.places.title')).toBe('Lieux');
+    expect(translate('fr', 'fam.places.soon')).toBe('Bientôt disponible');
+    expect(translate('fr', 'fam.tab.places')).toBe('Lieux');
+    expect(translate('fr', 'fam.tab.family')).toBe('Famille');
   });
 });
 

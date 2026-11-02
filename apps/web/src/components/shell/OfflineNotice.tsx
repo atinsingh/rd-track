@@ -10,8 +10,10 @@ import { offlineAsOf } from '@/lib/offline';
  */
 export function OfflineNotice({ savedAt, timezone }: { savedAt: string | null; timezone: string }) {
   const t = useT();
+  // "as of 1:58 p.m." (en-CA): the time's own full stop ends the sentence.
+  const title = savedAt ? t('offline.asOf', { time: offlineAsOf(savedAt, timezone) }).replace(/\.\.$/, '.') : t('offline.title');
   return (
-    <Banner tone="warn" role="status" title={savedAt ? t('offline.asOf', { time: offlineAsOf(savedAt, timezone) }) : t('offline.title')}>
+    <Banner tone="warn" role="status" title={title}>
       {t('offline.noWrites')}
     </Banner>
   );

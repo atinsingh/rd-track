@@ -9,7 +9,8 @@ import { SEED, openNav, signIn, signOut } from '../helpers';
  * `context.setOffline` behave the same in each).
  */
 const TODAY_PATH = '/v1/family/today';
-const OFFLINE = /^You’re offline\. Showing Today as of \d{1,2}:\d{2}( [AP]M)?\.$/;
+// The suite runs in en-CA: "as of 13:58." or "as of 1:58 p.m." (one full stop either way).
+const OFFLINE = /^You’re offline\. Showing Today as of \d{1,2}:\d{2}(\.|\s?([ap]\.m\.|[AP]M\.))$/;
 const NO_WRITES = 'Connect to the internet to change rules.';
 
 async function seriousViolations(page: Page) {

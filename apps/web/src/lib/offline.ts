@@ -23,7 +23,7 @@ export const OFFLINE_CONTEXT_KEY = 'openkin.offline.context';
 type CacheReader = Pick<CacheStorage, 'match'>;
 type CacheDeleter = Pick<CacheStorage, 'keys' | 'delete'>;
 type KeyValue = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-type Worker = { postMessage: (message: unknown, transfer: Transferable[]) => void };
+type Worker = { postMessage: (message: unknown, transfer: MessagePort[]) => void };
 
 const browserCaches = (): CacheStorage | undefined => (typeof caches === 'undefined' ? undefined : caches);
 function browserStorage(): KeyValue | undefined {

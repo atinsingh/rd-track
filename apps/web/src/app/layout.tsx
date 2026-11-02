@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: 'Transparent work sessions and computer activity. You see everything your manager sees.',
   // The lamp mark (OK-149 AC3); iPhone parents get a full-bleed PNG for the home screen.
   icons: { icon: '/brand/openkin-mark.svg', apple: '/icons/apple-touch-icon.png' },
-  appleWebApp: { capable: true, title: 'Openkin', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'Openkin' },
   robots: { index: false, follow: false },
 };
 

@@ -12,12 +12,15 @@ import { onApprovalsChanged, onFamilyChanged } from '@/lib/events';
 import { initials } from '@/lib/format';
 import { useMe } from '@/lib/me';
 import { useT } from '@/lib/i18n';
+import { currentLocale } from '@/lib/locale';
+import { cacheShell, clearOfflineData, readCachedToday, rememberOfflineContext, useOnline } from '@/lib/offline';
 import { HOME_KEY, activeHref, can, familyNav, familyTabs, groupOf, homesFor, roleLabel, sendsFamilyHome, type NavGroupKey } from '@/lib/nav';
 import { useApi } from '@/lib/useApi';
 import { ClosingBanner } from './ClosingBanner';
 import { CommandPalette } from './CommandPalette';
 import { LicenceBanner } from './LicenceBanner';
 import { NotificationBell } from './NotificationBell';
+import { OfflineNotice } from './OfflineNotice';
 import s from './shell.module.css';
 
 const COLLAPSED_KEY = 'rd.nav.collapsed';
@@ -88,8 +91,32 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { reload: reloadCounts } = counts;
   useEffect(() => onApprovalsChanged(reloadCounts), [reloadCounts]);
 
-  // FLAKE-1: one navigation to /login; the page's own 401s meanwhile don't add `?next=`.
-  const signOut = () => signOutAndLeave();
+  // OK-149 AC5: a shared device keeps nothing of the family once a parent signs out; the worker
+  // also clears when it sees the logout go by. FLAKE-1: then one navigation to /login.
+  const signOut = async () => {
+    await clearOfflineData();
+    await signOutAndLeave();
+  };
+
+  // OK-149 AC4: offline, the notice shows and every control in the page is disabled.
+  const online = useOnline();
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (online) return;
+    let live = true;
+    void readCachedToday().then((c) => live && setSavedAt(c?.savedAt ?? null));
+    return () => {
+      live = false;
+    };
+  }, [online]);
+  // Once Today has shown online, the worker keeps the shell, and the page remembers the
+  // parent's language and zone for the offline Today.
+  const { timezone } = useMe();
+  useEffect(() => {
+    if (!family || !online || pathname !== '/family') return;
+    rememberOfflineContext({ locale: currentLocale(), timezone });
+    void cacheShell();
+  }, [family, online, pathname, timezone]);
 
   return (
     <div className={s.app}>
@@ -120,6 +147,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div id="rail-drawer" className={cx(s.drawer, menuOpen && s.drawerOpen)}>
           <OrgLogo url={me.organization.logo_url} name={me.organization.name} className={s.orgLogo} />
+          {/* OK-149 AC7: the family's name at the top of the sidebar. */}
+          {family ? <span className={s.familyName}>{me.organization.name}</span> : null}
           <button
             type="button"
             className={s.search}
@@ -258,7 +287,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main id="main" className={s.main} tabIndex={-1}>
         <LicenceBanner />
         <ClosingBanner />
-        {wrongApp ? null : children}
+        {online ? null : <OfflineNotice savedAt={pathname === '/family' ? savedAt : null} timezone={timezone} />}
+        {/* Always rendered, so going offline doesn't remount the page and lose unsaved edits. */}
+        <fieldset className={s.offlineGuard} disabled={!online}>
+          {wrongApp ? null : children}
+        </fieldset>
       </main>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} groups={groups} />
     </div>
