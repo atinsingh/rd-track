@@ -114,3 +114,32 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 - `family.test.ts` "adds, lists and edits children…": the parent can no longer list `/v1/admin/users` (asserts 403 `not_available`); audit assertions read `audit_logs` through `env.sys` (helper `auditOf`) because `/v1/audit-events` is a business route — same metadata assertions. Same for "starts from the defaults…", "connects a computer…", "removes a child for good…".
 - `family.test.ts` "gives the child's computer its rules…": the child's device on `/v1/device/policy` → 403 `not_available` (was: policy fetched and checked for screenshots off; the resolver guard is now tested directly); a business device on `/v1/device/family-rules` → 403 `not_family` at the gate (was 404 from the handler).
 - `tenancy.test.ts` (OK-101a): its probe routes declare `audience: 'public'`.
+
+---
+
+## OK-103 — Family-table migration lint
+
+**Tests added (written first)** — `apps/api/test/migration-lint.test.ts`
+- "passes on the migrated schema".
+- AC1/AC4 "fails a table with a child_id and no tenant isolation, naming the table and each missing item".
+- AC1 "passes the same table once it has every item, and checks the device FK where there is a device_id".
+- AC1 "a policy that is not rd_org_visible(organization_id) does not count".
+- AC1 "a keep-list table needs FORCE RLS and organization_id, and must have no FK to child_profiles or devices and no cascade" (`KEEP_LIST` ships empty; the rule is tested with an injected keep-list).
+- AC2 "global tables pass the lint, and rd_app reads only the six it may read" (a stray `GRANT SELECT ON data_access_log TO rd_app` fails the lint).
+- AC2 "data_access_log is readable only by rd_platform and rd_system, and erasing a child never cascades into it".
+- "the pre-E1 Track exemptions are frozen: the list may only shrink".
+- AC3 "a row pairing family A's organization with family B's child is refused by the foreign key" (on `family_rules`).
+
+**Red → green.** Red: 8 tests failing (module `db/family-table-lint` missing); the first lint run over the real schema listed 12 tables. Green: **198 passed (31 files)** after two deliberate test updates (below).
+
+**Decisions**
+- `src/db/family-table-lint.ts` reads `information_schema`, `pg_class`, `pg_policies`, `pg_constraint` and grants. A table is checked when it has `child_id`, `child_user_id` (the existing `family_rules` column; stricter than the story), `device_id` or `organization_id`. Messages are `table: missing item`.
+- `GLOBAL_TABLES` (the 13 of the story/RC-11) are checked for grants only: the first six `rd_app` SELECT only, the rest no `rd_app` privilege at all — checked for every one that exists (today only `data_access_log`; OK-104 and OK-106 add `jurisdiction_rules` and `protected_resources`).
+- Migration **035**: `UNIQUE (organization_id, user_id)` on `child_profiles` and `UNIQUE (organization_id, id)` on `devices` (targets of composite FKs); composite FKs on `family_rules` (→ `child_profiles`, cascade) and `policy_receipts` (→ `devices`); new global table `data_access_log` (no RLS; `rd_app` no grant; `rd_platform` SELECT/INSERT, `rd_system` SELECT/INSERT/DELETE; `child_id` without FK).
+- `LEGACY_TABLES`: ten pre-E1 Track tables exempt from named checks only, each with the story that removes the exemption (`device_link_requests` → OK-109a, `signup_requests` → OK-155, capture tables → OK-404 Track trim; `audit_logs`/`jobs` keep org-less system rows). A test freezes the list so it can only shrink.
+
+**Deviations:** the lint runs as a vitest test against the migrated schema (the API has no separate lint runner); it is required in CI by being in the suite. `data_access_log`'s writer comes with OK-139.
+
+**Existing tests changed (deliberately)**
+- `engine.test.ts` "every table with an organization_id forces row-level security": `data_access_log` added to the named exceptions — it is a global table `rd_app` cannot access at all (stronger than RLS; the lint asserts its grants).
+- `tenancy.test.ts` (OK-101a AC1): global tables are excluded from "every family table" (they hold no family rows; `rd_app` gets "permission denied" on `data_access_log`).

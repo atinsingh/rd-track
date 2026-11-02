@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { createPool, withTx } from '../src/db/pool';
 import { NO_SCOPE, currentScope, withScope, withSystemScope } from '../src/db/tenant-scope';
+import { GLOBAL_TABLES } from '../src/db/family-table-lint';
 import { metrics } from '../src/lib/metrics';
 import { enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
 import { TEST_APP_DB, TEST_PLATFORM_DB, TEST_SYSTEM_DB, login, testEnv, type TestEnv } from './helpers';
@@ -31,7 +32,9 @@ async function familyTables(): Promise<string[]> {
      WHERE c.table_schema = 'public' AND c.column_name = 'organization_id' AND t.table_type = 'BASE TABLE'
      ORDER BY 1`,
   );
-  return ['organizations', ...r.rows.map((x) => x.table_name)];
+  // Global tables hold no family's rows (data_access_log: rd_app may not even read it, OK-103).
+  const global = new Set(GLOBAL_TABLES.map((g) => g.name));
+  return ['organizations', ...r.rows.map((x) => x.table_name).filter((t) => !global.has(t))];
 }
 
 async function rawCount(url: string, table: string, scope: string | null): Promise<number> {

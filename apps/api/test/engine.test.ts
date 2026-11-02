@@ -194,7 +194,8 @@ describe('row-level security on the engine tables', () => {
     // The exceptions: signup_requests exist before their organization does,
     // deletion_certificates outlive the organization they describe, sso_login_states are read
     // before anyone is signed in, and device_link_requests belong to no organization until
-    // someone confirms one (the desktop app polls them signed out).
-    expect(r.rows.map((x) => x.relname)).toEqual(['deletion_certificates', 'device_link_requests', 'signup_requests', 'sso_login_states']);
+    // someone confirms one (the desktop app polls them signed out). data_access_log (OK-103) is a
+    // global table the API role has no grant on at all (checked by the migration lint).
+    expect(r.rows.map((x) => x.relname)).toEqual(['data_access_log', 'deletion_certificates', 'device_link_requests', 'signup_requests', 'sso_login_states']);
   });
 });
