@@ -69,7 +69,7 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
   // ───────── engine slice 2: links that arrive by email (public, rate limited) ─────────
   const limited = { config: { auth: 'public' as const, rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } };
 
-  app.get<{ Params: { token: string } }>('/v1/invites/:token', limited, async (req): Promise<InviteInfo> => identity.inviteInfo(deps, pool, req.params.token));
+  app.get<{ Params: { token: string } }>('/v1/invites/:token', limited, async (req): Promise<InviteInfo> => withTx(pool, (tx) => identity.inviteInfo(deps, tx, req.params.token)));
   app.post('/v1/invites/accept', limited, async (req, reply) => {
     const body = parse(inviteAcceptRequest, req.body);
     const token = await withTx(pool, (tx) => identity.acceptInvite(deps, tx, body, req.id));

@@ -14,7 +14,7 @@ import {
 import type { ChangePlanResponse } from '@openkin/contracts';
 import { StripeClient, type StripeEvent } from '../../billing/stripe';
 import type { Deps, UserActor } from '../../context';
-import { many, one, withTx, type Queryable } from '../../db/pool';
+import { enterScope, many, one, withTx, type Queryable } from '../../db/pool';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { publish, type DomainEventInput } from '../engine/events';
@@ -340,15 +340,17 @@ export async function applyStripeEvent(deps: Deps, q: Queryable, event: StripeEv
 
   const orgFor = async (): Promise<string | null> => {
     const fromMeta = obj.metadata?.organization_id ?? obj.client_reference_id ?? obj.subscription_details?.metadata?.organization_id;
-    if (fromMeta) {
-      const r = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM subscriptions WHERE organization_id = $1', [fromMeta]);
-      if (r) return r.organization_id;
+    // The webhook's signature was verified: the organization it names (in metadata we set, or
+    // through the customer, by the allow-listed definer lookup) is the one this event acts for.
+    let candidate: string | null = null;
+    if (typeof fromMeta === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fromMeta)) candidate = fromMeta;
+    else if (typeof obj.customer === 'string') {
+      candidate = (await one<{ organization_id: string | null }>(q, 'SELECT rd_stripe_org($1) AS organization_id', [obj.customer]))?.organization_id ?? null;
     }
-    if (typeof obj.customer === 'string') {
-      const r = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM subscriptions WHERE provider_customer_id = $1', [obj.customer]);
-      if (r) return r.organization_id;
-    }
-    return null;
+    if (!candidate) return null;
+    await enterScope(q, candidate);
+    const r = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM subscriptions WHERE organization_id = $1', [candidate]);
+    return r?.organization_id ?? null;
   };
   const orgId = await orgFor();
   if (!orgId) return 'ignored:unknown_organization';

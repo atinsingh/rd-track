@@ -34,7 +34,7 @@ beforeAll(async () => {
   familyId = me.organization.id;
   parentId = me.user.id;
   // The family lives in Toronto.
-  await env.deps.pool.query(`UPDATE users SET timezone = 'America/Toronto' WHERE id = $1`, [parentId]);
+  await env.sys.query(`UPDATE users SET timezone = 'America/Toronto' WHERE id = $1`, [parentId]);
 });
 
 const maya = { display_name: 'Maya', birth_year: 2014, birth_month: 5, region: 'CA-QC', color: 'amber' };
@@ -119,7 +119,7 @@ describe('children', () => {
     expect(biz.status).toBe(403);
     expect(biz.body.error.code).toBe('not_family');
     // Someone in the family who isn't a parent (an admin role) is refused too.
-    const u = await env.deps.pool.query(
+    const u = await env.sys.query(
       `INSERT INTO users (organization_id, email, display_name, password_hash, org_role, tracking_enabled) VALUES ($1, 'aunt@family.test', 'Aunt', $2, 'employee', false) RETURNING id`,
       [familyId, await hashPassword(PASSWORD)],
     );
@@ -132,10 +132,10 @@ describe('children', () => {
 
   it('never lets a child sign in, and never emails or notifies them', async () => {
     const c = await addChild({ ...leo, display_name: 'Nina' });
-    const row = (await env.deps.pool.query('SELECT email, password_hash FROM users WHERE id = $1', [c.id])).rows[0];
+    const row = (await env.sys.query('SELECT email, password_hash FROM users WHERE id = $1', [c.id])).rows[0];
     expect(row).toEqual({ email: `child-${c.id}@family.invalid`, password_hash: null });
     // Even with a password somehow set, signing in is refused.
-    await env.deps.pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [c.id, await hashPassword(PASSWORD)]);
+    await env.sys.query('UPDATE users SET password_hash = $2 WHERE id = $1', [c.id, await hashPassword(PASSWORD)]);
     const res = await env.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: row.email, password: PASSWORD } });
     expect(res.statusCode).toBe(401);
     const before = env.email.sent.length;
@@ -144,11 +144,11 @@ describe('children', () => {
     expect(env.email.sent.length).toBe(before);
 
     // A notice about a child's computer goes to the parents, linking to the child; anything else is dropped.
-    const n1 = await notify(env.deps.pool, familyId, [c.id], { kind: 'device_stale', category: 'devices', title: 'Nina’s laptop stopped syncing', body: '' });
+    const n1 = await notify(env.sys, familyId, [c.id], { kind: 'device_stale', category: 'devices', title: 'Nina’s laptop stopped syncing', body: '' });
     expect(n1).toBe(1);
-    const mine = (await env.deps.pool.query(`SELECT user_id, link FROM notifications WHERE title = 'Nina’s laptop stopped syncing'`)).rows;
+    const mine = (await env.sys.query(`SELECT user_id, link FROM notifications WHERE title = 'Nina’s laptop stopped syncing'`)).rows;
     expect(mine).toEqual([{ user_id: parentId, link: `/family/children/${c.id}` }]);
-    expect(await notify(env.deps.pool, familyId, [c.id], { kind: 'todo', category: 'my_requests', title: 'For a child', body: '' })).toBe(0);
+    expect(await notify(env.sys, familyId, [c.id], { kind: 'todo', category: 'my_requests', title: 'For a child', body: '' })).toBe(0);
     await env.drain();
     expect(env.email.sent.some((m) => m.to.endsWith('@family.invalid'))).toBe(false);
     await parent.req('DELETE', `/v1/family/children/${c.id}`);
@@ -236,19 +236,19 @@ describe('today, transparency and the child’s computer', () => {
       },
     });
     const sid = randomUUID();
-    await env.deps.pool.query(
+    await env.sys.query(
       `INSERT INTO work_sessions (id, organization_id, user_id, device_id, state, source, started_at) VALUES ($1, $2, $3, $4, 'active', 'agent', $5)`,
       [sid, familyId, child.id, dev.id, '2026-10-27T03:00:00Z'],
     );
     const usage = async (name: string, at: string, seconds: number) =>
-      env.deps.pool.query(
+      env.sys.query(
         `INSERT INTO app_usage (organization_id, session_id, user_id, event_id, app_identifier, app_name, started_at, duration_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [familyId, sid, child.id, randomUUID(), name.toLowerCase(), name, at, seconds],
       );
     await usage('Minecraft', '2026-10-27T03:30:00Z', 1200); // 23:30 yesterday, local: not today
     await usage('Minecraft', '2026-10-27T04:10:00Z', 1800);
     await usage('Chrome', '2026-10-27T04:50:00Z', 600);
-    await env.deps.pool.query('UPDATE devices SET last_seen_at = $2 WHERE id = $1', [dev.id, '2026-10-27T05:28:00Z']);
+    await env.sys.query('UPDATE devices SET last_seen_at = $2 WHERE id = $1', [dev.id, '2026-10-27T05:28:00Z']);
 
     const t = (await parent.get(`/v1/family/children/${child.id}/today`)).body;
     expect(t).toMatchObject({
@@ -281,18 +281,18 @@ describe('today, transparency and the child’s computer', () => {
     const t = await env.app.inject({ method: 'GET', url: `/v1/family/children/${fresh.id}/transparency`, headers: { cookie: parent.cookie, 'accept-language': 'fr' } });
     expect(JSON.parse(t.body).never_sees).toContain('Tes messages, tes discussions ou tes courriels.');
     // A language the parent chose wins over the browser's.
-    await env.deps.pool.query(`UPDATE users SET locale = 'en-CA' WHERE id = $1`, [parentId]);
+    await env.sys.query(`UPDATE users SET locale = 'en-CA' WHERE id = $1`, [parentId]);
     const en = await env.app.inject({ method: 'GET', url: `/v1/family/children/${fresh.id}/transparency`, headers: { cookie: parent.cookie, 'accept-language': 'fr' } });
     expect(JSON.parse(en.body).never_sees).toContain('Your messages, chats or emails.');
-    await env.deps.pool.query(`UPDATE users SET locale = NULL WHERE id = $1`, [parentId]);
+    await env.sys.query(`UPDATE users SET locale = NULL WHERE id = $1`, [parentId]);
     await parent.put('/v1/family/rules', { rules: famDoc });
     await parent.req('DELETE', `/v1/family/children/${fresh.id}`);
   });
 
   it('tells the child what their parents can and can never see, in the reader’s language', async () => {
-    await env.deps.pool.query(`UPDATE users SET locale = 'fr-CA' WHERE id = $1`, [parentId]);
+    await env.sys.query(`UPDATE users SET locale = 'fr-CA' WHERE id = $1`, [parentId]);
     const t = (await parent.get(`/v1/family/children/${child.id}/transparency`)).body;
-    await env.deps.pool.query(`UPDATE users SET locale = NULL WHERE id = $1`, [parentId]);
+    await env.sys.query(`UPDATE users SET locale = NULL WHERE id = $1`, [parentId]);
     expect(t.teen).toBe(true); // 13 in Canada after the edit above
     expect(t.can_see).toContain('Combien de sites ont été bloqués, jamais lesquels ni les pages.');
     expect(t.never_sees).toContain('Tes messages, tes discussions ou tes courriels.');
@@ -327,7 +327,7 @@ describe('today, transparency and the child’s computer', () => {
   it('removes a child for good: computers disconnected, data erased', async () => {
     const r = await parent.req('DELETE', `/v1/family/children/${child.id}`);
     expect(r).toEqual({ status: 200, body: { removed: true } });
-    const q = (sql: string) => env.deps.pool.query(sql, [child.id]).then((x) => x.rows);
+    const q = (sql: string) => env.sys.query(sql, [child.id]).then((x) => x.rows);
     expect(await q('SELECT count(*)::int AS n FROM app_usage WHERE user_id = $1')).toEqual([{ n: 0 }]);
     expect(await q('SELECT count(*)::int AS n FROM work_sessions WHERE user_id = $1')).toEqual([{ n: 0 }]);
     expect(await q('SELECT count(*)::int AS n FROM child_profiles WHERE user_id = $1')).toEqual([{ n: 0 }]);

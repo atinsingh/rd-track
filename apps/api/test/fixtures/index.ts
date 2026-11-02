@@ -1,0 +1,152 @@
+import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
+import type { Deps } from '../../src/context';
+import { withTx } from '../../src/db/pool';
+import { withSystemScope } from '../../src/db/tenant-scope';
+import { childEmail } from '../../src/email/sender';
+import { hashPassword, randomToken, sha256Hex } from '../../src/lib/crypto';
+import { createOrganization } from '../../src/modules/platform/routes';
+
+/**
+ * Test-only fixture factory (OK-101a AC6): families and enrolled devices made directly in
+ * the database, without signup or the link flow. Every later integration test uses these.
+ * Both refuse to run in production.
+ */
+
+export interface ChildSpec {
+  name: string;
+  birthYear: number;
+  birthMonth: number;
+  /** ISO 3166-1/-2 code, e.g. `CA`, `CA-QC`. */
+  jurisdiction?: string;
+  timezone?: string;
+  locale?: 'en' | 'fr' | null;
+}
+
+export interface FamilySpec {
+  /** Organisation name; usually the family's surname, so it counts as child data. */
+  name?: string;
+  /** Parent display names; the first is the account holder. Default: one parent. */
+  parents?: string[];
+  children?: ChildSpec[];
+  /** A consent record for the family (OK-108). */
+  consent?: 'verified' | 'pending' | 'rejected' | 'revoked' | null;
+  timezone?: string;
+}
+
+export interface FamilyFixture {
+  orgId: string;
+  name: string;
+  parents: { id: string; email: string; displayName: string; password: string }[];
+  children: { id: string; displayName: string; jurisdiction: string; birthYear: number; birthMonth: number }[];
+}
+
+export const FIXTURE_PASSWORD = 'fixture-password-123';
+
+function assertNotProduction(what: string) {
+  if (process.env.NODE_ENV === 'production') throw new Error(`${what} is a test fixture and refuses to run in production`);
+}
+
+export async function makeFamily(deps: Pick<Deps, 'pool' | 'now' | 'config' | 'store' | 'email'>, spec: FamilySpec = {}): Promise<FamilyFixture> {
+  assertNotProduction('makeFamily');
+  const name = spec.name ?? 'The Fixture family';
+  const tag = randomUUID().slice(0, 8);
+  const parents = spec.parents ?? ['Parent'];
+  const tz = spec.timezone ?? 'America/Toronto';
+  const hash = await hashPassword(FIXTURE_PASSWORD);
+  return withSystemScope('test.fixture', () =>
+    withTx(deps.pool, async (tx) => {
+      const first = `${parents[0]!.toLowerCase().replace(/[^a-z]+/g, '')}-${tag}@family.test`;
+      const created = await createOrganization(
+        deps as Deps,
+        tx,
+        { name, slug: `fam-${tag}`, region: 'ca-central-1', admin_email: first, admin_name: parents[0]!, seats: 0 },
+        { kind: 'system' },
+        { adminPasswordHash: hash, adminTracking: false, kind: 'family' },
+      );
+      const orgId = created.organization_id;
+      await tx.query('UPDATE users SET timezone = $2 WHERE id = $1', [created.admin_user_id, tz]);
+      const out: FamilyFixture = { orgId, name, parents: [{ id: created.admin_user_id, email: first, displayName: parents[0]!, password: FIXTURE_PASSWORD }], children: [] };
+      for (const p of parents.slice(1)) {
+        const email = `${p.toLowerCase().replace(/[^a-z]+/g, '')}-${tag}@family.test`;
+        const u = await tx.query<{ id: string }>(
+          `INSERT INTO users (organization_id, email, display_name, password_hash, org_role, tracking_enabled, timezone)
+           VALUES ($1, $2, $3, $4, 'org_admin', false, $5) RETURNING id`,
+          [orgId, email, p, hash, tz],
+        );
+        out.parents.push({ id: u.rows[0]!.id, email, displayName: p, password: FIXTURE_PASSWORD });
+      }
+      for (const c of spec.children ?? []) {
+        const id = randomUUID();
+        const jurisdiction = c.jurisdiction ?? 'CA';
+        await tx.query(
+          `INSERT INTO users (id, organization_id, email, display_name, org_role, tracking_enabled, timezone, locale)
+           VALUES ($1, $2, $3, $4, 'child', true, $5, $6)`,
+          [id, orgId, childEmail(id), c.name, c.timezone ?? tz, c.locale ?? null],
+        );
+        await insertChildProfile(tx, { id, orgId, jurisdiction, birthYear: c.birthYear, birthMonth: c.birthMonth, timezone: c.timezone ?? tz, locale: c.locale ?? null });
+        out.children.push({ id, displayName: c.name, jurisdiction, birthYear: c.birthYear, birthMonth: c.birthMonth });
+      }
+      if (spec.consent) {
+        await tx.query(
+          `INSERT INTO consent_records (organization_id, parent_id, method, status, verified_at)
+           VALUES ($1, $2, 'seeded', $3, CASE WHEN $3 = 'verified' THEN now() END)`,
+          [orgId, created.admin_user_id, spec.consent],
+        );
+      }
+      return out;
+    }),
+  );
+}
+
+/** Kept in one place so the child-profile schema (OK-104) changes only here. */
+async function insertChildProfile(
+  tx: { query(text: string, values?: unknown[]): Promise<unknown> },
+  c: { id: string; orgId: string; jurisdiction: string; birthYear: number; birthMonth: number; timezone: string; locale: string | null },
+) {
+  const region = ['CA', 'CA-QC', 'US', 'GB', 'EU'].includes(c.jurisdiction) ? c.jurisdiction : 'OTHER';
+  await tx.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, region) VALUES ($1, $2, $3, $4, $5)`, [
+    c.id,
+    c.orgId,
+    c.birthYear,
+    c.birthMonth,
+    region,
+  ]);
+}
+
+/** The signing keys a test device pins (OK-111 replaces this with the enrollment response). */
+export interface TestKeySet {
+  keys: { key_id: string; public_key: string; status: 'current' | 'next' }[];
+}
+
+export interface EnrolledDevice {
+  id: string;
+  credential: string;
+  childId: string;
+  orgId: string;
+  /** The device's own key pair (OK-111 stores the public half on the device row). */
+  deviceKey: { publicKey: KeyObject; privateKey: KeyObject };
+  keySet: TestKeySet;
+}
+
+/** An active device with a credential for `child`, made without the link flow (OK-101a AC6). */
+export async function enrollDevice(
+  deps: Pick<Deps, 'pool' | 'now'>,
+  child: { id: string; orgId?: string },
+  keySet: TestKeySet = { keys: [] },
+  opts: { name?: string; os?: 'windows' | 'macos' | 'linux' } = {},
+): Promise<EnrolledDevice> {
+  assertNotProduction('enrollDevice');
+  const credential = randomToken(32);
+  const deviceKey = generateKeyPairSync('ed25519');
+  const id = await withSystemScope('test.fixture', async () => {
+    const r = await deps.pool.query<{ id: string; organization_id: string }>(
+      `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, credential_status, enrolled_at, last_seen_at)
+       SELECT organization_id, id, $2, $3, '15.6', '0.2.0', $4, 'active', $5, $5 FROM users WHERE id = $1 AND org_role = 'child'
+       RETURNING id, organization_id`,
+      [child.id, opts.name ?? 'Test laptop', opts.os ?? 'macos', sha256Hex(credential), deps.now().toISOString()],
+    );
+    if (!r.rows[0]) throw new Error('enrollDevice: no such child');
+    return r.rows[0];
+  });
+  return { id: id.id, credential, childId: child.id, orgId: id.organization_id, deviceKey, keySet };
+}

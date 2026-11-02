@@ -2,7 +2,7 @@ import { licenseState, type DeviceDTO, type EnrollResponse, type EnrollmentCodeR
 import type { z } from 'zod';
 import type { enrollRequest, heartbeatRequest } from '@openkin/contracts';
 import type { Deps, DeviceActor, UserActor } from '../../context';
-import { many, one, type Queryable } from '../../db/pool';
+import { enterScope, many, one, type Queryable } from '../../db/pool';
 import { enrollmentCode, normalizeEnrollmentCode, randomToken, sha256Hex } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { audit } from '../audit/service';
@@ -77,12 +77,20 @@ export async function enroll(
   input: z.infer<typeof enrollRequest>,
   requestId?: string,
 ): Promise<EnrollResponse> {
+  // Public write path (ADR-0014, RC-1): the definer verifies the code and names one organization;
+  // every write below runs in that organization's scope, in this transaction.
+  const now = deps.now().toISOString();
+  const found = await one<{ code_id: string; organization_id: string }>(
+    q,
+    'SELECT code_id, organization_id FROM rd_enrollment_code($1, $2)',
+    [sha256Hex(normalizeEnrollmentCode(input.enrollment_code)), now],
+  );
+  if (!found) throw errors.unauthenticated('Enrollment code is invalid, expired or already used');
+  await enterScope(q, found.organization_id);
   const codeRow = await one<{ id: string; organization_id: string; user_id: string }>(
     q,
-    `UPDATE enrollment_codes SET used_at = $2
-     WHERE code_hash = $1 AND used_at IS NULL AND expires_at > $2
-     RETURNING id, organization_id, user_id`,
-    [sha256Hex(normalizeEnrollmentCode(input.enrollment_code)), deps.now().toISOString()],
+    `UPDATE enrollment_codes SET used_at = $2 WHERE id = $1 AND used_at IS NULL AND expires_at > $2 RETURNING id, organization_id, user_id`,
+    [found.code_id, now],
   );
   if (!codeRow) throw errors.unauthenticated('Enrollment code is invalid, expired or already used');
   await assertLicensedForTracking(q, codeRow.organization_id, codeRow.user_id, deps.now());

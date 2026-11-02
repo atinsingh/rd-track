@@ -61,9 +61,8 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
   );
   const linkId = z.object({ id: z.string().max(64) });
   app.get('/v1/devices/link-requests/:id', { config: { auth: 'user' } }, async (req) => {
-    userOf(req);
     const { id } = parse(linkId, req.params);
-    return viewLinkRequest(deps, pool, id);
+    return withTx(pool, (tx) => viewLinkRequest(deps, tx, userOf(req), id));
   });
   app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user' } }, async (req) => {
     const a = userOf(req);
@@ -72,9 +71,8 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, req.id, body.child_id));
   });
   app.post('/v1/devices/link-requests/:id/deny', { config: { auth: 'user' } }, async (req) => {
-    userOf(req);
     const { id } = parse(linkId, req.params);
-    return withTx(pool, (tx) => denyLinkRequest(deps, tx, id));
+    return withTx(pool, (tx) => denyLinkRequest(deps, tx, userOf(req), id));
   });
   app.post(
     '/v1/devices/link-requests/:id/token',

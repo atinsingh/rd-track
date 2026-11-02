@@ -1,6 +1,7 @@
 import type { SupportGrantDTO, SupportGrantState, SupportSection } from '@openkin/contracts';
 import type { Deps, PlatformActor, UserActor } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
+import { withScope } from '../../db/tenant-scope';
 import { AppError, errors } from '../../lib/errors';
 import { audit, listAudit } from '../audit/service';
 import { listDevices } from '../devices/service';
@@ -154,6 +155,15 @@ async function activeGrant(deps: Pick<Deps, 'now'>, q: Queryable, operator: Plat
   );
   if (!g) throw new AppError(403, 'support_grant_required', 'This needs support access the organization has approved, and it has to still be running');
   return g.id;
+}
+
+/**
+ * Platform routes run in NO_SCOPE (ADR-0014). An operator reads a tenant's data only inside
+ * this: the scope narrows to that one organization, and nothing but the grant is read until an
+ * approved, unexpired grant for this operator is found; without one it refuses (403).
+ */
+export async function withGrantScope<T>(deps: Pick<Deps, 'now' | 'pool'>, operator: PlatformActor, orgId: string, fn: (grantId: string) => Promise<T>): Promise<T> {
+  return withScope(orgId, async () => fn(await activeGrant(deps, deps.pool, operator, orgId)));
 }
 
 /**

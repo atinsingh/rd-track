@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { z } from 'zod';
 import type { LinkRequestCreated, LinkRequestStatus, LinkRequestView, LinkTokenResponse, linkRequestCreate } from '@openkin/contracts';
 import type { Deps, UserActor } from '../../context';
-import { one, type Queryable } from '../../db/pool';
+import { enterScope, one, type Queryable } from '../../db/pool';
 import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
@@ -42,9 +42,17 @@ function userCode(): string {
 const expired = (r: LinkRow, now: Date) => new Date(r.expires_at).getTime() <= now.getTime();
 const gone = () => new AppError(410, 'link_expired', 'This connection request has expired or was already used. Start again from the app.');
 
-async function load(q: Queryable, id: string, lock = false): Promise<LinkRow | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return one<LinkRow>(q, `SELECT * FROM device_link_requests WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
+/** Pre-auth read through the allow-listed definer lookup (locks the row for this transaction). */
+async function load(q: Queryable, id: string): Promise<LinkRow | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  return one<LinkRow>(q, 'SELECT * FROM rd_link_request($1)', [id]);
+}
+
+/** A request another organization already approved is not found for anyone else (OK-101a). */
+async function loadFor(q: Queryable, actor: UserActor, id: string): Promise<LinkRow> {
+  const r = await load(q, id);
+  if (!r || (r.organization_id && r.organization_id !== actor.organizationId)) throw errors.notFound('Connection request');
+  return r;
 }
 
 export async function createLinkRequest(deps: Deps, q: Queryable, input: z.infer<typeof linkRequestCreate>): Promise<LinkRequestCreated> {
@@ -70,9 +78,8 @@ export async function createLinkRequest(deps: Deps, q: Queryable, input: z.infer
   };
 }
 
-export async function viewLinkRequest(deps: Deps, q: Queryable, id: string): Promise<LinkRequestView> {
-  const r = await load(q, id);
-  if (!r) throw errors.notFound('Connection request');
+export async function viewLinkRequest(deps: Deps, q: Queryable, actor: UserActor, id: string): Promise<LinkRequestView> {
+  const r = await loadFor(q, actor, id);
   const status: LinkRequestStatus = r.status === 'pending' && expired(r, deps.now()) ? 'expired' : r.status;
   return { request_id: r.id, device_name: r.device_name, os: r.os, user_code: r.user_code, status, expires_at: new Date(r.expires_at).toISOString() };
 }
@@ -89,8 +96,7 @@ export async function approveLinkRequest(
   requestId?: string,
   childId?: string,
 ): Promise<{ status: 'approved' }> {
-  const r = await load(q, id, true);
-  if (!r) throw errors.notFound('Connection request');
+  const r = await loadFor(q, actor, id);
   if (r.status !== 'pending' || expired(r, deps.now())) throw gone();
   const org = await one<{ kind: string }>(q, 'SELECT kind FROM organizations WHERE id = $1', [actor.organizationId]);
   let target = actor.userId;
@@ -124,9 +130,8 @@ export async function approveLinkRequest(
   return { status: 'approved' };
 }
 
-export async function denyLinkRequest(deps: Deps, q: Queryable, id: string): Promise<{ status: 'denied' }> {
-  const r = await load(q, id, true);
-  if (!r) throw errors.notFound('Connection request');
+export async function denyLinkRequest(deps: Deps, q: Queryable, actor: UserActor, id: string): Promise<{ status: 'denied' }> {
+  const r = await loadFor(q, actor, id);
   if (r.status !== 'pending' || expired(r, deps.now())) throw gone();
   await q.query(`UPDATE device_link_requests SET status = 'denied' WHERE id = $1`, [r.id]);
   return { status: 'denied' };
@@ -134,7 +139,7 @@ export async function denyLinkRequest(deps: Deps, q: Queryable, id: string): Pro
 
 /** The app's poll. Once approved it hands out one enrollment code, once. */
 export async function collectLinkToken(deps: Deps, q: Queryable, id: string, pollSecret: string): Promise<LinkTokenResponse> {
-  const r = await load(q, id, true);
+  const r = await load(q, id);
   if (!r || r.secret_hash !== sha256Hex(pollSecret)) throw errors.notFound('Connection request');
   if (r.status === 'denied') throw new AppError(410, 'link_denied', 'The connection was cancelled in the browser.');
   if (r.status === 'used' || expired(r, deps.now())) throw gone();
@@ -145,8 +150,9 @@ export async function collectLinkToken(deps: Deps, q: Queryable, id: string, pol
     [r.id, deps.now().toISOString()],
   );
   if (!used) throw gone();
-  // A public request, so this runs in the system scope; the code goes to the approver's org, for
-  // the approver themselves or (in a family) the child they chose.
+  // A public request: the poll secret proved the request, whose approval names the organization;
+  // the code goes to the approver's org, for the approver or (in a family) the child they chose.
+  await enterScope(q, r.organization_id!);
   const { code } = await issueEnrollmentCode(deps, q, r.organization_id!, r.user_id!, r.approved_by ?? r.user_id!);
   return { status: 'approved', enrollment_code: code };
 }

@@ -14,7 +14,8 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps, PlatformActor } from '../../context';
-import { many, one, withTx, type Queryable } from '../../db/pool';
+import { randomUUID } from 'node:crypto';
+import { enterScope, many, one, withTx, type Queryable } from '../../db/pool';
 import { PLATFORM_COOKIE, clearSessionCookie, platformOf, setSessionCookie } from '../../http';
 import { decryptSecret, hashPassword, randomToken, sha256Hex, verifyPassword, verifyTotp } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
@@ -23,7 +24,8 @@ import { audit } from '../audit/service';
 import { inviteUser } from '../auth/identity';
 import { seatCounts } from '../billing/service';
 import { workingDaysBetween } from '../engine/work';
-import { endGrant, grantState, listGrants, requestGrant, supportRead } from './support';
+import { withSystemScope } from '../../db/tenant-scope';
+import { endGrant, grantState, listGrants, requestGrant, supportRead, withGrantScope } from './support';
 
 /**
  * Vendor operator realm (commercial model §5). Operators manage tenants and
@@ -66,15 +68,22 @@ export async function createOrganization(
   actor: PlatformActor | { kind: 'system' },
   opts: { adminPasswordHash?: string; adminTracking?: boolean; kind?: OrgKind } = {},
 ): Promise<{ organization_id: string; admin_user_id: string }> {
-  const exists = await one(q, 'SELECT 1 FROM organizations WHERE slug = $1', [input.slug]);
-  if (exists) throw errors.conflict('slug_taken', 'An organization with this slug already exists');
   const kind = opts.kind ?? 'business';
-  const o = await one<{ id: string }>(q, 'INSERT INTO organizations (name, slug, region, kind) VALUES ($1, $2, $3, $4) RETURNING id', [
-    input.name,
-    input.slug,
-    input.region,
-    kind,
-  ]);
+  // A new organization is its own scope from the start (ADR-0014): nothing else is visible.
+  const id = randomUUID();
+  await enterScope(q, id);
+  await q.query('SAVEPOINT create_org');
+  try {
+    await q.query('INSERT INTO organizations (id, name, slug, region, kind) VALUES ($1, $2, $3, $4, $5)', [id, input.name, input.slug, input.region, kind]);
+  } catch (err) {
+    // The slug is unique across organizations, which this scope can't read: the index answers.
+    if ((err as { code?: string }).code === '23505') {
+      await q.query('ROLLBACK TO SAVEPOINT create_org');
+      throw errors.conflict('slug_taken', 'An organization with this slug already exists');
+    }
+    throw err;
+  }
+  const o = { id };
   const now = deps.now();
   // A family is on the Family plan from the start, never on a (Pro) trial: it is free until
   // family billing exists, and a trial would grant every workforce entitlement.
@@ -115,6 +124,9 @@ export async function createOrganization(
 export async function platformRoutes(app: FastifyInstance, deps: Deps) {
   const { pool } = deps;
   const platform = { config: { auth: 'platform' as const } };
+  // Track's operator console reads across tenants (health counts, grants). Until E3/E4 rebuild it
+  // on withGrantScope and definer reads (OK-404 Track trim), it is one registered legacy reason.
+  const sys = <T>(fn: () => Promise<T>) => withSystemScope('legacy.platform_console', fn);
   const verified = (req: Parameters<typeof platformOf>[0]) => {
     const p = platformOf(req);
     if (!p.mfaVerified) throw errors.mfaRequired();
@@ -170,9 +182,9 @@ export async function platformRoutes(app: FastifyInstance, deps: Deps) {
   /** Tenants by state, with health counts only (slice 5a). */
   app.get('/platform/v1/organizations', platform, async (req): Promise<{ items: PlatformTenantDTO[] }> => {
     verified(req);
-    return { items: await tenants(deps, pool) };
+    return { items: await sys(() => tenants(deps, pool)) };
   });
-  app.get<{ Params: { id: string } }>('/platform/v1/organizations/:id', platform, async (req): Promise<PlatformTenantDetail> => {
+  app.get<{ Params: { id: string } }>('/platform/v1/organizations/:id', platform, async (req): Promise<PlatformTenantDetail> => sys(async () => {
     verified(req);
     const id = parse(z.uuid(), req.params.id);
     const t = (await tenants(deps, pool, id))[0];
@@ -197,27 +209,28 @@ export async function platformRoutes(app: FastifyInstance, deps: Deps) {
       agent_versions: [...versions].map(([version, count]) => ({ version, count })).sort((a, b) => b.count - a.count),
       grants: await listGrants(deps, pool, { orgId: id, limit: 50 }),
     };
-  });
+  }));
 
   // ───────── support grants (G2) ─────────
   app.get('/platform/v1/support-grants', platform, async (req) => {
     verified(req);
-    return { items: await listGrants(deps, pool) };
+    return { items: await sys(() => listGrants(deps, pool)) };
   });
   app.post<{ Params: { id: string } }>('/platform/v1/organizations/:id/support-grants', platform, async (req, reply) => {
     const actor = verified(req);
     const body = parse(supportGrantRequest, req.body);
-    return reply.code(201).send(await withTx(pool, (tx) => requestGrant(deps, tx, actor, parse(z.uuid(), req.params.id), body)));
+    return reply.code(201).send(await sys(() => withTx(pool, (tx) => requestGrant(deps, tx, actor, parse(z.uuid(), req.params.id), body))));
   });
   app.post<{ Params: { id: string } }>('/platform/v1/support-grants/:id/end', platform, async (req) => {
     const actor = verified(req);
-    return withTx(pool, (tx) => endGrant(deps, tx, { actor, side: 'operator' }, parse(z.uuid(), req.params.id)));
+    return sys(() => withTx(pool, (tx) => endGrant(deps, tx, { actor, side: 'operator' }, parse(z.uuid(), req.params.id))));
   });
   /** Configuration reads under an active grant, each one audited in the tenant's log. */
   app.get<{ Params: { id: string; section: string } }>('/platform/v1/organizations/:id/support/:section', platform, async (req) => {
     const actor = verified(req);
     const section = parse(z.enum(SUPPORT_SECTIONS), req.params.section);
-    return withTx(pool, (tx) => supportRead(deps, tx, actor, parse(z.uuid(), req.params.id), section));
+    const orgId = parse(z.uuid(), req.params.id);
+    return withGrantScope(deps, actor, orgId, () => withTx(pool, (tx) => supportRead(deps, tx, actor, orgId, section)));
   });
 
   app.post('/platform/v1/organizations', platform, async (req, reply) => {
@@ -235,7 +248,7 @@ export async function platformRoutes(app: FastifyInstance, deps: Deps) {
   app.patch<{ Params: { id: string } }>('/platform/v1/organizations/:id/subscription', platform, async (req) => {
     const actor = verified(req);
     const body = parse(subscriptionPatch, req.body);
-    return withTx(pool, async (tx) => {
+    return sys(() => withTx(pool, async (tx) => {
       if (body.plan) {
         // The family plan is only for families, and families only have the family plan.
         const o = await one<{ kind: OrgKind }>(tx, 'SELECT kind FROM organizations WHERE id = $1', [req.params.id]);
@@ -267,7 +280,7 @@ export async function platformRoutes(app: FastifyInstance, deps: Deps) {
         metadata: body,
       });
       return r;
-    });
+    }));
   });
 }
 

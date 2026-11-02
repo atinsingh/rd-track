@@ -1,5 +1,6 @@
 import type { Pool, Queryable } from '../db/pool';
 import { one } from '../db/pool';
+import { withSystemScope } from '../db/tenant-scope';
 
 /**
  * Postgres-backed job queue (ADR-0002). `enqueue` takes the caller's transaction
@@ -50,7 +51,9 @@ export async function enqueue(
 
 /** Claims the oldest ready job. Concurrent workers never claim the same job. */
 export async function claim(pool: Pool, workerId: string): Promise<Job | null> {
-  return one<Job>(
+  // The queue itself spans every family (the worker's rd_system role); each job then runs in
+  // its own organization's scope, or is a registered system job (OK-101b).
+  return withSystemScope('jobs.queue', () => one<Job>(
     pool,
     `UPDATE jobs SET status = 'running', locked_at = now(), locked_by = $1, attempts = attempts + 1
      WHERE id = (
@@ -58,32 +61,36 @@ export async function claim(pool: Pool, workerId: string): Promise<Job | null> {
        ORDER BY run_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
      RETURNING id, organization_id, kind, payload, attempts, max_attempts`,
     [workerId],
-  );
+  ));
 }
 
 export async function complete(pool: Pool, id: number): Promise<void> {
-  await pool.query(`UPDATE jobs SET status = 'done', completed_at = now(), locked_at = NULL WHERE id = $1`, [id]);
+  await withSystemScope('jobs.queue', () => pool.query(`UPDATE jobs SET status = 'done', completed_at = now(), locked_at = NULL WHERE id = $1`, [id]));
 }
 
 /** Retries with exponential backoff (2^attempts s, ≤ 1 h); parks as failed after max_attempts. */
 export async function fail(pool: Pool, job: Job, error: string): Promise<void> {
   const delaySec = Math.min(3600, 2 ** job.attempts);
-  await pool.query(
-    `UPDATE jobs SET
-       status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
-       run_at = now() + make_interval(secs => $2),
-       last_error = $3, locked_at = NULL
-     WHERE id = $1`,
-    [job.id, delaySec, error.slice(0, 2000)],
+  await withSystemScope('jobs.queue', () =>
+    pool.query(
+      `UPDATE jobs SET
+         status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
+         run_at = now() + make_interval(secs => $2),
+         last_error = $3, locked_at = NULL
+       WHERE id = $1`,
+      [job.id, delaySec, error.slice(0, 2000)],
+    ),
   );
 }
 
 /** Jobs stuck in `running` (crashed worker) go back to the queue. */
 export async function requeueStale(pool: Pool, olderThanSec = 600): Promise<number> {
-  const r = await pool.query(
-    `UPDATE jobs SET status = 'queued', locked_at = NULL
-     WHERE status = 'running' AND locked_at < now() - make_interval(secs => $1)`,
-    [olderThanSec],
+  const r = await withSystemScope('jobs.queue', () =>
+    pool.query(
+      `UPDATE jobs SET status = 'queued', locked_at = NULL
+       WHERE status = 'running' AND locked_at < now() - make_interval(secs => $1)`,
+      [olderThanSec],
+    ),
   );
   return r.rowCount ?? 0;
 }

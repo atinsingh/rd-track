@@ -5,7 +5,13 @@ export interface Config {
   env: 'development' | 'test' | 'production';
   port: number;
   host: string;
+  /** The API's role (`rd_app`); the worker's DATABASE_URL is its `rd_system` role. */
   databaseUrl: string;
+  /**
+   * The `rd_system` role, reached only through withSystemScope with a registered reason
+   * (ADR-0014, OK-101b). Dev and test default to DATABASE_URL.
+   */
+  systemDatabaseUrl: string;
   /** 32-byte key (base64) for encrypting TOTP secrets at rest. */
   appEncryptionKey: Buffer;
   /** Ed25519 key that signs policies delivered to agents. */
@@ -78,6 +84,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     port: Number(process.env.PORT ?? 4000),
     host: process.env.HOST ?? '0.0.0.0',
     databaseUrl: required('DATABASE_URL', env === 'production' ? undefined : 'postgres://rd:rd@localhost:5432/openkin'),
+    systemDatabaseUrl: process.env.SYSTEM_DATABASE_URL ?? required('DATABASE_URL', env === 'production' ? undefined : 'postgres://rd:rd@localhost:5432/openkin'),
     appEncryptionKey,
     policySigningKey: signingKey(env),
     mfaRequiredForAdmins: (process.env.MFA_REQUIRED_FOR_ADMINS ?? 'true') !== 'false',

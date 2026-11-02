@@ -10,7 +10,7 @@ import {
   type OrgRole,
 } from '@openkin/contracts';
 import type { Deps, UserActor } from '../../context';
-import { many, one, type Queryable } from '../../db/pool';
+import { enterScope, many, one, type Queryable } from '../../db/pool';
 import type { EmailMessage } from '../../email/sender';
 import { actionEmail } from '../../email/templates';
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from '../../lib/crypto';
@@ -55,7 +55,19 @@ async function issueToken(
   return raw;
 }
 
+/**
+ * A link from an email is a public request: the allow-listed definer verifies it and names its
+ * one organization, and the rest of the transaction runs in that scope (ADR-0014, RC-1).
+ */
+async function enterTokenScope(q: Queryable, purpose: Purpose, raw: string, now: Date): Promise<boolean> {
+  const t = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM rd_auth_token($1, $2, $3)', [sha256Hex(raw), purpose, now.toISOString()]);
+  if (!t) return false;
+  await enterScope(q, t.organization_id);
+  return true;
+}
+
 async function peekToken(q: Queryable, purpose: Purpose, raw: string, now: Date): Promise<TokenRow | null> {
+  if (!(await enterTokenScope(q, purpose, raw, now))) return null;
   return one<TokenRow>(
     q,
     `SELECT id, organization_id, user_id, data, expires_at FROM auth_tokens
@@ -66,6 +78,7 @@ async function peekToken(q: Queryable, purpose: Purpose, raw: string, now: Date)
 
 /** Marks the link used, exactly once. */
 async function consumeToken(q: Queryable, purpose: Purpose, raw: string, now: Date): Promise<TokenRow | null> {
+  if (!(await enterTokenScope(q, purpose, raw, now))) return null;
   return one<TokenRow>(
     q,
     `UPDATE auth_tokens SET used_at = $3 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > $3
@@ -179,10 +192,14 @@ export async function acceptInvite(
  * again; an unknown or deactivated address gets nothing.
  */
 export async function requestPasswordReset(deps: Deps, q: Queryable, email: string, requestId?: string): Promise<EmailMessage | null> {
+  const found = await one<{ user_id: string; organization_id: string; status: string; org_role: string }>(q, 'SELECT * FROM rd_login_lookup($1)', [email]);
+  if (!found || found.status !== 'active' || found.org_role === 'child') return null;
+  // The address is the person's own; the email goes only to it, so this names its organization.
+  await enterScope(q, found.organization_id);
   const u = await one<{ id: string; organization_id: string; email: string; password_hash: string | null; org_role: string }>(
     q,
-    `SELECT id, organization_id, email, password_hash, org_role FROM users WHERE lower(email) = lower($1) AND status = 'active' AND org_role <> 'child'`,
-    [email],
+    `SELECT id, organization_id, email, password_hash, org_role FROM users WHERE id = $1`,
+    [found.user_id],
   );
   if (!u) return null;
   if (!u.password_hash) return inviteUser(deps, q, { orgId: u.organization_id, userId: u.id, invitedBy: null, requestId });
@@ -344,7 +361,7 @@ export async function requestEmailChange(
 ): Promise<EmailMessage[]> {
   const me = await assertPassword(q, actor.userId, input.current_password);
   if (me.email.toLowerCase() === input.new_email.toLowerCase()) throw errors.validation('That is already your email address');
-  if (await one(q, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [input.new_email])) {
+  if ((await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [input.new_email]))!.e) {
     throw errors.conflict('email_taken', 'Another account uses that email address');
   }
   const raw = await issueToken(q, {
@@ -382,7 +399,7 @@ export async function confirmEmailChange(deps: Deps, q: Queryable, raw: string, 
   const t = await consumeToken(q, 'email_change', raw, deps.now());
   if (!t?.data.new_email) throw invalidLink('email change');
   const next = t.data.new_email;
-  if (await one(q, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [next])) throw errors.conflict('email_taken', 'Another account now uses that email address');
+  if ((await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [next]))!.e) throw errors.conflict('email_taken', 'Another account now uses that email address');
   const before = await one<{ email: string }>(q, 'SELECT email FROM users WHERE id = $1', [t.user_id]);
   await q.query(`UPDATE users SET email = $2 WHERE id = $1 AND status = 'active'`, [t.user_id, next]);
   await audit(q, { organizationId: t.organization_id, actor: { kind: 'system' }, action: 'user.email_changed', targetType: 'user', targetId: t.user_id, targetUserId: t.user_id, requestId });

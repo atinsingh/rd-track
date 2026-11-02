@@ -1,7 +1,8 @@
 import type { LoginResponse, MfaEnrollResponse, OrgRole } from '@openkin/contracts';
 import type { Deps, DeviceActor, UserActor } from '../../context';
 import { PRIVILEGED_ROLES } from '../../context';
-import { one, type Queryable } from '../../db/pool';
+import { enterScope, one, type Queryable } from '../../db/pool';
+import { withScope } from '../../db/tenant-scope';
 import {
   decryptSecret,
   encryptSecret,
@@ -16,18 +17,6 @@ import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { issueRecoveryCodes } from './identity';
 
-interface UserRow {
-  id: string;
-  organization_id: string;
-  email: string;
-  display_name: string;
-  password_hash: string | null;
-  org_role: OrgRole;
-  status: 'active' | 'deactivated';
-  mfa_enabled: boolean;
-  mfa_secret_enc: string | null;
-}
-
 export function mustUseMfa(deps: Deps, role: OrgRole, mfaEnabled: boolean): boolean {
   return mfaEnabled || (deps.config.mfaRequiredForAdmins && PRIVILEGED_ROLES.includes(role));
 }
@@ -39,32 +28,41 @@ export async function login(
   password: string,
   requestId?: string,
 ): Promise<{ token: string; response: LoginResponse }> {
-  const user = await one<UserRow>(q, `SELECT * FROM users WHERE lower(email) = lower($1)`, [email]);
+  // Pre-auth: the definer lookup returns only what the password check needs (ADR-0014).
+  const user = await one<{ user_id: string; organization_id: string; password_hash: string | null; org_role: OrgRole; status: string; mfa_enabled: boolean }>(
+    q,
+    'SELECT * FROM rd_login_lookup($1)',
+    [email],
+  );
   const ok = await verifyPassword(password, user?.password_hash ?? null);
   // Children in a family never sign in (doc 08); they have no password either.
   if (!user || !ok || user.status !== 'active' || user.org_role === 'child') {
     if (user) {
       // Outside the transaction: the throw below rolls it back, and failures must stay recorded.
-      await audit(deps.pool, {
-        organizationId: user.organization_id,
-        actor: { kind: 'system' },
-        action: 'auth.login',
-        targetType: 'user',
-        targetId: user.id,
-        result: 'denied',
-        requestId,
-      });
+      await withScope(user.organization_id, () =>
+        audit(deps.pool, {
+          organizationId: user.organization_id,
+          actor: { kind: 'system' },
+          action: 'auth.login',
+          targetType: 'user',
+          targetId: user.user_id,
+          result: 'denied',
+          requestId,
+        }),
+      );
     }
     throw errors.unauthenticated('Email or password is incorrect');
   }
+  // The password proved which organization this request acts for.
+  await enterScope(q, user.organization_id);
   const needsMfa = mustUseMfa(deps, user.org_role, user.mfa_enabled);
-  const token = await createSession(deps, q, user.id, user.organization_id, !needsMfa);
+  const token = await createSession(deps, q, user.user_id, user.organization_id, !needsMfa);
   await audit(q, {
     organizationId: user.organization_id,
     actor: { kind: 'system' },
     action: 'auth.login',
     targetType: 'user',
-    targetId: user.id,
+    targetId: user.user_id,
     requestId,
     metadata: { mfa_pending: needsMfa },
   });
@@ -92,9 +90,7 @@ export async function authenticateUser(deps: Deps, q: Queryable, token: string):
     display_name: string;
   }>(
     q,
-    `SELECT s.id AS session_id, s.mfa_verified, u.id AS user_id, u.organization_id, u.org_role, u.display_name
-     FROM user_sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND u.status = 'active'`,
+    'SELECT * FROM rd_auth_session($1, $2)',
     [sha256Hex(token), deps.now().toISOString()],
   );
   if (!r) return null;
@@ -176,15 +172,14 @@ export async function confirmMfaEnrollment(deps: Deps, q: Queryable, actor: User
 }
 
 export async function authenticateDevice(q: Queryable, credential: string): Promise<DeviceActor | 'revoked' | null> {
-  const r = await one<{ id: string; user_id: string; organization_id: string; credential_status: string; user_status: string }>(
+  const r = await one<{ device_id: string; user_id: string; organization_id: string; credential_status: string; user_status: string }>(
     q,
-    `SELECT d.id, d.user_id, d.organization_id, d.credential_status, u.status AS user_status
-     FROM devices d JOIN users u ON u.id = d.user_id WHERE d.credential_hash = $1`,
+    'SELECT * FROM rd_auth_device($1)',
     [sha256Hex(credential)],
   );
   if (!r) return null;
   if (r.credential_status !== 'active' || r.user_status !== 'active') return 'revoked';
-  return { kind: 'device', deviceId: r.id, userId: r.user_id, organizationId: r.organization_id };
+  return { kind: 'device', deviceId: r.device_id, userId: r.user_id, organizationId: r.organization_id };
 }
 
 export async function setPassword(q: Queryable, userId: string, password: string): Promise<void> {

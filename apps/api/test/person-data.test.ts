@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
+import { withScope, withSystemScope } from '../src/db/tenant-scope';
 import { unzip } from '../src/lib/zip';
 import { bucket, enrollDevice, event, login, makeOrg, minutes, sendBatch, testEnv, type Org, type TestEnv } from './helpers';
 
@@ -11,7 +11,7 @@ let org: Org;
 let sessionId: string;
 let deviceId: string;
 
-const sys = <T>(fn: () => Promise<T>) => withScope(SYSTEM_SCOPE, fn);
+const sys = <T>(fn: () => Promise<T>) => withSystemScope('test.fixture', fn);
 const count = (sql: string, args: unknown[]) => sys(() => env.deps.pool.query(sql, args)).then((r) => r.rows[0].n as number);
 
 async function screenshot(capturedAt: string) {

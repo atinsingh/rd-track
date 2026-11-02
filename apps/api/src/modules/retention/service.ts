@@ -1,3 +1,4 @@
+import { withSystemScope } from '../../db/tenant-scope';
 import type { Deps } from '../../context';
 import { many } from '../../db/pool';
 import { audit } from '../audit/service';
@@ -8,7 +9,12 @@ import { deleteScreenshot } from '../screenshots/service';
  * AUD-03: scheduled deletion — screenshots first, then activity/app metadata under
  * each employee's resolved retention, then operational data. Legal holds win.
  */
+/** A system job (OK-101b registry): it enters the system scope itself, whoever calls it. */
 export async function runRetention(deps: Deps): Promise<Record<string, number>> {
+  return withSystemScope('retention.run', () => retention(deps));
+}
+
+async function retention(deps: Deps): Promise<Record<string, number>> {
   const { pool } = deps;
   const now = deps.now();
   const counts = { screenshots: 0, abandoned_uploads: 0, activity_buckets: 0, app_usage: 0, data_gaps: 0, ingest_events: 0, exports: 0 };

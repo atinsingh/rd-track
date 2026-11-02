@@ -1,7 +1,6 @@
 import { userImportRow, type AdminProjectDTO, type ProjectDTO, type UserDTO, type UserImportResponse, type UserImportResult } from '@openkin/contracts';
 import type { Deps, OrgActor, UserActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
-import { existsAnywhere } from '../../db/tenant-scope';
 import type { EmailMessage } from '../../email/sender';
 import { hashPassword } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
@@ -47,7 +46,7 @@ export async function createUser(
   if (input.org_role === 'super_admin' && actor.orgRole !== 'super_admin') throw errors.forbidden();
   if (input.tracking_enabled) await assertSeatAvailable(q, actor.organizationId, deps.now());
   // Addresses are unique across organizations, so look beyond this one.
-  const exists = await existsAnywhere(deps.pool, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [input.email]);
+  const exists = (await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [input.email]))!.e;
   if (exists) throw errors.conflict('email_taken', 'A user with this email already exists');
   // No password: the person is invited and chooses their own.
   const r = await one<{ id: string }>(

@@ -48,7 +48,7 @@ async function capture(blurred: boolean | undefined) {
     ...(blurred === undefined ? {} : { blurred }),
   });
   await env.drain();
-  const row = (await env.deps.pool.query('SELECT status, deletion_reason, blurred, object_key FROM screenshots WHERE id = $1', [intent.body.screenshot_id])).rows[0];
+  const row = (await env.sys.query('SELECT status, deletion_reason, blurred, object_key FROM screenshots WHERE id = $1', [intent.body.screenshot_id])).rows[0];
   return { intent: intent.body, done, row };
 }
 

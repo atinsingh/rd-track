@@ -18,7 +18,7 @@ export async function requestSignup(
   q: Queryable,
   input: { org_name: string; display_name: string; email: string; password: string; accept_terms: true; kind?: OrgKind },
 ): Promise<{ to: string; subject: string; text: string }> {
-  const existing = await one(q, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [input.email]);
+  const existing = (await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [input.email]))!.e;
   if (existing) {
     return {
       to: input.email,
@@ -77,7 +77,7 @@ export async function completeSignup(deps: Deps, q: Queryable, token: string): P
     [sha256Hex(token), deps.now().toISOString()],
   );
   if (!req) throw new AppError(400, 'signup_link_invalid', 'This link is invalid, expired or already used. Sign up again to get a new one.');
-  const taken = await one(q, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [req.email]);
+  const taken = (await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [req.email]))!.e;
   if (taken) throw new AppError(400, 'signup_link_invalid', 'An account with this email already exists. Sign in instead.');
 
   const created = await createOrganization(

@@ -8,7 +8,8 @@ import { createObjectStore } from './storage/factory';
 const config = loadConfig();
 if (process.env.MIGRATE_ON_START === 'true') await migrate(config.databaseUrl);
 
-const pool = createPool(config.databaseUrl);
+// rd_app for every request; rd_system only behind withSystemScope (registered reasons).
+const pool = createPool({ app: config.databaseUrl, system: config.systemDatabaseUrl });
 const app = await buildApp(
   {
     pool,

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { loadConfig } from './config';
 import type { Deps } from './context';
 import { createPool, one, withTx, type Queryable } from './db/pool';
+import { withSystemScope } from './db/tenant-scope';
 import { migrate } from './db/migrate';
 import { hashPassword, randomToken, sha256Hex } from './lib/crypto';
 import { createOrganization } from './modules/platform/routes';
@@ -124,11 +125,14 @@ async function demoDay(q: Queryable, orgId: string, userId: string, deviceId: st
 async function main() {
   const config = loadConfig();
   await migrate(config.databaseUrl, () => undefined);
-  const pool = createPool(config.databaseUrl);
+  const pool = createPool({ app: config.databaseUrl, system: config.systemDatabaseUrl });
   const deps: Deps = { pool, config, store: new MemoryObjectStore(), email: new ConsoleEmailSender(), now: () => new Date() };
 
-  if (await one(pool, `SELECT 1 FROM organizations WHERE slug = 'moreno-family'`)) console.log('Demo family already exists.');
-  else await seedFamily(deps);
+  // The seed writes one family it creates; it looks across families only to see if it exists.
+  await withSystemScope('seed.dev', async () => {
+    if (await one(pool, `SELECT 1 FROM organizations WHERE slug = 'moreno-family'`)) console.log('Demo family already exists.');
+    else await seedFamily(deps);
+  });
 
   console.log(`
 Demo sign-ins (password: ${DEMO_PASSWORD})

@@ -1,6 +1,6 @@
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { SYSTEM_SCOPE, withScope } from '../db/tenant-scope';
+import { withScope, withSystemScope } from '../db/tenant-scope';
 import { certificateEmail } from '../email/templates';
 import { runBillingLifecycle, snapshotSeats } from '../modules/billing/service';
 import { publish } from '../modules/engine/events';
@@ -18,7 +18,7 @@ import { claim, complete, enqueue, fail, requeueStale, type Job } from './queue'
 
 /** Tenant jobs run scoped to their organization; cross-tenant jobs (retention) run as system. */
 export function handleJob(deps: Deps, job: Job): Promise<void> {
-  return withScope(job.organization_id ?? SYSTEM_SCOPE, () => runJob(deps, job));
+  return job.organization_id ? withScope(job.organization_id, () => runJob(deps, job)) : withSystemScope(job.kind, () => runJob(deps, job));
 }
 
 async function runJob(deps: Deps, job: Job): Promise<void> {
@@ -97,9 +97,9 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
  * transaction, then emails the certificate to the admins captured before deletion.
  */
 export async function purgeDue(deps: Deps): Promise<number> {
-  const due = await withScope(SYSTEM_SCOPE, () => dueForDeletion(deps, deps.pool));
+  const due = await withSystemScope('lifecycle.purge', () => dueForDeletion(deps, deps.pool));
   for (const orgId of due) {
-    const { certificate, recipients } = await withScope(SYSTEM_SCOPE, () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
+    const { certificate, recipients } = await withSystemScope('lifecycle.purge', () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
     for (const to of recipients) await deps.email.send(certificateEmail(to, certificate, certificateText(certificate)));
   }
   return due.length;
@@ -132,9 +132,11 @@ export async function scheduleRecurring(deps: Deps): Promise<void> {
     ['rules.run', 3600_000],
     ['organizations.purge', 3600_000],
   ];
-  for (const [kind, everyMs] of schedule) {
-    const r = await deps.pool.query(`SELECT 1 FROM jobs WHERE kind = $1 AND status IN ('queued', 'running') LIMIT 1`, [kind]);
-    if (r.rowCount === 0) await enqueue(deps.pool, kind, {}, { runAt: new Date(deps.now().getTime() + everyMs) });
-  }
+  await withSystemScope('jobs.schedule', async () => {
+    for (const [kind, everyMs] of schedule) {
+      const r = await deps.pool.query(`SELECT 1 FROM jobs WHERE kind = $1 AND status IN ('queued', 'running') LIMIT 1`, [kind]);
+      if (r.rowCount === 0) await enqueue(deps.pool, kind, {}, { runAt: new Date(deps.now().getTime() + everyMs) });
+    }
+  });
   await requeueStale(deps.pool);
 }

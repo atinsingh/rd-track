@@ -241,7 +241,7 @@ describe('insights, categories and webhooks over the API', () => {
     expect(log.body.items[0]).toMatchObject({ event_type: 'webhook.test', status: 'pending', attempts: 1, last_status_code: 500 });
 
     // Exhaust the retries: the delivery is marked failed for admins to see.
-    await env.deps.pool.query(`UPDATE jobs SET run_at = now(), attempts = max_attempts - 1 WHERE kind = 'webhook.deliver' AND status = 'queued'`);
+    await env.sys.query(`UPDATE jobs SET run_at = now(), attempts = max_attempts - 1 WHERE kind = 'webhook.deliver' AND status = 'queued'`);
     await env.drain();
     log = await org.admin.get(`/v1/admin/webhooks/${created.body.id}/deliveries`);
     expect(log.body.items[0]).toMatchObject({ status: 'failed', attempts: 2 });

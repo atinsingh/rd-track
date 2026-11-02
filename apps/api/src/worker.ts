@@ -9,7 +9,8 @@ import { createObjectStore } from './storage/factory';
 
 const config = loadConfig();
 const deps: Deps = {
-  pool: createPool(config.databaseUrl),
+  // The worker is rd_system: tenant jobs narrow to their organization, system jobs are registered.
+  pool: createPool({ app: config.databaseUrl, system: config.databaseUrl }),
   config,
   store: createObjectStore(config),
     email: createEmailSender(config),

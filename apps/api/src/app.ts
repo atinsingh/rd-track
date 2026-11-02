@@ -3,7 +3,7 @@ import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Deps } from './context';
-import { SYSTEM_SCOPE, tenantScope } from './db/tenant-scope';
+import { NO_SCOPE, tenantScope } from './db/tenant-scope';
 import { CLIENT_COOKIE, PLATFORM_COOKIE, SESSION_COOKIE } from './http';
 import { AppError } from './lib/errors';
 import { adminRoutes } from './modules/admin-routes';
@@ -24,6 +24,18 @@ import { localStorageRoutes } from './storage/local-routes';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TRUST_PROXY_HOPS = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+
+export interface RouteEntry {
+  method: string;
+  url: string;
+  auth: string | undefined;
+}
+const routeTables = new WeakMap<FastifyInstance, RouteEntry[]>();
+
+/** Every route the app registered, one entry per method (isolation and audience tests). */
+export function routeTable(app: FastifyInstance): RouteEntry[] {
+  return routeTables.get(app) ?? [];
+}
 
 /** From here on, row-level security limits this request to one organization. */
 function narrowScope(organizationId: string) {
@@ -51,12 +63,20 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
     trustProxy: (_address: string, hop: number) => hop < TRUST_PROXY_HOPS,
   });
 
+  const table: RouteEntry[] = [];
+  routeTables.set(app, table);
+  app.addHook('onRoute', (r) => {
+    const cfg = (r.config ?? {}) as { auth?: string };
+    for (const method of Array.isArray(r.method) ? r.method : [r.method]) table.push({ method, url: r.url, auth: cfg.auth });
+  });
+
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
 
-  // Every request runs in its own tenant scope (system until authentication narrows it).
+  // Every request runs in its own tenant scope: NO_SCOPE, which sees no family's rows, until
+  // `user` or `device` authentication narrows it (fail-closed, ADR-0014).
   app.addHook('onRequest', (_req, _reply, done) => {
-    tenantScope.run({ org: SYSTEM_SCOPE }, done);
+    tenantScope.run({ org: NO_SCOPE }, done);
   });
 
   app.addHook('onSend', async (req, reply) => {
