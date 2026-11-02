@@ -67,6 +67,22 @@ impl Paths {
     pub fn secrets(&self) -> PathBuf {
         self.root.join("secrets")
     }
+    /// Family mode: the revision floor of the family rules (OK-115a).
+    pub fn rules_floor(&self) -> PathBuf {
+        self.root.join("rules-floor.json")
+    }
+    /// Family mode: the last verified signed envelope, re-verified at start-up (OK-115b).
+    pub fn rules_cache(&self) -> PathBuf {
+        self.root.join("family-rules.json")
+    }
+    /// Family mode: the removal guard's one state file (CC-5).
+    pub fn removal_guard(&self) -> PathBuf {
+        self.root.join("removal-guard.json")
+    }
+    /// Family mode: what the sync loop last reported, for `rd-agent status`.
+    pub fn family_status(&self) -> PathBuf {
+        self.root.join("family-status.json")
+    }
     /// Creates the directory (`0700` on Unix).
     pub fn ensure(&self) -> std::io::Result<()> {
         fs::create_dir_all(&self.root)?;
@@ -106,6 +122,23 @@ pub fn save_identity(path: &Path, id: &DeviceIdentity) -> Result<(), String> {
     f.sync_all().map_err(|e| e.to_string())?;
     drop(f);
     fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// Removes the family-mode state of an earlier enrolment (the floor, the cached document, the
+/// removal guard and the status): they belong to another device id.
+pub fn forget_family_state(paths: &Paths) {
+    for p in [
+        paths.rules_floor(),
+        paths.rules_cache(),
+        paths.removal_guard(),
+        paths.family_status(),
+    ] {
+        match fs::remove_file(&p) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => log::warn!("could not remove {}: {e}", p.display()),
+        }
+    }
 }
 
 /// Best-effort host name for enrollment.
@@ -158,6 +191,7 @@ mod tests {
             },
             revoked: false,
             dashboard_url: None,
+            signing_keys: None,
         };
         save_identity(&p.identity(), &id).unwrap();
         assert_eq!(load_identity(&p.identity()).unwrap(), Some(id));

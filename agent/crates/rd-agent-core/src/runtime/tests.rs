@@ -28,6 +28,7 @@ fn identity() -> DeviceIdentity {
         policy_signing_key: pinned(),
         revoked: false,
         dashboard_url: None,
+        signing_keys: None,
     }
 }
 

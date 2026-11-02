@@ -73,6 +73,10 @@ pub struct LinkRequestCreate {
     pub device_name: String,
     /// Operating system.
     pub os: Os,
+    /// `SHA-256(OS machine id ‖ "openkin-device-v1")`, hex (OK-157 AC1); left out when the
+    /// machine id can't be read. The server keeps only an HMAC of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_fingerprint: Option<String>,
 }
 
 /// `POST /v1/devices/link-requests` response (`201`).
@@ -145,6 +149,64 @@ pub struct EnrollResponse {
     /// The employee's own dashboard (servers before Stage 3 omit it).
     #[serde(default)]
     pub dashboard_url: Option<String>,
+}
+
+/// `POST /v1/devices/enroll` request of a family device (OK-111 AC1, OK-157 AC2): the code the
+/// link flow gave and the device's own Ed25519 public key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FamilyEnrollRequest {
+    /// One-time enrollment code from the link flow.
+    pub code: String,
+    /// Operating system.
+    pub os: Os,
+    /// OS version string.
+    pub os_version: String,
+    /// The raw 32-byte Ed25519 public key, base64.
+    pub device_public_key: String,
+    /// Device name (the link request's name when left out).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_name: Option<String>,
+    /// Agent version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_version: Option<String>,
+}
+
+/// The removal secret, returned once at a family enrolment (OK-163a).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemovalSecret {
+    /// The 32-byte secret, base64.
+    pub secret_b64: String,
+    /// Its version.
+    pub version: i64,
+}
+
+impl std::fmt::Debug for RemovalSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemovalSecret")
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `POST /v1/devices/enroll` response (`201`) for a family device: the key set to pin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FamilyEnrollResponse {
+    /// New device id.
+    pub device_id: String,
+    /// The child the device belongs to.
+    pub user_id: String,
+    /// The family.
+    pub organization_id: String,
+    /// The device credential (returned once).
+    pub device_credential: String,
+    /// The signing keys to pin: `current` and `next` (REC-4).
+    pub signing_keys: Vec<crate::family_rules::PinnedSigningKey>,
+    /// The removal secret (a child's device only).
+    #[serde(default)]
+    pub removal_secret: Option<RemovalSecret>,
+    /// Track's single policy key (kept for the shared identity file).
+    #[serde(default)]
+    pub policy_signing_key: Option<PinnedKey>,
 }
 
 /// `POST /v1/device/heartbeat` request.
@@ -593,6 +655,7 @@ pub struct ApiClient {
     base: String,
     transport: Arc<dyn HttpTransport>,
     credential: Option<String>,
+    signer: Option<Arc<crate::device_key::DeviceSigner>>,
 }
 
 impl std::fmt::Debug for ApiClient {
@@ -614,7 +677,19 @@ impl ApiClient {
             base: normalize_base_url(base_url),
             transport,
             credential: None,
+            signer: None,
         }
+    }
+
+    /// Signs every authenticated call with the device key (`x-ok-sig`, OK-157 AC4).
+    pub fn with_signer(mut self, signer: Arc<crate::device_key::DeviceSigner>) -> Self {
+        self.signer = Some(signer);
+        self
+    }
+
+    /// The request signer, if any.
+    pub fn signer(&self) -> Option<&Arc<crate::device_key::DeviceSigner>> {
+        self.signer.as_ref()
     }
 
     /// Sets the device credential used as `Authorization: Device <credential>`.
@@ -652,6 +727,12 @@ impl ApiClient {
         if authenticated {
             let cred = self.credential.as_ref().ok_or(ApiError::NotEnrolled)?;
             headers.push(("authorization".to_owned(), format!("Device {cred}")));
+            if let Some(signer) = &self.signer {
+                headers.push((
+                    crate::device_key::SIGNATURE_HEADER.to_owned(),
+                    signer.header(method.as_str(), &url, body.as_deref(), Utc::now()),
+                ));
+            }
         }
         let resp = self
             .transport
@@ -697,6 +778,26 @@ impl ApiClient {
             Some(Self::json(req)?),
             false,
         )
+    }
+
+    /// `POST /v1/devices/enroll` (public) with a device key (OK-157). A response without a
+    /// key set is refused: the device would have nothing to verify its rules with.
+    pub fn enroll_family(
+        &self,
+        req: &FamilyEnrollRequest,
+    ) -> Result<FamilyEnrollResponse, ApiError> {
+        let v: serde_json::Value = self.call(
+            Method::Post,
+            self.url("/devices/enroll"),
+            Some(Self::json(req)?),
+            false,
+        )?;
+        if v.get("signing_keys").is_none() {
+            return Err(ApiError::Decode(
+                "the enrolment returned no signing keys".into(),
+            ));
+        }
+        serde_json::from_value(v).map_err(|e| ApiError::Decode(e.to_string()))
     }
 
     /// `POST /v1/devices/enrollment-requests` (public, G26): on a computer IT deployed, asks
@@ -936,6 +1037,7 @@ mod tests {
             .create_link_request(&LinkRequestCreate {
                 device_name: "laptop".into(),
                 os: Os::Windows,
+                install_fingerprint: None,
             })
             .unwrap();
         assert_eq!(created.user_code, "ABCD-2345");
@@ -960,6 +1062,7 @@ mod tests {
             .create_link_request(&LinkRequestCreate {
                 device_name: "x".into(),
                 os: Os::Linux,
+                install_fingerprint: None,
             })
             .unwrap();
         assert_eq!(c.interval_seconds, 5);
@@ -1282,5 +1385,160 @@ mod tests {
             normalize_base_url("http://localhost:3000"),
             "http://localhost:3000"
         );
+    }
+    // ---------------------------------------------------------------- OK-157
+
+    #[test]
+    fn ok157_ac1_link_creation_sends_the_install_fingerprint() {
+        let t = FakeTransport::new();
+        let api = ApiClient::new("https://x.test", t.clone());
+        t.push(
+            201,
+            json!({"request_id": "r", "user_code": "A", "poll_secret": "s",
+                   "approve_url": "u", "expires_at": "2026-10-31T10:10:00Z"}),
+        );
+        let fp = "2440ea3dd3461e24f7a7fdfec3a3dff2fff8d43c0ed729a999834e8c14b924b4";
+        api.create_link_request(&LinkRequestCreate {
+            device_name: "Maya's laptop".into(),
+            os: Os::Macos,
+            install_fingerprint: Some(fp.into()),
+        })
+        .unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(t.requests()[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            body,
+            json!({"device_name": "Maya's laptop", "os": "macos", "install_fingerprint": fp})
+        );
+    }
+
+    #[test]
+    fn ok157_ac2_family_enrolment_sends_the_public_key_and_reads_the_key_set() {
+        let t = FakeTransport::new();
+        t.push(
+            201,
+            json!({"device_id": "d1", "user_id": "c1", "organization_id": "o1",
+                   "device_credential": "cred",
+                   "policy_signing_key": {"key_id": "k1", "public_key_b64": "AAAA"},
+                   "dashboard_url": "https://x.test/me",
+                   "removal_secret": {"secret_b64": "c2VjcmV0", "version": 1},
+                   "signing_keys": [
+                       {"key_id": "k1", "public_key": "AQ==", "status": "current"},
+                       {"key_id": "k2", "public_key": "Ag==", "status": "next"}]}),
+        );
+        let api = ApiClient::new("https://x.test", t.clone());
+        let resp = api
+            .enroll_family(&FamilyEnrollRequest {
+                code: "ABCD-EFGH-JKLM".into(),
+                os: Os::Linux,
+                os_version: "Debian 13".into(),
+                device_public_key: "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=".into(),
+                device_name: Some("laptop".into()),
+                agent_version: Some("0.1.0".into()),
+            })
+            .unwrap();
+        assert_eq!(resp.device_credential, "cred");
+        assert_eq!(resp.signing_keys.len(), 2);
+        assert_eq!(
+            resp.signing_keys[1].status,
+            crate::family_rules::KeyStatus::Next
+        );
+        assert_eq!(resp.removal_secret.as_ref().map(|r| r.version), Some(1));
+        let req = t.requests().remove(0);
+        assert_eq!(req.url, "https://x.test/v1/devices/enroll");
+        assert!(!req
+            .headers
+            .iter()
+            .any(|(k, _)| k == "authorization" || k == "x-ok-sig"));
+        let body: serde_json::Value = serde_json::from_slice(&req.body.unwrap()).unwrap();
+        assert_eq!(
+            body,
+            json!({"code": "ABCD-EFGH-JKLM", "os": "linux", "os_version": "Debian 13",
+                   "device_public_key": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+                   "device_name": "laptop", "agent_version": "0.1.0"})
+        );
+
+        // A server that returns no key set is not a family enrolment: refused.
+        t.push(
+            201,
+            json!({"device_id": "d1", "user_id": "c1", "organization_id": "o1",
+                   "device_credential": "cred",
+                   "policy_signing_key": {"key_id": "k1", "public_key_b64": "AAAA"}}),
+        );
+        let r = api.enroll_family(&FamilyEnrollRequest {
+            code: "ABCD-EFGH-JKLM".into(),
+            os: Os::Linux,
+            os_version: "x".into(),
+            device_public_key: "k".into(),
+            device_name: None,
+            agent_version: None,
+        });
+        assert!(matches!(r, Err(ApiError::Decode(_))), "{r:?}");
+    }
+
+    #[test]
+    fn ok157_ac4_every_device_call_carries_a_signature_by_the_device_key() {
+        use crate::device_key::{body_sha256, signature_base, DeviceKey, DeviceSigner};
+        use base64::Engine;
+        use ed25519_dalek::Verifier;
+        let key = DeviceKey::generate();
+        let vk = ed25519_dalek::VerifyingKey::from_bytes(
+            &base64::engine::general_purpose::STANDARD
+                .decode(key.public_key_b64())
+                .unwrap()
+                .try_into()
+                .unwrap(),
+        )
+        .unwrap();
+        let t = FakeTransport::new();
+        let api = ApiClient::new("http://127.0.0.1:4100", t.clone())
+            .with_credential("c")
+            .with_signer(Arc::new(DeviceSigner::new(key)));
+        t.push(200, json!({"projects": []}));
+        api.projects().unwrap();
+        t.push(200, json!({"results": []}));
+        api.send_batch_bytes(br#"{"a":1}"#.to_vec()).unwrap();
+        t.push(200, json!({}));
+        let _ = api.policy(Some("a b"));
+        for (req, path, body) in [
+            (&t.requests()[0], "/v1/device/projects", None),
+            (
+                &t.requests()[1],
+                "/v1/ingestion/event-batches",
+                Some(br#"{"a":1}"#.as_slice()),
+            ),
+            (&t.requests()[2], "/v1/device/policy?project_id=a%20b", None),
+        ] {
+            let h = req
+                .headers
+                .iter()
+                .find(|(k, _)| k == "x-ok-sig")
+                .map(|(_, v)| v.clone())
+                .expect("signed");
+            let (ts, sig) = h.split_once(",s=").unwrap();
+            let ts: i64 = ts.strip_prefix("t=").unwrap().parse().unwrap();
+            assert!((ts - Utc::now().timestamp()).abs() < 5);
+            let base = signature_base(req.method.as_str(), path, &body_sha256(body), ts);
+            let sig = ed25519_dalek::Signature::from_slice(
+                &base64::engine::general_purpose::STANDARD
+                    .decode(sig)
+                    .unwrap(),
+            )
+            .unwrap();
+            vk.verify(base.as_bytes(), &sig).expect("verifies");
+            assert!(req
+                .headers
+                .contains(&("authorization".into(), "Device c".into())));
+        }
+        // Public calls are never signed.
+        t.push(200, json!({"status": "pending"}));
+        api.poll_link_token(
+            "r",
+            &LinkTokenRequest {
+                poll_secret: "s".into(),
+            },
+        )
+        .unwrap();
+        assert!(!t.requests()[3].headers.iter().any(|(k, _)| k == "x-ok-sig"));
     }
 }

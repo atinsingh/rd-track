@@ -224,13 +224,23 @@ fn login(
         chrono::Utc::now,
     );
     match end {
-        setup::SignInEnd::Approved(code) => enroll(
-            paths,
-            &start.server,
-            &code,
-            Some(start.device_name.clone()),
-            force,
-        ),
+        setup::SignInEnd::Approved(code) => {
+            // A linked computer enrols with its own device key (OK-157).
+            let identity = setup::enroll_linked(
+                paths,
+                creds.as_ref(),
+                &start.server,
+                &code,
+                Some(start.device_name.clone()),
+                force,
+                lang,
+            )?;
+            println!(
+                "Connected device {} (family {}).",
+                identity.device_id, identity.organization_id
+            );
+            Ok(ExitCode::SUCCESS)
+        }
         other => {
             Err(setup::sign_in_end_message(&other, lang)
                 .unwrap_or_else(|| "signing in stopped".into()))

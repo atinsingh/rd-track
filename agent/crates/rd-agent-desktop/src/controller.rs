@@ -427,6 +427,39 @@ impl Controller {
         Ok(())
     }
 
+    /// Connects this computer with the code the link flow brought, with its own device key
+    /// (OK-157), and starts the runtime.
+    fn enroll_linked(
+        self: &Arc<Self>,
+        app: AppHandle,
+        server: &str,
+        code: &str,
+        device_name: Option<String>,
+    ) -> Result<(), String> {
+        let force = lock(&self.inner).phase == Some(Phase::Revoked);
+        let identity = setup::enroll_linked(
+            &self.paths,
+            self.creds.as_ref(),
+            server,
+            code,
+            device_name,
+            force,
+            self.lang(),
+        )?;
+        {
+            let mut i = lock(&self.inner);
+            i.server_url = Some(identity.server_url);
+            i.enroll_prefill = None;
+            i.dashboard_url = None;
+            i.notices.clear();
+            i.dismissed.clear();
+            i.error = None;
+            i.sign_in_error = None;
+        }
+        self.spawn_runtime(app);
+        Ok(())
+    }
+
     /// Whether this computer is waiting to be connected (so signing in makes sense).
     fn connectable(&self) -> bool {
         let i = lock(&self.inner);
@@ -494,7 +527,7 @@ impl Controller {
         }
         let error = match end {
             setup::SignInEnd::Approved(code) => self
-                .enroll(
+                .enroll_linked(
                     app.clone(),
                     &start.server,
                     &code,

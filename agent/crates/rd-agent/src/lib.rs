@@ -7,6 +7,7 @@ pub mod browser_host;
 pub mod config;
 pub mod credentials;
 pub mod http;
+pub mod machine_id;
 pub mod native;
 pub mod setup;
 pub mod simulated;

@@ -238,6 +238,10 @@ messages! {
     signin_expired: "Signing in took too long. Start again." => "La connexion a pris trop de temps. Recommencez.",
     signin_failed: "Couldn't sign in: {error}" => "Impossible de se connecter : {error}",
     signin_already: "This computer is already connected." => "Cet ordinateur est déjà connecté.",
+
+    // Family mode: connecting (OK-157) and the sync loop (OK-115b).
+    link_expired: "This code expired. Start again on this computer." => "Ce code a expiré. Recommencez sur cet ordinateur.",
+    link_denied: "Your parent refused this computer. Nothing was connected." => "Votre parent a refusé cet ordinateur. Rien n’a été connecté.",
 }
 
 #[cfg(test)]
@@ -274,6 +278,26 @@ mod tests {
         assert_eq!(
             fill(EN.idle_title, &[("duration", "28 min")]),
             "You were away for 28 min"
+        );
+    }
+    /// OK-157 AC5 (and OK-115b): each new agent string renders in `fr` and differs from `en`.
+    #[test]
+    fn ok157_new_family_strings_render_in_french() {
+        let (en, fr) = (Lang::En.messages(), Lang::Fr.messages());
+        for (e, f) in [
+            (en.link_expired, fr.link_expired),
+            (en.link_denied, fr.link_denied),
+        ] {
+            assert!(!f.is_empty());
+            assert_ne!(e, f);
+        }
+        assert_eq!(
+            en.link_expired,
+            "This code expired. Start again on this computer."
+        );
+        assert_eq!(
+            en.link_denied,
+            "Your parent refused this computer. Nothing was connected."
         );
     }
 }

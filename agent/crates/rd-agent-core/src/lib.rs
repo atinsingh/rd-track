@@ -23,6 +23,7 @@
 //! | [`outbox`] | Encrypted SQLite outbox with a persistent sequence counter |
 //! | [`sync`] | Batching, per-event result handling, backoff |
 //! | [`clock`] | Wall + monotonic clock, suspend / clock-change detection |
+//! | [`device_key`] | Family mode: the install fingerprint, the device key and the request signer |
 //! | [`describe`] | Plain-language "what this session collects" (session-start notice) |
 //! | [`platform`] | OS integration traits |
 //! | [`api`] | Wire types and a client for the agent endpoints |
@@ -35,6 +36,7 @@ pub mod apps;
 pub mod browser;
 pub mod clock;
 pub mod describe;
+pub mod device_key;
 pub mod events;
 pub mod family_rules;
 pub mod i18n;

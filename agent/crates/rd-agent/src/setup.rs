@@ -6,9 +6,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use rd_agent_core::api::{
-    ApiClient, ApiError, EmailCodeRequest, EnrollRequest, LinkRequestCreate, LinkTokenRequest,
-    LinkTokenResponse, Os,
+    ApiClient, ApiError, EmailCodeRequest, EnrollRequest, FamilyEnrollRequest, LinkRequestCreate,
+    LinkTokenRequest, LinkTokenResponse, Os,
 };
+use rd_agent_core::device_key::{DeviceKey, DeviceSigner};
+use rd_agent_core::family_rules::KeySet;
 use rd_agent_core::i18n::{fill, Lang};
 use rd_agent_core::identity::DeviceIdentity;
 use rd_agent_core::outbox::{CredentialStoreKey, Outbox, OutboxConfig, SharedOutbox};
@@ -16,7 +18,7 @@ use rd_agent_core::platform::{secret_names, CredentialStore};
 use rd_agent_core::policy::decode_b64;
 
 use crate::config::{self, Paths};
-use crate::{credentials, http};
+use crate::{credentials, http, machine_id};
 
 /// The credential store: the OS keychain when built with feature `keychain` (unless
 /// `RD_AGENT_CREDENTIAL_STORE=file`), otherwise `0600` files under the data directory.
@@ -135,22 +137,25 @@ fn api_for(server: &str) -> ApiClient {
     ApiClient::new(server, Arc::new(http::UreqTransport::new()))
 }
 
-/// Starts signing in from the browser (`POST /v1/devices/link-requests`). The device
-/// name defaults to this computer's name. Employee-facing errors.
+/// Starts signing in from the browser (`POST /v1/devices/link-requests`) with this computer's
+/// install fingerprint (OK-157 AC1). The device name defaults to this computer's name.
+/// Person-facing errors.
 pub fn start_sign_in(
     server: &str,
     device_name: Option<String>,
     os: Os,
     lang: Lang,
 ) -> Result<LinkStart, String> {
-    start_sign_in_with(&api_for(server), device_name, os, lang)
+    let fingerprint = machine_id::install_fingerprint();
+    start_sign_in_with(&api_for(server), device_name, os, fingerprint, lang)
 }
 
-/// [`start_sign_in`] against a given client.
+/// [`start_sign_in`] against a given client, with a given fingerprint.
 pub fn start_sign_in_with(
     api: &ApiClient,
     device_name: Option<String>,
     os: Os,
+    install_fingerprint: Option<String>,
     lang: Lang,
 ) -> Result<LinkStart, String> {
     let m = lang.messages();
@@ -162,6 +167,7 @@ pub fn start_sign_in_with(
         .create_link_request(&LinkRequestCreate {
             device_name: device_name.clone(),
             os,
+            install_fingerprint,
         })
         .map_err(|e| match e {
             ApiError::Transport(_) => fill(m.setup_cant_reach, &[("server", api.base_url())]),
@@ -309,8 +315,8 @@ pub fn sign_in_end_message(end: &SignInEnd, lang: Lang) -> Option<String> {
     let m = lang.messages();
     match end {
         SignInEnd::Approved(_) | SignInEnd::Cancelled => None,
-        SignInEnd::Denied => Some(m.signin_denied.to_owned()),
-        SignInEnd::Expired => Some(m.signin_expired.to_owned()),
+        SignInEnd::Denied => Some(m.link_denied.to_owned()),
+        SignInEnd::Expired => Some(m.link_expired.to_owned()),
         SignInEnd::Failed(msg) => Some(msg.clone()),
     }
 }
@@ -368,9 +374,148 @@ pub fn enroll(
         policy_signing_key: resp.policy_signing_key,
         revoked: false,
         dashboard_url: resp.dashboard_url,
+        signing_keys: None,
     };
     config::save_identity(&paths.identity(), &identity)?;
     Ok(identity)
+}
+
+/// Connects this computer with the one-time code the link flow brought (OK-157 AC2): generates
+/// the device's Ed25519 key pair, sends its public half with `POST /v1/devices/enroll`, and on
+/// success keeps the private half, the credential and the removal secret in the credential
+/// store (the OS keychain; a `0600` file only in the development store) and the pinned key set
+/// (`current` and `next`) in `device.json`. Nothing is stored when the enrolment fails.
+pub fn enroll_linked(
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    server: &str,
+    code: &str,
+    device_name: Option<String>,
+    force: bool,
+    lang: Lang,
+) -> Result<DeviceIdentity, String> {
+    enroll_linked_with(
+        &api_for(server),
+        paths,
+        creds,
+        code,
+        device_name,
+        force,
+        lang,
+    )
+}
+
+/// [`enroll_linked`] against a given client.
+pub fn enroll_linked_with(
+    api: &ApiClient,
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    code: &str,
+    device_name: Option<String>,
+    force: bool,
+    lang: Lang,
+) -> Result<DeviceIdentity, String> {
+    let m = lang.messages();
+    paths
+        .ensure()
+        .map_err(|e| format!("cannot create {}: {e}", paths.root.display()))?;
+    if is_enrolled(paths, creds)? && !force {
+        return Err(m.signin_already.to_owned());
+    }
+    let key = DeviceKey::generate();
+    let resp = api
+        .enroll_family(&FamilyEnrollRequest {
+            code: code.trim().to_owned(),
+            os: Os::current(),
+            os_version: config::os_version(),
+            device_public_key: key.public_key_b64(),
+            device_name,
+            agent_version: Some(rd_agent_core::AGENT_VERSION.to_owned()),
+        })
+        .map_err(|e| match (&e, e.code()) {
+            (_, Some("link_expired")) | (ApiError::Http { status: 410, .. }, _) => {
+                m.link_expired.to_owned()
+            }
+            (_, Some("link_denied")) => m.link_denied.to_owned(),
+            (ApiError::Transport(_), _) => fill(m.setup_cant_reach, &[("server", api.base_url())]),
+            (ApiError::Http { status: 429, .. }, _) => m.setup_too_many.to_owned(),
+            _ => fill(m.signin_failed, &[("error", &e.to_string())]),
+        })?;
+    let keys = KeySet {
+        keys: resp.signing_keys,
+    };
+    if keys.keys.is_empty()
+        || keys
+            .keys
+            .iter()
+            .any(|k| decode_b64(&k.public_key).is_none_or(|b| b.len() != 32))
+    {
+        return Err(fill(
+            m.signin_failed,
+            &[("error", "the server sent no valid signing keys")],
+        ));
+    }
+    if paths.outbox().exists() {
+        let outbox = open_outbox(paths, creds)?;
+        rd_agent_core::outbox::lock(&outbox)
+            .wipe()
+            .map_err(|e| e.to_string())?;
+    }
+    let store = |name: &str, value: &[u8]| creds.set(name, value).map_err(|e| e.to_string());
+    creds
+        .delete(secret_names::OUTBOX_KEY)
+        .map_err(|e| e.to_string())?;
+    store(secret_names::DEVICE_KEY, &key.seed())?;
+    store(
+        secret_names::DEVICE_CREDENTIAL,
+        resp.device_credential.as_bytes(),
+    )?;
+    match &resp.removal_secret {
+        Some(r) => store(secret_names::REMOVAL_SECRET, r.secret_b64.as_bytes())?,
+        None => creds
+            .delete(secret_names::REMOVAL_SECRET)
+            .map_err(|e| e.to_string())?,
+    }
+    // A new device: the rules floor, the cached document and the removal guard of an earlier
+    // enrolment belong to another device id.
+    config::forget_family_state(paths);
+    let current = keys
+        .keys
+        .iter()
+        .find(|k| k.status == rd_agent_core::family_rules::KeyStatus::Current)
+        .unwrap_or(&keys.keys[0]);
+    let identity = DeviceIdentity {
+        server_url: api.base_url().to_owned(),
+        device_id: resp.device_id,
+        user_id: resp.user_id,
+        organization_id: resp.organization_id,
+        policy_signing_key: resp.policy_signing_key.unwrap_or_else(|| {
+            rd_agent_core::policy::PinnedKey {
+                key_id: current.key_id.clone(),
+                public_key_b64: current.public_key.clone(),
+            }
+        }),
+        revoked: false,
+        dashboard_url: None,
+        signing_keys: Some(keys),
+    };
+    config::save_identity(&paths.identity(), &identity)?;
+    log::info!("connected as device {}", identity.device_id);
+    Ok(identity)
+}
+
+/// The signer of a family device: its key from the credential store; `None` for a Track
+/// device (no key). A family identity without its key is an error (re-connect the computer).
+pub fn load_signer(creds: &dyn CredentialStore) -> Result<Option<DeviceSigner>, String> {
+    match creds
+        .get(secret_names::DEVICE_KEY)
+        .map_err(|e| e.to_string())?
+    {
+        None => Ok(None),
+        Some(seed) => DeviceKey::from_seed(&seed)
+            .map(|k| Some(DeviceSigner::new(k)))
+            .ok_or_else(|| "the device key is corrupt; connect this computer again".into()),
+    }
 }
 
 /// Loads the identity and device credential needed to run, with employee-facing
@@ -463,7 +608,8 @@ mod tests {
                 "expires_at": "2026-10-31T10:10:00Z", "interval_seconds": 1}),
         ))]);
         let api = ApiClient::new("https://x.test/", t.clone());
-        let s = start_sign_in_with(&api, Some("  laptop ".into()), Os::Macos, Lang::En).unwrap();
+        let s =
+            start_sign_in_with(&api, Some("  laptop ".into()), Os::Macos, None, Lang::En).unwrap();
         assert_eq!(
             s,
             LinkStart {
@@ -487,11 +633,11 @@ mod tests {
             Ok((429, serde_json::json!({}))),
         ]);
         let api = ApiClient::new("https://x.test", t);
-        let e = start_sign_in_with(&api, None, Os::Linux, Lang::En).unwrap_err();
+        let e = start_sign_in_with(&api, None, Os::Linux, None, Lang::En).unwrap_err();
         assert!(e.starts_with("Can't reach https://x.test"), "{e}");
-        let e = start_sign_in_with(&api, None, Os::Linux, Lang::Fr).unwrap_err();
+        let e = start_sign_in_with(&api, None, Os::Linux, None, Lang::Fr).unwrap_err();
         assert!(e.contains("ne permet pas encore"), "{e}");
-        let e = start_sign_in_with(&api, None, Os::Linux, Lang::En).unwrap_err();
+        let e = start_sign_in_with(&api, None, Os::Linux, None, Lang::En).unwrap_err();
         assert!(e.starts_with("Too many tries"), "{e}");
     }
 
@@ -657,11 +803,179 @@ mod tests {
             None
         );
         assert_eq!(
-            sign_in_end_message(&SignInEnd::Denied, Lang::Fr).as_deref(),
-            Some("La connexion a été annulée dans le navigateur.")
+            sign_in_end_message(&SignInEnd::Denied, Lang::En).as_deref(),
+            Some("Your parent refused this computer. Nothing was connected.")
         );
-        assert!(sign_in_end_message(&SignInEnd::Expired, Lang::En)
+        assert_eq!(
+            sign_in_end_message(&SignInEnd::Expired, Lang::En).as_deref(),
+            Some("This code expired. Start again on this computer.")
+        );
+        for end in [SignInEnd::Denied, SignInEnd::Expired] {
+            assert_ne!(
+                sign_in_end_message(&end, Lang::Fr),
+                sign_in_end_message(&end, Lang::En)
+            );
+        }
+    }
+    // ---------------------------------------------------------------- OK-157
+
+    #[test]
+    fn ok157_ac1_link_creation_sends_the_install_fingerprint() {
+        let t = Canned::with(vec![Ok((
+            201,
+            serde_json::json!({"request_id": "r1", "user_code": "ABCD-2345",
+                "poll_secret": "secret-secret-secret", "approve_url": "https://x.test/connect/r1",
+                "expires_at": "2026-10-31T10:10:00Z", "interval_seconds": 1}),
+        ))]);
+        let api = ApiClient::new("https://x.test/", t.clone());
+        let fp = "2440ea3dd3461e24f7a7fdfec3a3dff2fff8d43c0ed729a999834e8c14b924b4";
+        start_sign_in_with(
+            &api,
+            Some("laptop".into()),
+            Os::Linux,
+            Some(fp.into()),
+            Lang::En,
+        )
+        .unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(t.1.lock().unwrap()[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({"device_name": "laptop", "os": "linux", "install_fingerprint": fp})
+        );
+    }
+
+    fn family_enrolled() -> serde_json::Value {
+        serde_json::json!({"device_id": "d1", "user_id": "c1", "organization_id": "o1",
+            "device_credential": "the-credential",
+            "policy_signing_key": {"key_id": "dev-1", "public_key_b64": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="},
+            "dashboard_url": "https://x.test/",
+            "removal_secret": {"secret_b64": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=", "version": 1},
+            "signing_keys": [
+                {"key_id": "dev-1", "public_key": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=", "status": "current"},
+                {"key_id": "dev-2", "public_key": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=", "status": "next"}]})
+    }
+
+    #[test]
+    fn ok157_ac2_enrolment_makes_a_device_key_keeps_it_private_and_pins_both_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path().join("data"));
+        let creds = crate::credentials::FileCredentialStore::new(paths.secrets());
+        let t = Canned::with(vec![Ok((201, family_enrolled()))]);
+        let api = ApiClient::new("https://x.test", t.clone());
+        let id = enroll_linked_with(
+            &api,
+            &paths,
+            &creds,
+            "ABCD-EFGH-JKLM",
+            Some("laptop".into()),
+            false,
+            Lang::En,
+        )
+        .unwrap();
+        assert!(id.is_family());
+        let keys = id.signing_keys.as_ref().unwrap();
+        assert_eq!(keys.keys.len(), 2);
+        assert_eq!(
+            keys.find("dev-2").unwrap().status,
+            rd_agent_core::family_rules::KeyStatus::Next
+        );
+
+        // The request carried the public half of the stored key; nothing else holds it.
+        let req = t.1.lock().unwrap()[0].clone();
+        let body: serde_json::Value = serde_json::from_slice(req.body.as_ref().unwrap()).unwrap();
+        assert_eq!(body["code"], "ABCD-EFGH-JKLM");
+        assert_eq!(body["device_name"], "laptop");
+        let seed = creds
+            .get(secret_names::DEVICE_KEY)
             .unwrap()
-            .contains("too long"));
+            .expect("device key stored");
+        let key = rd_agent_core::device_key::DeviceKey::from_seed(&seed).unwrap();
+        assert_eq!(body["device_public_key"], key.public_key_b64());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(paths.secrets().join(secret_names::DEVICE_KEY))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let identity_json = std::fs::read_to_string(paths.identity()).unwrap();
+        assert!(!identity_json.contains("the-credential"));
+        assert!(!identity_json.contains("AQIDBAUGBwgJCgsMDQ4P"));
+        assert!(creds.get(secret_names::REMOVAL_SECRET).unwrap().is_some());
+
+        // The run loads the same key as its signer.
+        let (loaded, credential) = load_for_run(&paths, &creds).unwrap();
+        assert_eq!(loaded, id);
+        assert_eq!(credential, "the-credential");
+        let signer = load_signer(&creds).unwrap().expect("a family device signs");
+        assert_eq!(signer.public_key_b64(), key.public_key_b64());
+
+        // Connecting again needs --force; a forced re-enrolment makes a new key.
+        let t2 = Canned::with(vec![Ok((201, family_enrolled()))]);
+        let api2 = ApiClient::new("https://x.test", t2);
+        assert!(enroll_linked_with(
+            &api2,
+            &paths,
+            &creds,
+            "ABCD-EFGH-JKLM",
+            None,
+            false,
+            Lang::En
+        )
+        .is_err());
+        enroll_linked_with(
+            &api2,
+            &paths,
+            &creds,
+            "ABCD-EFGH-JKLM",
+            None,
+            true,
+            Lang::En,
+        )
+        .unwrap();
+        assert_ne!(creds.get(secret_names::DEVICE_KEY).unwrap().unwrap(), seed);
+    }
+
+    #[test]
+    fn ok157_ac3_an_expired_or_refused_code_is_explained_and_nothing_is_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path().join("data"));
+        let creds = crate::credentials::FileCredentialStore::new(paths.secrets());
+        let t = Canned::with(vec![
+            Ok((410, serde_json::json!({"error": {"code": "link_expired"}}))),
+            Ok((403, serde_json::json!({"error": {"code": "link_denied"}}))),
+        ]);
+        let api = ApiClient::new("https://x.test", t);
+        let e = enroll_linked_with(&api, &paths, &creds, "OLD-CODE", None, false, Lang::En)
+            .unwrap_err();
+        assert_eq!(e, "This code expired. Start again on this computer.");
+        let e = enroll_linked_with(&api, &paths, &creds, "OLD-CODE", None, false, Lang::Fr)
+            .unwrap_err();
+        assert_ne!(
+            e,
+            "Your parent refused this computer. Nothing was connected."
+        );
+        assert!(!e.is_empty());
+        assert!(creds
+            .get(secret_names::DEVICE_CREDENTIAL)
+            .unwrap()
+            .is_none());
+        assert!(creds.get(secret_names::DEVICE_KEY).unwrap().is_none());
+        assert!(!paths.identity().exists());
+
+        // The token call's 403 link_denied ends the wait as refused.
+        let http = |status, code: &str| {
+            Err(ApiError::Http {
+                status,
+                code: Some(code.into()),
+            })
+        };
+        assert_eq!(
+            classify_poll(http(403, "link_denied"), "https://x.test", Lang::En),
+            Ok(SignInPoll::Denied)
+        );
     }
 }

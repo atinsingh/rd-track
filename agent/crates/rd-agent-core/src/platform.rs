@@ -174,6 +174,11 @@ pub mod secret_names {
     pub const DEVICE_CREDENTIAL: &str = "device_credential";
     /// The 32-byte outbox sealing key.
     pub const OUTBOX_KEY: &str = "outbox_key";
+    /// Family mode (OK-157): the 32-byte seed of the device's Ed25519 key, which signs every
+    /// `/v1/device/*` call. Never written to a plain file outside the `0600` development store.
+    pub const DEVICE_KEY: &str = "device_key";
+    /// Family mode (OK-163a): the removal secret returned once at enrolment, base64.
+    pub const REMOVAL_SECRET: &str = "removal_secret";
 }
 
 /// HTTP method.
