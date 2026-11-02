@@ -301,3 +301,22 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Existing tests changed (deliberately)**
 - `commerce.test.ts` "doesn't reveal whether an email already has an account": the existing account is a family's parent, so the Track "already have an account" email is now withheld; the test asserts the 202 answer is identical to a new address's, and that nothing was sent to the existing address (non-disclosure still holds).
 - `test/helpers.ts`: the API's email sender is wrapped in `guardFamilyEmail` as in production.
+
+---
+
+## Batch 1a summary and hand-off to later batches
+
+**Done:** OK-101a, OK-101b, OK-102, OK-103, OK-104, OK-105a, OK-106, OK-105b, OK-107, OK-159 (10 stories, migrations 031–041).
+**Counts:** API 155 → **254** tests (26 → 40 files); contracts 50 → **55**; web 33 → 33. Typecheck, lint and `next build` green. Rust (`agent/`) not touched by Batch 1a.
+
+**What later batches must know**
+1. **Scope is fail-closed.** Outside a request or job there is no scope: use `withScope(org)` for tenant work, `withSystemScope('<registered reason>')` only for a reason in `src/db/system-scope-registry.ts` (allowed files listed; the lint test fails otherwise). New org-less jobs must be added to that registry with `job: true`. A public route writes only after an allow-listed definer verifies a secret, then `enterScope(tx, org)` (see enroll, login, emailed links).
+2. **New definer functions** must be added to `src/db/definer-allowlist.ts`, owned by `rd_system`, with `SET search_path = pg_catalog, public` (and `SET rd.org_id = '*'` if they read across families). OK-155 owns the public-writer isolation tests (its verifiers `rd_enrollment_code` and `rd_auth_token` already exist).
+3. **Every route needs `config.audience`**; new family routes go in `familyRoutes` (default `family`). Adding a route changes `test/snapshots/route-audiences.json` — review the diff and run vitest with `-u`. The generated isolation test needs an other-family id for any new `:param` (add it in `test/isolation.test.ts`).
+4. **New family tables** must pass the migration lint: `organization_id NOT NULL`, ENABLE+FORCE RLS, `tenant_isolation`, composite FKs to `child_profiles(organization_id, user_id)` (cascade) and `devices(organization_id, id)`. Keep-list tables (OK-161) go in `KEEP_LIST`. Global tables need `REVOKE`/`GRANT SELECT` (031's default privileges give CRUD to all three roles).
+5. **Tier:** read `category_tier_from` only through `visibility.tierAt` / `childForTier`; the column is maintained by a trigger on `child_profiles`. OK-142a must keep it unchanged while a downgrade is pending and implement `pending_downgrade` in `childForTier`.
+6. **Usage tables exist** (037) with the detail guard (039). OK-116a/b: write rows per row in a savepoint and call `visibility.recordTriggerViolation(err)` on a raise; drop protected entries with `protected.isProtectedDomain/isProtectedApp` before SQL.
+7. **Notifications for families** need `emailTemplate` and `ref` (OK-122/123/133 must pass them); the bell renders generic keys until OK-134. Any new family email needs a registry key in `FAMILY_EMAIL_TEMPLATES` with EN/FR copy, built only with `familyEmail()`; E3 must add keys for password reset, invite, email change and "account exists" (currently withheld for family parents).
+8. **Fixtures:** `test/fixtures` `makeFamily` / `enrollDevice`. `makeFamily({consent})` inserts into `consent_records`, which OK-108 creates (until then the option fails).
+9. **Ops before any deploy:** the worker's `DATABASE_URL` must be the `rd_system` role and the API needs `SYSTEM_DATABASE_URL` (rd_system, used only by the registered legacy reasons); `db-role.mjs` now creates the three roles and makes the owner a member of `rd_system`. Terraform secrets were not changed in this batch.
+10. **Legacy exceptions to retire:** `legacy.platform_console` and `legacy.deployment_key` system-scope reasons (E3/E4, OK-404); `LEGACY_TABLES` in the migration lint (OK-109a, OK-155, OK-404).
