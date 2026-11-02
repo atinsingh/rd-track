@@ -23,6 +23,7 @@ export type JobKind =
   | 'budgets.check'
   | 'data_export.generate'
   | 'organizations.purge'
+  | 'audit.purge'
   | 'person.erase';
 
 export interface Job {

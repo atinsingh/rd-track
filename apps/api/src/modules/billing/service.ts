@@ -14,7 +14,8 @@ import {
 import type { ChangePlanResponse } from '@openkin/contracts';
 import { StripeClient, type StripeEvent } from '../../billing/stripe';
 import type { Deps, UserActor } from '../../context';
-import { enterScope, many, one, withTx, type Queryable } from '../../db/pool';
+import { enterScope, many, one, withTx, type Pool, type Queryable } from '../../db/pool';
+import { forEachOrganization } from '../../jobs/system-jobs';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { publish, type DomainEventInput } from '../engine/events';
@@ -453,12 +454,9 @@ export async function assertEntitlement(q: Queryable, orgId: string, entitlement
  */
 export async function runBillingLifecycle(deps: Pick<Deps, 'now' | 'pool'>): Promise<number> {
   const now = deps.now();
-  const orgs = await many<{ organization_id: string }>(
-    deps.pool,
-    `SELECT organization_id FROM subscriptions WHERE status <> 'active' OR plan <> 'free'`,
-  );
   let published = 0;
-  for (const { organization_id: orgId } of orgs) {
+  // A system job (OK-101b): org ids in the system scope, then each family in its own scope.
+  await forEachOrganization(deps.pool as Pool, 'billing.lifecycle', `SELECT organization_id FROM subscriptions WHERE status <> 'active' OR plan <> 'free'`, [], async (orgId) => {
     published += await withTx(deps.pool, async (q) => {
       const sub = await currentSubscription(q, orgId, now); // applies due transitions first
       const daysLeft = (iso: string) => (Date.parse(iso) - now.getTime()) / DAY;
@@ -496,6 +494,6 @@ export async function runBillingLifecycle(deps: Pick<Deps, 'now' | 'pool'>): Pro
       for (const e of events) if (await publish(q, e)) n++;
       return n;
     });
-  }
+  });
   return published;
 }

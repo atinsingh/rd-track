@@ -1,0 +1,20 @@
+/**
+ * The only SECURITY DEFINER functions the database may hold (OK-101b AC1, RC-5). CI compares
+ * this list with `pg_proc`; an extra function fails. Each is owned by `rd_system` and pins
+ * `search_path` (RC-6). Reviewed when it changes.
+ */
+export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose: string }[] = [
+  // The seven pre-authentication lookups (ADR-0014, architecture §5.1).
+  { name: 'rd_auth_device', owner: 'ADR-0014', purpose: 'device credential → device, user, organization' },
+  { name: 'rd_auth_session', owner: 'ADR-0014', purpose: 'session cookie → signed-in user' },
+  { name: 'rd_login_lookup', owner: 'ADR-0014', purpose: 'email → what the password check needs' },
+  { name: 'rd_email_exists', owner: 'ADR-0014', purpose: 'global email uniqueness, yes/no' },
+  { name: 'rd_link_request', owner: 'ADR-0014', purpose: 'device link request poll (pre-auth)' },
+  { name: 'rd_stripe_org', owner: 'ADR-0014', purpose: 'Stripe customer → organization' },
+  { name: 'rd_uninstall_nonce', owner: 'ADR-0014', purpose: 'extension-uninstall nonce → device' },
+  // Audit retention (NFR-9).
+  { name: 'rd_audit_purge', owner: 'ADR-0014', purpose: 'delete audit rows older than one year' },
+  // Public write path verifiers (OK-155, RC-1), added early for enrollment and emailed links.
+  { name: 'rd_enrollment_code', owner: 'OK-155', purpose: 'enrollment code → its one organization' },
+  { name: 'rd_auth_token', owner: 'OK-155', purpose: 'emailed single-use link → its one organization' },
+];

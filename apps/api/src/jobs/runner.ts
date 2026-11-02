@@ -14,11 +14,20 @@ import { runRetention } from '../modules/retention/service';
 import { runAccruals } from '../modules/scheduling/time-off';
 import { deleteScreenshot, verifyScreenshot } from '../modules/screenshots/service';
 import { deliver, markFailed } from '../modules/webhooks/service';
+import { metrics } from '../lib/metrics';
 import { claim, complete, enqueue, fail, requeueStale, type Job } from './queue';
+import { isSystemJob } from './system-jobs';
 
 /** Tenant jobs run scoped to their organization; cross-tenant jobs (retention) run as system. */
-export function handleJob(deps: Deps, job: Job): Promise<void> {
-  return job.organization_id ? withScope(job.organization_id, () => runJob(deps, job)) : withSystemScope(job.kind, () => runJob(deps, job));
+export async function handleJob(deps: Deps, job: Job): Promise<void> {
+  if (job.organization_id) return withScope(job.organization_id, () => runJob(deps, job));
+  // An org-less job runs in the system scope only if it is a registered system job (OK-101b).
+  if (!isSystemJob(job.kind)) {
+    metrics.inc('unregistered_system_job_total', { kind: job.kind });
+    console.error(JSON.stringify({ msg: 'unregistered system job refused', job_id: job.id, kind: job.kind }));
+    throw new Error(`${job.kind} without an organization is not a registered system job`);
+  }
+  return withSystemScope(job.kind, () => runJob(deps, job));
 }
 
 async function runJob(deps: Deps, job: Job): Promise<void> {
@@ -83,6 +92,10 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
     case 'organizations.purge':
       await purgeDue(deps);
       return;
+    case 'audit.purge':
+      // Audit rows older than a year, through the one definer function that may delete them.
+      await deps.pool.query('SELECT rd_audit_purge()');
+      return;
     case 'rules.run':
       await runTimesheetRules(deps);
       await runDeviceHealth(deps);
@@ -97,9 +110,9 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
  * transaction, then emails the certificate to the admins captured before deletion.
  */
 export async function purgeDue(deps: Deps): Promise<number> {
-  const due = await withSystemScope('lifecycle.purge', () => dueForDeletion(deps, deps.pool));
+  const due = await withSystemScope('organizations.purge', () => dueForDeletion(deps, deps.pool));
   for (const orgId of due) {
-    const { certificate, recipients } = await withSystemScope('lifecycle.purge', () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
+    const { certificate, recipients } = await withSystemScope('organizations.purge', () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
     for (const to of recipients) await deps.email.send(certificateEmail(to, certificate, certificateText(certificate)));
   }
   return due.length;
@@ -131,6 +144,7 @@ export async function scheduleRecurring(deps: Deps): Promise<void> {
     ['billing.lifecycle', 3600_000],
     ['rules.run', 3600_000],
     ['organizations.purge', 3600_000],
+    ['audit.purge', 24 * 3600_000],
   ];
   await withSystemScope('jobs.schedule', async () => {
     for (const [kind, everyMs] of schedule) {

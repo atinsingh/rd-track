@@ -54,3 +54,30 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 - `commerce`, `engine`, `family`, `ingestion`, `insights-webhooks`, `platform`, `policy-billing-workflows`, `screenshot-blur`, `screenshots-authz`: test-side setup/assertion queries `env.deps.pool.query(...)` → `env.sys.query(...)` (they ran in `'*'` before and would now see nothing). In `screenshots-authz` this keeps the audit append-only assertions meaningful (in NO_SCOPE the UPDATE/DELETE would touch 0 rows and not reach the trigger).
 - `engine`, `lifecycle`, `person-data`, `work`: `withScope(SYSTEM_SCOPE, …)` → `withSystemScope('test.fixture', …)`.
 - `policy-billing-workflows` "blocks admin routes until TOTP…": `createOrganization` runs in a system-scoped transaction.
+
+---
+
+## OK-101b — Definer allow-list and the system-jobs registry
+
+**Tests added (written first)** — `apps/api/test/definers-system-jobs.test.ts`
+- AC1 "the SECURITY DEFINER functions in pg_proc are exactly the allow-list".
+- AC2 "every definer function is owned by rd_system and pins search_path".
+- "rd_audit_purge deletes only audit rows older than a year; every other path stays append-only" (an `rd_app` connection that sets `rd.allow_audit_purge` itself is still refused).
+- AC3 "an org-less job that is not a registered system job fails, logged, and touches no rows" (`unregistered_system_job_total{kind}`); "the registry names its jobs, each with an owner".
+- AC4 "a registry job selects org ids in the system scope and processes each family in its own scope" (inside each family's turn: sees only its users, a write to the other family is refused by RLS); "billing.lifecycle across two families writes each family only its own events".
+- "withSystemScope refuses a reason that is not registered, and the test reason in production".
+- AC5 lint: "passes on the source tree"; "fails a call with an unregistered reason, a call from a file the reason does not allow, and a computed reason".
+
+**Red → green.** Red: 10 tests failing (file could not import `db/definer-allowlist`, `jobs/system-jobs`). Then 1 regression (organization purge: FK cascades run as the table owner, so the audit trigger now accepts `session_user = rd_system` too). Green: **178 passed (29 files)**.
+
+**Decisions**
+- `src/db/definer-allowlist.ts`: the 7 lookups + `rd_audit_purge` + the two OK-155 verifiers (`rd_enrollment_code`, `rd_auth_token`). Committed, reviewed when it changes.
+- `src/db/system-scope-registry.ts`: every system-scope reason with its owner and the source files allowed to name it; `withSystemScope` refuses any other reason and refuses `test.fixture` in production. `SYSTEM_JOBS` (in `src/jobs/system-jobs.ts`) is the subset marked `job`: `retention.run`, `billing.lifecycle`, `seats.snapshot`, `time_off.accrue`, `rules.run`, `organizations.purge`, `audit.purge`. The architecture's future E1 jobs (`requests.expire`, `profile.apply_pending`, `tamper.sweep`, `family.teen_switch`, `family.aged_out`, `erasure.replay`) are added by their stories.
+- `forEachOrganization(pool, reason, sql, args, fn)`: ids in the system scope, then `withScope(org)` per family. `runBillingLifecycle` uses it.
+- `handleJob`: an org-less job whose kind is not in `SYSTEM_JOBS` throws (`… is not a registered system job`), is logged and counted, and touches nothing; the queue retries then parks it as failed.
+- Migration **033**: `rd_audit_purge()` (definer, owned by `rd_system`, deletes audit rows older than 1 year and records its own row); new system job `audit.purge`, daily. The append-only trigger honours the purge flag only for `rd_system`.
+- **AC5 "lint rule"** is a static-analysis test in the API's vitest suite (`lintSystemScopeUse`), because the API package has no ESLint setup; it scans `src/` and fails CI the same way. Computed reasons are allowed only in `db/tenant-scope.ts`, `jobs/runner.ts` (checked against `SYSTEM_JOBS` at run time) and `jobs/system-jobs.ts`.
+
+**Deviations:** `rd_link_request` reads `device_link_requests`, which still has no RLS (its RLS and nonce rule are OK-109a). `organizations.purge` and `retention.run` still work across families inside the system scope rather than per family; their per-family rewrite belongs to E3 account closure and OK-148 (retention for family tables).
+
+**Existing tests changed:** none.

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { metrics } from '../lib/metrics';
+import { SYSTEM_SCOPE_REASONS } from './system-scope-registry';
 
 /**
  * Which organization the current unit of work may see in Postgres (`rd.org_id`, enforced by
@@ -40,6 +41,8 @@ export function withScope<T>(org: string, fn: () => Promise<T>): Promise<T> {
  * in `system_scope_entries_total{reason}`.
  */
 export function withSystemScope<T>(reason: string, fn: () => Promise<T>): Promise<T> {
+  if (!Object.hasOwn(SYSTEM_SCOPE_REASONS, reason)) throw new Error(`'${reason}' is not a registered system-scope reason`);
+  if (reason === 'test.fixture' && process.env.NODE_ENV === 'production') throw new Error('test fixtures never enter the system scope in production');
   metrics.inc('system_scope_entries_total', { reason });
   return tenantScope.run({ org: SYSTEM, reason }, fn);
 }
