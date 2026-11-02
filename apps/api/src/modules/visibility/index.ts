@@ -19,6 +19,8 @@ import {
 } from '@openkin/contracts';
 import { many, one, type Queryable } from '../../db/pool';
 import { errors } from '../../lib/errors';
+import { metrics } from '../../lib/metrics';
+import { isProtectedApp, isProtectedDomain, protectedFor, type ProtectedResource } from '../protected';
 
 /**
  * The visibility module (ADR-0006, OK-105a): the only place that decides what a parent — and
@@ -34,6 +36,8 @@ export const FORBIDDEN_CATEGORY_FIELDS = ['apps', 'app', 'sites', 'domain', 'vid
 /** What tierAt needs: the one stored boundary, the child's timezone, a pending downgrade if any. */
 export interface TierChild {
   child_id?: string;
+  /** For the protected list a detail builder filters with (OK-105b). */
+  jurisdiction?: string;
   category_tier_from: string;
   timezone: string;
   /** A change that would make a teen detail tier, waiting to apply (OK-142a). */
@@ -50,11 +54,11 @@ export function tierAt(child: TierChild, instant: Date): Tier {
 }
 
 /** Loads what tierAt needs for one child of the current scope (404 if not this family's). */
-export async function childForTier(q: Queryable, childId: string): Promise<TierChild & { child_id: string }> {
+export async function childForTier(q: Queryable, childId: string): Promise<WithId> {
   if (!/^[0-9a-f-]{36}$/i.test(childId)) throw errors.notFound('Child');
-  const r = await one<{ child_id: string; category_tier_from: string; timezone: string }>(
+  const r = await one<{ child_id: string; jurisdiction: string; category_tier_from: string; timezone: string }>(
     q,
-    `SELECT c.user_id AS child_id, c.category_tier_from::text AS category_tier_from, u.timezone
+    `SELECT c.user_id AS child_id, c.jurisdiction, c.category_tier_from::text AS category_tier_from, u.timezone
      FROM child_profiles c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`,
     [childId],
   );
@@ -63,7 +67,15 @@ export async function childForTier(q: Queryable, childId: string): Promise<TierC
   return { ...r, pending_downgrade: null };
 }
 
-type WithId = TierChild & { child_id: string };
+type WithId = TierChild & { child_id: string; jurisdiction: string };
+
+/**
+ * Defence in depth (OK-105b AC4): even if a protected domain or app were stored (the trigger
+ * refuses it), a detail builder never returns it.
+ */
+async function protectedList(q: Queryable, child: WithId): Promise<ProtectedResource[]> {
+  return protectedFor(q, [child.jurisdiction]);
+}
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -137,6 +149,28 @@ async function blockedTargets(q: Queryable, childId: string, from: string, to: s
   );
 }
 
+/** Apps, sites, titles and blocked targets for the detail tier, with protected entries left out. */
+async function detail(q: Queryable, childId: string, from: string, to: string, shield: readonly ProtectedResource[]) {
+  return {
+    apps: (await appMinutes(q, childId, from, to)).filter((a) => !isProtectedApp(a.app_id, shield)),
+    sites: (await sites(q, childId, from, to)).filter((s) => !isProtectedDomain(s.domain, shield)),
+    videos: await videos(q, childId, from, to),
+    blocked: (await blockedTargets(q, childId, from, to)).filter((b) => !(b.kind === 'site' ? isProtectedDomain(b.target, shield) : isProtectedApp(b.target, shield))),
+  };
+}
+
+/**
+ * A database guard raise caught by a writer (the usage module, per row): counts
+ * `db_trigger_violations_total{reason}` (paged, OK-151) and returns the reason, or null for any
+ * other error. A raise means the API's own filter has a bug.
+ */
+export function recordTriggerViolation(err: unknown): 'teen_detail_forbidden' | 'protected_resource' | null {
+  const e = err as { code?: string; message?: string } | null;
+  if (e?.code !== 'P0001' || (e.message !== 'teen_detail_forbidden' && e.message !== 'protected_resource')) return null;
+  metrics.inc('db_trigger_violations_total', { reason: e.message });
+  return e.message;
+}
+
 // ───────── surface builders ─────────
 
 /** A child's card on Today (FR-31). */
@@ -146,7 +180,9 @@ export async function shapeToday(q: Queryable, child: WithId, now: Date): Promis
   if (tierAt(child, now) === 'category') {
     return { tier: 'category', child_id: child.child_id, date, used_minutes: used, categories: await categoryMinutes(q, child.child_id, date, date) };
   }
-  return { tier: 'detail', child_id: child.child_id, date, used_minutes: used, top_apps: await appMinutes(q, child.child_id, date, date, 5) };
+  const shield = await protectedList(q, child);
+  const apps = (await appMinutes(q, child.child_id, date, date)).filter((a) => !isProtectedApp(a.app_id, shield));
+  return { tier: 'detail', child_id: child.child_id, date, used_minutes: used, top_apps: apps.slice(0, 5) };
 }
 
 /** A child's day (FR-32). The tier is the child's tier now, whatever the day's date (FR-16). */
@@ -156,16 +192,14 @@ export async function shapeDay(q: Queryable, child: WithId, date: string, now: D
   if (tierAt(child, now) === 'category') {
     return { tier: 'category', child_id: child.child_id, date, total_minutes: total, categories, blocked_count: await blockedCount(q, child.child_id, date, date) };
   }
+  const shield = await protectedList(q, child);
   return {
     tier: 'detail',
     child_id: child.child_id,
     date,
     total_minutes: total,
     categories,
-    apps: await appMinutes(q, child.child_id, date, date),
-    sites: await sites(q, child.child_id, date, date),
-    videos: await videos(q, child.child_id, date, date),
-    blocked: await blockedTargets(q, child.child_id, date, date),
+    ...(await detail(q, child.child_id, date, date, shield)),
   };
 }
 
@@ -177,6 +211,7 @@ export async function shapeActivity(q: Queryable, child: WithId, range: Activity
   if (tierAt(child, now) === 'category') {
     return { tier: 'category', child_id: child.child_id, range, from, to, total_minutes: total, categories, blocked_count: await blockedCount(q, child.child_id, from, to) };
   }
+  const shield = await protectedList(q, child);
   return {
     tier: 'detail',
     child_id: child.child_id,
@@ -185,10 +220,7 @@ export async function shapeActivity(q: Queryable, child: WithId, range: Activity
     to,
     total_minutes: total,
     categories,
-    apps: await appMinutes(q, child.child_id, from, to),
-    sites: await sites(q, child.child_id, from, to),
-    videos: await videos(q, child.child_id, from, to),
-    blocked: await blockedTargets(q, child.child_id, from, to),
+    ...(await detail(q, child.child_id, from, to, shield)),
   };
 }
 
@@ -247,10 +279,12 @@ export async function shapeExport(q: Queryable, child: WithId, now: Date): Promi
 export const USAGE_TABLES = ['screen_time_days', 'usage_category_days', 'usage_app_days', 'activity_sites', 'video_views', 'blocked_attempts'] as const;
 const USAGE_RE = new RegExp(`\\b(${USAGE_TABLES.join('|')})\\b`);
 const ALLOWED_DIRS = ['modules/visibility/', 'modules/usage/', 'db/migrations/'];
+/** Files that name the tables only to refuse them (the raw-export refusal, OK-105b). */
+const NAMES_TO_REFUSE = ['modules/lifecycle/tables.ts'];
 
 /** One message per source line outside visibility and usage that names a usage table (OK-105a). */
 export function lintUsageTableUse(file: string, source: string): string[] {
-  if (ALLOWED_DIRS.some((d) => file.startsWith(d))) return [];
+  if (ALLOWED_DIRS.some((d) => file.startsWith(d)) || NAMES_TO_REFUSE.includes(file)) return [];
   return source.split('\n').flatMap((line, i) => {
     const m = USAGE_RE.exec(line);
     return m ? [`${file}:${i + 1}: ${m[1]} is read outside the visibility and usage modules`] : [];

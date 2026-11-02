@@ -219,3 +219,27 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Deviations:** the trust-and-safety advisor's named sign-off is recorded as pending in the seed header (no named reviewer exists yet); the `/platform` editor is E4 (OK-408). Blocking a *parent* domain of a protected entry (e.g. `ontario.ca`) is not refused — matching is by the protected domain and its subdomains, as ADR-0012 states.
 
 **Existing tests changed:** the committed snapshot `test/snapshots/route-audiences.json` gains `GET /v1/family/protected-resources` (family: allowed; business: `not_family`).
+
+---
+
+## OK-105b — Database guard: tier and protected triggers, export refusal
+
+**Tests added (written first)** — `apps/api/test/db-guard.test.ts` (writes go through the API's own path: `rd_app`, in the family's scope)
+- AC1 "refuses Sam's apps, sites, video titles and blocked targets: teen_detail_forbidden, 0 rows"; "accepts Sam's blocked count (target *) and Maya's detail"; "refuses an update too (a row written while the trigger was off)".
+- AC2 "refuses a help-line site, its subdomains, and a blocked attempt on it, for Maya".
+- AC3 "MESSAGE is exactly the code; no domain, app, child id or other value in MESSAGE, DETAIL or HINT" (`{code: 'P0001', message: <code>, detail: undefined, hint: undefined}`); "a caught raise counts db_trigger_violations_total{reason}; other errors are not trigger violations".
+- AC4 "a detail-tier builder omits a protected domain or target that is somehow stored" (rows seeded with the trigger disabled).
+- AC5 "tableCsv refuses a family table: family_table_export_refused"; "refuses any table with a child_id, including one added later; still exports Track tables".
+
+**Red → green.** Red: 8 of 9 failing (Sam's `*` count already stored). One intermediate failure (PL/pgSQL evaluates `NEW.target` on tables without it; fixed with `to_jsonb(NEW)`), then one lint finding (below). Green: **234 passed (36 files)**.
+
+**Decisions**
+- Migration **039**: `family_assert_detail_allowed()` trigger (`family_detail_guard`, BEFORE INSERT OR UPDATE) on `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts` (skips `target = '*'`). Tier: `(now() AT TIME ZONE child's timezone)::date >= category_tier_from` — the column `tierAt` reads. Protected: the domain (or a subdomain), app id or blocked target against `protected_resources` of the child's jurisdiction chain (`jurisdiction_chain(code)`). `RAISE EXCEPTION '<code>'` only (SQLSTATE P0001). The trigger runs as the invoker (`rd_app` in the family's scope sees its own child), so no new definer function.
+- `visibility.recordTriggerViolation(err)` counts `db_trigger_violations_total{reason}` for the usage writer (OK-116a/b) to call per row.
+- Detail builders (`shapeToday`, `shapeDay`, `shapeActivity`) filter apps, sites and blocked targets through the child's protected list (`childForTier` now returns `jurisdiction`); category builders are unchanged (still three tables only).
+- `lifecycle/tables.ts`: `tableCsv` refuses `FAMILY_TABLES` and any table with `child_id`/`child_user_id` (`family_table_export_refused`); the org and person exports dump no family table today.
+- The OK-105a usage-table lint allows `modules/lifecycle/tables.ts`, which names the tables only to refuse them.
+
+**Deviations:** the trigger compares with the database clock (`now()`), the API with its own (`deps.now()`); they agree except in tests that move the API clock, which is why the guard tests use children far from their boundary. Pending downgrades (OK-142a) are not visible to the trigger yet; OK-142a must keep `category_tier_from` unchanged while a downgrade is pending (the trigger then still refuses).
+
+**Existing tests changed:** none.
