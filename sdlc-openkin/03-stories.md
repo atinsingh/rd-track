@@ -1,7 +1,17 @@
 # 03 — Openkin epics and user stories
 
-**Version:** v1 · **Status:** first draft for Review 1 (completeness and traceability) and Review 2 (testability and estimability) · **Date:** 2026-11-02
-**Inputs:** [01-prd.md](01-prd.md) **v1.3** (§5 FRs, §6 NFRs, §9 release scope) · [02-architecture.md](02-architecture.md) **v1.1** (§3.3 modules, §5 interfaces, §13.2 E1 order) · [02-adrs/](02-adrs/) 0001–0015 · design boards in `docs/design/screens/*.dc.html` · template `.claude/skills/complete-sdlc/references/user-story-template.md`.
+**Version:** v1.1 · **Status:** revised after [Review 1](03-stories-review1.md) (1 Critical, 7 Major, 9 Minor) and [Review 2](03-stories-review2.md) (6 Critical, 14 Major, 6 Minor); every finding is resolved or deferred in **Appendix A**. Ready for Phase 4, Batch 1 (§10). · **Date:** 2026-11-02
+**Inputs:** [01-prd.md](01-prd.md) **v1.3.1** (§5 FRs, §6 NFRs, §9 release scope) · [02-architecture.md](02-architecture.md) **v1.1.1** (§3.3 modules, §5 interfaces, §13.2 E1 order) · [02-arch-recheck.md](02-arch-recheck.md) (RC-n) · [02-adrs/](02-adrs/) 0001–0015 · design boards in `docs/design/screens/*.dc.html` · template `.claude/skills/complete-sdlc/references/user-story-template.md`.
+
+**What changed in v1.1 (summary; detail in Appendix A):**
+- **Cycles and order:** OK-105 is split (105a → OK-106 → 105b); OK-140 AC5 is removed (the tombstone rule lives at link approval); OK-110 is split into 110a (slice 1) and 110b (slice 2e, after alerts, downgrade and erasure); the device read of requests moves to the new OK-160, ahead of OK-125.
+- **New stories:** OK-156 heartbeat API, OK-157 Rust agent link and enroll, OK-158 Family tab and child settings screen, OK-159 no child data in **any** family email (every template, the deletion certificate included), OK-160 device read of its own requests, OK-161 keep-list records are never cascade-deleted (RC-7).
+- **Splits to ≤ 5 points:** OK-101, OK-105, OK-109, OK-115, OK-116, OK-142 (and OK-110, OK-144, OK-150). No E1 story is above 5 points.
+- **Re-estimates:** OK-126, OK-151 and OK-153 go from 3 to 5.
+- **Decisions:** link-code TTL is **5 minutes** (architecture R2-8; the v1 10-minute decision is reverted); device notices name the account holders by **name only** (FR-1); Q-18 is recorded as an **assumption pending the owner** (OK-143).
+- **Tests added:** FR-1 no-stealth schema test (OK-118), NFR-5 dependency allow-list and network egress test (OK-150a), NFR-18 privacy-by-default test (OK-140), NFR-8 auth rate limit and cookie flags (OK-102), FR-7 and FR-70 E1 cells (OK-129, OK-116a).
+- **PRD v1.3.1 and architecture v1.1.1** were issued with this version (their change logs list the edits).
+- **Plan:** 274 points over **11 sprints** at 24–26 points; **Batch 1** (Phase 4 scope) is defined in §10.
 
 ---
 
@@ -9,8 +19,9 @@
 
 - **Keys:** `OK-1nn` = Epic 1 (full stories). Other epics are one-line backlog items: `OK-2nn` E2, `OK-3nn` E3, `OK-4nn` E4, `OK-5nn` E5, `OK-6nn` E6, `OK-7nn` E7, `OK-8nn` E8, `OK-9nn` E9. E1 stretch items (PRD Should) are `OK-17n`.
 - **Priority:** MoSCoW within the story's release. **Must (SG)** marks a story that delivers a safeguard (PRD §5.1); safeguards are outside MoSCoW in the PRD, so they are never cut.
-- **Points:** Fibonacci 1, 2, 3, 5, 8. Nothing above 8: anything larger was split.
+- **Points:** Fibonacci 1, 2, 3, 5. **Nothing above 5 in E1** (v1.1): an 8-point story was split into independently testable parts that keep the parent key with a letter suffix (`OK-101a`, `OK-101b`). Backlog one-liners for other epics may still carry 8 and are split when their epic is planned.
 - **Slices** follow architecture §13.2: **0** foundations → **1** one child end to end through the existing Rust agent → **2a–2f** wide (Rules complete, a child's day, Requests and alerts, Activity, Add a child, Connect devices) → **X** E1 exit.
+- **Dependencies** are explicit and acyclic (checked by script for v1.1). A dependency on a *fixture* (for example `fixtures.enrollDevice`, OK-101a) is named as such, so a story can be built and tested before the story that delivers the real path.
 - **Personas** (PRD §3): **Ana** and **Marc** (parents), **Maya** (12, `CA-QC`, French, under-13 / detail tier), **Leo** (9, `CA`, under-13), **Sam** (15, `CA`, teen / category tier), the **operator**, and **the engineer** for enabling stories. "Teen" and "under-13" follow PRD conventions (teen age 13, or 14 in `CA-QC`).
 - **Measurable criteria:** each Given/When/Then names an HTTP status, an error `code` (architecture §5.1), a row count, a time bound, an exact copy string from the PRD or board, or an automated check (axe, catalogue parity, DOM tier test). Copy in quotes is the EN catalogue string; "EN and FR" means both catalogues have the key and the FR string renders (FR wording is reviewed in the Québec comprehension test, D-9).
 - **Traces:** every story traces to at least one FR, NFR or ADR. §7 holds the full matrix.
@@ -22,7 +33,7 @@
 
 | Epic | Name | Goal | Release | FRs | NFRs / notes |
 |---|---|---|---|---|---|
-| **E1** | **Parent web app and the API it needs** | A parent can connect a child's computer, set rules that a real agent applies within 60 s, see Today, a child's day, requests, alerts and activity, with the teen/under-13 split enforced on the server and nothing a child shouldn't lose. | R1 | **Core (25):** FR-4, FR-5, FR-6, FR-13, FR-17, FR-21, FR-22, FR-23, FR-25, FR-26, FR-30, FR-31, FR-32, FR-34 (API), FR-35 (API), FR-36, FR-37, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 (gate). **Rework with points:** FR-2, FR-14, FR-18, FR-29 (agent client), FR-39 (email guard). **Regression:** FR-3. **Enabler:** FR-48. **Carried:** FR-9 gate wording (N-4). **Stretch (Should):** FR-23b, FR-24, FR-26b, FR-27, FR-28, FR-31b, FR-32b, FR-33, FR-37b, FR-43b, FR-46. | NFR-1–NFR-6, NFR-9, NFR-10, NFR-14–NFR-16, NFR-21–NFR-25; ADR-0001–0009, 0011–0014 |
+| **E1** | **Parent web app and the API it needs** | A parent can connect a child's computer, set rules that a real agent applies within 60 s, see Today, a child's day, requests, alerts and activity, with the teen/under-13 split enforced on the server and nothing a child shouldn't lose. | R1 | **Core (25):** FR-4, FR-5, FR-6, FR-13, FR-17, FR-21, FR-22, FR-23, FR-25, FR-26, FR-30, FR-31, FR-32, FR-34 (API), FR-35 (API), FR-36, FR-37, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 (gate). **Rework with points:** FR-2, FR-14, FR-18, FR-29 (agent client), FR-39 (email guard, every family email). **API / schema only:** FR-1 (no-stealth schema test), FR-7 (disclosure fact), FR-70 (contract). **Regression:** FR-3. **Enabler:** FR-48. **Supporting:** FR-8 (retention). **Carried:** FR-9 gate wording (N-4). **Stretch (Should):** FR-23b, FR-24, FR-26b, FR-27, FR-28, FR-31b, FR-32b, FR-33, FR-37b, FR-43b, FR-46. | NFR-1–NFR-11, NFR-14–NFR-18, NFR-21–NFR-26 (E1 parts; §7.2); ADR-0001–0009, 0011–0015 |
 | **E2** | **Child computer app (Windows/macOS)** | The child's computer shows that Openkin is on and what the parent sees, enforces the rules honestly (online and offline), and reports tampering. | R1 (R1.x for system-wide DNS) | FR-1 and FR-7 (desktop), FR-34/FR-35 (desktop client), FR-35b, FR-38, FR-53, FR-54, FR-54b, FR-55, FR-55b, FR-55c, FR-56, FR-57, FR-81, FR-82, FR-83 | NFR-5 (child), NFR-12, NFR-20 (desktop); exit criterion D-5 bypass bounty |
 | **E3** | **Accounts, consent, billing and trust operations** | A parent can sign up as a founding family, prove they are the parent (VPC), pay, invite a second parent, manage notifications and exercise data rights; operators handle misuse and consent forms. | R1 | FR-9, FR-10, FR-11, FR-12, FR-15, FR-16, FR-16b, FR-17b, FR-20, FR-39 (remaining emails), FR-40 (Could), FR-41 (Should in R1), FR-49 (Should in R1), FR-50, FR-51, FR-51b, FR-79 (methods), FR-80 (Should in R1) | NFR-8 (account controls), NFR-17 (flows); D-1, D-2 before billing stories |
 | **E4** | **Platform, security and compliance (beta gate)** | Everything that must be true before the first real family that is not a product screen: security baseline, signer, fallback resolver, backups, Track trim, privacy documents, incident register and drill. | R1 (beta gate) | FR-6 (Track trim), FR-8 (ops), FR-26 (fallback resolver, LQ-6), FR-29 (signer service), FR-77 (quarterly list review) | NFR-1 (columns dropped), NFR-3 (backups), NFR-7, NFR-8, NFR-13, NFR-17 and NFR-18 (documents), NFR-26; ADR-0005, ADR-0008, ADR-0015. *Split out of PRD E3, which listed NFR-17/18/26 documents; see §9 O-6.* |
@@ -48,89 +59,107 @@ Every PRD FR appears in at least one epic (FR-52 is retired and merged into FR-1
 
 | Slice | Stories | Exit check |
 |---|---|---|
-| **0 Foundations** | OK-101 – OK-108, OK-155 | Isolation, route × audience, migration-lint, tier-trigger and email-privacy suites green |
-| **1 Thin: one child end to end through the Rust agent** (Connect → Rules → Today; ask → answer → +15 min) | OK-109 – OK-126 | OK-126: a rule saved in the web app is applied by a real agent ≤ 60 s and an answer reaches the agent; cross-language contract tests required in CI |
+| **0 Foundations** | OK-101a, OK-101b, OK-102 – OK-104, OK-105a, OK-106, OK-105b, OK-107, OK-159, OK-108, OK-161, OK-155 | Isolation, route × audience, migration-lint (incl. keep-list), tier-trigger and every-family-email privacy suites green |
+| **1 Thin: one child end to end through the Rust agent** (Connect → Rules → Today; ask → answer → +15 min) | OK-109a/b, OK-110a, OK-111, OK-156, OK-157, OK-112 – OK-114, OK-115a/b, OK-116a/b, OK-117 – OK-125, OK-160, OK-126 (shell OK-149 and harness OK-150a are built in this slice) | OK-126: a rule saved in the web app is applied by a real agent ≤ 60 s, the agent links and enrolls through the real flow, and an answer reaches the agent; cross-language contract tests required in CI |
 | **2a Rules complete** | OK-127 – OK-129 | Rules board E2E, facts parity |
 | **2b A child's day** | OK-130 – OK-132 | ChildDay board E2E (under-13 and teen) |
 | **2c Requests and alerts** | OK-133 – OK-135 | Requests board E2E; teen alert DOM test |
 | **2d Activity (under-13 and teen)** | OK-136 – OK-139 | Activity and TeenActivity E2E; parent = device DTO parity |
-| **2e Add a child** (and the child lifecycle) | OK-140 – OK-144 | AddChild E2E; downgrade and erasure integration tests |
+| **2e Add a child** (and the child lifecycle) | OK-140, OK-141, OK-142a/b, OK-143, OK-144a/b, OK-110b, OK-158 | AddChild and child-settings E2E; downgrade, erasure (keep-list rows survive) and cross-family re-enrolment integration tests |
 | **2f Connect devices** | OK-145 – OK-146 | ConnectDevices E2E incl. consent states |
-| **X E1 exit** | OK-147 – OK-154 (OK-149 and OK-154 are scheduled early) | Seed through ingestion; axe 0 serious/critical; EN/FR parity 100 %; log scrubbing incl. Postgres; privacy query; NFR-24 suites required on `main` |
+| **X E1 exit** | OK-147, OK-148, OK-150b, OK-151 – OK-153 (OK-149 and OK-150a are built in slice 1; OK-154 was done with PRD v1.3.1) | Seed through ingestion; axe 0 serious/critical; EN/FR parity 100 %; log scrubbing incl. Postgres; privacy query; NFR-24 suites required on `main` |
 
 Rules is in the thin slice only for one child and the daily budget; 2a completes it before the wide screens because a child's day, Activity and Requests all render rule notes.
 
+**Implementation batches (Phase 4):** **Batch 1** is the server-side foundation and the API-level vertical slice with every safety-critical server rule (§10). Batch 2 closes slice 1. Later batches follow the sprint plan (§8).
+
 ### 3.3 Shared definition of done (applies to every E1 story; each story adds its own items)
 
-1. **TDD:** the failing tests for each acceptance criterion were written first (red → green → refactor); unit tests for pure logic, integration tests against a real Postgres (no DB mocks), Playwright E2E for screens (`desktop-chromium`, `iPhone 14`, `Pixel 7`), with role/label selectors and per-test seed data (testing guidelines).
+1. **TDD:** the failing tests for each acceptance criterion were written first (red → green → refactor); unit tests for pure logic, integration tests against a real Postgres (no DB mocks; Testcontainers in CI), Playwright E2E for screens (`desktop-chromium`, `iPhone 14`, `Pixel 7`), with role/label selectors and per-test data from the fixture factory `makeFamily()` (OK-101a) or the seed.
 2. **CI green:** typecheck, lint, unit, integration, build and E2E (NFR-24).
-3. **Privacy:** no new column can hold content, input counts or URLs (NFR-1 deny-list test); any new family table has `organization_id`, FORCE RLS and composite FKs (OK-103 lint); any read of child data goes through `visibility` (OK-105); a cross-family call returns 404 (OK-101 isolation test extended to new endpoints); no child data in logs (OK-151).
-4. **i18n:** every new string is a catalogue key in EN and FR (parity check, NFR-16); no sentence concatenation; dates, times and durations formatted per locale.
-5. **Accessibility:** axe on the touched pages reports 0 serious or critical violations; full keyboard path; visible focus; targets ≥ 24 px (≥ 44 px for phone primary actions, NFR-21); meters and charts have text equivalents (NFR-15).
+3. **Privacy:** no new column can hold content, input counts or URLs (NFR-1 deny-list test); any new family table has `organization_id`, FORCE RLS and composite FKs, or is on the keep-list (OK-103, OK-161); any read of child data goes through `visibility` (OK-105a); a cross-family call returns 404 (OK-101a isolation test extended to new endpoints); no child data in logs (OK-151) or in any email (OK-159).
+4. **i18n:** every new string is a catalogue key in EN and FR (parity check, NFR-16); no sentence concatenation; dates, times and durations formatted per locale with the catalogue formatter (durations as "1 h 30", "25 min"). **FR is tested, not assumed (v1.1, S2-18):** each screen story's Playwright run under `fr-CA` reports 0 missing-key or fallback warnings, and one date, one time and one duration on the page equal the `fr-CA` formatter's output (for example `4 h`, `20 h 30`). Agent stories: a Rust unit test renders each new key in `fr` and asserts it differs from `en`.
+5. **Accessibility:** axe on the touched pages reports 0 serious or critical violations; meters and charts have text equivalents (NFR-15). **Automated (v1.1, S2-19):** one keyboard-only Playwright test per screen for its primary task, and a bounding-box assertion that primary actions are ≥ 44 × 44 px on `iPhone 14` and `Pixel 7` (≥ 24 px elsewhere, NFR-21); focus is visible (`:focus-visible` outline asserted on the primary action).
 6. **Design match:** the per-board checklist (section order, copy, tokens, states) passes against the cited `docs/design/screens/` board, with a Playwright screenshot attached to the review (NFR-22).
 7. **Contracts:** wire shapes live in `packages/contracts`; changes are additive within a schema version (architecture §5.1).
-8. **Review:** code reviewed by one engineer; ADR or architecture doc updated if a decision changed.
+8. **Edit-form errors (v1.1, S2-20):** every screen that writes handles a stale save (409 → "These rules changed since you opened them. Reload to see the latest." with Reload; nothing is overwritten) and a network or 5xx failure ("That didn't work. Nothing changed. Try again in a moment.", edits kept, the action re-enabled). Each writing screen story lists this item and has one E2E test per case.
+9. **Review:** code reviewed by one engineer; ADR or architecture doc updated if a decision changed.
 
 ### 3.4 Story index
 
-| Key | Title | Slice | Pri | Pts |
-|---|---|---|---|---|
-| OK-101 | Fail-closed tenant scope, DB roles and definer allow-list | 0 | Must (SG) | 8 |
-| OK-102 | Route audiences allow-list and Track residue guard | 0 | Must (SG) | 5 |
-| OK-103 | Family-table migration lint | 0 | Must | 3 |
-| OK-104 | Family schema baseline: ISO jurisdictions, tier boundary, child CHECKs | 0 | Must | 5 |
-| OK-105 | Visibility module: one tier, typed DTO unions, database guard | 0 | Must (SG) | 8 |
-| OK-106 | Protected resources list and refusals | 0 | Must (SG) | 3 |
-| OK-107 | Family email templates without child data | 0 | Must (SG) | 5 |
-| OK-108 | Consent gate and seeded consent record | 0 | Must | 3 |
-| OK-155 | Write path for public (unauthenticated) routes (recheck RC-1) | 0 | Must (SG) | 5 |
-| OK-109 | Approve a device link with the attestation | 1 | Must (SG) | 8 |
-| OK-110 | One device, one child, one family | 1 | Must (SG) | 5 |
-| OK-111 | Enrollment with a device key and a pinned signing-key set | 1 | Must | 5 |
-| OK-112 | Rules API: revision check, always-allowed apps, sub-field resolution, grants | 1 | Must | 5 |
-| OK-113 | Signed `family-rules.v1` payload and the sync long-poll | 1 | Must | 5 |
-| OK-114 | Rules screen (thin): tabs, daily budget, a child override | 1 | Must | 5 |
-| OK-115 | Rust agent: verify, fetch and sync family rules | 1 | Must | 8 |
-| OK-116 | Ingestion contract `usage.v1` for apps, sites and videos | 1 | Must (SG) | 8 |
-| OK-117 | Rust agent: minimal `usage.v1` producer | 1 | Must | 3 |
-| OK-118 | Cross-language contract tests (zod ↔ Rust) | 1 | Must | 5 |
-| OK-119 | Seed data v1: the Moreno family through ingestion | 1 | Must | 3 |
-| OK-120 | Today API: tier-shaped child cards | 1 | Must (SG) | 5 |
-| OK-121 | Today screen | 1 | Must | 5 |
-| OK-122 | Device requests: more time and unblock a site | 1 | Must | 5 |
-| OK-123 | Answer a request: first answer wins, bonus, grants, expiry | 1 | Must | 5 |
-| OK-124 | Requests screen: answer a time request | 1 | Must | 3 |
-| OK-125 | Rust agent: ask for more time and show the answer | 1 | Must | 5 |
-| OK-126 | Slice-1 end-to-end check in CI | 1 | Must | 3 |
-| OK-127 | Rules: bedtime and school routines | 2a | Must | 3 |
-| OK-128 | Rules: web rules and always-allowed apps and sites | 2a | Must (SG) | 5 |
-| OK-129 | Rules summary facts and the child transparency DTO | 2a | Must (SG) | 5 |
-| OK-130 | A child's day API | 2b | Must (SG) | 3 |
-| OK-131 | A child's day screen (under-13 and teen) | 2b | Must | 5 |
-| OK-132 | Who looked: view logging and lists | 2b | Must (SG) | 3 |
-| OK-133 | Alerts module: writer, kinds, dedupe, tier-shaped reads | 2c | Must (SG) | 5 |
-| OK-134 | In-app notifications (bell) shaped at read | 2c | Must (SG) | 3 |
-| OK-135 | Requests and alerts screen: unblock requests and the alerts list | 2c | Must | 5 |
-| OK-136 | Activity API: detail and category variants | 2d | Must (SG) | 5 |
-| OK-137 | Under-13 activity screen | 2d | Must | 5 |
-| OK-138 | Teen activity screen | 2d | Must (SG) | 3 |
-| OK-139 | Child parity: device mirrors for every surface | 2d | Must (SG) | 5 |
-| OK-140 | Add a child API: language, timezone, ISO jurisdiction, limit | 2e | Must | 3 |
-| OK-141 | Add a child screen | 2e | Must | 5 |
-| OK-142 | Downgrade protection: pending change, teen acknowledgement, 7-day delay | 2e | Must (SG) | 8 |
-| OK-143 | A teen who never acknowledges a downgrade (carried N-5) | 2e | Must (SG) | 2 |
-| OK-144 | Remove a child: family erasure branch | 2e | Must | 5 |
-| OK-145 | Connect devices screen | 2f | Must | 5 |
-| OK-146 | Connect devices: consent states | 2f | Must | 2 |
-| OK-147 | Seed data v2: every state for every screen | X | Must | 3 |
-| OK-148 | Retention for the new family tables | X | Must (SG) | 3 |
-| OK-149 | PWA shell, navigation and offline Today | X (built in sprint 3) | Must | 5 |
-| OK-150 | Quality gates on every E1 page: axe, EN/FR parity, DOM tier sweep | X | Must | 3 |
-| OK-151 | Log scrubbing (app and Postgres) and E1 metrics | X | Must | 3 |
-| OK-152 | Weekly privacy check query | X | Must (SG) | 2 |
-| OK-153 | Performance budget with 10k families | X | Must | 3 |
-| OK-154 | FR-9 gate wording (carried N-4) | X (done in sprint 1) | Must | 1 |
-| | **55 stories** | | | **244** |
+| Key | Title | Slice | Pri | Pts | Batch |
+|---|---|---|---|---|---|
+| OK-101a | Fail-closed tenant scope, DB roles, isolation harness and fixture factory | 0 | Must (SG) | 5 | 1 |
+| OK-101b | Definer allow-list and the system-jobs registry | 0 | Must (SG) | 3 | 1 |
+| OK-102 | Route audiences allow-list, Track residue guard and auth controls | 0 | Must (SG) | 5 | 1 |
+| OK-103 | Family-table migration lint | 0 | Must | 3 | 1 |
+| OK-104 | Family schema baseline: ISO jurisdictions, tier boundary, child CHECKs | 0 | Must | 5 | 1 |
+| OK-105a | Visibility module: `tierAt`, typed DTO unions, shared builders | 0 | Must (SG) | 5 | 1 |
+| OK-106 | Protected resources list and refusals | 0 | Must (SG) | 3 | 1 |
+| OK-105b | Database guard: tier and protected triggers, export refusal | 0 | Must (SG) | 3 | 1 |
+| OK-107 | Family notification emails without child data | 0 | Must (SG) | 5 | 1 |
+| OK-159 | No child data in any family email (every template, the deletion certificate) | 0 | Must (SG) | 3 | 1 |
+| OK-108 | Consent gate and seeded consent record | 0 | Must | 3 | 1 |
+| OK-161 | Keep-list records are never cascade-deleted (RC-7) | 0 | Must | 3 | |
+| OK-155 | Write path for public (unauthenticated) routes (recheck RC-1) | 0 | Must (SG) | 5 | |
+| OK-109a | Device link API with the attestation (5-minute code) | 1 | Must (SG) | 5 | |
+| OK-109b | `/connect` approval page | 1 | Must (SG) | 3 | |
+| OK-110a | One device, one child (same family, fold, fingerprint never returned) | 1 | Must (SG) | 3 | |
+| OK-111 | Enrollment with a device key and a pinned signing-key set | 1 | Must | 5 | |
+| OK-156 | Heartbeat API `heartbeat.v1` | 1 | Must | 3 | |
+| OK-157 | Rust agent: link and enroll with fingerprint and device key | 1 | Must | 5 | |
+| OK-112 | Rules API: revision check, always-allowed apps, sub-field resolution, grants | 1 | Must | 5 | 1 |
+| OK-113 | Signed `family-rules.v1` payload and the sync long-poll | 1 | Must | 5 | 1 |
+| OK-114 | Rules screen (thin): tabs, daily budget, a child override | 1 | Must | 5 | |
+| OK-115a | Rust agent: verify and store the family rules document | 1 | Must | 5 | 1 |
+| OK-115b | Rust agent: sync loop, signed requests, Track stop | 1 | Must | 3 | |
+| OK-116a | Ingestion contract `usage.v1`: shape, idempotency, date windows | 1 | Must | 5 | 1 |
+| OK-116b | Ingestion filtering: teen category-only and protected drop | 1 | Must (SG) | 3 | 1 |
+| OK-117 | Rust agent: minimal `usage.v1` producer | 1 | Must | 3 | |
+| OK-118 | Cross-language contract tests (zod ↔ Rust) and the no-stealth schema test | 1 | Must | 5 | |
+| OK-119 | Seed data v1: the Moreno family through ingestion | 1 | Must | 3 | 1 |
+| OK-120 | Today API: tier-shaped child cards | 1 | Must (SG) | 5 | 1 |
+| OK-121 | Today screen | 1 | Must | 5 | |
+| OK-122 | Device requests: more time and unblock a site | 1 | Must | 5 | |
+| OK-123 | Answer a request: first answer wins, bonus, grants, expiry | 1 | Must | 5 | |
+| OK-160 | Device read of its own requests | 1 | Must | 2 | |
+| OK-124 | Requests screen: answer a time request | 1 | Must | 3 | |
+| OK-125 | Rust agent: ask for more time and show the answer | 1 | Must | 5 | |
+| OK-126 | Slice-1 end-to-end check in CI | 1 | Must | 5 | |
+| OK-127 | Rules: bedtime and school routines | 2a | Must | 3 | |
+| OK-128 | Rules: web rules and always-allowed apps and sites | 2a | Must (SG) | 5 | |
+| OK-129 | Rules summary facts and the child transparency DTO | 2a | Must (SG) | 5 | |
+| OK-130 | A child's day API | 2b | Must (SG) | 3 | |
+| OK-131 | A child's day screen (under-13 and teen) | 2b | Must | 5 | |
+| OK-132 | Who looked: view logging and lists | 2b | Must (SG) | 3 | |
+| OK-133 | Alerts module: writer, kinds, dedupe, tier-shaped reads | 2c | Must (SG) | 5 | |
+| OK-134 | In-app notifications (bell) shaped at read | 2c | Must (SG) | 3 | |
+| OK-135 | Requests and alerts screen: unblock requests and the alerts list | 2c | Must | 5 | |
+| OK-136 | Activity API: detail and category variants | 2d | Must (SG) | 5 | |
+| OK-137 | Under-13 activity screen | 2d | Must | 5 | |
+| OK-138 | Teen activity screen | 2d | Must (SG) | 3 | |
+| OK-139 | Child parity: device mirrors for every surface | 2d | Must (SG) | 5 | |
+| OK-140 | Add a child API: language, timezone, ISO jurisdiction, limit, private defaults | 2e | Must | 3 | |
+| OK-141 | Add a child screen | 2e | Must | 5 | |
+| OK-142a | Downgrade protection: pending change and tier hold | 2e | Must (SG) | 5 | |
+| OK-142b | Downgrade protection: signed notice, acknowledgement, apply job | 2e | Must (SG) | 3 | |
+| OK-143 | A teen who never acknowledges a downgrade (Q-18 assumption) | 2e | Must (SG) | 2 | |
+| OK-144a | Remove a child: family erasure branch (server) | 2e | Must | 5 | |
+| OK-144b | Remove a child: confirmation dialog | 2e | Must | 2 | |
+| OK-110b | Re-enrolment across families and after a removal | 2e | Must (SG) | 3 | |
+| OK-158 | Family tab and child settings screen | 2e | Must | 5 | |
+| OK-145 | Connect devices screen | 2f | Must | 5 | |
+| OK-146 | Connect devices: consent states | 2f | Must | 2 | |
+| OK-147 | Seed data v2: every state for every screen | X | Must | 3 | |
+| OK-148 | Retention for the new family tables | X | Must (SG) | 3 | |
+| OK-149 | PWA shell, navigation and offline Today | X (built in slice 1) | Must | 5 | |
+| OK-150a | Quality-gate harness on every route: axe, EN/FR, DOM tier sweep, third-party egress | X (built in slice 1) | Must | 2 | |
+| OK-150b | Board checklists and screenshots for every E1 board | X | Must | 1 | |
+| OK-151 | Log scrubbing (app and Postgres) and E1 metrics | X | Must | 5 | |
+| OK-152 | Weekly privacy check query | X | Must (SG) | 2 | |
+| OK-153 | Performance budget with 10k families | X | Must | 5 | |
+| OK-154 | FR-9 gate wording (carried N-4) — **done** in PRD v1.3.1 | X | Must | 1 | — |
+| | **70 stories** (29 safeguard stories, 111 points) | | | **274** | **Batch 1: 18 stories, 74 points** |
 
 ---
 
@@ -138,28 +167,42 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 
 ### Slice 0 — Foundations
 
-### OK-101: Fail-closed tenant scope, DB roles and definer allow-list
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 8 · **Depends on:** —
+### OK-101a: Fail-closed tenant scope, DB roles, isolation harness and fixture factory
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** — · **Batch:** 1
 - **As** Ana **I want** Openkin's server to see no family's data unless a request is proven to belong to my family **so that** one missing filter can never show my children's data to another family.
 - **Traces to:** NFR-6, G-5, FR-5, ADR-0014, ADR-0013
 - **Design:** none (API and database).
 
 **Acceptance criteria**
 1. Given a request with no `user` or `device` auth, When any query touches a family table, Then 0 rows are returned, because each request starts in `NO_SCOPE` and `rd_org_visible('none')` is false (integration test on every family table).
-2. Given the API connects as `rd_app` (or `rd_platform`), When code calls a scope of `'*'`, Then it matches 0 rows; Given the worker connects as `rd_system` inside `withSystemScope(reason, fn)`, Then it matches all rows and increments `system_scope_entries_total{reason}`.
-3. Given two seeded families, When Ana's session requests any E1 parent endpoint with a child, device, request or alert id of the other family, Then the response is 404 `not_found` (one isolation test per endpoint, generated from the route table).
-4. Given the database, When CI lists `SECURITY DEFINER` functions in `pg_proc`, Then the set equals the allow-list (`rd_auth_device`, `rd_auth_session`, `rd_login_lookup`, `rd_email_exists`, `rd_link_request`, `rd_stripe_org`, the uninstall-nonce lookup, `rd_audit_purge`, plus the public write functions of OK-155); an extra function fails CI. Each definer function is owned by `rd_system` (or a dedicated non-login role covered by the `'*'` rule) and pins `search_path` (recheck RC-6); a CI test asserts owner and `search_path` for every function in the set.
-5. Given a job with no `organization_id` that is not in the `SYSTEM_JOBS` registry, When the runner claims it, Then it fails with a logged error and touches no rows; Given a registry job, Then it selects org ids in `withSystemScope` and processes each family in `withScope(org)` (test with two families asserts no cross-family writes).
-6. Given a pooled connection that served Ana's request, When the next request on that connection has no auth, Then it sees 0 family rows (scope is set with `set_config(…, true)` inside the transaction).
-7. Error state: Given a scope violation is attempted, Then no stack trace or row content appears in the response body (`{"error":{"code":"not_found",…}}` only).
+2. Given the API connects as `rd_app` (or `rd_platform`), When code calls a scope of `'*'`, Then it matches 0 rows; Given the worker connects as `rd_system` inside `withSystemScope(reason, fn)`, Then it matches all rows and increments `system_scope_entries_total{reason}`. `rd_system` is the **only** role for which `'*'` is true (ADR-0014; OK-401 keeps this rule, see Appendix A S1-11).
+3. Given two families made by the fixture factory, When Ana's session requests any E1 parent endpoint with a child, device, request or alert id of the other family, Then the response is 404 `not_found` (one isolation test per endpoint, **generated from Fastify's route table** so a new route inherits a test or fails CI).
+4. Given a pooled connection that served Ana's request, When the next request on that connection has no auth, Then it sees 0 family rows (scope is set with `set_config(…, true)` inside the transaction).
+5. Error state: Given a scope violation is attempted, Then no stack trace or row content appears in the response body (`{"error":{"code":"not_found",…}}` only).
+6. **Fixture factory (S2-13, S2-26):** `test/fixtures` exports `makeFamily({children, devices, consent})`, returning ids for a family with parents, children (any jurisdiction and birth month) and an optional verified consent record, and `enrollDevice(child, testKeySet)`, which creates an active device, a device credential and a device key pair **without** the link flow. Both refuse to run when `NODE_ENV=production` (unit test). Every later integration test uses them.
 
-**Notes:** replaces `SYSTEM_SCOPE` in `apps/api/src/app.ts:58–60`, `db/tenant-scope.ts`, `jobs/runner.ts:21`; migration 031 redefines `rd_org_visible`; `db-role.mjs` creates the three roles without `BYPASSRLS` or ownership. Platform `withGrantScope` is used by E3 but its refusal without a grant is tested here. Test hint: generate the per-endpoint isolation tests from Fastify's route list so new routes inherit them.
+**Notes:** replaces `SYSTEM_SCOPE` in `apps/api/src/app.ts:58–60`, `db/tenant-scope.ts`, `jobs/runner.ts:21`; migration 031 redefines `rd_org_visible`; `db-role.mjs` creates the three roles without `BYPASSRLS` or ownership. Platform `withGrantScope` is used by E3 but its refusal without a grant is tested here. `enrollDevice` is the batch-1 stand-in for OK-109a/OK-111; once those land, slice-1 E2E tests use the real flow.
 **Definition of done:** shared DoD; isolation suite required in CI; ADR-0014 follow-ups ticked in the ADR.
 
-### OK-102: Route audiences allow-list and Track residue guard
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-101
+### OK-101b: Definer allow-list and the system-jobs registry
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-101a · **Batch:** 1
+- **As** Ana **I want** the few database paths that cross families to be listed, owned and tested **so that** a background job or a pre-login lookup cannot read another family's data by accident.
+- **Traces to:** NFR-6, ADR-0014, recheck RC-5, RC-6
+- **Design:** none.
+
+**Acceptance criteria**
+1. Given the database, When CI lists `SECURITY DEFINER` functions in `pg_proc`, Then the set equals the allow-list of **seven** lookups (`rd_auth_device`, `rd_auth_session`, `rd_login_lookup`, `rd_email_exists`, `rd_link_request`, `rd_stripe_org`, `rd_uninstall_nonce`), plus `rd_audit_purge`, the public write functions of OK-155 and, from E4, `rd_incident_scope` (OK-401); an extra function fails CI (RC-5).
+2. Given each definer function, Then it is owned by `rd_system` and pins `search_path` (RC-6); a CI test asserts owner and `search_path` for every function in the set.
+3. Given a job with no `organization_id` that is not in the `SYSTEM_JOBS` registry, When the runner claims it, Then it fails with a logged error and touches no rows.
+4. Given a registry job, Then it selects org ids in `withSystemScope` and processes each family in `withScope(org)` (test with two families asserts no cross-family writes).
+5. Given `withSystemScope` used outside a registered job, Then the lint rule fails CI.
+
+**Definition of done:** shared DoD; the allow-list and the registry are committed files reviewed when they change.
+
+### OK-102: Route audiences allow-list, Track residue guard and auth controls
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-101a · **Batch:** 1
 - **As** Ana **I want** my family's credentials to reach only the routes built for families **so that** workforce features inherited from Track (screenshots, sessions, keystroke counts) can never run on my child's computer.
-- **Traces to:** FR-6, NFR-1, NFR-6, RK-9, RK-12, ADR-0014, ADR-0001
+- **Traces to:** FR-6, NFR-1, NFR-6, NFR-8, RK-9, RK-12, ADR-0014, ADR-0001
 - **Design:** none.
 
 **Acceptance criteria**
@@ -169,19 +212,20 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 4. Given any org with `kind = 'family'`, When `policy.resolveFor` runs, Then `screenshots.enabled`, `capture_domains` and `capture_window_titles` are `false` whatever the plan or input (resolver unit test).
 5. Given a new child is created, Then `users.tracking_enabled = false` (today `true` at `family/service.ts:126`).
 6. Error state: the 403 body carries `code: "not_available"` and a catalogue message key, rendered in the caller's language (EN and FR keys exist).
+7. **NFR-8 (E1 part, S1-9):** Given 11 sign-in attempts from one IP within a minute on `/v1/auth/*`, Then the 11th returns 429 `rate_limited`; Given a family parent's session cookie, Then it is `HttpOnly`, `Secure`, `SameSite=Lax` and rotated at sign-in, and a write without `x-rd-csrf: 1` returns 403 (route tests on the auth routes E1 touches).
 
-**Notes:** the agent treats 403 `not_available` on a Track route as "discard the batch and stop Track capture" (OK-115 covers the agent side). Track columns are dropped by the beta gate in E4 (OK-404).
+**Notes:** the agent treats 403 `not_available` on a Track route as "discard the batch and stop Track capture" (OK-115b covers the agent side). Track columns are dropped by the beta gate in E4 (OK-404). MFA and password reset stay E3 (OK-322).
 **Definition of done:** shared DoD; the route × audience table is committed as a snapshot and reviewed when it changes.
 
 ### OK-103: Family-table migration lint
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-101
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-101a · **Batch:** 1
 - **As** the engineer **I want** CI to refuse a family table without tenant isolation **so that** isolation does not depend on remembering it in each migration.
 - **Traces to:** NFR-6, NFR-25, ADR-0013, ADR-0014
 - **Design:** none.
 
 **Acceptance criteria**
-1. Given a migration that creates a table with a `child_id`, `device_id` or `organization_id` column, When CI runs the lint, Then it fails unless the table has `organization_id NOT NULL`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, the `tenant_isolation` policy using `rd_org_visible(organization_id)`, and the composite FK `(organization_id, child_id) → child_profiles(organization_id, user_id) ON DELETE CASCADE` (and `(organization_id, device_id) → devices(organization_id, id)` where present).
-2. Given a table on the global allow-list (`category_map`, `signed_lists`, `protected_resources`, `config_flags`, `jurisdiction_rules`, `plan_entitlements`, `pulse_aggregates`, `misuse_reports`, `incident_register`, `erasure_ledger`, `account_bans`, and, per recheck RC-11, `data_access_log` and `child_tombstones`), Then the lint passes it; `rd_app` has SELECT only on the first six and no grant on the rest; `data_access_log` is readable only by `rd_platform` and `rd_system`, and erasing a child never cascades into it (integration test: erase a child, the child's `data_access_log` rows remain).
+1. Given a migration that creates a table with a `child_id`, `device_id` or `organization_id` column, When CI runs the lint, Then it fails unless the table has `organization_id NOT NULL`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, the `tenant_isolation` policy using `rd_org_visible(organization_id)`, and the composite FK `(organization_id, child_id) → child_profiles(organization_id, user_id) ON DELETE CASCADE` (and `(organization_id, device_id) → devices(organization_id, id)` where present) — **unless the table is on the `KEEP_LIST`** (OK-161), which has FORCE RLS but must have **no** cascading FK to `child_profiles` or `devices`.
+2. Given a table on the global allow-list (`category_map`, `signed_lists`, `protected_resources`, `config_flags`, `jurisdiction_rules`, `plan_entitlements`, `pulse_aggregates`, `misuse_reports`, `incident_register`, `erasure_ledger`, `account_bans`, and, per recheck RC-11, `data_access_log` and `child_tombstones`), Then the lint passes it; `rd_app` has SELECT only on the first six and no grant on the rest; `data_access_log` is readable only by `rd_platform` and `rd_system`, and erasing a child never cascades into it (integration test: delete a child profile, the child's `data_access_log` rows remain).
 3. Given a row inserted with family A's `organization_id` and family B's `child_id`, Then the insert fails with a foreign-key violation (integration test).
 4. Given the lint fails, Then its message names the table and the missing item.
 
@@ -189,7 +233,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Definition of done:** shared DoD; lint is a required CI check.
 
 ### OK-104: Family schema baseline: ISO jurisdictions, tier boundary, child CHECKs
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-101, OK-103
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-101a, OK-103 · **Batch:** 1
 - **As** Ana **I want** each child's rules and privacy tier to follow where they live and their age, from one stored date **so that** Maya in Québec gets teen settings at 14 and Leo in Ontario at 13, the same way on every screen.
 - **Traces to:** FR-4, FR-13, NFR-1, NFR-25, ADR-0013, ADR-0006
 - **Design:** none (data model; consumed by `AddChild.dc.html` in OK-141).
@@ -202,62 +246,94 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 5. Given migration 031, Then children have their own `locale` and `timezone`, and `organizations.data_region` is `'ca'` by default.
 6. Error state: Given an insert with jurisdiction `QC` or `ca-qc`, Then it is rejected by the CHECK (400 `validation` at the API, OK-140).
 
-**Notes:** replaces the `region` CHECK enum of migration 030 (seed data only, no real families). `category_tier_from` is the only tier implementation; `tierAt`, the trigger and `ChildDTO.teen` read it (OK-105).
+**Notes:** replaces the `region` CHECK enum of migration 030 (seed data only, no real families). `category_tier_from` is the only tier implementation; `tierAt` (OK-105a), the trigger (OK-105b) and `ChildDTO.teen` read it.
 **Definition of done:** shared DoD; migration is expand/contract safe (previous image passes against the new schema in CI).
 
-### OK-105: Visibility module: one tier, typed DTO unions, database guard
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 8 · **Depends on:** OK-104
-- **As** Sam (15) **I want** my parents to see only time by category, enforced by the server on every surface, and never anything about help lines or health sites **so that** a bug in one screen cannot show them my apps, sites or a crisis-line visit.
-- **Traces to:** FR-5, FR-77, NFR-2, G-5, ADR-0006, ADR-0012
+### OK-105a: Visibility module: `tierAt`, typed DTO unions, shared builders
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-104 · **Batch:** 1
+- **As** Sam (15) **I want** my parents to see only time by category, enforced by the server on every surface **so that** a bug in one screen cannot show them my apps, sites or videos.
+- **Traces to:** FR-5, NFR-2, G-5, ADR-0006
 - **Design:** none (consumed by every E1 board).
 
 **Acceptance criteria**
-1. Given a child, When `visibility.tierAt(child, instant)` runs, Then it returns `category` when `instant::date ≥ category_tier_from` in the child's timezone, else `detail`; a pending downgrade (OK-142) keeps `category` until it applies (unit tests for Sam, Maya and Leo at T−1 day, T, T+1 day).
+1. Given a child, When `visibility.tierAt(child, instant)` runs, Then it returns `category` when `instant::date ≥ category_tier_from` in the child's timezone, else `detail`; a pending downgrade (OK-142a) keeps `category` until it applies (unit tests for Sam, Maya and Leo at T−1 day, T, T+1 day).
 2. Given each surface builder (`shapeToday`, `shapeDay`, `shapeActivity`, `shapeAlert`, `shapeNotification`, `shapeSummary`, `shapeExport`), Then it returns a discriminated union `{tier:'detail', …} | {tier:'category', …}` and the `category` variant's TypeScript type has no `apps`, `app`, `sites`, `domain`, `videos`, `title`, `browser` or blocked `target` field (a type-level test fails compilation if one is added).
 3. Given a category-tier builder, Then it reads only `screen_time_days`, `usage_category_days` and `blocked_attempts` counts (query-log assertion in the integration test).
-4. Given migration 035, When an insert or update on `usage_app_days`, `activity_sites`, `video_views`, or `blocked_attempts` with `target <> '*'` targets a category-tier child, Then the trigger raises `teen_detail_forbidden`; When the domain or app is on the protected list for the child's jurisdiction, Then it raises `protected_resource` (0 rows stored, for any age).
-5. Given a detail-tier builder and a protected domain somehow present in a stored row, Then the builder omits it (defence in depth; seeded directly in the test bypassing ingestion with the trigger disabled).
-6. Given Sam (teen) and Maya (under-13), Then the same builder output is used by the parent endpoint and the device endpoint (shared function, asserted in OK-139).
+4. Given Sam (teen) and Maya (under-13), Then the same builder output is used by the parent endpoint and the device endpoint (one shared function per surface, asserted in OK-139).
 
-**Notes:** the module is the only place that decides what a parent of a teen may see; the web app renders DTOs and never decides (architecture C1). Ingestion filtering (`usage.v1`) is OK-116 and calls this module.
+**Notes:** the module is the only place that decides what a parent of a teen may see; the web app renders DTOs and never decides (architecture C1). Ingestion filtering is OK-116b and calls this module. Builders whose surfaces arrive later (`shapeSummary`, `shapeExport`) ship as typed stubs with their type-level test.
 **Definition of done:** shared DoD; a lint rule forbids importing usage tables outside `visibility` and `usage`.
 
 ### OK-106: Protected resources list and refusals
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-104, OK-105
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-104 · **Batch:** 1
 - **As** Maya **I want** Kids Help Phone / Jeunesse, J'écoute and health sites to be always open and never reported **so that** I can get help privately whatever my rules are.
 - **Traces to:** FR-77, LQ-8, ADR-0012
 - **Design:** `Rules.dc.html` (refusal message, protected line); `ChildHome.dc.html` (E2 renders the list).
 
 **Acceptance criteria**
-1. Given the seed, Then `protected_resources` holds at least Kids Help Phone / Jeunesse, J'écoute, 988, Trevor Project, Interligne and 811 entries for `CA` and `CA-QC`, each with `name_en`, `name_fr`, `kind` and `reviewed_at`; `rd_app` has SELECT only.
+1. Given the seed, Then `protected_resources` holds, for `CA` and `CA-QC`, at least Kids Help Phone / Jeunesse, J'écoute, 988, Trevor Project, Interligne and 811, **plus at least one vetted sexual-health site and one LGBTQ+ youth site** (S1-14), each with `name_en`, `name_fr`, `kind` (`crisis`, `health`, `sexual_health`, `lgbtq_youth`) and `reviewed_at`; `rd_app` has SELECT only.
 2. Given Ana's session, When she calls `GET /v1/family/protected-resources`, Then she receives the entries for her children's jurisdictions in her language.
-3. Given Ana saves a family or child rules document whose `blocked_domains` contains `kidshelpphone.ca` (or a subdomain of a protected domain), Then the response is 422 `protected_resource` and the UI shows "This is a help line. Openkin keeps help lines open for every child." (EN and FR); nothing is saved.
-4. Given the API user tries to write `protected_resources`, Then the database refuses (permission denied); writes happen only via `/platform` with two-person approval (E3/E4).
+3. Given Ana saves a family or child rules document whose `blocked_domains` contains `kidshelpphone.ca` (or a subdomain of a protected domain), Then the response is 422 `protected_resource` with the catalogue key for "This is a help line. Openkin keeps help lines open for every child." (EN and FR); nothing is saved. The check is one function, `protected.assertNotBlocked(doc, jurisdictions)`, that OK-112 and OK-122 also call.
+4. Given the API user tries to write `protected_resources`, Then the database refuses (permission denied); writes happen only via `/platform` with two-person approval (E4, OK-408).
 
-**Notes:** inclusion in signed rules is OK-113; the ingestion drop is OK-116; the summary line is OK-129.
+**Notes:** inclusion in signed rules is OK-113; the ingestion drop is OK-116b; the database guard is OK-105b; the summary line is OK-129. v1.1 removes the dependency on OK-105 (it caused the cycle S2-1): the list and the refusal need only jurisdictions.
 **Definition of done:** shared DoD; the list's source and reviewer (trust-and-safety advisor) recorded in the seed file header.
 
-### OK-107: Family email templates without child data
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-101
-- **As** Ana **I want** Openkin's emails to tell me only that something needs my attention **so that** nothing about my children sits in my inbox, my email provider or a shared screen.
+### OK-105b: Database guard: tier and protected triggers, export refusal
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-105a, OK-106 · **Batch:** 1
+- **As** Sam **I want** the database itself to refuse my apps and sites, and anyone's help-line visits **so that** a bug in the server code still cannot store them.
+- **Traces to:** FR-5, FR-77, NFR-2, NFR-23, ADR-0006, ADR-0012, recheck RC-10
+- **Design:** none.
+
+**Acceptance criteria**
+1. Given migration 035, When an insert or update on `usage_app_days`, `activity_sites`, `video_views`, or `blocked_attempts` with `target <> '*'` targets a category-tier child (the same `category_tier_from` that `tierAt` reads), Then the trigger raises `teen_detail_forbidden` and 0 rows are stored.
+2. Given the domain or app is on the protected list for the child's jurisdiction, Then the trigger raises `protected_resource` (0 rows stored, for any age).
+3. **RC-10:** Given either raise, Then the exception message is exactly the code (`teen_detail_forbidden` or `protected_resource`) with no domain, app, child id or other value in `MESSAGE`, `DETAIL` or `HINT` (test reads `SQLSTATE` and the message text).
+4. Given a detail-tier builder and a protected domain somehow present in a stored row (seeded with the trigger disabled), Then the builder omits it (defence in depth).
+5. Given `lifecycle/tables.ts tableCsv` is called with a family table, Then it throws `family_table_export_refused`; family exports are built only from `visibility.shapeExport` (S1-13; architecture §3.3).
+
+**Definition of done:** shared DoD; `db_trigger_violations_total{reason}` emitted (alarm in OK-151).
+
+### OK-107: Family notification emails without child data
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-101a · **Batch:** 1
+- **As** Ana **I want** Openkin's notification emails to tell me only that something needs my attention **so that** nothing about my children sits in my inbox, my email provider or a shared screen.
 - **Traces to:** FR-39 (guard), NFR-4, NFR-16, ADR-0009
 - **Design:** none (email); copy from PRD P2.
 
 **Acceptance criteria**
-1. Given `FAMILY_EMAIL_TEMPLATES = ['new_request','needs_attention','account_security','consent_status']`, When `notify()` is called for a family org without `emailTemplate` and `ref`, Then it throws; with them, it stores the template key and `ref_type`/`ref_id` and generic `title`/`body` keys only (migration 034 CHECK rejects text).
+1. Given `FAMILY_EMAIL_TEMPLATES` (the registry, OK-159), When `notify()` is called for a family org without `emailTemplate` and `ref`, Then it throws; with them, it stores the template key and `ref_type`/`ref_id` and generic `title`/`body` keys only (migration 034 CHECK rejects text).
 2. Given a queued family email, When `sendNotificationEmail` runs, Then it reads only `email_template` and the recipient (never `title` or `body`), and renders subject and body from `email.family.<template>.{subject,body}`: EN "There's a new request in Openkin" / "Openkin needs your attention", and the FR keys, chosen by the parent's language.
 3. Given a family-org notification row without a template, Then no email is sent, the row is marked `email_refused`, and `email_refused_total` increments (alarm wired in OK-151).
 4. Given the email, Then the sender name and footer read "Openkin" (no organisation name), and the link goes to `/family/requests` or `/family/alerts` with no child id.
-5. Given the test `family-email-privacy.test.ts`, When it runs the seed, triggers every family notification kind and renders every queued email in EN and FR, Then no seeded child name, family name ("Moreno"), note, domain, app, title or category appears in subject, text or HTML.
+5. Given `family-email-privacy.test.ts`, When it calls `notify()` for every notification template with the seeded Moreno family and renders every queued email in EN and FR, Then no seeded child name, family name ("Moreno"), note, domain, app, title or category appears in subject, text or HTML. (OK-159 extends the same test to every family email, not only notifications.)
 6. Accessibility: the HTML email has a plain-text alternative, `lang` set to `en` or `fr-CA`, and a link with descriptive text ("Open Openkin"), not "click here".
 
-**Notes:** `notificationEmail()` stays for non-family orgs only. Remaining account emails (signup, reset, consent status) are E3.
+**Notes:** `notificationEmail()` stays for non-family orgs only.
 **Definition of done:** shared DoD; the privacy test is required in CI.
 
+### OK-159: No child data in any family email (every template, the deletion certificate)
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-107 · **Batch:** 1
+- **As** Ana **I want** every email Openkin sends me — notifications, account and consent emails, the deletion certificate, anything added later — to carry nothing about my children, and not our family name **so that** my inbox, my email provider and anyone reading over my shoulder learn nothing about them.
+- **Traces to:** FR-39, FR-14, FR-51, NFR-4, NFR-16, ADR-0009, review S1-1, recheck RC-10
+- **Design:** none (email).
+
+**Rule:** a family email carries no child name, **no family name or surname** (the organisation name is usually the children's surname, so it counts as child-linked), no parent surname, no note, site, app, video title, category, time, place, device name, child id or org id — in the subject, the text, the HTML, the sender display name, any header or any SES message tag. It says only what kind of thing happened, and links to a page behind sign-in.
+
+**Acceptance criteria**
+1. Given `packages/contracts` `FAMILY_EMAIL_TEMPLATES`, Then it is the **registry of every email a member of a family org can receive**: `new_request`, `needs_attention`, `account_security`, `consent_status`, `deletion_certificate`, and the keys E3 and E7 will use reserved but unsendable until their story ships (`verify_email`, `password_reset`, `invite`, `export_ready`, `weekly_summary_ready`, `payment`, `platform_available`).
+2. Given the email sender (`email/sender.ts`), When it is asked to send to an address that belongs to a member of a family org, Then it refuses unless the message was built by `familyEmail({template, l, webUrl, token?, certificateId?})`; the parameter type has no free-text field (a type-level test fails compilation if `name`, `orgName`, `title`, `body` or any `string` other than the URL token is added). A refusal marks the job `email_refused` and increments `email_refused_total{template}`.
+3. Given the deletion certificate (today `certificateEmail`, `templates.ts:130–137`, which puts the organisation name in the subject), When the recipient is in a family org, Then the email uses `deletion_certificate`: subject "Your Openkin deletion certificate is ready" (EN and FR), no organisation name, no child name, and a link to the certificate page behind sign-in; **no certificate text or attachment is in the email**. Non-family orgs keep `certificateEmail`.
+4. Given `actionEmail` and `invoiceEmail` (`templates.ts:52, 64`, both render `orgName`), When the recipient is in a family org, Then the sender refuses them (criterion 2); the family versions are the reserved registry keys above.
+5. Given `family-email-privacy.test.ts`, When it renders **every key in the registry that is sendable** in EN and FR with the seeded Moreno family (Ana and Marc Moreno, Maya, Leo, Sam, their notes, domains and apps), Then no seeded child name, "Moreno", note, domain, app, title, category, device name, child id or org id appears in the subject, text, HTML, the `From` display name, any header or the SES tags (0 matches).
+6. Given a registry-completeness test, Then CI fails when a function exported from `email/templates.ts` can be reached for a family recipient without a registry key (the test enumerates the exports and the sender's family path), or when a registry key is added without an EN and an FR catalogue entry.
+
+**Notes:** keeps the guarantee whatever story adds an email later: E3 (OK-315, OK-319), E7 (OK-702) and push (FR-40) must add a registry key and pass this test. The certificate itself is shown in-app (OK-319).
+**Definition of done:** shared DoD; the test is required in CI; architecture §5.6 updated (v1.1.1).
+
 ### OK-108: Consent gate and seeded consent record
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-101
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-101a · **Batch:** 1
 - **As** Ana **I want** no device to connect and no data to leave my child's device until I have proven I am the parent **so that** Openkin collects nothing about a child without verifiable parental consent.
-- **Traces to:** FR-79, NFR-17, LQ-1, ADR-0004
+- **Traces to:** FR-79, NFR-17, NFR-9, LQ-1, ADR-0004
 - **Design:** `ConnectDevices.dc.html` (consent state rendered in OK-146).
 
 **Acceptance criteria**
@@ -265,14 +341,33 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given a `verified` record, Then the same calls proceed (200/201).
 3. Given a record in `pending`, `rejected` or `revoked`, Then the gate behaves as "no consent" (403).
 4. Given `GET /v1/family`, Then it returns `consent: {status, methods[]}` with `methods` from `jurisdiction_rules.vpc_methods`.
-5. Given the `seeded` method, When `NODE_ENV=production` and the counsel flag is off, Then creating a `seeded` record is refused by code (unit test); in dev and staging the seed (OK-119) creates one.
-6. Error state: the 403 body has `code: "consent_required"` and a catalogue key that the web app renders as "We couldn't confirm you're Maya's parent. No device can connect until we do" (EN and FR, OK-146).
+5. Given the `seeded` method, When `NODE_ENV=production` and the counsel flag is off, Then creating a `seeded` record is refused by code (unit test); in dev and staging the seed (OK-119) and the fixture factory create one.
+6. Given a consent record is created or changes status, Then `audit_logs` has `consent.recorded` or `consent.status_changed` with actor, method and status only (S1-15).
+7. Error state: the 403 body has `code: "consent_required"` and a catalogue key that the web app renders as "We couldn't confirm you're Maya's parent. No device can connect until we do" (EN and FR, OK-146).
 
-**Notes:** methods (Stripe card, signed form) are E3 (OK-305, OK-306). Consent records never hold card data.
+**Notes:** methods (Stripe card, signed form) are E3 (OK-305, OK-306). Consent records never hold card data. `consent_records` is on the keep-list (OK-161).
 **Definition of done:** shared DoD; a CI test enumerates every `[VPC]` route and asserts 403 without consent.
 
+### OK-161: Keep-list records are never cascade-deleted (RC-7)
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-103, OK-108
+- **As** the privacy officer **I want** consent records, guardian and device attestations and children's acknowledgements to survive a child's erasure for the period the law asks **so that** after a misuse complaint we can still show who attested what, and when — without keeping anything else about the child.
+- **Traces to:** FR-14, FR-78, FR-79, NFR-3, NFR-17, LQ-7, ADR-0013, recheck RC-7, review S1-2
+- **Design:** none.
+
+**Decision (architecture v1.1.1 §4.3):** the **keep-list** tables — `consent_records`, `guardian_attestations`, `device_attestations`, `child_acknowledgements` — carry `organization_id NOT NULL` and FORCE RLS like every family table, but **no foreign key to `child_profiles` or `devices`**. Their `child_id` and `device_id` are plain identifiers, checked at insert by a `BEFORE INSERT` trigger (`family_assert_same_org`) that the child or device belongs to the row's organisation. Erasing a child therefore cannot cascade into them; what remains is pseudonymous (ids, statement version, timestamps; no name, birth date or device name). They are deleted at account + 3 years by retention.
+
+**Acceptance criteria**
+1. Given the `KEEP_LIST` constant (the four tables above), When the OK-103 lint runs, Then it fails if a keep-list table has any FK to `child_profiles` or `devices`, or any FK with `ON DELETE CASCADE`; and fails if a keep-list table lacks `organization_id NOT NULL` or FORCE RLS.
+2. Given an insert into a keep-list table whose `child_id` or `device_id` belongs to another organisation, Then the trigger raises `cross_org_reference` and 0 rows are stored (integration test with two families).
+3. Given a child's `child_profiles` row and its `devices` rows are deleted (in the test, as `rd_system` inside `withSystemScope`), Then the child's `device_attestations` and `child_acknowledgements` rows and the family's `consent_records` remain (row counts unchanged). OK-144a repeats this through `eraseChild`.
+4. Given a keep-list row, Then its columns hold no child name, birth date, device name or free text (NFR-1 deny-list test covers the keep-list).
+5. Given the retention job (OK-148), Then keep-list rows are deleted at account closure + 3 years, not at child erasure.
+
+**Notes:** recheck RC-7 offered two options; this is the "no cascade" option without keeping a de-identified profile row, so `MAX_CHILDREN` and every child list need no `erased_at` filter. Tables created later (`device_attestations` in OK-109a, `child_acknowledgements` in OK-142b) inherit the rule through the lint.
+**Definition of done:** shared DoD; architecture §3.3 and §4.3 patched (v1.1.1); ADR-0013 consequence line added.
+
 ### OK-155: Write path for public (unauthenticated) routes
-- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-101, OK-103
+- **Epic:** E1 · **Slice:** 0 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-101b, OK-103
 - **As** the engineer **I want** one defined, tested way for an unauthenticated route to write a family's rows **so that** enrollment, the extension-uninstall signal, the Stripe webhook and signup can work under fail-closed tenancy without opening a cross-family write.
 - **Traces to:** NFR-6, FR-18, FR-38, FR-79, ADR-0014 (amendment), recheck RC-1
 - **Design:** none.
@@ -285,49 +380,60 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 5. Given CI, Then a test enumerates every `public`-audience route, marks each as read-only or as a writer, and fails when a writer has no isolation test or uses a function not on the allow-list.
 
 **Notes:** the recheck (RC-1) found that enroll, the uninstall signal, the Stripe webhook and signup all write tenant rows from `NO_SCOPE`. E3 reuses this rule for the webhook and signup (OK-303, OK-305).
-**Definition of done:** shared DoD; ADR-0014 gains a "Public writes" section; architecture §5.1 and §8.1 updated to match.
+**Definition of done:** shared DoD; ADR-0014 gains a "Public writes" section; architecture §5.1 states the rule (done in v1.1.1).
 
 ### Slice 1 — Thin: one child end to end through the existing Rust agent
 
-### OK-109: Approve a device link with the attestation
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 8 · **Depends on:** OK-101, OK-108, OK-155
+### OK-109a: Device link API with the attestation (5-minute code)
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-101a, OK-108, OK-155
 - **As** Ana **I want** to sign in on Maya's computer, check the code, pick Maya and confirm the computer is used by my child under 18 **so that** only my child's device is connected, and there is a record that I said so.
 - **Traces to:** FR-18, FR-78, FR-79, NFR-9, ADR-0014, ADR-0004
+- **Design:** none (API; the page is OK-109b).
+
+**Acceptance criteria**
+1. Given the agent calls `POST /v1/devices/link-requests {device_name, os, install_fingerprint}`, Then the server stores the request with a hashed secret, the fingerprint HMAC (server pepper), the requester's network prefix and a **5-minute TTL** (architecture R2-8; PRD FR-18 v1.3.1), and returns `{request_id, user_code, poll_secret, approve_url}` with a signed nonce in `approve_url`.
+2. Given `GET /v1/devices/link-requests/:id?n=<nonce>` from a signed-in parent, Then it returns `{user_code, device_name, os, children[], network_matches:boolean, statement_version}`; Given a wrong or missing nonce, or another family's session, Then 404.
+3. Given Ana approves with `{child_id, nonce, attestation:{confirmed:true, statement_version}}`, Then `device_attestations` stores parent, child, device request, `statement_version` and time; `audit_logs` has `device.link_approved`; and the other parent gets a `notifications` row with template `account_security` and a reference to the device (no child name in the stored row; asserted on the row, not the UI — S2-12).
+4. Given the approval omits the attestation or `confirmed: false`, Then 422 `attestation_required` and nothing is stored.
+5. Given no verified consent, Then 403 `consent_required` with the catalogue key `consent.required` (the UI copy is OK-146; S2-12).
+6. Given the request is older than **5 minutes** (frozen clock: 4 min 59 s → accepted; 5 min 01 s → refused), Then approve and token return 410 `link_expired` and no partial binding is stored (E13).
+7. Given `POST …/:id/token` with the poll secret after approval, Then it returns the enrollment code exactly once; a second call returns 410 `link_expired`.
+8. Deny: Given `POST …/:id/deny` with the nonce, Then the request is marked denied and the token call returns 403 `link_denied`.
+
+**Notes:** fixes `approveLinkRequest`/`viewLinkRequest`/`denyLinkRequest` in `devices/links.ts`. **TTL: 5 minutes** — v1 had chosen 10; Review 1 (S1-6) noted it reversed the architecture's phishing mitigation (R2-8, threat S5), and the owner reverted it. The nonce, network comparison and other-parent notice stay as additional mitigations. The agent side (the expired-code message) is OK-157.
+**Definition of done:** shared DoD.
+
+### OK-109b: `/connect` approval page
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-109a, OK-149
+- **As** Ana **I want** an approval page that makes me check the code on the computer in front of me **so that** I can't be tricked into approving someone else's computer.
+- **Traces to:** FR-18, FR-78, NFR-15, NFR-16, NFR-21
 - **Design:** `/connect` approval page (no board; tokens and voice from `ConnectDevices.dc.html`); copy from PRD P1 step 4.
 
 **Acceptance criteria**
-1. Given the agent calls `POST /v1/devices/link-requests {device_name, os, install_fingerprint}`, Then the server stores the request with a hashed secret, the fingerprint HMAC (server pepper), the requester's network prefix and a **10-minute TTL**, and returns `{request_id, user_code, poll_secret, approve_url}` with a signed nonce in `approve_url`.
-2. Given Ana opens `approve_url` and signs in, When the page loads `GET /v1/devices/link-requests/:id?n=<nonce>`, Then it shows "Is this code ABCD-EFGH? Only approve if it is on the screen in front of you.", a picker of her children and the statement "This computer is used by my child, <Name>, who is under 18"; Given a wrong or missing nonce, or another family's session, Then 404.
-3. Given Ana picks Maya and ticks the statement, When she approves, Then `device_attestations` stores parent, child, device request, `statement_version` and time; `audit_logs` has `device.link_approved`; the other parent receives an in-app notice "New device connected for Maya" (template key, OK-107).
-4. Given the approval omits the attestation or `confirmed: false`, Then 422 `attestation_required` and nothing is stored.
-5. Given no verified consent, Then 403 `consent_required` and the page shows the consent state copy (OK-146).
-6. Given the request is older than 10 minutes, Then approve and token return 410 `link_expired`, and the agent shows "This code expired. Start again on this computer." (E13); no partial binding is stored.
-7. Given the approver's network prefix differs from the requester's, Then the page asks for an extra confirmation before the approve button is enabled.
-8. Given the agent polls `POST …/:id/token`, Then it receives the enrollment code exactly once.
-9. EN and FR: every string on the page renders in the parent's language. Accessibility: the code is announced by screen readers character by character (`aria-label` with spaces); keyboard path Sign in → pick child → tick → Approve; axe 0 serious/critical.
-10. Deny: Given Ana taps "This isn't my child's computer", Then `POST …/deny` with the nonce marks it denied and the agent shows that it was refused.
+1. Given Ana opens `approve_url` and signs in, Then the page shows "Is this code ABCD-EFGH? Only approve if it is on the screen in front of you.", a picker of her children and the statement "This computer is used by my child, <Name>, who is under 18".
+2. Given `network_matches: false`, Then the page asks for an extra confirmation ("This computer seems to be on a different network from you. Are you sitting in front of it?") before Approve is enabled.
+3. Given Ana picks Maya, ticks the statement and approves, Then the page reads "Maya's computer is connected." Given 410, Then "This code expired. Start again on Maya's computer."; given 403 `consent_required`, Then the consent copy from OK-146's catalogue key.
+4. Given "This isn't my child's computer", Then deny is called and the page reads "Refused. Nothing was connected."
+5. EN and FR (shared DoD item 4). Accessibility: the code is announced character by character (`aria-label` with spaces); keyboard path Sign in → pick child → tick → Approve (Playwright keyboard-only test); axe 0 serious/critical.
 
-**Notes:** **TTL decision: 10 minutes** (PRD FR-18 and E13; coordinator decision on recheck RC-3). **Architecture follow-up:** §3.3, §4.2, §6.2 and §8.2 S5 say 5 min (R2-8); update them to 10 min, keeping the nonce, network comparison and other-parent notice as the phishing mitigations. Fixes `approveLinkRequest`/`viewLinkRequest`/`denyLinkRequest` in `devices/links.ts`.
-**Definition of done:** shared DoD; architecture TTL follow-up raised on the architecture document; Playwright test on the approval page with seeded link requests.
+**Definition of done:** shared DoD; Playwright test on the approval page with link requests made by the API.
 
-### OK-110: One device, one child, one family
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-109
-- **As** Ana **I want** a computer to belong to one child in one family, and both families told if it is re-enrolled **so that** nobody can quietly attach a device that another family (or an abuser) already monitors.
-- **Traces to:** FR-18, FR-78, FR-4, RK-15, ADR-0013
+### OK-110a: One device, one child (same family, fold, fingerprint never returned)
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-109a
+- **As** Ana **I want** a computer to belong to one child, and a reinstalled computer to keep counting the same budget **so that** two children can't share rules by accident and a reinstall doesn't double Maya's time.
+- **Traces to:** FR-18, FR-78, RK-15, ADR-0013
 - **Design:** `ConnectDevices.dc.html` ("One device belongs to one child").
 
 **Acceptance criteria**
-1. Given a device bound to Maya, When Ana approves a link from the same fingerprint for Leo, Then 409 `device_bound` and the page shows "In this version, one computer belongs to one child." (E15, EN and FR).
-2. Given a fingerprint active in family A, When family B approves a link for it, Then family A's credential is revoked (its next device call → 401 `device_revoked` after the signed `ended` of OK-144 is delivered or 7 days pass), and both families get a `device_reenrolled` alert whose `data` is `{device_name}` only (no names, emails or ids of the other family; JSON key assertion).
-3. Given re-enrolment in the **same** family, Then the old device row gets `replaced_by` and today's budget folds both rows with `max()` per local date (no double count; integration test).
-4. Given a category-tier child was removed in the last 90 days and a new child is bound to the same fingerprint, Then the binding is accepted but the new child's tier change follows downgrade protection (OK-142) via `child_tombstones`.
-5. Given the fingerprint, Then the API never returns it or its HMAC in any response (contract test).
+1. Given a device bound to Maya, When Ana approves a link from the same fingerprint for Leo, Then 409 `device_bound` with the catalogue key for "In this version, one computer belongs to one child." (E15, EN and FR).
+2. Given re-enrolment in the **same** family for the same child, Then the old device row gets `replaced_by` and today's budget folds both rows with `max()` per local date (no double count; integration test).
+3. Given the fingerprint, Then the API never returns it or its HMAC in any response (contract test over every device and family DTO).
 
-**Notes:** fingerprint = SHA-256(OS machine id ‖ "openkin-device-v1") on the client, HMAC with a pepper in Secrets Manager on the server.
+**Notes:** fingerprint = SHA-256(OS machine id ‖ "openkin-device-v1") on the client (OK-157), HMAC with a pepper in Secrets Manager on the server. Cross-family re-enrolment and the tombstone path are OK-110b (slice 2e), because they need alerts, downgrade protection and erasure (S2-3).
 **Definition of done:** shared DoD.
 
 ### OK-111: Enrollment with a device key and a pinned signing-key set
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-109, OK-155
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-109a, OK-155
 - **As** Ana **I want** Maya's computer to accept rules only when they are signed by Openkin's keys and to prove its own identity on every call **so that** a child with a local proxy can't forge rules or replay another device's credential.
 - **Traces to:** FR-18, FR-29, NFR-7, ADR-0008
 - **Design:** none.
@@ -337,13 +443,52 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given an enrolled device, When it calls any `/v1/device/*` route without a valid `x-ok-sig` signature (method, path, body hash, timestamp within ±5 min) by its device key, Then 401 `unauthenticated`.
 3. Given a reused or expired enrollment code, Then 410 `link_expired`; Given more than the rate limit, Then 429 `rate_limited`.
 4. Given `os` is `android` or `ios`, Then the link and enroll schemas accept it (R2/R3 ready).
-5. Given a credential is revoked, Then within 60 s (credential cache TTL) every call with it returns 401 (integration test with a frozen clock).
+5. Given a credential is revoked **immediately** (see the table below), Then within 60 s (credential cache TTL) every call with it returns 401 `device_revoked` (integration test with a frozen clock).
 
-**Notes:** the agent side of the key pair and verification is OK-115; credential rotation and the signer service are beta-gate items in E4.
+**Notes — revocation semantics (S1-12).** One table, referenced by OK-110b, OK-144a, OK-308 and OK-314:
+
+| Cause | Device sees | Credential |
+|---|---|---|
+| Child removed (OK-144a), device removed (OK-314), re-enrolled in another family (OK-110b) | signed `lifecycle.state = 'ended'` on the next `family-rules` fetch | valid for `family-rules` and `lifecycle-ack` only, until the ack or 7 days; then 401 `device_revoked` |
+| Misuse suspension (FR-9, OK-308), credential compromise, operator containment (§8.4) | nothing first | 401 `device_revoked` within 60 s |
+| Consent revoked (OK-307) | cached rules keep applying | 403 `consent_required` on every gated route; no tamper alerts |
+
+The agent side of the key pair is OK-157; verification is OK-115a; credential rotation and the signer service are beta-gate items in E4.
 **Definition of done:** shared DoD; contract in `packages/contracts/src/family-device.ts`.
 
+### OK-156: Heartbeat API `heartbeat.v1`
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-111, OK-108
+- **As** Ana **I want** each of Maya's devices to report that it is online and which rules it has applied **so that** Today, Connect devices and the slice-1 check can show the truth about each device.
+- **Traces to:** FR-29, FR-17, FR-38, FR-57, FR-82, NFR-11, review S2-4
+- **Design:** none.
+
+**Acceptance criteria**
+1. Given `POST /v1/device/heartbeat {schema:'heartbeat.v1', applied_policy_revision, revision_floor, extension_state:{chrome?, edge?}, account_type, client_version, resolver_errors?}` from an enrolled device, Then `devices.last_seen_at` is set to the server time, `policy_receipts` records `(device_id, applied_policy_revision, at)`, and the response is 200 `{policy_revision, server_time, min_client_version}`.
+2. Given the first heartbeat whose `applied_policy_revision` equals the organisation's `policy_revision` after a save, Then `rules_propagation_seconds` is observed once for that save (unit test of the receipt logic).
+3. Given an unknown key, a wrong `schema` or a non-integer revision, Then 400 `validation` (paths only); Given no consent, Then 403 `consent_required`; Given more than 2 heartbeats per minute per credential outside a state change, Then 429 `rate_limited`.
+4. Given `account_type: 'admin'`, Then `devices.account_type` is stored (read by OK-129 and OK-145).
+5. Given `extension_state` changes, Then the handler calls the alerts writer hook (a no-op until OK-133 adds `extension_off`).
+
+**Notes:** architecture §5.3 marks these fields "E1 contract". The agent already sends a heartbeat; OK-115b adds the new fields. Tamper sweeps and the silence alert are E2 (OK-207).
+**Definition of done:** shared DoD; `heartbeat.v1` exported to JSON Schema (OK-118).
+
+### OK-157: Rust agent: link and enroll with fingerprint and device key
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-109a, OK-111
+- **As** Ana **I want** the real computer app to connect through the new link and enroll flow **so that** the slice-1 check runs against the agent families will install, not a test double.
+- **Traces to:** FR-18, FR-29, NFR-7, NFR-16, ADR-0003, ADR-0008, review S2-5
+- **Design:** none (minimal agent copy; full UI in E2).
+
+**Acceptance criteria**
+1. Given `agent/crates/rd-agent/src/setup.rs`, Then link creation sends `install_fingerprint` = SHA-256(OS machine id ‖ "openkin-device-v1"), read from `IOPlatformUUID` on macOS, `MachineGuid` on Windows and `/etc/machine-id` on Linux (unit test per OS with a stubbed source).
+2. Given enrollment, Then the agent generates an Ed25519 device key pair, stores the private key in the OS keyring (Keychain, Windows Credential Manager; a file with 0600 on Linux CI), sends `device_public_key`, and stores the returned `signing_keys` set as the pinned set (both keys).
+3. Given the token call returns 410 `link_expired`, Then the agent shows "This code expired. Start again on this computer." (E13); Given 403 `link_denied`, Then "Your parent refused this computer. Nothing was connected."
+4. Given every later `/v1/device/*` call, Then it carries `x-ok-sig` signed by the device key (shared signer used by OK-115b).
+5. EN and FR: each new agent string renders in `fr` and differs from `en` (Rust unit test).
+
+**Definition of done:** shared DoD (Rust: `cargo test`, `clippy -D warnings`).
+
 ### OK-112: Rules API: revision check, always-allowed apps, sub-field resolution, grants
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-101, OK-106
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-101a, OK-106 · **Batch:** 1
 - **As** Ana **I want** to save family and per-child rules safely even when Marc edits at the same time **so that** neither of us silently overwrites the other and each child gets exactly the rule we set.
 - **Traces to:** FR-21, FR-22, FR-25, FR-29, NFR-9, ADR-0008
 - **Design:** `Rules.dc.html`.
@@ -353,7 +498,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given `PUT` with `version: 7` while the stored version is 7, Then it saves, returns `version: 8`, bumps `organizations.policy_revision`, emits `NOTIFY rules_changed '<org>:<revision>'`, and writes `audit_logs` `family.rules_changed` with field names only (no values).
 3. Given `PUT` with a stale version, Then 409 `stale_revision` and nothing changes.
 4. Given `daily_budget` values outside 0–1440 or a non-integer, Then 400 `validation` (paths only, never values).
-5. Given `always_allowed_apps` (≤ 200, default `[]`) and an app in both `blocked_apps` and `always_allowed_apps`, Then 422 `rule_conflict`.
+5. Given `always_allowed_apps` (≤ 200, default `[]`) and an app in both `blocked_apps` and `always_allowed_apps`, Then 422 `rule_conflict`; Given a protected domain in `blocked_domains`, Then 422 `protected_resource` (OK-106's check).
 6. Given Maya's child document overrides only `daily_budget.sat`, Then the resolver takes Saturday from Maya and every other weekday from the family document (unit test of child → family → default per sub-field).
 7. Given an active `rule_grant` for `khanacademy.org`, Then the resolved `allowed_domains` contains it and Maya's document is unchanged.
 
@@ -361,7 +506,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Definition of done:** shared DoD.
 
 ### OK-113: Signed `family-rules.v1` payload and the sync long-poll
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-111, OK-112
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-112; device credentials from the OK-101a fixture · **Batch:** 1
 - **As** Maya's computer **I want** to learn about a rule change within seconds and receive one signed document with everything I enforce and show **so that** Ana's change applies within a minute and Maya sees it.
 - **Traces to:** FR-29, FR-1, FR-2, FR-77, NFR-7, NFR-11, ADR-0008
 - **Design:** none (consumed by `TrayPopover.dc.html`, `ChildHome.dc.html` in E2).
@@ -371,10 +516,11 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given the payload, Then `adults` contain names only — no email (JSON key assertion) — and no other child's data.
 3. Given `GET /v1/device/sync?revision=41&inbox=…` held open, When a rules save bumps the revision to 42, Then the long-poll returns `{policy_revision: 42}` within 2 s (integration test); with no change it returns 304/empty at ≤ 25 s.
 4. Given an answer or alert for this child, Then `NOTIFY child_inbox` wakes the long-poll without changing `policy_revision` unless signed content changed.
-5. Given the device's credential is revoked or consent is missing, Then 401 / 403 `consent_required` respectively.
+5. Given the device's credential is revoked or consent is missing, Then 401 `device_revoked` / 403 `consent_required` respectively.
 6. Given the sync per-credential limit (1 concurrent), Then a second concurrent sync returns 429.
+7. Given a test signer with the CI key set, Then the signed payload of criterion 1 is written as a fixture file that OK-115a's Rust tests verify (no server needed on the Rust side).
 
-**Notes:** NOTIFY lost → the device learns the revision at its next heartbeat (architecture §11).
+**Notes:** NOTIFY lost → the device learns the revision at its next heartbeat (architecture §11). The `facts` field carries the rule facts once OK-129 lands; until then it holds the budget facts only. The `adults` names-only rule matches PRD FR-1 v1.3.1 (S1-5). Real enrollment (OK-111) replaces the fixture credential in batch 2; the tests do not change.
 **Definition of done:** shared DoD; `rules_propagation_seconds` emitted from `policy_receipts`.
 
 ### OK-114: Rules screen (thin): tabs, daily budget, a child override
@@ -384,7 +530,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 - **Design:** `Rules.dc.html` (tabs Everyone | Maya | Leo; "Daily screen time Edit"; "Maya differs").
 
 **Acceptance criteria**
-1. Given the seeded family, When Ana opens Rules, Then tabs read Everyone | Maya | Leo | Sam, and the daily screen time shows Mon–Sun bars with values ("2 h", "3 h", "1h30") matching the resolved rules.
+1. Given the seeded family, When Ana opens Rules, Then tabs read Everyone | Maya | Leo | Sam, and the daily screen time shows Mon–Sun bars with values ("2 h", "3 h", "1 h 30", the catalogue duration format; S2-24) matching the resolved rules.
 2. Given the Maya tab, When Ana sets Saturday to 4 h and saves, Then the confirmation reads "Saved. Maya's devices will use the new rules within a minute." and Saturday shows "Maya differs"; a **Reset to family** control restores the family value and removes the badge.
 3. Given "No limit" for a day, Then it saves as no limit and renders "No limit" (EN and FR).
 4. Given a stale save (Marc saved first), Then the message reads "These rules changed since you opened them. Reload to see Marc's changes." with a Reload button; nothing is overwritten.
@@ -394,49 +540,73 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 8. Teen variant: Given the Sam tab, Then the budget editor is identical (rules are not tier-restricted for the parent).
 
 **Notes:** routines, apps and web rows are added in OK-127–OK-129.
-**Definition of done:** shared DoD; board checklist for the budget section.
+**Definition of done:** shared DoD (incl. item 8, edit-form errors); board checklist for the budget section.
 
-### OK-115: Rust agent: verify, fetch and sync family rules
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 8 · **Depends on:** OK-111, OK-113
-- **As** Maya's computer **I want** to verify, store and apply the family rules document **so that** the rules Ana saved hold on the device, even offline, and a forged or old document is refused.
-- **Traces to:** FR-29, FR-21, NFR-7, NFR-14, ADR-0008, ADR-0003
-- **Design:** none (tray rendering is E2).
+### OK-115a: Rust agent: verify and store the family rules document
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-113 (schema only) · **Batch:** 1
+- **As** Maya's computer **I want** to verify and store the family rules document **so that** a forged, old or replayed document is refused and the last good one keeps applying.
+- **Traces to:** FR-29, FR-21, NFR-7, ADR-0008, ADR-0003
+- **Design:** none.
 
 **Acceptance criteria**
 1. Given `rd-agent-core`, Then a new `FamilyRulesDocument` type parses `family-rules.v1` without `user_id`, `project_id` or `settings` (today's `PolicyDocument`, `policy.rs:411–428`, cannot).
 2. Given a payload signed by a `key_id` not in the pinned key set, an altered byte, a `type` other than `family-rules`, an unknown major `schema`, a different `device_id`, or `now > not_after`, Then the agent rejects it and keeps the last good document (unit test per case).
-3. Given a revision lower than the stored floor, Then it is rejected; an equal revision is accepted only if the bytes are identical (fixes today's `<` rule at `policy.rs:612`).
-4. Given a valid newer document, Then the agent stores it, raises the revision floor in a service-owned store, and reports `applied_policy_revision` in its next heartbeat.
-5. Given the agent runs the sync loop, When the long-poll returns a new revision, Then it fetches and applies within 5 s; when the server is unreachable, it keeps enforcing the cached document until `not_after`.
-6. Given a family credential, Then Track capture never starts, and a 403 `not_available` from a Track route makes the agent discard that batch and stop Track capture.
+3. **Rotation (S2-20):** Given a payload signed by the pinned **`next`** key, Then it is accepted; Given a later `key_rotation` makes `next` current, Then documents signed by the old current key are still accepted until its `not_after` and rejected after.
+4. Given a revision lower than the stored floor, Then it is rejected; an equal revision is accepted only if the bytes are identical (fixes today's `<` rule at `policy.rs:612`).
+5. Given a valid newer document, Then the agent stores it, raises the revision floor in a service-owned store, and exposes `applied_policy_revision` for the next heartbeat.
+6. Given a CI-signed fixture (signed by the test key set that OK-113's test signer uses), Then the verifier accepts it — no server is needed to run this story's tests.
 
-**Notes:** device-key request signing (`x-ok-sig`) is implemented here for the calls the agent makes in slice 1. Enforcement UI and lock are E2.
-**Definition of done:** shared DoD (Rust: `cargo test`, `clippy -D warnings`); CI job builds the agent on Windows and macOS runners.
+**Definition of done:** shared DoD (Rust: `cargo test`, `clippy -D warnings`); CI builds the crate on Linux, Windows and macOS runners.
 
-### OK-116: Ingestion contract `usage.v1` for apps, sites and videos
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 8 · **Depends on:** OK-105, OK-106, OK-108
-- **As** Ana **I want** usage from any child device to arrive through one strict contract that keeps only what the child's age allows **so that** under-13 detail is accurate, and nothing about a teen's apps, sites or videos, a help line, or a full URL is ever stored.
-- **Traces to:** FR-42, FR-6, FR-5, FR-77, FR-43b (flag), NFR-1, NFR-2, ADR-0007, ADR-0011, ADR-0006
-- **Design:** none (feeds `Activity.dc.html`, `TeenActivity.dc.html`, `ParentToday.dc.html`, `ChildDay.dc.html`).
+### OK-115b: Rust agent: sync loop, signed requests, Track stop
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-115a, OK-111, OK-157, OK-156
+- **As** Maya's computer **I want** to hear about a rule change within seconds and keep enforcing when offline **so that** Ana's change applies within a minute, and the rules hold without a network.
+- **Traces to:** FR-29, NFR-7, NFR-11, NFR-14, ADR-0008
+- **Design:** none (tray rendering is E2).
 
 **Acceptance criteria**
-1. Given a valid `usage.v1` body for Maya (detail tier), Then `screen_time_days`, `usage_category_days`, `usage_app_days`, `activity_sites`, `blocked_attempts` and (flag on) `video_views` rows are upserted per `(child, device, local_date)` and the response is 200 `{accepted_days, stored, server_time}`.
-2. Given the same body replayed, Then row counts are unchanged and values replaced (idempotent snapshot).
-3. Given a body containing `url`, `content`, `message`, `keystrokes` or any unknown key, or a `domain` containing `/`, `?` or `#`, Then 400 `forbidden_field` and 0 rows stored; the error lists paths, never values.
-4. Given the same apps, sites, videos and blocked targets for Sam (category tier) — including days dated before his switch — Then only `screen_time_days`, `usage_category_days` and `blocked_attempts` with `target = '*'` are stored (0 detail rows, DB assertion).
-5. Given a category-tier `limit_events` entry containing `app_id` or `domain`, Then 400 `forbidden_field`.
-6. Given a protected domain (e.g. `kidshelpphone.ca`) or protected app for any child, Then it is dropped and 0 rows mention it; `ingest_dropped_total{reason="protected"}` increments; the response does not echo it.
-7. Given the `youtube_titles` flag off for the child's jurisdiction, Then `videos` are dropped; on, they are stored with `title` ≤ 200 characters.
-8. Given a `local_date` more than 8 days old, later than the child's local today (10-min tolerance across midnight), or a `started_at` more than 10 min in the future, Then that day is rejected (400 for the day, others accepted).
-9. Given a missing `category`, Then it is filled from `category_map`, else `other`.
-10. Given a trigger raise on one row, Then only that row is dropped (savepoint), the rest stored, `db_trigger_violations_total{reason}` increments.
-11. Given no verified consent, Then 403 `consent_required`.
+1. Given the agent runs the sync loop, When the long-poll returns a new revision, Then it fetches and applies within 5 s; when the server is unreachable, it keeps enforcing the cached document until `not_after` (integration test against a stub server).
+2. Given each heartbeat, Then it carries `heartbeat.v1` with `applied_policy_revision`, `revision_floor`, `extension_state` and `account_type` (OK-156).
+3. Given every `/v1/device/*` call, Then it is signed with `x-ok-sig` (OK-157's signer); a 401 `device_revoked` stops the loop and shows "Openkin is no longer connected on this computer."
+4. Given a family credential, Then Track capture never starts, and a 403 `not_available` from a Track route makes the agent discard that batch and stop Track capture.
 
-**Notes:** limit events → alerts are OK-133. A CI test posts the forbidden-field set to **every** device endpoint (NFR-1 "0 acceptances").
+**Definition of done:** shared DoD (Rust).
+
+### OK-116a: Ingestion contract `usage.v1`: shape, idempotency, date windows
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-104, OK-108 · **Batch:** 1
+- **As** Ana **I want** usage from any child device to arrive through one strict contract **so that** under-13 detail is accurate and nothing Openkin must never collect can be sent at all.
+- **Traces to:** FR-42, FR-6, FR-70, FR-43b (flag), NFR-1, ADR-0007, ADR-0011
+- **Design:** none (feeds `Activity.dc.html`, `ParentToday.dc.html`, `ChildDay.dc.html`).
+
+**Acceptance criteria**
+1. Given a valid `usage.v1` body for Maya (detail tier) from a device made by `fixtures.enrollDevice`, Then `screen_time_days`, `usage_category_days`, `usage_app_days`, `activity_sites`, `blocked_attempts` and (flag on) `video_views` rows are upserted per `(child, device, local_date)` and the response is 200 `{accepted_days, stored, server_time}`.
+2. Given the same body replayed, Then row counts are unchanged and values replaced (idempotent snapshot).
+3. Given a body containing `url`, `content`, `message`, `keystrokes` or any unknown key, or a `domain` containing `/`, `?` or `#`, Then 400 `forbidden_field` and 0 rows stored; the error lists paths, never values. A CI test posts the forbidden-field set to **every** device endpoint (NFR-1 "0 acceptances").
+4. Given a `local_date` more than 8 days old, later than the child's local today (10-min tolerance across midnight), or a `started_at` more than 10 min in the future, Then that day is rejected (400 for the day, others accepted).
+5. Given a missing `category`, Then it is filled from `category_map`, else `other`.
+6. **FR-70 (S1-10):** Given a totals-only body (`total_minutes`, `categories`, `threshold_events[]`, no apps or sites) — the iOS shape — Then it is accepted and stored as totals.
+7. Given no verified consent, Then 403 `consent_required`.
+
+**Notes:** tier and protected filtering are OK-116b; limit events → alerts are OK-133.
 **Definition of done:** shared DoD; zod contract exported to JSON Schema (OK-118).
 
+### OK-116b: Ingestion filtering: teen category-only and protected drop
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-116a, OK-105a, OK-105b, OK-106 · **Batch:** 1
+- **As** Sam **I want** nothing about my apps, sites or videos — and nothing about anyone's help-line visits — ever stored **so that** no later bug, export or breach can reveal them.
+- **Traces to:** FR-5, FR-77, FR-42, FR-43b, NFR-2, ADR-0006, ADR-0012
+- **Design:** none.
+
+**Acceptance criteria**
+1. Given the same apps, sites, videos and blocked targets for Sam (category tier) — including days dated before his switch — Then only `screen_time_days`, `usage_category_days` and `blocked_attempts` with `target = '*'` are stored (0 detail rows, DB assertion); the tier is evaluated **at ingestion time** with `tierAt(child, now)`.
+2. Given a category-tier `limit_events` entry containing `app_id` or `domain`, Then 400 `forbidden_field`.
+3. Given a protected domain or app for any child — a help line (`kidshelpphone.ca`), a sexual-health site and an LGBTQ+ youth site from the seed (S1-14) — Then it is dropped and 0 rows mention it; `ingest_dropped_total{reason="protected"}` increments; the response does not echo it.
+4. Given the `youtube_titles` flag off for the child's jurisdiction, Then `videos` are dropped; on, they are stored with `title` ≤ 200 characters.
+5. Given a trigger raise (OK-105b) on one row, Then only that row is dropped (savepoint), the rest stored, and `db_trigger_violations_total{reason}` increments.
+
+**Definition of done:** shared DoD; ingestion filter lives in `visibility`/`usage` only (lint).
+
 ### OK-117: Rust agent: minimal `usage.v1` producer
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-115, OK-116
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-115b, OK-116b
 - **As** Ana **I want** Maya's real computer to report today's total and category minutes **so that** Today shows real time used before the full computer app exists.
 - **Traces to:** FR-42, FR-31, ADR-0003
 - **Design:** none.
@@ -446,14 +616,15 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given the child is category tier (from the signed `child.tier`), Then the payload contains no `apps`, `sites` or `videos` keys (unit test).
 3. Given a 400 for a day, Then the agent drops that day and does not retry it forever (max 3 attempts).
 4. Given offline, Then uploads queue in the SQLite outbox and send on reconnect.
+5. Error states (S2-20): Given 401 `device_revoked`, Then uploads stop and the outbox is cleared; Given 403 `consent_required`, Then uploads pause (outbox kept, ≤ 8 days) and resume on the next 200; Given a 5xx or a timeout, Then the agent retries with exponential backoff from 30 s to 15 min with jitter (unit test with a stub server).
 
 **Notes:** apps, sites, videos and blocked attempts come from E2 (extension, enforcement).
 **Definition of done:** shared DoD (Rust).
 
-### OK-118: Cross-language contract tests (zod ↔ Rust)
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-113, OK-115, OK-116
+### OK-118: Cross-language contract tests (zod ↔ Rust) and the no-stealth schema test
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-113, OK-115a, OK-116a, OK-156, OK-157
 - **As** the engineer **I want** CI to prove that the API and the Rust agent agree on every wire shape and signature **so that** a contract change cannot break enforcement on children's computers silently.
-- **Traces to:** NFR-25, NFR-24, FR-29, FR-42, ADR-0003, ADR-0008
+- **Traces to:** NFR-25, NFR-24, FR-29, FR-42, FR-1, ADR-0003, ADR-0008
 - **Design:** none.
 
 **Acceptance criteria**
@@ -462,19 +633,20 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 3. Given CI signs a `family-rules.v1` payload with a test key set, Then the Rust verifier accepts it; a payload with one byte changed is rejected.
 4. Given a schema change that is not additive within the major version, Then the check fails with the offending path.
 5. Given a client release whose contract version the production API does not accept, Then the release job fails (contract policy rule 4; stubbed against staging in E1).
+6. **FR-1 no stealth (S1-4):** Given the exported JSON Schemas for every family contract (device and parent) and the policy resolver's input and output, Then no property name matches `/hid(e|den)|stealth|invisible|rename|app_name|icon|silent/i`, and the `family-rules.v1` payload has no field that can suppress the device notices (CI test; an allow-list file records any reviewed false positive).
 
 **Notes:** Kotlin and Swift fixtures join in R2/R3 (OK-5nn, OK-8nn).
 **Definition of done:** shared DoD; the job is required on `main`.
 
 ### OK-119: Seed data v1: the Moreno family through ingestion
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-108, OK-116
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-108, OK-116b; device credentials from the OK-101a fixture (S2-13) · **Batch:** 1
 - **As** the engineer **I want** a realistic family seeded through the real ingestion path **so that** every screen can be built and tested before the child apps exist, under the same privacy rules as production.
 - **Traces to:** FR-48, FR-5, FR-77, NFR-2
 - **Design:** all E1 boards (data values match the boards where possible: "Saturday, Oct 31 · The Morenos").
 
 **Acceptance criteria**
 1. Given `pnpm db:seed`, Then the Moreno family exists with Ana and Marc (parents), Maya (12, `CA-QC`, French), Leo (9, `CA`), Sam (15, `CA`, teen), a `seeded` consent record, a MacBook for Maya and a Windows laptop for Sam, and 7 days of usage posted through `POST /v1/device/usage` (not raw SQL).
-2. Given the seed, Then Sam has 0 detail rows and there are 0 protected rows, although the seed posts Sam's apps and a `kidshelpphone.ca` visit for Maya (assertions at the end of the seed).
+2. Given the seed, Then Sam has 0 detail rows and there are 0 protected rows, although the seed posts Sam's apps, a `kidshelpphone.ca` visit and a visit to the seeded sexual-health site for Maya (assertions at the end of the seed).
 3. Given a second, smaller family, Then cross-family isolation tests have data.
 4. Given the seed runs twice, Then it is idempotent (same row counts).
 
@@ -482,7 +654,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Definition of done:** shared DoD; seed documented in `apps/api/README`.
 
 ### OK-120: Today API: tier-shaped child cards
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-105, OK-119
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-105a, OK-119 · **Batch:** 1
 - **As** Ana **I want** one call that tells me how each child's day is going **so that** Today loads fast and shows Sam's time by category without his apps.
 - **Traces to:** FR-31, FR-5, FR-22, FR-17, NFR-10, ADR-0006
 - **Design:** `ParentToday.dc.html`.
@@ -492,8 +664,8 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given usage from two of Maya's devices, Then `time_left` = budget + bonus − sum of both (shared budget; a re-enrolled device folded by `max()`).
 3. Given Sam, Then the JSON contains no `top_apps` key and no seeded app string (contract test).
 4. Given a child with 0 devices, Then the card carries `state: 'no_devices'`.
-5. Given a device last heard within 10 min, Then `devices_line` marks it online; otherwise "last seen" with the timestamp.
-6. Given 10k seeded families, Then p95 ≤ 300 ms (measured in OK-153).
+5. Given a device whose `last_seen_at` is within 10 min, Then `devices_line` marks it online; otherwise "last seen" with the timestamp (`last_seen_at` is set by the fixture in batch 1 and by OK-156 afterwards).
+6. Performance: the handler issues a fixed number of queries per request regardless of the number of children (query-count assertion, ≤ 6); p95 ≤ 300 ms at 10k families is verified in OK-153 (S2-21).
 
 **Notes:** `/v1/family/children/:id/today` is deleted (no alias).
 **Definition of done:** shared DoD.
@@ -510,7 +682,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 3. Teen: Sam's card shows "1 h 10 left of 2 h · Social, Video, Games" and the DOM contains no seeded app, site or title string (DOM tier test).
 4. Given an open request, Then a banner at the top reads "Maya asks for 15 more minutes" with the note in quotes and an **Answer** button that opens Requests and alerts on that request.
 5. Given a child with no devices, Then the card reads "No devices yet. Add Maya's computer to see today here." with a link to Connect devices.
-6. Given the page regains focus, Then data refreshes (no reload needed).
+6. Given the page is hidden and becomes visible (`visibilitychange` → visible), Then exactly one `GET /v1/family/today` is made and the new `time_left` renders without a reload (S2-14).
 7. Error state: Given the API fails, Then "That didn't work. Try again in a moment." with Retry; offline behaviour is OK-149.
 8. EN and FR: all text from the catalogues; in FR the duration format follows the locale. Accessibility: each meter has `role="meter"` with `aria-valuetext` "25 minutes left of 3 hours"; the banner is a landmark region with a heading; axe 0 serious/critical; Answer is ≥ 44 px and in the bottom 40 % on a 360×780 viewport when the banner is shown (NFR-21 check at that viewport).
 
@@ -518,7 +690,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Definition of done:** shared DoD; board checklist.
 
 ### OK-122: Device requests: more time and unblock a site
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-108, OK-107, OK-111
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-108, OK-107, OK-111, OK-106
 - **As** Maya **I want** to ask for more time or to unblock a site from my computer **so that** I can ask once, calmly, instead of nagging.
 - **Traces to:** FR-34, FR-35, FR-28, FR-39, FR-79, NFR-11, ADR-0009
 - **Design:** `AskMore.dc.html` (child side, E2); `Requests.dc.html`.
@@ -527,10 +699,10 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 1. Given `POST /v1/device/requests {kind:'more_time', minutes:15, note}` with minutes ∈ {15, 30, 60}, Then 201; `expires_at = max(child's local midnight, created + 30 min)`; both parents get an in-app notification (template `new_request`, reference only) in the same transaction, and an email job is queued.
 2. Given an open `more_time` request for the child, Then a second returns 409 `request_open`; the 11th request of the child's local day returns 429 `rate_limited`.
 3. Given a note over 140 characters, or minutes not in the set, Then 400 `validation`.
-4. Given `allow_requests` is off for the child, Then 403 `requests_disabled`.
-5. Given `{kind:'unblock_site', target:'scratch.mit.edu'}`, Then 201 with the registrable domain validated; a path or query → 400 `forbidden_field`.
+4. Given `allow_requests` is off for the child (set by fixture until stretch OK-175 adds the Rules row; S2-22), Then 403 `requests_disabled`.
+5. Given `{kind:'unblock_site', target:'scratch.mit.edu'}`, Then 201 with the registrable domain validated; a path or query → 400 `forbidden_field`; a protected target (e.g. `kidshelpphone.ca`) → 422 `protected_resource` and 0 rows (S1-14).
 6. Given no consent, Then 403 `consent_required`.
-7. Given the request is created, Then a parent notification exists ≤ 10 s later (`request_to_notification_seconds`, NFR-11).
+7. Given the request is created, Then the parent `notifications` rows are written in the same transaction as the request (integration test), and `request_to_notification_seconds` is emitted; p95 ≤ 10 s is verified in OK-153 (S2-21).
 8. Teen and under-13: both may send these kinds; the note and target are stored as asked (PRD §5.9 "as asked").
 
 **Notes:** `rule_change` and `unblock_app` (FR-35b) are E2 backlog.
@@ -549,9 +721,23 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 4. Given `decision:'not_now'`, Then nothing changes besides status and note.
 5. Given the `requests.expire` job runs every minute, When an open request passes `expires_at`, Then its status is `expired`; Given the job runs at 23:55 child local time for a request created at 23:50, Then it is not expired until 00:20.
 6. Given an expired request, When a parent answers, Then 410 `request_expired`.
-7. Given an online device, Then the answer reaches it ≤ 60 s p95 (`answer_to_device_seconds`).
+7. Given the answer, Then `NOTIFY child_inbox` fires in the same transaction (integration test with a listening connection) and `answer_to_device_seconds` is emitted when the device next reads it; p95 ≤ 60 s is verified in OK-126 and OK-153 (S2-21).
 
-**Notes:** "Talk about it" for `rule_change` is with FR-35b (E2 backlog); the status value is supported now.
+**Notes:** "Talk about it" for `rule_change` is with FR-35b (E2 backlog); the status value is supported now. The device's own read of requests is OK-160 (S2-6).
+**Definition of done:** shared DoD.
+
+### OK-160: Device read of its own requests
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 2 · **Depends on:** OK-122, OK-123
+- **As** Maya's computer **I want** to read Maya's open and answered requests for today **so that** the tray can show the answer as soon as the sync wakes.
+- **Traces to:** FR-34, FR-36, FR-45, NFR-11, review S2-6
+- **Design:** none (consumed by OK-125; E2 tray).
+
+**Acceptance criteria**
+1. Given `GET /v1/device/requests` from Maya's device, Then it returns Maya's requests that are open, or were answered or expired during her local today, newest first, each with `{id, kind, minutes?, target?, status, answer?, note_from_parent?, answered_at?}`, built by the same builder as the parent's list (OK-139 asserts parity later).
+2. Given another child's request id in the family, Then it is not returned and is not addressable (404).
+3. Given no consent, Then 403 `consent_required`; given a revoked credential, Then 401 `device_revoked`.
+4. Given the call, Then `If-None-Match` with the last ETag returns 304 when nothing changed (the tray polls only after a sync wake).
+
 **Definition of done:** shared DoD.
 
 ### OK-124: Requests screen: answer a time request
@@ -567,12 +753,13 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 4. Given an expired request, Then the card shows "Not answered" and no buttons.
 5. Given a network failure, Then "That didn't work. Nothing changed. Try again in a moment." and the buttons stay enabled.
 6. EN and FR. Accessibility: the buttons are a labelled group ("Answer Maya's request"); the result is announced in a polite live region; the note field has a visible label and a 140-character counter; axe 0 serious/critical.
+7. Given a 410 `request_expired` on answer (it expired while the card was open), Then the card switches to "Not answered" with no buttons and the message "This request expired before you answered."
 
 **Notes:** +60 min is added to the board (PRD FR-36 lists +60; annotate the board).
 **Definition of done:** shared DoD; board annotated.
 
 ### OK-125: Rust agent: ask for more time and show the answer
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-115, OK-122, OK-123
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-115b, OK-122, OK-160
 - **As** Maya **I want** to ask for 15, 30 or 60 minutes from my computer and see the answer appear **so that** the slice proves the round trip on a real device.
 - **Traces to:** FR-34, FR-36, NFR-11, ADR-0003
 - **Design:** `AskMore.dc.html`, `TrayPopover.dc.html` (minimal; full UI in E2).
@@ -582,24 +769,27 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given the sync wakes with an inbox change, Then the agent fetches `GET /v1/device/requests` and shows "Your parent said yes: +15 min" (or "Not now" plus the note), and the time left grows by the bonus from the signed `bonus`.
 3. Given offline, Then the request queues and the tray shows "You're offline. Your rules still apply. Your request will be sent when you're back online."
 4. Given 403 `requests_disabled`, Then the tray shows "Talk to your parent about more time."
-5. EN and FR, from the child's language in the signed payload.
+5. EN and FR, from the child's language in the signed payload (each new key renders in `fr` and differs from `en`, Rust unit test).
+6. Given 409 `request_open`, Then the tray shows "You already asked. Your parent will answer soon."; given 429, Then "You've asked a lot today. Talk to your parent."
 
 **Notes:** the lock screen and the full child home are E2 (OK-202, OK-203).
 **Definition of done:** shared DoD (Rust).
 
 ### OK-126: Slice-1 end-to-end check in CI
-- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 3 · **Depends on:** OK-114, OK-117, OK-121, OK-124, OK-125
+- **Epic:** E1 · **Slice:** 1 · **Priority:** Must · **Points:** 5 · **Depends on:** OK-114, OK-117, OK-121, OK-124, OK-125, OK-156, OK-157, OK-109b
 - **As** the engineer **I want** an automated run of the whole slice — web, API and the real Rust agent **so that** we know a rule saved on the web is enforced on a device before we build wide.
 - **Traces to:** FR-21 (thin end-to-end check), FR-29, FR-36, NFR-11, NFR-24
 - **Design:** none.
 
 **Acceptance criteria**
-1. Given a CI job that starts the API, web and a headless agent on Linux (and nightly on Windows and macOS runners), When Playwright links the agent, saves Maya's budget and checks the agent, Then the agent reports `applied_policy_revision` equal to the saved revision ≤ 60 s after save.
+1. Given a CI job that starts the API, web and a headless agent on Linux (and nightly on Windows and macOS runners), When the agent creates a link request, Playwright approves it on `/connect` (OK-109b) and the agent enrolls (OK-157), saves Maya's budget and waits, Then the agent's heartbeat (OK-156) reports `applied_policy_revision` equal to the saved revision ≤ 60 s after save.
 2. When the agent asks for 15 min and Playwright answers +15 on Requests, Then the agent shows the yes and the new time left ≤ 60 s later.
 3. When the agent uploads usage, Then Today shows the new time left after a focus refresh.
 4. Given any step fails, Then the job fails with the step name and timings.
+5. Given the nightly Windows and macOS runs, Then the headless agent uses the OS keyring path of OK-157 (not the Linux file fallback).
 
-**Definition of done:** shared DoD; job required on `main` from the end of sprint 5.
+**Notes:** re-estimated from 3 to 5 (S2-10): new Windows and macOS runners and a headless agent mode are part of the work.
+**Definition of done:** shared DoD; job required on `main` from the end of sprint 7.
 
 ### Slice 2a — Rules complete
 
@@ -618,10 +808,10 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 6. Accessibility: time inputs are native or labelled spinbuttons with hour and minute names; the day picker is a group of toggle buttons with `aria-pressed`. EN and FR.
 
 **Notes:** homework and custom routines are FR-23b (stretch OK-171).
-**Definition of done:** shared DoD; board checklist for the routine rows.
+**Definition of done:** shared DoD (incl. item 8, edit-form errors); board checklist for the routine rows.
 
 ### OK-128: Rules: web rules and always-allowed apps and sites
-- **Epic:** E1 · **Slice:** 2a · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-112, OK-106
+- **Epic:** E1 · **Slice:** 2a · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-112, OK-106, OK-114
 - **As** Ana **I want** to block adult content and specific sites, turn SafeSearch on, and always allow Khan Academy **so that** web rules fit Maya and school work is never blocked.
 - **Traces to:** FR-26, FR-25, FR-77, NFR-16, ADR-0005, ADR-0011
 - **Design:** `Rules.dc.html` ("Websites — Adult sites blocked · SafeSearch on"; "Apps"), `ChildDay.dc.html` ("Khan Academy — Always allowed").
@@ -636,19 +826,19 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 7. EN and FR; accessibility: list editors announce add/remove; error text is linked with `aria-describedby`; axe 0 serious/critical.
 
 **Notes:** app block lists and per-app limits are FR-24 (stretch OK-172).
-**Definition of done:** shared DoD.
+**Definition of done:** shared DoD (incl. item 8, edit-form errors).
 
 ### OK-129: Rules summary facts and the child transparency DTO
 - **Epic:** E1 · **Slice:** 2a · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-112, OK-113, OK-128
 - **As** Ana **I want** a plain summary of each child's rules that matches exactly what my child sees, and that never promises more than the computer enforces **so that** we argue about the rules, not about what they are.
-- **Traces to:** FR-30, FR-2, FR-82, FR-77, NFR-16, ADR-0006
+- **Traces to:** FR-30, FR-2, FR-7, FR-82, FR-77, NFR-16, ADR-0006
 - **Design:** `Rules.dc.html` ("Your children see these rules on their devices, word for word."), `ChildHome.dc.html` (child side).
 
 **Acceptance criteria**
 1. Given the `facts` module, Then `RuleFactsDTO` has one group each for daily screen time, bedtime, school, apps (incl. `apps_always`), websites (with coverage `{adult:'resolver', …, gambling:'openkin_list'}`), asking for more time and protected resources.
 2. Given the parent summary and `GET /v1/device/transparency` for the same child, Then the rule facts are deep-equal (integration test), and each side renders them in its reader's language and age register (Maya: FR, under-13 wording; Ana: EN).
 3. Given a child whose computers all have the extension in Chrome and Edge only, Then the websites line reads "Adult sites blocked in Chrome and Edge" — never the unqualified "Adult sites blocked".
-4. Given a seeded device with an administrator OS account, Then both sides show "Some rules can be turned off on this computer".
+4. Given a seeded device with an administrator OS account (`devices.account_type = 'admin'`, OK-156), Then both sides show "Some rules can be turned off on this computer"; given a standard account, Then the child side shows "An adult with this computer's admin password can remove Openkin." (FR-7 disclosure; S1-10).
 5. Given any child, Then the summary includes "Help lines and health sites are always open and private." (parent) and the child-side equivalent.
 6. Given `GET /v1/family/children/:id/transparency`, Then it names the adults ("What Ana and Marc Moreno can see"), lists the activity the parent sees for the child's tier, and what is never seen.
 7. Teen variant: Sam's transparency lists "time by category" and not apps, sites or videos; under-13 variant lists sites, apps and (flag on) YouTube titles.
@@ -660,7 +850,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 ### Slice 2b — A child's day
 
 ### OK-130: A child's day API
-- **Epic:** E1 · **Slice:** 2b · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-105, OK-119, OK-132
+- **Epic:** E1 · **Slice:** 2b · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-105a, OK-119, OK-132
 - **As** Ana **I want** one view of a child's day **so that** I can see time against the budget and how each rule played out.
 - **Traces to:** FR-32, FR-5, FR-47, ADR-0006
 - **Design:** `ChildDay.dc.html`.
@@ -671,6 +861,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 3. Given Sam, Then the JSON has no `apps` key and no seeded app string.
 4. Given another family's child id, Then 404.
 5. Given the call, Then a `view_log` row is written (OK-132).
+6. Given `date` malformed, later than the child's local today, or older than 30 days (retention), Then 400 `validation` (S2-20); no `date` means the child's local today.
 
 **Definition of done:** shared DoD.
 
@@ -692,15 +883,15 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Definition of done:** shared DoD; board checklist (stretch elements annotated as later).
 
 ### OK-132: Who looked: view logging and lists
-- **Epic:** E1 · **Slice:** 2b · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-101
+- **Epic:** E1 · **Slice:** 2b · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-101a
 - **As** Maya **I want** to see when my parents looked at my day or activity **so that** being watched is never secret.
 - **Traces to:** FR-47, NFR-9, NFR-3
-- **Design:** `ChildHome.dc.html` ("Who looked", child side in E2); child settings in the parent app.
+- **Design:** `ChildHome.dc.html` ("Who looked", child side in E2); the parent display is in child settings (OK-158).
 
 **Acceptance criteria**
 1. Given Ana opens Maya's day three times within 10 minutes, Then exactly 1 `view_log` row exists for `(Maya, Ana, day, bucket)`; a fourth view 11 minutes after the first adds a second row.
 2. Given Ana opens Maya's activity, Then a separate `activity` row is written.
-3. Given `GET /v1/family/children/:id/views`, Then parents see the last 90 days, newest first, as "Ana looked at Maya's day at 16:07" (EN) and the FR equivalent.
+3. Given `GET /v1/family/children/:id/views`, Then parents get the last 90 days, newest first, as items `{viewer_name, surface, at}` plus profile changes from `audit_logs` (`child.edited`, `profile.downgrade_applied`) as `{kind:'change', field_names, at}`, which OK-158 renders as "Ana looked at Maya's day at 16:07" (EN) and the FR equivalent.
 4. Given `GET /v1/device/views` from Maya's device, Then it returns the same items (parity, OK-139), rendered on the child side as "Ana looked at your day at 16:07".
 5. Given a row older than 90 days, Then the retention job deletes it (OK-148).
 
@@ -709,7 +900,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 ### Slice 2c — Requests and alerts
 
 ### OK-133: Alerts module: writer, kinds, dedupe, tier-shaped reads
-- **Epic:** E1 · **Slice:** 2c · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-105, OK-116, OK-123
+- **Epic:** E1 · **Slice:** 2c · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-105a, OK-116b, OK-123, OK-156
 - **As** Ana **I want** alerts about limits, devices and answers, worded for each child's age **so that** I know what happened without a teen's alert ever naming his apps.
 - **Traces to:** FR-37, FR-5, FR-38 (contract), FR-81, FR-82, ADR-0006, ADR-0011
 - **Design:** `Requests.dc.html` ("Earlier today" list).
@@ -726,10 +917,10 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Definition of done:** shared DoD.
 
 ### OK-134: In-app notifications (bell) shaped at read
-- **Epic:** E1 · **Slice:** 2c · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-107, OK-133
+- **Epic:** E1 · **Slice:** 2c · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-107, OK-133, OK-149
 - **As** Ana **I want** a bell that tells me about new requests and alerts **so that** I see them when I open the app, without the stored notification holding my child's details.
 - **Traces to:** FR-37, FR-39, FR-5, NFR-21, ADR-0006, ADR-0009
-- **Design:** header bell (NFR-21; not on a board — annotate).
+- **Design:** header bell (NFR-21; not on a board — annotate); it fills the header slot OK-149 renders (S2-12).
 
 **Acceptance criteria**
 1. Given a new request or alert, Then each parent's bell count increases by 1; opening the list shows items rebuilt by `shapeNotification` from their reference (child name allowed in-app; app/site/minutes only for detail tier at read time).
@@ -753,6 +944,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 5. Given no requests and no alerts, Then "Nothing needs you right now." shows.
 6. Given a request that expired, Then "Not answered" shows on both sides.
 7. EN and FR; accessibility: each alert is a list item with a time element; colour dots have text equivalents; axe 0 serious/critical.
+8. Error states (S2-20): Given Allow fails (network or 5xx), Then "That didn't work. Nothing changed. Try again in a moment." and the buttons stay enabled; Given Marc already answered the unblock request (409 `already_answered`), Then the card shows "Marc already allowed it." (or "Marc said not now.") and no buttons.
 
 **Notes:** the board's "Maya arrived at School" Places alert is R2 (E6) and is not seeded in E1; annotate.
 **Definition of done:** shared DoD; board checklist.
@@ -760,7 +952,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 ### Slice 2d — Activity (under-13 and teen)
 
 ### OK-136: Activity API: detail and category variants
-- **Epic:** E1 · **Slice:** 2d · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-105, OK-116, OK-132
+- **Epic:** E1 · **Slice:** 2d · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-105a, OK-116b, OK-132
 - **As** Ana **I want** the activity my child's age allows, for today or 7 days **so that** I see Maya's sites and apps but only Sam's categories.
 - **Traces to:** FR-43, FR-44, FR-47, FR-5, FR-46 (footer facts), ADR-0006, ADR-0007
 - **Design:** `Activity.dc.html`, `TeenActivity.dc.html`.
@@ -782,7 +974,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 - **Design:** `Activity.dc.html` ("Maya's activity", Today, tabs Websites | YouTube | Social, "roblox.com Games · 2 tries Blocked", footer).
 
 **Acceptance criteria**
-1. Given Maya's activity, Then tabs Websites and Apps and social show rows such as "google.com — Search · SafeSearch on — 12 min" and "roblox.com — Games · 2 tries — Blocked".
+1. Given Maya's activity, Then the E1 tabs read exactly **Websites | Apps and social** (the board's "Websites | YouTube | Social" is annotated: YouTube waits for OK-180, and Social is merged with apps; S2-24) and show rows such as "google.com — Search · SafeSearch on — 12 min" and "roblox.com — Games · 2 tries — Blocked".
 2. Given the range switch, Then Today and 7 days both render, with the selected state announced.
 3. Given the footer, Then it reads "From Maya's MacBook. Maya can see this same list. Messages and posts are never shown." (devices from `footer_facts`).
 4. Given the YouTube flag is off (default), Then the YouTube tab is absent (FR-43b stretch OK-180 adds it).
@@ -797,38 +989,38 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 - **Epic:** E1 · **Slice:** 2d · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-136
 - **As** Sam **I want** my parents to see only time by category and a count of blocked tries **so that** I keep the privacy a 15-year-old should have, and know exactly what they see.
 - **Traces to:** FR-44, FR-5, NFR-2, RK-16, ADR-0006
-- **Design:** `TeenActivity.dc.html` ("TEEN · 15", "Today 3 h 10 of 4 h", category bars, "Talk about it with Sam: tips for parents").
+- **Design:** `TeenActivity.dc.html` ("TEEN · 15", "Today 3 h 10 of 4 h", category bars; the "Talk about it with Sam: tips for parents" link waits for stretch OK-182).
 
 **Acceptance criteria**
 1. Given Sam's activity, Then it shows "TEEN · 15", "Since Sam turned 13 you see time by category only: not the apps, sites or videos.", total against budget, and each category with time and a percentage bar.
 2. Given blocked attempts, Then the line reads "Blocked today: 2 tries · Sam saw the block page" — no category or site (the board's "on an adult site" is replaced; PRD wins, board annotated).
 3. Given the board's `apps` sample field, Then nothing binds it: a DOM test finds no seeded app, site, title or blocked-category string anywhere on the page.
 4. Given Maya in `CA-QC` after her switch, Then the copy reads "Since Maya turned 14 …".
-5. Given the "Talk about it" link, Then it opens the tips page in the parent's language.
+5. Given E1 has no tips page, Then the "Talk about it" link is absent (not disabled) and the board is annotated; stretch OK-182 adds the page and the link (S2-14).
 6. EN and FR; accessibility: bars have text values ("Social, 1 h 05, 34 %"); axe 0 serious/critical.
 
 **Definition of done:** shared DoD; board annotated for the blocked line and the `apps` field.
 
 ### OK-139: Child parity: device mirrors for every surface
-- **Epic:** E1 · **Slice:** 2d · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-129, OK-130, OK-132, OK-133, OK-136
+- **Epic:** E1 · **Slice:** 2d · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-129, OK-130, OK-132, OK-133, OK-136, OK-160
 - **As** Maya **I want** my app to show the same activity, day, alerts, requests and who-looked as my parents see about me **so that** "I see what they see" is true by construction.
 - **Traces to:** FR-45, FR-2, NFR-26 (`data_access_log`), ADR-0006
 - **Design:** `ChildHome.dc.html`, `TrayPopover.dc.html` (E2 renders).
 
 **Acceptance criteria**
-1. Given `GET /v1/device/activity`, `/day`, `/alerts`, `/requests`, `/views`, `/transparency` for Maya's device, Then each response deep-equals the parent endpoint's DTO for Maya and the same date, minus viewer metadata (integration test per surface, for Maya and for Sam).
+1. Given `GET /v1/device/activity`, `/day`, `/alerts`, `/requests` (OK-160), `/views`, `/transparency` for Maya's device, Then each response deep-equals the parent endpoint's DTO for Maya and the same date, minus viewer metadata (integration test per surface, for Maya and for Sam).
 2. Given the device credential, Then it reads only its own child's data (another child's id is not addressable; 404).
-3. Given reads beyond 30/min per credential, Then 429; a credential exceeding the tray's normal pattern writes a `data_access_log` row.
+3. Given reads beyond 30/min per credential, Then 429; given more than 10 reads/min sustained for 5 consecutive minutes on one credential, Then exactly one `data_access_log` row (`reason: 'device_read_rate'`) is written for that 5-minute window (frozen-clock test; S2-14).
 4. Given no consent, Then 403 `consent_required`.
 
 **Definition of done:** shared DoD.
 
 ### Slice 2e — Add a child (and the child lifecycle)
 
-### OK-140: Add a child API: language, timezone, ISO jurisdiction, limit
+### OK-140: Add a child API: language, timezone, ISO jurisdiction, limit, private defaults
 - **Epic:** E1 · **Slice:** 2e · **Priority:** Must · **Points:** 3 · **Depends on:** OK-104
-- **As** Ana **I want** to add a child with where they live, their language and timezone **so that** their rules, notices and teen age are right from day one.
-- **Traces to:** FR-13, FR-3 (regression), FR-4, NFR-9
+- **As** Ana **I want** to add a child with where they live, their language and timezone, starting from the most private settings **so that** their rules, notices and teen age are right from day one and nothing is shared that I didn't turn on.
+- **Traces to:** FR-13, FR-3 (regression), FR-4, NFR-9, NFR-18
 - **Design:** `AddChild.dc.html`.
 
 **Acceptance criteria**
@@ -836,8 +1028,9 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given name length 0 or > 60, a birth day field, or a jurisdiction failing the ISO format, Then 400 `validation`.
 3. Given an age of 18 or more on the creation date, Then 422 `adult` (FR-3 regression kept green).
 4. Given 5 children already, Then 409 `family_full`.
-5. Given a child created on a fingerprint with a recent category-tier tombstone, Then 202 `{pending_change}` (OK-142).
+5. **NFR-18 (e) privacy by default (S1-8):** Given a new family and a new child, Then the stored defaults are: location sharing off; web push off; `youtube_titles` taken from the jurisdiction flag (off unless the flag is on); parent email preferences on only for `new_request` and `needs_attention` (every other email category off); and "who looked" has **no** setting at all — no API field, column or flag can turn it off (contract test over the family and child DTOs and the preferences schema).
 
+**Notes:** v1 AC5 ("a child created on a fingerprint with a recent tombstone → 202") is removed (S2-2): creating a child involves no device; the tombstone rule is enforced at link approval (OK-110b).
 **Definition of done:** shared DoD.
 
 ### OK-141: Add a child screen
@@ -856,63 +1049,119 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 7. Given the language field, Then it defaults to the parent's language and offers English and Français.
 8. Accessibility: the step indicator is announced ("Step 1 of 3"); colour swatches are radio buttons with names ("Amber"); hints are in a polite live region; errors are linked to fields; axe 0 serious/critical. EN and FR.
 
-**Definition of done:** shared DoD; board checklist.
+**Definition of done:** shared DoD (incl. item 8); board checklist.
 
-### OK-142: Downgrade protection: pending change, teen acknowledgement, 7-day delay
-- **Epic:** E1 · **Slice:** 2e · **Priority:** Must (SG) · **Points:** 8 · **Depends on:** OK-105, OK-113, OK-140
-- **As** Sam **I want** to be told, and to have a week, before an edit to my birth year or where I live takes my teen privacy away **so that** a parent can't quietly turn me back into an under-13 to see my apps.
+### OK-142a: Downgrade protection: pending change and tier hold
+- **Epic:** E1 · **Slice:** 2e · **Priority:** Must (SG) · **Points:** 5 · **Depends on:** OK-105a, OK-113, OK-140
+- **As** Sam **I want** an edit to my birth year or where I live that would take my teen privacy away to wait, not apply at once **so that** a parent can't quietly turn me back into an under-13 to see my apps.
 - **Traces to:** FR-4, NFR-9, E14, ADR-0006
-- **Design:** child settings (parent web; not on a board, annotate); child notice in E2 (`ChildHome.dc.html`).
+- **Design:** child settings (OK-158); child notice in E2 (`ChildHome.dc.html`).
 
 **Acceptance criteria**
-1. Given `PATCH /v1/family/children/:sam {birth_year}` (or `jurisdiction`) that would make Sam under the teen age, Then 202 `{pending_change:{effective_at}}`; Sam's profile is unchanged; `pending_profile_changes` and `audit_logs` rows exist.
-2. Given the pending change, Then `tierAt(Sam, now)` stays `category` and ingestion still drops detail (integration test posting apps for Sam during the pending week → 0 detail rows).
-3. Given Sam's next `family-rules` fetch, Then the signed payload carries the pending notice; `POST /v1/device/acknowledgements {kind:'downgrade', version}` records `child_acknowledgements` and `pending_profile_changes.acknowledged_at`.
-4. Given `effective_at` passes (OK-143 defines when), Then `profile.apply_pending` applies the change, recomputes `category_tier_from`, bumps the revision, and both sides see it in Sam's "Who looked and what changed".
-5. Given Ana cancels before it applies, Then the change is withdrawn and Sam's device shows "The change was cancelled."
-6. Given the parent screen, Then it shows "This change makes Sam's settings less private. Sam will be told, and it takes effect on <date>." (EN and FR).
-7. Given an edit that keeps Sam a teen, or an under-13 edit, Then it applies at once (200).
+1. Given `PATCH /v1/family/children/:sam {birth_year}` (or `jurisdiction`) that would make Sam under the teen age, Then 202 `{pending_change:{effective_at:null}}`; Sam's profile is unchanged; `pending_profile_changes` and `audit_logs` (`profile.downgrade_requested`, field names only) rows exist.
+2. Given the pending change, Then `tierAt(Sam, now)` stays `category` and ingestion still drops detail (integration test posting apps for Sam during the pending period → 0 detail rows).
+3. Given Ana cancels before it applies (`DELETE …/pending-change`), Then the change is withdrawn, `audit_logs` has `profile.downgrade_cancelled`, and the next signed payload carries `notice: {kind:'downgrade_cancelled'}`.
+4. Given the parent response, Then it carries the catalogue key for "This change makes Sam's settings less private. Sam will be told, and it takes effect 7 days after Sam's device shows it." (EN and FR; rendered by OK-158).
+5. Given an edit that keeps Sam a teen, or any edit of an under-13 child, Then it applies at once (200) and `audit_logs` has `child.edited` with field names only.
+
+**Definition of done:** shared DoD.
+
+### OK-142b: Downgrade protection: signed notice, acknowledgement, apply job
+- **Epic:** E1 · **Slice:** 2e · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-142a, OK-156
+- **As** Sam **I want** to be shown the change on my device and to be able to say I've read it **so that** I am never downgraded without being told.
+- **Traces to:** FR-4, NFR-9, E14, ADR-0006, ADR-0008
+- **Design:** child notice in E2 (`ChildHome.dc.html`).
+
+**Acceptance criteria**
+1. Given a pending change, Then Sam's next `family-rules` payload carries `notice:{kind:'downgrade', version, change_id}`; `POST /v1/device/acknowledgements {kind:'downgrade', version}` records `child_acknowledgements` (keep-list, OK-161) and `pending_profile_changes.acknowledged_at`.
+2. Given the first heartbeat (OK-156) from any of Sam's devices whose `applied_policy_revision` ≥ the revision carrying the notice, Then `pending_profile_changes.delivered_at` is set once and `effective_at = delivered_at + 7 days`.
+3. Given `effective_at` passes, When the `profile.apply_pending` job (a `SYSTEM_JOBS` entry) runs, Then it applies the change, recomputes `category_tier_from`, bumps the revision and writes `audit_logs` `profile.downgrade_applied`; Sam's "Who looked and what changed" shows it as a change item (`GET …/views`, OK-132), and the next signed payload carries the applied notice (S2-23).
+4. Given the job runs twice, Then the change is applied once (idempotent; frozen-clock test).
 
 **Definition of done:** shared DoD; job test with a frozen clock.
 
-### OK-143: A teen who never acknowledges a downgrade (carried N-5)
-- **Epic:** E1 · **Slice:** 2e · **Priority:** Must (SG) · **Points:** 2 · **Depends on:** OK-142
-- **As** Ana **I want** a correction to Sam's birth year to take effect even if he never taps "I've read this", as long as he was shown it **so that** a real mistake can be fixed, while Sam is never downgraded without being told.
-- **Traces to:** FR-4, E14, PRD recheck N-5
-- **Design:** as OK-142.
+### OK-143: A teen who never acknowledges a downgrade (Q-18 assumption)
+- **Epic:** E1 · **Slice:** 2e · **Priority:** Must (SG) · **Points:** 2 · **Depends on:** OK-142b
+- **As** Ana **I want** a correction to Sam's birth year to take effect even if he never taps "I've read this", as long as his device showed it **so that** a real mistake can be fixed, while Sam is never downgraded without being told.
+- **Traces to:** FR-4, E14, PRD recheck N-5, PRD Q-18
+- **Design:** as OK-142a.
+
+**Assumption A-1 (PRD Q-18, pending the product owner):** a downgrade the teen never acknowledges **applies 7 days after the notice reached one of the teen's devices**. "Reached" means a device reported an `applied_policy_revision` ≥ the revision carrying the notice (OK-142b AC2). If no device ever receives it, the change never applies. The story is **Ready** on this assumption (S2-9); if the owner chooses otherwise, criteria 1–3 change and the 2 points are re-estimated.
 
 **Acceptance criteria**
-1. **Decision (default, for owner confirmation as Q-18):** the change applies **7 days after the notice was first delivered** to at least one of the teen's devices (delivery = the device reported an `applied_policy_revision` ≥ the revision carrying the notice), **with or without the acknowledgement**.
-2. Given delivery on day 0 and no acknowledgement, Then on day 7 the change applies, `audit_logs` records `profile.downgrade_applied {acknowledged:false}`, and Sam's devices show "Your settings changed on <date>. Your parents can now see more detail."
-3. Given the teen's devices never fetch the notice (all offline or none connected), Then the change stays pending, `effective_at` is null, and the parent sees "Waiting for Sam's device to show this change."
-4. Given a reminder policy, Then the notice is shown again at each device sign-in until acknowledged or applied.
-5. Given acknowledgement on day 2, Then the change still applies on day 7 (the delay is not shortened).
+1. Given delivery on day 0 and no acknowledgement, Then on day 7 the change applies and `audit_logs` records `profile.downgrade_applied {acknowledged:false}`; the next signed payload carries the notice key for "Your settings changed on <date>. Your parents can now see more detail." (frozen-clock test).
+2. Given the teen's devices never receive the notice (all offline, or none connected), Then the change stays pending with `effective_at = null`, and the parent DTO carries the key for "Waiting for Sam's device to show this change."
+3. Given acknowledgement on day 2, Then the change still applies on day 7 (the delay is not shortened).
 
-**Notes:** closes PRD recheck N-5. PRD FR-4 and E14 need one sentence added (§9 O-2).
-**Definition of done:** shared DoD; PRD patch raised.
+**Notes:** closes PRD recheck N-5 as an assumption; PRD FR-4 and E14 state it (v1.3.1). v1 AC4 (the notice shown again at each device sign-in) is device behaviour and moves to E2 OK-203 (S2-9).
+**Definition of done:** shared DoD.
 
-### OK-144: Remove a child: family erasure branch
-- **Epic:** E1 · **Slice:** 2e · **Priority:** Must · **Points:** 5 · **Depends on:** OK-101, OK-113
+### OK-144a: Remove a child: family erasure branch (server)
+- **Epic:** E1 · **Slice:** 2e · **Priority:** Must · **Points:** 5 · **Depends on:** OK-101b, OK-113, OK-161
 - **As** Ana **I want** removing a child to turn Openkin off on their devices and delete their data **so that** nothing about them stays behind.
-- **Traces to:** FR-14, FR-8, NFR-3, ADR-0008, ADR-0013, recheck RC-4
+- **Traces to:** FR-14, FR-8, NFR-3, NFR-9, ADR-0008, ADR-0013, recheck RC-4, RC-7
+- **Design:** none (API; the dialog is OK-144b).
+
+**Acceptance criteria**
+1. Given `DELETE /v1/family/children/:id {confirm_name:"Maya"}`, Then 204; `audit_logs` has `child.removed` (actor and child id only) **written before** erasure; `eraseChild` deletes every family table's rows for Maya in one transaction except the keep-list (OK-161), and writes an `erasure_ledger` row with a `certificate_id`. Issuing and emailing the certificate is E3 OK-319, through the `deletion_certificate` template (OK-159) (S2-8).
+2. Given the erasure, Then Maya's `device_attestations` and `child_acknowledgements` rows and the family's `consent_records` remain (row counts unchanged; S1-2).
+3. **Device lifecycle (architecture §6.6, server side only):** Given Maya's device makes its next call, Then `GET /v1/device/family-rules` returns a signed payload with `lifecycle.state = 'ended'`; Given `POST /v1/device/lifecycle-ack`, Then the credential is revoked and every later call returns 401 `device_revoked`; Given no ack, Then calls return 401 7 days after removal (frozen-clock test).
+4. Given the credential between removal and ack, Then only `family-rules` and `lifecycle-ack` succeed; every other device route returns 401 (OK-111 revocation table).
+5. Given the table registry test, Then CI fails when a table with a `child_id` column is in neither the erasure list nor the keep-list.
+6. Given a teen removed, Then a `child_tombstones` row with the device fingerprint HMAC is kept 90 days (feeds OK-110b).
+7. Given `confirm_name` that does not match the child's name, Then 422 `confirmation_mismatch` and nothing changes.
+
+**Notes:** recheck RC-4: the signed `ended` then 401 sequence replaces the PRD's "immediate 401" (PRD FR-14 and FR-20 patched in v1.3.1). The agent half ("Openkin was turned off by your parent", stop enforcing, send the ack) moves to E2/E3 OK-314 (S2-8).
+**Definition of done:** shared DoD.
+
+### OK-144b: Remove a child: confirmation dialog
+- **Epic:** E1 · **Slice:** 2e · **Priority:** Must · **Points:** 2 · **Depends on:** OK-144a, OK-158
+- **As** Ana **I want** removing a child to need me to type their name **so that** I can't remove Maya by a slip.
+- **Traces to:** FR-14, NFR-15, NFR-16
 - **Design:** child settings ("Remove Maya" confirmation by name; annotate).
 
 **Acceptance criteria**
-1. Given Ana types "Maya" to confirm and removes her, Then `DELETE /v1/family/children/:id` returns 204, `eraseChild` deletes every family table's rows for Maya in one transaction (keeping only consent records, attestations and acknowledgements), writes `erasure_ledger`, and a deletion certificate is issued ≤ 30 days later.
-2. **Device behaviour (architecture §6.6):** Given Maya's device makes its next call, Then `GET /v1/device/family-rules` returns a signed payload with `lifecycle.state = 'ended'`; the agent stops enforcing and shows "Openkin was turned off by your parent", then calls `POST /v1/device/lifecycle-ack`.
-3. Given the ack, Then every later call with that credential returns 401 `device_revoked`; Given no ack, Then calls return 401 7 days after removal (frozen-clock test).
-4. Given the credential between removal and ack, Then only `family-rules` and `lifecycle-ack` succeed; every other device route returns 401.
-5. Given the table registry test, Then CI fails when a table with a `child_id` column is in neither the erasure list nor the keep-list.
-6. Given a teen removed, Then a `child_tombstones` row with the device fingerprint HMAC is kept 90 days (feeds OK-110).
-7. Given the confirmation name typed wrong, Then the Remove button stays disabled. EN and FR; accessible confirmation dialog (focus trapped, Escape cancels).
+1. Given Ana taps **Remove Maya** in child settings, Then a dialog explains "Openkin will turn off on Maya's devices and delete what it keeps about her. Records of your consent stay as the law requires." and asks her to type "Maya".
+2. Given the name typed wrong, Then **Remove** stays disabled; typed right, Then it calls OK-144a and lands on the Family tab with "Maya was removed."
+3. Accessibility: focus is trapped in the dialog, Escape cancels and returns focus to the trigger; EN and FR; axe 0 serious/critical.
+4. Given the call fails, Then shared DoD item 8 applies (nothing changed, dialog stays open).
 
-**Notes:** recheck RC-4: these criteria replace the PRD's "immediate 401" with the signed `ended` then 401 sequence; PRD FR-14 and FR-20 acceptance hints need the same patch (§9 O-3).
-**Definition of done:** shared DoD; PRD patch raised.
+**Definition of done:** shared DoD.
+
+### OK-110b: Re-enrolment across families and after a removal
+- **Epic:** E1 · **Slice:** 2e · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-110a, OK-133, OK-142a, OK-144a
+- **As** Ana **I want** both families told when a computer moves from one family to another, and a removed teen's computer not to become a way around his privacy **so that** nobody can quietly attach a device that another family (or an abuser) already monitors.
+- **Traces to:** FR-18, FR-78, FR-4, RK-15, ADR-0013, review S2-3
+- **Design:** none (alerts render in OK-135).
+
+**Acceptance criteria**
+1. Given a fingerprint active in family A, When family B approves a link for it, Then family A's device gets the signed `ended` and then 401 `device_revoked` (OK-111 table), and both families get a `device_reenrolled` alert whose `data` is `{device_name}` only — no names, emails or ids of the other family (JSON key assertion).
+2. Given a category-tier child was removed in the last 90 days (`child_tombstones`) and a new child is bound to the same fingerprint, Then the binding is accepted but the new child starts in the category tier with a pending change (OK-142a) if their age would make them detail tier.
+3. Given the tombstone is older than 90 days, Then the binding behaves as a fresh device.
+
+**Definition of done:** shared DoD.
+
+### OK-158: Family tab and child settings screen
+- **Epic:** E1 · **Slice:** 2e · **Priority:** Must · **Points:** 5 · **Depends on:** OK-129, OK-132, OK-140, OK-142a, OK-149
+- **As** Ana **I want** one place to see my children, edit a child, see who looked at their day and preview what they see **so that** I can keep their details right and know exactly what Openkin shows them.
+- **Traces to:** FR-14, FR-47, FR-2, FR-4, NFR-9, NFR-15, NFR-16, NFR-22, review S1-3
+- **Design:** "Family" tab in the tab bar (`ParentToday.dc.html`); child settings is not on a board (annotate, O-7).
+
+**Acceptance criteria**
+1. Given the Family tab, Then it lists each child with initial, colour, name, age and device count, and **Add a child** (to OK-141).
+2. Given child settings for Maya, When Ana edits name, colour, language or timezone and saves, Then `PATCH /v1/family/children/:id` returns 200 and `audit_logs` has `child.edited` with field names only (S1-15); shared DoD item 8 applies.
+3. Given an edit of Sam's birth year that would downgrade him (202 from OK-142a), Then a banner reads "This change makes Sam's settings less private. Sam will be told, and it takes effect 7 days after Sam's device shows it." with **Cancel the change**; while waiting for delivery, "Waiting for Sam's device to show this change." (OK-143).
+4. **Who looked (FR-47 parent display):** Given the section, Then the last 90 days from `GET …/views` render newest first as "Ana looked at Maya's day at 16:07" and profile changes as "Birth year changed on Nov 2" (EN and FR).
+5. **Preview what <Name> sees (FR-2):** Given **Preview what Maya sees**, Then the page renders `GET /v1/family/children/:id/transparency` in Maya's language and age register (FR, under-13), and for Sam the teen variant lists "time by category" and not apps, sites or videos (DOM tier test: no seeded app, site or title string).
+6. Given **Remove Maya**, Then the OK-144b dialog opens.
+7. EN and FR; accessibility: sections have headings; the who-looked list uses `<time>` elements; keyboard-only path for edit-and-save; axe 0 serious/critical.
+
+**Definition of done:** shared DoD (incl. item 8); board annotated for the Family tab and child settings.
 
 ### Slice 2f — Connect devices
 
 ### OK-145: Connect devices screen
-- **Epic:** E1 · **Slice:** 2f · **Priority:** Must · **Points:** 5 · **Depends on:** OK-109, OK-120, OK-149
+- **Epic:** E1 · **Slice:** 2f · **Priority:** Must · **Points:** 5 · **Depends on:** OK-109a, OK-120, OK-149, OK-156
 - **As** Ana **I want** one page per child that shows how to connect each kind of device and which are online **so that** I know what's connected and what isn't possible yet.
 - **Traces to:** FR-17, FR-18, FR-1, NFR-15, NFR-16, NFR-22
 - **Design:** `ConnectDevices.dc.html` ("Step 2 of 3", "Connect Maya's devices", four options, "Connected", lines, "Continue to rules", "I'll do this later").
@@ -920,8 +1169,8 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Acceptance criteria**
 1. Given Maya, Then four options show: Mac or Windows computer; Android phone or tablet ("From Google Play"); iPhone or iPad ("Uses Apple Screen Time"); Chromebook ("Coming later"); availability comes from `config_flags` (`GET /v1/family` `platforms`), so in R1 Android and iPhone read "Coming soon" (flag test: turning a flag on changes the label without a deploy).
 2. Given the page, Then it reads "Openkin shows Maya a notice on every device, and she can always open it to see what you see", "One device belongs to one child" and "School-managed computers and tablets can't be connected."
-3. Given seeded devices, Then the list renders "MacBook online · Windows laptop last seen 2 h ago" (online = heartbeat within 10 min).
-4. Given the computer option, Then instructions show the download link and "Sign in with your browser" steps; after approval, the device shows "Connected" within 10 s of the page polling on focus.
+3. Given seeded devices, Then the list renders "MacBook online · Windows laptop last seen 2 h ago" (online = `last_seen_at` from OK-156 within 10 min).
+4. Given the computer option, Then instructions show the download link and "Sign in with your browser" steps. Given the page gains focus, Then it refetches once, and a device approved before focus shows "Connected" in that first response; while the page is visible it polls every 5 s, so a device approved while visible shows "Connected" ≤ 5 s later (S2-14).
 5. Given "I'll do this later", Then Ana goes to Rules (Step 3 of 3) and Today later shows the no-devices empty state.
 6. EN and FR; accessibility: each option is a link or button with its status in the name ("Android phone or tablet, coming soon"); axe 0 serious/critical.
 
@@ -946,20 +1195,20 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 ### Slice X — E1 exit
 
 ### OK-147: Seed data v2: every state for every screen
-- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 3 · **Depends on:** OK-119, OK-122, OK-133
+- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 3 · **Depends on:** OK-119, OK-122, OK-133, OK-142a
 - **As** the engineer **I want** the seed to cover every state each board shows **so that** E2E, UAT and design reviews exercise all of them.
 - **Traces to:** FR-48, FR-77, FR-82, FR-81, FR-5
 - **Design:** all E1 boards.
 
 **Acceptance criteria**
-1. Given `pnpm db:seed`, Then it adds, through the real endpoints: open and answered requests (more time and unblock), one expired request, alerts of every R1 kind for Maya, Leo and Sam (including a teen `limit_reached`), an admin-account computer, an extension-missing browser, a device last seen 2 h ago, a protected-resource visit, YouTube titles (flag on in dev only), and `view_log` rows.
+1. Given `pnpm db:seed`, Then it adds, through the real endpoints: open and answered requests (more time and unblock), one expired request, alerts of every R1 kind for Maya, Leo and Sam (including a teen `limit_reached`), an admin-account computer, an extension-missing browser, a device last seen 2 h ago, a protected-resource visit (help line, sexual-health and LGBTQ+ youth site), a pending downgrade for Sam, YouTube titles (flag on in dev only), and `view_log` rows.
 2. Given the seed, Then every E1 page has non-empty data, 0 teen detail rows and 0 protected rows (end-of-seed assertions).
 3. Given a family in each consent state (`none`, `pending`, `rejected`, `verified`), Then OK-146's states are reachable for E2E.
 
 **Definition of done:** shared DoD.
 
 ### OK-148: Retention for the new family tables
-- **Epic:** E1 · **Slice:** X · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-116, OK-122, OK-132, OK-133
+- **Epic:** E1 · **Slice:** X · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-116b, OK-122, OK-132, OK-133, OK-161
 - **As** Maya **I want** what Openkin keeps about me deleted on a schedule **so that** old details don't pile up.
 - **Traces to:** FR-8, NFR-3, ADR-0007
 - **Design:** none.
@@ -967,15 +1216,16 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 **Acceptance criteria**
 1. Given rows at N−1 and N+1 days, When `retention.run` runs, Then usage, sites, titles, categories, blocked attempts and bonuses older than 30 days are deleted; requests (with notes), alerts, notifications and `view_log` older than 90 days are deleted; rows inside the window stay (integration test per table).
 2. Given `audit_logs` older than 1 year, Then `rd_audit_purge()` deletes them and logs its own row.
-3. Given the job, Then it runs per family in `withScope(org)` (OK-101) and records `retention_rows_deleted_total{table}` and `retention_last_success_timestamp`; no log line contains a domain, title or note.
+3. Given the job, Then it is the `SYSTEM_JOBS` entry `retention.run` and runs per family in `withScope(org)` (OK-101b), and records `retention_rows_deleted_total{table}` and `retention_last_success_timestamp`; no log line contains a domain, title or note.
 4. Given a failure, Then a rerun is idempotent.
+5. Given keep-list rows (OK-161), Then they are kept after a child's erasure and deleted only at account closure + 3 years.
 
 **Definition of done:** shared DoD.
 
 ### OK-149: PWA shell, navigation and offline Today
-- **Epic:** E1 · **Slice:** X (built in sprint 3, before the screens) · **Priority:** Must · **Points:** 5 · **Depends on:** —
+- **Epic:** E1 · **Slice:** X (built in sprint 4, before the screens) · **Priority:** Must · **Points:** 5 · **Depends on:** —
 - **As** Ana **I want** an installable app with the same tabs as the designs, that still opens Today when I'm offline **so that** it feels like an app on my phone and never shows me stale data as fresh.
-- **Traces to:** NFR-14, NFR-21, NFR-15, NFR-16, ADR-0002
+- **Traces to:** NFR-14, NFR-21, NFR-15, NFR-16, NFR-5, ADR-0002
 - **Design:** tab bar in `ParentToday.dc.html` / `Rules.dc.html` (Today · Rules · Places · Family); tokens in `docs/design/screens/README.md`.
 
 **Acceptance criteria**
@@ -985,26 +1235,37 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 4. Given Today was loaded and the network drops, Then reopening shows the cached Today with "You're offline. Showing Today as of 16:05." and every write (answer, save rules) is disabled with "Connect to the internet to change rules."
 5. Given the cache, Then only Today is stored, and it is cleared on sign-out.
 6. Given parent pages, Then they use cream `#FFF7EC`, orange `#B4460C` actions and Figtree, with text contrast ≥ 4.5:1 (axe colour-contrast rule passes).
-7. Given the header, Then the bell (OK-134) and the family name show; EN/FR switch follows the parent's language.
+7. Given the header, Then the family name shows and a **notification slot** is rendered (empty until OK-134 fills it with the bell; S2-12); the EN/FR switch follows the parent's language.
 
 **Definition of done:** shared DoD; LCP ≤ 2.5 s on Today in the Moto G-class throttled profile (checked in OK-153).
 
-### OK-150: Quality gates on every E1 page: axe, EN/FR parity, DOM tier sweep
-- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 3 · **Depends on:** the screen stories built by sprint 7 (pages added in sprint 8 inherit the checks when they merge)
-- **As** the engineer **I want** CI to check accessibility, translation and teen privacy on every E1 page **so that** a regression on one page cannot ship.
-- **Traces to:** NFR-15, NFR-16, NFR-24, FR-5, NFR-22
+### OK-150a: Quality-gate harness on every route: axe, EN/FR, DOM tier sweep, third-party egress
+- **Epic:** E1 · **Slice:** X (built in sprint 4, with the first screen) · **Priority:** Must · **Points:** 2 · **Depends on:** OK-149
+- **As** the engineer **I want** CI to check accessibility, translation, teen privacy and third-party requests on every page from the first screen on **so that** a regression on one page cannot ship, and pages added later are covered when they merge.
+- **Traces to:** NFR-15, NFR-16, NFR-24, NFR-5, FR-5, NFR-22, review S2-15, S1-7
 - **Design:** all E1 boards.
 
 **Acceptance criteria**
-1. Given the Playwright suite, Then axe runs on every E1 route in EN and FR at desktop and both mobile profiles and reports 0 serious or critical violations.
-2. Given the catalogues, Then a CI check fails if any key exists in only one language (100 % parity), including email and server-fact keys.
-3. Given seeded Sam, Then a DOM sweep over every page that can show Sam finds no seeded app, site, title or blocked-category string (Sam's own request target excepted on Requests).
-4. Given the board checklists, Then each E1 board has a checked list and a screenshot attached in the review folder.
+1. Given the web router table, Then the Playwright harness visits **every route in it** (a new route is covered without editing the test) in EN and FR at desktop and both mobile profiles, and axe reports 0 serious or critical violations.
+2. Given the catalogues, Then a CI check fails if any key exists in only one language (100 % parity), including email and server-fact keys; the `fr-CA` run reports 0 missing-key or fallback warnings.
+3. Given seeded Sam, Then a DOM sweep over every route that can show Sam finds no seeded app, site, title or blocked-category string (Sam's own request target excepted on Requests).
+4. **NFR-5 (S1-7):** Given every route, Then a Playwright network listener asserts every request goes to Openkin's own origins (the app origin and the API origin); any other host fails the test. Given `apps/web/package.json`, Then a CI dependency allow-list fails on any analytics, ads, crash-reporting or session-replay package (deny patterns plus a reviewed allow-list file).
 
-**Definition of done:** shared DoD; all three checks required on `main`.
+**Definition of done:** shared DoD; all four checks required on `main`.
+
+### OK-150b: Board checklists and screenshots for every E1 board
+- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 1 · **Depends on:** OK-150a and the E1 screen stories (OK-158, OK-145 last)
+- **As** the designer **I want** a checked list and a screenshot per E1 board **so that** the design match (NFR-22) is evidenced, with the PRD-wins annotations recorded.
+- **Traces to:** NFR-22
+- **Design:** all E1 boards.
+
+**Acceptance criteria**
+1. Given each E1 board, Then the review folder has its checked list and a Playwright screenshot per profile, and every annotation in §9 O-7 is present on the board.
+
+**Definition of done:** shared DoD.
 
 ### OK-151: Log scrubbing (app and Postgres) and E1 metrics
-- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 3 · **Depends on:** OK-116, OK-122
+- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 5 · **Depends on:** OK-116b, OK-122, OK-156
 - **As** Maya **I want** Openkin's logs never to contain my name, sites, videos or notes **so that** operators and log stores don't hold my details.
 - **Traces to:** NFR-23, NFR-4, FR-6
 - **Design:** none.
@@ -1013,25 +1274,27 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 1. Given the seed and a full E2E run, When the test greps API logs and the Postgres log, Then no seeded child name, domain, title, note or app string appears.
 2. Given the database parameter group, Then statements are logged with placeholders and no bind parameters or error details (Terraform plan test).
 3. Given request bodies on `/v1/device/*` and `/v1/family/*` writes, Then pino redacts them.
-4. Given the metrics in architecture §9 for E1 (propagation, request→notification, ingestion, trigger violations, refused emails, consent refusals, retention), Then each is emitted and has a Terraform alarm with severity and runbook link.
+4. Given the metrics in architecture §9 for E1 (propagation, request→notification, ingestion, trigger violations, refused emails, consent refusals, retention) **and the RC-9 metrics `parent_push_enabled_share{platform}` and `request_to_answer_seconds{channel}`**, Then each is emitted (integration test reads the EMF output) and has a Terraform alarm with severity and runbook link (Terraform plan test; the runbook files exist).
+
+**Notes:** re-estimated from 3 to 5 (S2-10): Postgres parameter-group Terraform, metrics and alarms with runbooks. Alarms are created here; the paging route is E4 OK-412 (a declared beta-gate dependency, S2-11).
 
 **Definition of done:** shared DoD.
 
 ### OK-152: Weekly privacy check query
-- **Epic:** E1 · **Slice:** X · **Priority:** Must (SG) · **Points:** 2 · **Depends on:** OK-133, OK-134, OK-148
+- **Epic:** E1 · **Slice:** X · **Priority:** Must (SG) · **Points:** 2 · **Depends on:** OK-101b, OK-133, OK-134, OK-148
 - **As** Sam **I want** production checked every week for any detail stored about me **so that** a mistake is caught even if a test missed it.
 - **Traces to:** NFR-2, G-5, FR-5, FR-77, ADR-0006
 - **Design:** none.
 
 **Acceptance criteria**
 1. Given the weekly job, Then for every category-tier child it counts detail rows, alert `data` keys `app`/`domain`/`minutes`/`browser`, family notifications with non-key text, and protected rows for any child; it tolerates detail newer than 24 h only for children whose switch happened in the last 24 h.
-2. Given any count > 0, Then `privacy_check_violations` > 0 raises a Sev-1 alarm.
-3. Given a seeded violation in staging, Then the alarm fires (test).
+2. Given the job, Then it is the `SYSTEM_JOBS` entry `privacy.weekly_check` and runs under `withSystemScope` (S1-16); a test with two families counts both.
+3. Given a seeded violation in Postgres (Testcontainers), Then the job emits `privacy_check_violations = 1` and the Terraform alarm on it is Sev-1 (plan test). Firing the alarm in staging and paging on-call is a **beta-gate check** with E4 OK-412 (S2-11).
 
 **Definition of done:** shared DoD.
 
 ### OK-153: Performance budget with 10k families
-- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 3 · **Depends on:** OK-120, OK-130, OK-136, OK-112
+- **Epic:** E1 · **Slice:** X · **Priority:** Must · **Points:** 5 · **Depends on:** OK-120, OK-130, OK-136, OK-112, OK-126; the staging environment (architecture §7.1)
 - **As** Ana **I want** the app to open fast on an ordinary phone **so that** checking Today takes seconds.
 - **Traces to:** NFR-10, NFR-11
 - **Design:** none.
@@ -1041,10 +1304,11 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 2. Given a Moto G-class profile over throttled 4G, Then Today, a child's day and Activity have p75 LCP ≤ 2.5 s and INP ≤ 200 ms (Lighthouse CI).
 3. Given the slice-1 harness, Then rule-save → applied p95 ≤ 60 s and request → parent notification p95 ≤ 10 s over 50 runs.
 
+**Notes:** re-estimated from 3 to 5 (S2-10): a 10k-family data generator, k6 scripts, Lighthouse CI and a 50-run propagation harness. The generator also runs at 1k families in CI on every merge to `main` (p95 ≤ 300 ms there) so regressions show before the staging run.
 **Definition of done:** shared DoD; results recorded in `04-implementation-notes.md`.
 
-### OK-154: FR-9 gate wording (carried N-4)
-- **Epic:** E1 (carried PRD item; FR-9 is built in E3) · **Slice:** X (done in sprint 1) · **Priority:** Must · **Points:** 1 · **Depends on:** —
+### OK-154: FR-9 gate wording (carried N-4) — done
+- **Epic:** E1 (carried PRD item; FR-9 is built in E3) · **Slice:** X · **Status:** **Done** with PRD v1.3.1 (2026-11-02) · **Priority:** Must · **Points:** 1 · **Depends on:** —
 - **As** the product owner **I want** one stated gate for the misuse-report path **so that** nobody admits a real family before an adult at risk can report misuse.
 - **Traces to:** FR-9, NFR-18, PRD recheck N-4
 - **Design:** none.
@@ -1055,7 +1319,7 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 3. Given the beta-gate checklist (§8 of this document and later `06-uat-checklist.md`), Then FR-9 is a blocking item whose evidence is the E3 test "a report from a signed-out browser creates a queue item visible to operators" (OK-308).
 4. Given the E3 backlog, Then OK-308 is marked **[beta gate]**.
 
-**Definition of done:** PRD patch raised; checklist entry present.
+**Definition of done:** PRD patch applied (v1.3.1: FR-9 "Gate" now reads "before the first real family", matching §7.3); checklist entry present in §8.
 
 ---
 
@@ -1076,7 +1340,8 @@ One line each; full stories are written when one is pulled in.
 | OK-179 | Filter alerts by child; routine started/ended alerts | FR-37b | 2 |
 | OK-180 | YouTube tab for under-13s behind the region flag | FR-43b | 3 |
 | OK-181 | Per-platform coverage notes in Activity (iPhone, Android) | FR-46 | 2 |
-| | **Stretch total** | | **33** |
+| OK-182 | "Talk about it" tips page for parents of teens (EN/FR, static) and its link on Teen activity (moved out of OK-138, S2-14) | FR-44 | 2 |
+| | **Stretch total** | | **35** |
 
 ---
 
@@ -1086,80 +1351,84 @@ Points are first estimates; full stories are written when each epic is planned. 
 
 ### E2 — Child computer app (R1)
 
-| Key | Title | FR traces | Pts |
-|---|---|---|---|
-| OK-201 | Always-visible notices on desktop: first-run, each sign-in, weekly, naming the account holders; tray "monitoring is on" | FR-1, FR-7 | 5 |
-| OK-202 | Full-screen lock at 0 and at routines (time's up, bedtime) with ask for more; always-allowed and protected still open; lock ≤ 5 s | FR-54, FR-77 | 8 |
-| OK-203 | Tray popover and child home: time left, what <adults> can see, never see, protected list, see all rules, who looked, report misuse | FR-53, FR-2, FR-45, FR-47, FR-77, FR-9 | 8 |
-| OK-204 | Enforcement engine: shared budget, routines, always-allowed apps, protected focus not counted | FR-54, FR-22, FR-25, FR-77 | 8 |
-| OK-205 | Warnings at 10 and 5 min; app blocks and per-app limits (blocked app closed ≤ 3 s); limit events by rule reference | FR-54b, FR-24, FR-37 | 5 |
-| OK-206 | Offline ≥ 7 days and clock-change resistance; overspend reconciliation line | FR-56, FR-22 | 5 |
-| OK-207 | Heartbeat producer (60 s plus on change, going offline) and the silence sweep worker with bedtime suppression and "Back online" | FR-57, FR-38 | 5 |
-| OK-208 | Chrome/Edge extension: DoH categories, gambling list, domain lists, SafeSearch, block page with "Ask to unblock", site minutes detail tier only | FR-55, FR-26, FR-35, FR-42 | 8 |
-| OK-209 | Extension installation state, 60-s liveness and uninstall signal → alert ≤ 5 min | FR-38, FR-81 | 5 |
-| OK-210 | Unsupported browsers closed and private windows disabled; teen alert names no browser | FR-81 | 5 |
-| OK-211 | OS account-type check and the standard-account setup guide (Windows 11, macOS) | FR-82 | 3 |
-| OK-212 | Weekly child pulse, aggregate only | FR-83 | 2 |
-| OK-213 | Firefox extension (AMO) | FR-55b | 5 |
-| OK-214 | Safari web extension in an Xcode-built wrapper | FR-55c | 8 |
-| OK-215 | Teen "suggest a change" and "unblock an app" requests, with Accept / Not now / Talk about it in Requests | FR-35b, FR-36 | 5 |
-| OK-216 | Code signing (Authenticode, Developer ID, notarization) and extension store submissions | FR-55, FR-1 | 3 |
-| OK-217 | R1.x system-wide DNS filtering on desktop (macOS Network Extension, Windows WFP) — date set at E2 planning | FR-26, FR-81 | 8 |
-| OK-218 | Bypass bounty (D-5) on standard- and admin-account laptops; FR-30 lines match what held (E2 exit) | FR-30, FR-82 | 3 |
-| OK-219 | YouTube title capture in the extension behind the region flag (detail tier only) | FR-43b, FR-55 | 3 |
+**Pri** follows the PRD priority of the story's main FR (v1.1, S2-17): **SG** safeguard, **M/S/C** MoSCoW.
+
+| Key | Title | FR traces | Pri | Pts |
+|---|---|---|---|---|
+| OK-201 | Always-visible notices on desktop: first-run, each sign-in, weekly, naming the account holders **by name only** (FR-1 v1.3.1); tray "monitoring is on" | FR-1, FR-7 | SG | 5 |
+| OK-202 | Full-screen lock at 0 and at routines (time's up, bedtime) with ask for more; always-allowed and protected still open; lock ≤ 5 s | FR-54, FR-77 | M | 8 |
+| OK-203 | Tray popover and child home: time left, what <adults> can see, never see, protected list, see all rules, who looked, report misuse; **a pending downgrade notice is shown again at each sign-in until acknowledged or applied** (moved from OK-143) | FR-53, FR-2, FR-4, FR-45, FR-47, FR-77, FR-9 | SG | 8 |
+| OK-204 | Enforcement engine: shared budget, routines, always-allowed apps, protected focus not counted | FR-54, FR-22, FR-25, FR-77 | M | 8 |
+| OK-205 | Warnings at 10 and 5 min; app blocks and per-app limits (blocked app closed ≤ 3 s); limit events by rule reference | FR-54b, FR-24, FR-37 | S | 5 |
+| OK-206 | Offline ≥ 7 days and clock-change resistance; overspend reconciliation line | FR-56, FR-22 | M | 5 |
+| OK-207 | Heartbeat producer (60 s plus on change, going offline) and the silence sweep worker with bedtime suppression and "Back online" | FR-57, FR-38 | M | 5 |
+| OK-208 | Chrome/Edge extension: DoH categories, gambling list, domain lists, SafeSearch, block page with "Ask to unblock", site minutes detail tier only | FR-55, FR-26, FR-35, FR-42 | M | 8 |
+| OK-209 | Extension installation state, 60-s liveness and uninstall signal → alert ≤ 5 min | FR-38, FR-81 | M | 5 |
+| OK-210 | Unsupported browsers closed and private windows disabled; teen alert names no browser | FR-81 | M | 5 |
+| OK-211 | OS account-type check and the standard-account setup guide (Windows 11, macOS) | FR-82 | M | 3 |
+| OK-212 | Weekly child pulse, aggregate only | FR-83 | S | 2 |
+| OK-213 | Firefox extension (AMO) | FR-55b | S | 5 |
+| OK-214 | Safari web extension in an Xcode-built wrapper | FR-55c | C | 8 |
+| OK-215 | Teen "suggest a change" and "unblock an app" requests, with Accept / Not now / Talk about it in Requests | FR-35b, FR-36 | S | 5 |
+| OK-216 | Code signing (Authenticode, Developer ID, notarization) and extension store submissions | FR-55, FR-1 | M | 3 |
+| OK-217 | R1.x system-wide DNS filtering on desktop (macOS Network Extension, Windows WFP) — date set at E2 planning | FR-26, FR-81 | M (R1.x) | 8 |
+| OK-218 | Bypass bounty (D-5) on standard- and admin-account laptops; FR-30 lines match what held (E2 exit) | FR-30, FR-82 | M | 3 |
+| OK-219 | YouTube title capture in the extension behind the region flag (detail tier only) | FR-43b, FR-55 | S | 3 |
+| | **E2 total** (SG 13, M 53, M R1.x 8, S 20, C 8) | | | **102** |
 
 ### E3 — Accounts, consent, billing and trust operations (R1)
 
-| Key | Title | FR traces | Pts |
-|---|---|---|---|
-| OK-301 | Founding-family signup with guardian attestation, terms and direct notice versions | FR-10, FR-3, NFR-17 | 5 |
-| OK-302 | Three-step onboarding with "Step n of 3" and skip | FR-15 | 3 |
-| OK-303 | Stripe webhook and signup writes under the public-write rule (OK-155) | FR-50, FR-79, NFR-6 | 3 |
-| OK-304 | Stripe Checkout, Customer Portal and Stripe Tax for the founding plan (CAD/USD, QST) | FR-50 | 8 |
-| OK-305 | VPC by card payment: checkout writes the consent record | FR-79, FR-50 | 5 |
-| OK-306 | VPC by signed consent form with operator review ≤ 1 business day | FR-79 | 5 |
-| OK-307 | Consent revocation on dispute, rejected form or refund; devices keep cached rules, no tamper alerts | FR-79 | 3 |
-| OK-308 | **[beta gate]** Public "Report misuse" form without an account, operator queue, device suspension ≤ 60 s, account closure | FR-9 | 8 |
-| OK-309 | Invite a second parent (attestation, 7-day expiry, children told, removal) | FR-11, FR-3 | 5 |
-| OK-310 | Parent settings: language, timezone, notification preferences | FR-12 | 3 |
-| OK-311 | Teen switch job: notices at T−30 and T, purge or rewrite detail in one transaction, `CA-QC` acknowledgement | FR-16, FR-5 | 5 |
-| OK-312 | Aged out at 18: notice, export offer, profile ends | FR-16b, FR-51b | 3 |
-| OK-313 | "Coming soon" email opt-in per platform | FR-17b | 2 |
-| OK-314 | Remove a device: signed `ended` on the next call, agent acks, then 401 (or 401 after 7 days) | FR-20 | 3 |
-| OK-315 | Remaining account emails (verify, reset, consent status) from generic templates | FR-39 | 3 |
-| OK-316 | Web push nudges and Add to Home Screen prompt (Could) | FR-40 | 5 |
-| OK-317 | Weekly summary as an in-app page (Should in R1) | FR-41 | 5 |
-| OK-318 | Entitlements read from configuration (Should in R1) | FR-49 | 3 |
-| OK-319 | Operator-assisted access, export and deletion within 30 days; deletion certificate | FR-51, FR-5 | 5 |
-| OK-320 | Self-serve export and the teen's "download everything about me" | FR-51b | 3 |
-| OK-321 | Payment failure, lapse (signed `ending`), refund within 30 days (Should in R1) | FR-80 | 5 |
-| OK-322 | Password reset (30-min single-use link) and MFA recovery | NFR-8 | 3 |
+| Key | Title | FR traces | Pri | Pts |
+|---|---|---|---|---|
+| OK-301 | Founding-family signup with guardian attestation, terms and direct notice versions | FR-10, FR-3, NFR-17 | M | 5 |
+| OK-302 | Three-step onboarding with "Step n of 3" and skip | FR-15 | S | 3 |
+| OK-303 | Stripe webhook and signup writes under the public-write rule (OK-155) | FR-50, FR-79, NFR-6 | M | 3 |
+| OK-304 | Stripe Checkout, Customer Portal and Stripe Tax for the founding plan (CAD/USD, QST); invoice emails for family orgs go through a registry key (OK-159) | FR-50, FR-39 | M | 8 |
+| OK-305 | VPC by card payment: checkout writes the consent record | FR-79, FR-50 | M | 5 |
+| OK-306 | VPC by signed consent form with operator review ≤ 1 business day | FR-79 | M | 5 |
+| OK-307 | Consent revocation on dispute, rejected form or refund; devices keep cached rules, no tamper alerts | FR-79 | M | 3 |
+| OK-308 | **[beta gate]** Public "Report misuse" form without an account, operator queue, device suspension ≤ 60 s (immediate 401, OK-111 table), account closure | FR-9 | SG | 8 |
+| OK-309 | Invite a second parent (attestation, 7-day expiry, children told, removal); the invite email uses the `invite` registry key (OK-159) | FR-11, FR-3 | S | 5 |
+| OK-310 | Parent settings: language, timezone, notification preferences | FR-12 | S | 3 |
+| OK-311 | Teen switch job: notices at T−30 and T, purge or rewrite detail in one transaction, `CA-QC` acknowledgement | FR-16, FR-5 | M | 5 |
+| OK-312 | Aged out at 18: notice, export offer, profile ends | FR-16b, FR-51b | S | 3 |
+| OK-313 | "Coming soon" email opt-in per platform (`platform_available` registry key) | FR-17b | S | 2 |
+| OK-314 | Agent side of the lifecycle: on a signed `ended` (child removed — moved from OK-144 — or device removed) the agent stops enforcing, shows "Openkin was turned off by your parent" and calls `lifecycle-ack`; server side of device removal | FR-14, FR-20 | M | 5 |
+| OK-315 | Remaining account emails (verify, reset, consent status) from the registry keys (OK-159) | FR-39 | M | 3 |
+| OK-316 | Web push nudges and Add to Home Screen prompt (Could); payloads pass the OK-159 rule | FR-40 | C | 5 |
+| OK-317 | Weekly summary as an in-app page (Should in R1) | FR-41 | S | 5 |
+| OK-318 | Entitlements read from configuration (Should in R1) | FR-49 | S | 3 |
+| OK-319 | Operator-assisted access, export and deletion within 30 days; deletion certificate issued from the `erasure_ledger` `certificate_id`, shown in-app, emailed with the `deletion_certificate` key (OK-159) | FR-51, FR-14, FR-5 | M | 5 |
+| OK-320 | Self-serve export and the teen's "download everything about me" | FR-51b | S | 3 |
+| OK-321 | Payment failure, lapse (signed `ending`), refund within 30 days (Should in R1) | FR-80 | S | 5 |
+| OK-322 | Password reset (30-min single-use link) and MFA recovery | NFR-8 | M | 3 |
+| | **E3 total** (SG 8, M 50, S 32, C 5) | | | **95** |
 
 ### E4 — Platform, security and compliance (beta gate)
 
 One full enabling story (the coordinator's recheck item RC-2), then one-line items.
 
 ### OK-401: Dedicated, audited role for the breach-scoping query
-- **Epic:** E4 · **Priority:** Must (beta gate) · **Points:** 3 · **Depends on:** OK-101, OK-402
+- **Epic:** E4 · **Priority:** Must (beta gate) · **Points:** 3 · **Depends on:** OK-101a, OK-101b, OK-402
 - **As** the privacy officer **I want** the affected-families query to run under one named, read-only, audited database principal **so that** after an incident we can say which families were affected without giving any routine role cross-family reads.
-- **Traces to:** NFR-26, NFR-18 (j), NFR-6, ADR-0015, ADR-0014, recheck RC-2
+- **Traces to:** NFR-26, NFR-18 (j), NFR-6, ADR-0015, ADR-0014, recheck RC-2, review S1-11
 - **Design:** `/platform` incident screen (no board).
 
 **Acceptance criteria**
 1. Given migration and `db-role.mjs`, Then a role `rd_incident` exists: NOLOGIN for humans, no `BYPASSRLS`, no table ownership, **SELECT only** on `audit_logs`, `view_log`, `data_access_log`, `devices`, `child_profiles` (ids and org columns) and `organizations`; INSERT/UPDATE/DELETE on any table is refused (permission test per table).
-2. Given the role, Then `rd_org_visible('*')` is true for `rd_incident` only inside a registered `SYSTEM_JOBS` entry `incident.scope` (the job sets the role with `SET LOCAL ROLE` inside `withSystemScope('incident.scope')`); in any other context it sees 0 rows.
+2. Given the predicate of OK-101a (`'*'` is true **only** for `rd_system`), Then it is unchanged: `rd_incident` never matches `'*'` and sees 0 rows on its own. The query runs through one definer function `rd_incident_scope(window, indicators)`, **owned by `rd_system`**, on the OK-101b allow-list, with EXECUTE granted only to `rd_incident`; it is called only from the registered `SYSTEM_JOBS` entry `incident.scope` (v1.1: reconciles S1-11; OK-101a's test stays green).
 3. Given `/platform`, When an operator requests a scoping run, Then it needs TOTP plus a second operator's approval; the run writes an `audit_logs` row and a `data_access_log` row (actor, approver, parameters, row count) before results are shown.
 4. Given the query result, Then it returns organization ids, counts and time ranges only — no child names, sites, apps or notes.
 5. Given the pre-beta incident drill, Then the run is executed end to end on staging and its log rows are attached to the drill record.
 6. Given CI, Then a test asserts the role's grants equal the allow-list above and fails on any addition.
 
-**Notes:** architecture §8.4 named the query but no principal (recheck RC-2). ADR-0015 gains a "Scoping principal" paragraph.
+**Notes:** architecture §8.4 named the query but no principal (recheck RC-2); v1.1.1 of the architecture names it. ADR-0015 gains a "Scoping principal" paragraph and ADR-0014 lists `rd_incident_scope` in its allow-list.
 **Definition of done:** shared DoD; ADR-0015 and architecture §8.4 updated.
 
 | Key | Title | FR / NFR traces | Pts |
 |---|---|---|---|
 | OK-402 | `security-baseline` Terraform: org CloudTrail to log archive, GuardDuty, Security Hub/Config, WAF on the ALB | NFR-8, NFR-26 | 8 |
-| OK-403 | Rules signer service and key-set rotation runbook | FR-29, NFR-7 | 5 |
+| OK-403 | Rules signer service and key-set rotation runbook; DoD includes the ADR-0008 text fix (recheck RC-8: key set, `bonus {local_date, minutes}`) | FR-29, NFR-7 | 5 |
 | OK-404 | Track trim: drop capture columns and workforce modules (expand/contract) | FR-6, NFR-1 | 5 |
 | OK-405 | Fallback family resolver in ca-central-1, built and load-tested; CIRA written confirmation | FR-26, LQ-6 | 5 |
 | OK-406 | Cross-account AWS Backup ≤ 35 days and a restore drill with erasure-ledger replay | FR-8, NFR-3, NFR-13 | 5 |
@@ -1168,7 +1437,7 @@ One full enabling story (the coordinator's recheck item RC-2), then one-line ite
 | OK-409 | Incident register, response runbook and the pre-beta drill | NFR-26, NFR-18 | 3 |
 | OK-410 | Privacy documents: FR privacy policy, published retention policy, security programme, PIA, s.17 assessments, privacy officer named | NFR-17, NFR-18 | 5 |
 | OK-411 | Quarterly protected-resources review with the trust-and-safety advisor | FR-77 | 1 |
-| OK-412 | Paging rotation and Sev-1 routing (no child data in pages) | NFR-13, NFR-23 | 3 |
+| OK-412 | Paging rotation and Sev-1 routing (no child data in pages); staging fire-drill of the OK-151 and OK-152 alarms (beta-gate check) | NFR-13, NFR-23, NFR-2 | 3 |
 
 ### E5 — Android child app (R2)
 
@@ -1234,137 +1503,275 @@ One full enabling story (the coordinator's recheck item RC-2), then one-line ite
 
 ## 7. Traceability
 
-### 7.1 Epic 1 FR → stories (no orphans)
+### 7.1 Epic 1 FR → stories (generated from the "Traces to" lines; no orphans)
 
-Primary stories deliver the FR; supporting stories also trace to it.
+Primary stories deliver the FR's E1 scope; supporting stories also trace to it. Generated by script from the stories for v1.1 (S1-17); the script fails if a primary story does not trace its FR.
 
 | FR | E1 scope | Primary stories | Supporting stories |
 |---|---|---|---|
-| FR-2 | rework | OK-129, OK-139 | OK-113 (signed adults' names, facts) |
+| FR-1 | API (schema) | OK-118 | OK-113, OK-145 |
+| FR-2 | rework | OK-129, OK-139, OK-158 | OK-113 |
 | FR-3 | regression | OK-140 | — |
-| FR-4 | core (downgrade rule) | OK-142, OK-143 | OK-104, OK-105, OK-110, OK-140, OK-141 |
-| FR-5 | core | OK-105 | OK-116, OK-119, OK-120, OK-121, OK-130, OK-131, OK-133, OK-134, OK-136, OK-138, OK-147, OK-150, OK-152 |
-| FR-6 | core | OK-116, OK-102 | OK-151 |
-| FR-9 | carried (N-4) | OK-154 | OK-308 (E3) |
+| FR-4 | core (downgrade rule) | OK-142a, OK-142b, OK-143 | OK-104, OK-140, OK-141, OK-110b, OK-158 |
+| FR-5 | core | OK-105a, OK-105b, OK-116b | OK-101a, OK-119, OK-120, OK-121, OK-130, OK-131, OK-133, OK-134, OK-136, OK-138, OK-147, OK-150a, OK-152 |
+| FR-6 | core | OK-116a, OK-102 | OK-151 |
+| FR-7 | API (disclosure fact) | OK-129 | — |
+| FR-8 | core (retention) | OK-148 | OK-144a |
+| FR-9 | carried (N-4) | OK-154 | — |
 | FR-13 | core | OK-140, OK-141 | OK-104 |
-| FR-14 | rework | OK-144 | OK-148 |
-| FR-17 | core | OK-145 | OK-120 |
-| FR-18 | rework | OK-109, OK-110, OK-111 | OK-145, OK-155 |
-| FR-21 | core | OK-112, OK-114 | OK-126, OK-127 |
+| FR-14 | rework | OK-144a, OK-144b, OK-158 | OK-159, OK-161 |
+| FR-17 | core | OK-145 | OK-156, OK-120 |
+| FR-18 | rework | OK-109a, OK-109b, OK-110a, OK-111, OK-157 | OK-155, OK-110b, OK-145 |
+| FR-21 | core | OK-112, OK-114 | OK-115a, OK-126, OK-127 |
 | FR-22 | core | OK-112, OK-114 | OK-120 |
 | FR-23 | core | OK-127 | — |
 | FR-25 | core | OK-128 | OK-112 |
 | FR-26 | core | OK-128 | — |
-| FR-29 | rework (agent client) | OK-113, OK-115 | OK-111, OK-112, OK-118, OK-126 |
+| FR-29 | rework (agent client) | OK-113, OK-115a, OK-115b | OK-111, OK-156, OK-157, OK-112, OK-118, OK-126 |
 | FR-30 | core | OK-129 | — |
 | FR-31 | core | OK-120, OK-121 | OK-117 |
 | FR-32 | core | OK-130, OK-131 | — |
-| FR-34 | core (API) | OK-122 | OK-125 |
+| FR-34 | core (API) | OK-122 | OK-160, OK-125 |
 | FR-35 | core (API) | OK-122 | OK-135 |
-| FR-36 | core | OK-123, OK-124, OK-135 | OK-125, OK-126 |
+| FR-36 | core | OK-123, OK-124, OK-135 | OK-160, OK-125, OK-126 |
 | FR-37 | core | OK-133, OK-135 | OK-134 |
-| FR-39 | guard | OK-107 | OK-122, OK-134 |
-| FR-42 | core | OK-116 | OK-117, OK-118 |
+| FR-39 | guard (every family email) | OK-107, OK-159 | OK-122, OK-134 |
+| FR-42 | core | OK-116a | OK-116b, OK-117, OK-118 |
 | FR-43 | core | OK-136, OK-137 | — |
 | FR-44 | core | OK-136, OK-138 | — |
-| FR-45 | core | OK-139 | OK-137 |
-| FR-47 | core | OK-132 | OK-130, OK-136 |
+| FR-45 | core | OK-139 | OK-160, OK-137 |
+| FR-47 | core (API, logging, parent display) | OK-132, OK-158 | OK-130, OK-136 |
 | FR-48 | enabler | OK-119, OK-147 | — |
-| FR-77 | core | OK-105, OK-106 | OK-113, OK-116, OK-128, OK-129, OK-147, OK-152 |
-| FR-78 | core | OK-109, OK-110 | — |
-| FR-79 | core (gate) | OK-108, OK-146 | OK-109, OK-116, OK-122, OK-139, OK-155 |
+| FR-70 | API (contract) | OK-116a | — |
+| FR-77 | core | OK-106, OK-105b, OK-116b | OK-113, OK-119, OK-128, OK-129, OK-147, OK-152 |
+| FR-78 | core | OK-109a, OK-110a, OK-110b | OK-161, OK-109b |
+| FR-79 | core (gate) | OK-108, OK-146 | OK-161, OK-155, OK-109a, OK-122 |
 
-**Check:** all 25 core E1 FRs, the four rework FRs (FR-2, FR-14, FR-18, FR-29), the FR-39 guard, FR-3, FR-48 and the carried FR-9 have at least one primary story. **No FR is unmapped.** Other FRs traced by E1 stories as supporting only (delivered elsewhere): FR-1 (OK-113, E2 OK-201), FR-8 (OK-144, OK-148; E4 OK-406), FR-28 (OK-122; stretch OK-175), FR-38 and FR-81 (OK-133 server contract; E2), FR-43b (OK-116 flag; stretch OK-180), FR-46 (OK-136/137 footer; stretch OK-181), FR-82 (OK-129, OK-147; E2 OK-211).
+**Check:** all 37 FRs with an E1 cell other than "—" (plus the carried FR-9) have at least one primary story. **No FR is unmapped.** FRs traced by E1 stories as supporting only (delivered in another epic): FR-28 (OK-122); FR-38 (OK-155, OK-156, OK-133); FR-43b (OK-116a, OK-116b); FR-46 (OK-136, OK-137); FR-51 (OK-159); FR-57 (OK-156); FR-81 (OK-133, OK-147); FR-82 (OK-156, OK-129, OK-133, OK-147).
 
-**Every FR in the PRD has an epic** (§2): E1 as above; E2: FR-1, FR-7, FR-35b, FR-38, FR-53–FR-57, FR-54b, FR-55b, FR-55c, FR-81–FR-83; E3: FR-9–FR-12, FR-15, FR-16, FR-16b, FR-17b, FR-20, FR-39, FR-40, FR-41, FR-49, FR-50, FR-51, FR-51b, FR-79 (methods), FR-80; E5: FR-19, FR-58–FR-64; E6: FR-65–FR-67; E7: FR-40, FR-41, FR-49, FR-50, FR-80 at GA; E8: FR-68–FR-73; E9: FR-74–FR-76, FR-84–FR-86. FR-52 is retired.
+**Every FR in the PRD has an epic** (§2): E1 as above; E2: FR-1, FR-7, FR-35b, FR-38, FR-53–FR-57, FR-54b, FR-55b, FR-55c, FR-81–FR-83; E3: FR-9–FR-12, FR-14 (agent side, OK-314), FR-15, FR-16, FR-16b, FR-17b, FR-20, FR-39, FR-40, FR-41, FR-49, FR-50, FR-51, FR-51b, FR-79 (methods), FR-80; E5: FR-19, FR-58–FR-64; E6: FR-65–FR-67; E7: FR-40, FR-41, FR-49, FR-50, FR-80 at GA; E8: FR-68–FR-73; E9: FR-74–FR-76, FR-84–FR-86. FR-52 is retired.
 
-### 7.2 Epic 1 NFR → stories
+### 7.2 Epic 1 NFR → stories (generated)
 
-| NFR | Stories |
-|---|---|
-| NFR-1 | OK-102, OK-104, OK-116 (and the DoD deny-list test) |
-| NFR-2 | OK-105, OK-116, OK-119, OK-138, OK-152 |
-| NFR-3 | OK-144, OK-148, OK-132 |
-| NFR-4 | OK-107, OK-151 |
-| NFR-5 | shared DoD (no third-party SDK on parent pages), OK-149 |
-| NFR-6 | OK-101, OK-102, OK-103, OK-155 |
-| NFR-7 | OK-111, OK-113, OK-115 |
-| NFR-9 | OK-109, OK-112, OK-123, OK-132, OK-140, OK-142 |
-| NFR-10 | OK-120, OK-153 |
-| NFR-11 | OK-113, OK-122, OK-123, OK-125, OK-126, OK-153 |
-| NFR-14 | OK-115, OK-149 |
-| NFR-15 | OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-145, OK-149, OK-150 |
-| NFR-16 | OK-107, OK-114, OK-127, OK-128, OK-129, OK-141, OK-150 |
-| NFR-17 | OK-108, OK-146 |
-| NFR-21 | OK-114, OK-121, OK-124, OK-134, OK-149 |
-| NFR-22 | OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-138, OK-141, OK-145, OK-150 |
-| NFR-23 | OK-151 |
-| NFR-24 | OK-118, OK-126, OK-150 |
-| NFR-25 | OK-103, OK-104, OK-118 |
-| NFR-26 | OK-139 (`data_access_log` writer); OK-401 (E4) |
+| NFR | Stories | E1 test that can fail |
+|---|---|---|
+| NFR-1 | OK-102, OK-104, OK-116a | NFR-1 deny-list test; forbidden-field test on every device endpoint (OK-116a) |
+| NFR-2 | OK-105a, OK-105b, OK-116b, OK-119, OK-138, OK-152 | 0 teen detail rows at ingestion (OK-116b), DB trigger (OK-105b), DOM sweep (OK-150a), weekly query (OK-152) |
+| NFR-3 | OK-161, OK-132, OK-144a, OK-148 | retention per table at N±1 (OK-148); keep-list survives erasure (OK-161) |
+| NFR-4 | OK-107, OK-159, OK-151 | every-family-email privacy test (OK-159); log scrubbing (OK-151) |
+| NFR-5 | OK-149, OK-150a | **third-party egress test on every route and web dependency allow-list (OK-150a)** |
+| NFR-6 | OK-101a, OK-101b, OK-102, OK-103, OK-155 | isolation per endpoint (OK-101a), definer allow-list (OK-101b), lint (OK-103), public writers (OK-155) |
+| NFR-7 | OK-111, OK-157, OK-113, OK-115a, OK-115b | signature, replay and rotation tests (OK-111, OK-115a) |
+| NFR-8 | OK-102 | auth rate limit and cookie flags (OK-102 AC7) |
+| NFR-9 | OK-108, OK-109a, OK-112, OK-123, OK-132, OK-140, OK-142a, OK-142b, OK-144a, OK-158 | audit rows per action (OK-108, OK-109a, OK-112, OK-123, OK-140, OK-142a, OK-144a, OK-158) |
+| NFR-10 | OK-120, OK-153 | query-count assertion (OK-120); p95 at 10k (OK-153) |
+| NFR-11 | OK-156, OK-113, OK-115b, OK-122, OK-123, OK-160, OK-125, OK-126, OK-153 | propagation ≤ 60 s in the slice check (OK-126); 50-run harness (OK-153) |
+| NFR-14 | OK-115b, OK-121, OK-149 | offline Today (OK-149) |
+| NFR-15 | OK-109b, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-144b, OK-158, OK-145, OK-149, OK-150a | axe 0 serious/critical per route (OK-150a) |
+| NFR-16 | OK-107, OK-159, OK-109b, OK-157, OK-114, OK-121, OK-124, OK-127, OK-128, OK-129, OK-131, OK-135, OK-137, OK-141, OK-144b, OK-158, OK-145, OK-149, OK-150a | catalogue parity and `fr-CA` fallback check (OK-150a, shared DoD 4) |
+| NFR-17 | OK-108, OK-161, OK-146 | consent gate on every [VPC] route (OK-108) |
+| NFR-18 | OK-140, OK-154 | **privacy-by-default contract test (OK-140 AC5)**; FR-9 gate (OK-154) |
+| NFR-21 | OK-109b, OK-114, OK-121, OK-124, OK-134, OK-149 | ≥ 44 px bounding-box assertion (shared DoD 5) |
+| NFR-22 | OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | board checklists and screenshots (OK-150b) |
+| NFR-23 | OK-105b, OK-151 | API and Postgres log grep (OK-151) |
+| NFR-24 | OK-118, OK-126, OK-150a | required jobs on `main` (OK-118, OK-126, OK-150a) |
+| NFR-25 | OK-103, OK-104, OK-118 | schema compatibility check (OK-118); lint (OK-103) |
+| NFR-26 | OK-139 | `data_access_log` writer (OK-139); scoping principal (OK-401, E4) |
 
-### 7.3 ADR → stories
+### 7.3 ADR → stories (generated)
 
 | ADR | Stories |
 |---|---|
 | 0001 Keep the Track stack | OK-102 |
 | 0002 Parent PWA first | OK-149 |
-| 0003 Native child apps, contract tests incl. Rust | OK-115, OK-117, OK-118, OK-125 |
-| 0004 Verifiable parental consent | OK-108, OK-109, OK-146 |
+| 0003 Native child apps, contract tests incl. Rust | OK-157, OK-115a, OK-117, OK-118, OK-125 |
+| 0004 Verifiable parental consent | OK-108, OK-109a, OK-146 |
 | 0005 DNS filtering resolver | OK-128 (E4 OK-405) |
-| 0006 Server-side visibility | OK-104, OK-105, OK-129, OK-130, OK-133, OK-134, OK-136, OK-138, OK-139, OK-142, OK-152 |
-| 0007 Activity aggregates and retention | OK-116, OK-136, OK-148 |
-| 0008 Signed rules delivery | OK-111, OK-112, OK-113, OK-115, OK-118, OK-123, OK-144 |
-| 0009 Data-only push, email without child data | OK-107, OK-122, OK-134 |
-| 0011 Category map | OK-116, OK-128, OK-133 |
-| 0012 Protected resources | OK-105, OK-106 |
-| 0013 Family identity and tenancy | OK-101, OK-103, OK-104, OK-110, OK-144 |
-| 0014 Fail-closed tenancy and route audiences | OK-101, OK-102, OK-103, OK-109, OK-155 (amendment); OK-401 |
-| 0015 Security monitoring and incident response | OK-401 (E4) |
+| 0006 Server-side visibility | OK-104, OK-105a, OK-105b, OK-116b, OK-120, OK-129, OK-130, OK-133, OK-134, OK-136, OK-138, OK-139, OK-142a, OK-142b, OK-152 |
+| 0007 Activity aggregates and retention | OK-116a, OK-136, OK-148 |
+| 0008 Signed rules delivery | OK-111, OK-157, OK-112, OK-113, OK-115a, OK-115b, OK-118, OK-123, OK-142b, OK-144a |
+| 0009 Data-only push, email without child data | OK-107, OK-159, OK-122, OK-134 |
 | 0010 Location entitlement | E6 (OK-606) |
+| 0011 Category map | OK-116a, OK-128, OK-133 |
+| 0012 Protected resources | OK-106, OK-105b, OK-116b |
+| 0013 Family identity and tenancy | OK-101a, OK-103, OK-104, OK-161, OK-110a, OK-144a, OK-110b |
+| 0014 Fail-closed tenancy and route audiences | OK-101a, OK-101b, OK-102, OK-103, OK-155, OK-109a; OK-401 (E4) |
+| 0015 Security monitoring and incident response | OK-401 (E4); breach metrics feed from OK-151 |
 
-**Reverse check:** every story OK-101 – OK-155 lists at least one FR, NFR or ADR in its "Traces to" line; none is untraced.
+**Reverse check (script):** all 70 full E1 stories list at least one FR, NFR or ADR; none is untraced. Dependencies are acyclic, every dependency exists, and no story is scheduled before a story it depends on (§8).
 
 ---
 
-## 8. Sprint suggestion (Epic 1)
+## 8. Sprint plan (Epic 1), v1.1
 
-**Total committed Epic-1 points: 244** across 55 stories (all Must; 25 of them deliver safeguards). The stretch backlog (OK-171 – OK-181, Should) is 33 points more. At a velocity of about 30 per 2-week sprint: **8 full sprints plus a short ninth** (about 18 weeks), or 9 sprints with the ninth's spare capacity taking stretch items or absorbing slippage.
+**Committed Epic-1 points: 274** across 70 stories (all Must; 29 deliver safeguards, 111 points). Stretch (OK-171 – OK-182, Should) is 35 points more. **Planned at 24–26 points per 2-week sprint** until velocity is measured (S2-16): **11 sprints** (about 22 weeks). Re-plan after sprint 3 with the measured velocity.
 
-| Sprint | Theme | Stories | Pts |
-|---|---|---|---|
-| 1 | Foundations A | OK-101, OK-102, OK-103, OK-104, OK-105, OK-154 | 30 |
-| 2 | Foundations B, connect | OK-155, OK-106, OK-107, OK-108, OK-109, OK-110 | 29 |
-| 3 | Rules to the agent; app shell | OK-111, OK-112, OK-113, OK-115, OK-149 | 28 |
-| 4 | Usage in; Today and Rules screens | OK-116, OK-117, OK-118, OK-119, OK-114, OK-120 | 29 |
-| 5 | Ask → answer; slice-1 exit | OK-121, OK-122, OK-123, OK-124, OK-125, OK-126, OK-127 | 29 |
-| 6 | Rules complete; a child's day; alerts | OK-128, OK-129, OK-132, OK-130, OK-131, OK-133, OK-134 | 29 |
-| 7 | Requests and alerts screen; Activity; Add a child API | OK-135, OK-136, OK-137, OK-138, OK-139, OK-140, OK-150 | 29 |
-| 8 | Child lifecycle; Connect devices; seed v2 | OK-141, OK-142, OK-143, OK-144, OK-145, OK-146, OK-147 | 30 |
-| 9 (short) | Exit hardening, then stretch | OK-148, OK-151, OK-152, OK-153 (+ stretch by priority: OK-175, OK-178, OK-174, …) | 11 (+ ~19 stretch) |
+| Sprint | Theme | Stories | Pts | Demo exit (shown on CI or in the app) |
+|---|---|---|---|---|
+| 1 | Foundations A: tenancy, schema, consent, email | OK-101a, OK-101b, OK-103, OK-104, OK-107, OK-108, OK-154 (done) | 25 | Isolation suite, migration lint, consent gate and notification-email privacy test green |
+| 2 | Foundations B: visibility, protected list, all-email guard, rules and usage contracts | OK-105a, OK-106, OK-105b, OK-159, OK-112, OK-116a | 24 | Type-level tier test; triggers refuse teen detail and protected rows; every-family-email test; rules 409 on stale save |
+| 3 | Rules to the device channel; usage in; Today API (**Batch 1 exit**) | OK-113, OK-115a, OK-116b, OK-119, OK-120, OK-102 | 26 | The Batch 1 exit test (§10.4) runs as one CI job |
+| 4 | Connect (server); app shell and quality harness | OK-155, OK-109a, OK-111, OK-149, OK-150a, OK-110a | 25 | Link → approve → enroll through the API; shell installable; harness runs on every route |
+| 5 | Agent connects; heartbeat; Rules screen; requests in | OK-156, OK-157, OK-109b, OK-114, OK-115b, OK-122 | 24 | The real agent links, enrolls, syncs and heartbeats; Ana saves Saturday for Maya |
+| 6 | Answer loop; Today screen; contract tests | OK-123, OK-160, OK-117, OK-118, OK-121, OK-124, OK-161 | 26 | Ana answers on Requests and the device read shows it; zod ↔ Rust and no-stealth checks required on `main` |
+| 7 | **Slice-1 exit**; Rules start; Add a child API | OK-125, OK-126, OK-127, OK-128, OK-132, OK-140 | 24 | OK-126 green and required on `main` |
+| 8 | Rules complete; a child's day; alerts and bell | OK-129, OK-130, OK-133, OK-131, OK-134, OK-136 | 26 | ChildDay E2E (under-13 and teen); facts parity |
+| 9 | Requests and alerts screen; Activity; parity; downgrade API; seed v2 | OK-135, OK-137, OK-138, OK-139, OK-142a, OK-147 | 26 | Activity and TeenActivity E2E; parent = device DTO parity |
+| 10 | Add a child screen; downgrade notice; erasure; child settings; Connect devices | OK-141, OK-142b, OK-143, OK-144a, OK-158, OK-145 | 25 | AddChild, child-settings and ConnectDevices E2E; erasure keeps the keep-list |
+| 11 | Remove dialog; re-enrolment; consent states; exit hardening | OK-144b, OK-110b, OK-146, OK-148, OK-150b, OK-151, OK-152, OK-153 (+ stretch OK-175, 2) | 23 (+2) | E1 exit checks (§3.2 row X) |
 
 **Notes**
-- Slice 1 closes at the end of sprint 5 (OK-126 required on `main` from then on).
-- OK-149 (shell) is pulled into sprint 3 because every screen depends on it; OK-154 is a 1-point PRD patch done in sprint 1.
-- Must share (PRD §9.1 asks Phase 3 to re-check by points): every committed E1 story is Must; E1's Should FRs are the 33-point stretch, i.e. **Must = 244 / 277 = 88 %** of E1 points. The PRD's 60 % ceiling applies to R1 Musts excluding safeguards across E1–E3; the R1-wide check needs E2 and E3 point totals and is left to Review 2 (§9 O-5).
-- Risks to the plan: the Rust agent stories (OK-115, OK-117, OK-125) need someone fluent in the agent codebase; the cross-OS CI runners for OK-126 are new.
-
-**Beta-gate items outside E1** (must close before the first real family): OK-308 (FR-9), OK-305/OK-306 (VPC methods), OK-401–OK-412, OK-404 (Track trim), and the PRD §7.3 legal answers.
+- **Load and chains (S2-16).** No sprint exceeds 26. Chains are kept short: the heads of S4's chain (OK-155 → OK-109a → OK-111, 15 points) depend only on sprint-1 and sprint-2 work and start on day 1; no sprint has more than two Rust stories (≤ 10 points: S3 OK-115a; S5 OK-157, OK-115b; S6 OK-117; S7 OK-125), which spreads the one Rust-fluent engineer the plan names as a risk.
+- **Order is checked by script:** no story is scheduled before a story it depends on, and the dependency graph has no cycle.
+- **Slice 1 closes at the end of sprint 7** (OK-126 required on `main` from then on). Slice 1 grew by OK-156, OK-157 and OK-160 (10 points) and the plan is at 24–26, not 30.
+- **Must share by points (PRD §9.1; S2-17).** With MoSCoW now on every E2 and E3 line (§6): R1 = E1 274 + E1 stretch 35 + E2 102 + E3 95 = **506 points**, of which safeguards are 132 (E1 111, E2 13, E3 8). Non-safeguard Musts are 266 (E1 163, E2 53, E3 50; OK-217 is R1.x and not counted). **Share with safeguards excluded from both sides (the PRD's method): 266 / 374 = 71 %**, above the 60 % ceiling; with safeguards only excluded from the numerator (Review 2's arithmetic): 53 %. Part of E1's non-safeguard Must load is NFR enablers that the PRD's FR count did not see (OK-103, OK-118, OK-126, OK-149, OK-150a/b, OK-151, OK-153, OK-161: 34 points); without them the share is still 68 %. **Deferred to the product owner (O-5)** with candidates, because it is a scope decision on PRD Must FRs, not a story-writing one; it does not touch Batch 1.
+- **Beta-gate items outside E1** (must close before the first real family): OK-308 (FR-9), OK-305/OK-306 (VPC methods), OK-401 – OK-412 (incl. OK-404 Track trim, and the staging fire-drill of the OK-151/OK-152 alarms in OK-412), and the PRD §7.3 legal answers.
 
 ---
 
-## 9. Open items for the reviews and the product owner
+## 9. Open items for the product owner and the team
 
-| # | Item | Proposed handling | Owner |
-|---|---|---|---|
-| O-1 | **Link-code TTL** (recheck RC-3): PRD 10 min, architecture 5 min. | **Decided: 10 minutes** (coordinator). OK-109 uses 10; the architecture §3.3, §4.2, §6.2 and §8.2 S5 need a follow-up edit to 10 min, keeping the nonce, network check and other-parent notice. | Eng lead |
-| O-2 | **Teen never acknowledges a downgrade** (PRD recheck N-5). | Default in OK-143: applies 7 days after the notice is first delivered to a teen device, acknowledged or not; never applies if never delivered. Owner to confirm as **Q-18**; then patch FR-4 and E14. | Product owner |
-| O-3 | **Removal and the immediate 401** (recheck RC-4). | OK-144 and OK-314 use the architecture's sequence: signed `ended` on the next call, ack, then 401 (or 401 after 7 days). PRD FR-14 and FR-20 acceptance hints need the matching patch. | Product owner |
-| O-4 | **FR-9 gate wording** (PRD recheck N-4). | OK-154: "before the first real family" (§7.3, the stricter version). | Product owner |
-| O-5 | R1-wide Must share by points (PRD §9.1). | Needs E2 and E3 estimates; first cut from §6: E2 ≈ 102, E3 ≈ 93 points. Review 2 to compute and cut if Musts (excluding safeguards) exceed 60 %. | Review 2 |
-| O-6 | E4 split out of PRD E3. | Platform/security/compliance items (NFR-17/18 documents, NFR-26, beta-gate infra) moved to a separate epic E4 so trust operations (E3) stay product work. PRD §9.2 to note it. | Product owner |
-| O-7 | Board annotations required (PRD wins): TeenActivity blocked line and `apps` field; Requests +60 min and the Places alert (R2); Rules "word for word"; stretch controls on ChildDay; bell and child settings not on boards. | Designer annotates the boards before sprint 5 screen work. | Designer |
-| O-8 | Recheck minors folded in: RC-6 (definer owner and `search_path`) in OK-101; RC-11 (`data_access_log` and `child_tombstones` on the global allow-list) in OK-103; RC-1 public writes in OK-155; RC-2 breach role in OK-401. | Architecture and ADR-0014/0015 updates are part of those stories' DoD. | Eng lead |
+| # | Item | Handling (v1.1) | Owner | Status |
+|---|---|---|---|---|
+| O-1 | **Link-code TTL** (recheck RC-3). | **5 minutes** (architecture R2-8 wins; the v1 10-minute decision is reverted on the owner's instruction). OK-109a uses 5; PRD FR-18 and E13 patched to 5 min in v1.3.1; the architecture already said 5 (v1.1.1 records the confirmation). | Product owner | **Closed** |
+| O-2 | **Teen never acknowledges a downgrade** (PRD recheck N-5). | Recorded as **assumption A-1 / PRD Q-18 (pending the owner)**: it applies 7 days after the notice reaches one of the teen's devices; never if never delivered. OK-143 is Ready on the assumption; PRD FR-4 and E14 state it. | Product owner | Open (assumption in force) |
+| O-3 | **Removal and the immediate 401** (recheck RC-4). | PRD FR-14 and FR-20 acceptance hints patched in v1.3.1 to the signed `ended` → ack → 401 sequence (or 401 after 7 days). | Product owner | **Closed** |
+| O-4 | **FR-9 gate wording** (PRD recheck N-4). | PRD v1.3.1: FR-9 "Gate" reads "before the first real family", matching §7.3 (OK-154 done). | Product owner | **Closed** |
+| O-5 | **R1 Must share by points** (PRD §9.1, S2-17). | 71 % by the PRD's method (§8 notes). To reach 60 %, about 42 points of non-safeguard Musts would move to Should. Candidates for the owner: OK-304 to Checkout only, with Portal and Stripe Tax later (−3 to −5); OK-210 private-window policy part (−2); OK-206 offline from 7 to 3 days (−2); OK-322 MFA recovery to Should (−3); OK-311 T−30 notice to Should (−2); OK-153 staging run moved to the beta gate (−2); OK-218 bounty as a beta-exit item outside R1 points (−3); and reclassifying the 34 points of NFR-enabler stories as enablers outside MoSCoW, like safeguards (the PRD would need to say so; alone it brings the share to 68 %). | Product owner | Open — decide before E2 planning; does not affect Batch 1 |
+| O-6 | E4 split out of PRD E3. | Platform, security and compliance items are a separate epic E4 so trust operations (E3) stay product work. PRD §9.2 note: not yet patched (minor; with the next PRD revision). | Product owner | Open (minor) |
+| O-7 | **Board annotations** (PRD wins): TeenActivity blocked line, `apps` field and the "Talk about it" link (waits for OK-182); Activity tabs "Websites \| Apps and social"; Requests +60 min and the Places alert (R2); Rules "word for word"; stretch controls on ChildDay; the bell, the Family tab and child settings (OK-158), and the `/connect` page are not on boards. | Designer annotates before sprint 5 screen work; OK-150b checks it. | Designer | Open |
+| O-8 | **Recheck minors RC-5 – RC-11** (S1-13). | RC-5 seven definer lookups (OK-101b; arch v1.1.1 §5.1); RC-6 owner and `search_path` (OK-101b); RC-7 keep-list (OK-161; arch v1.1.1 §4.3); RC-8 ADR-0008 text (OK-403 DoD); RC-9 push-reach and per-channel metrics (OK-151 AC4; arch v1.1.1 §9); RC-10 RAISE codes only (OK-105b AC3) and every family email (OK-159); RC-11 allow-list (OK-103) and FR-4 wording (PRD v1.3.1). RC-1 → OK-155; RC-2 → OK-401. | Eng lead | **Closed** in stories; ADR text edits ride with OK-101b, OK-155, OK-161, OK-401, OK-403 |
+| O-9 | **Emails in the device notices** (S1-5). | **Names only.** PRD FR-1 and P1 step 4 patched in v1.3.1 to match architecture §5.3 and OK-113 AC2. An at-risk adult who needs to act uses the no-account misuse report (FR-9) shown on the same notice; no email address is displayed. OK-201 is written against "names only". | Product owner | **Closed** |
+
+---
+
+## 10. Batch 1 (Phase 4 scope)
+
+### 10.1 What Batch 1 is
+
+The server-side foundations and an **API-level vertical slice** — rules to the device channel, usage in, Today out — with **every safety-critical server rule** built, tested and required in CI. It starts from Review 2's recommendation (OK-101a, 103, 104, 105a, 106, 105b, 108, 112, 113, 115a, 116, 119, 120) and adjusts it to the post-split keys and to the four rules:
+
+- **Kept:** all of Review 2's list, with OK-116 as **116a + 116b**.
+- **Added:** **OK-101b** (definer allow-list and system-jobs registry) and **OK-102** (route audiences), which complete *fail-closed tenancy* (a family credential reaches only family routes; the only cross-family paths are listed and owned); **OK-107** and **OK-159**, which deliver *no child data in email* for every family email.
+- **Not in Batch 1:** OK-154 (already done in PRD v1.3.1); OK-155, OK-109a/b, OK-111, OK-156, OK-157 (real link and enroll — Batch 2); every screen.
+- **Device credentials** come from the test-only fixture `fixtures.enrollDevice(child, testKeySet)` (OK-101a AC6), which refuses to run in production. Real link and enroll replace it in Batch 2 without changing the Batch 1 tests.
+
+**Size: 18 stories, 74 points** — sprints 1–3 of the plan (§8). Every story is server-side or Rust-core, testable with integration tests against a real Postgres (Testcontainers) and `cargo test`; none needs a screen, staging, E4 infrastructure or an open owner decision.
+
+### 10.2 Stories and acceptance criteria in scope
+
+All acceptance criteria of each story are in scope unless the row says otherwise; "AC" numbers refer to the story in §4.
+
+| # | Story | Pts | Safety rule(s) | Acceptance criteria |
+|---|---|---|---|---|
+| 1 | OK-101a Fail-closed scope, roles, isolation harness, fixture factory | 5 | Fail-closed tenancy | AC1–AC6 (AC6 = `makeFamily`, `enrollDevice`) |
+| 2 | OK-101b Definer allow-list and system-jobs registry | 3 | Fail-closed tenancy | AC1–AC5 (AC1 lists the seven lookups; OK-155's write functions and `rd_incident_scope` are added when those stories land) |
+| 3 | OK-102 Route audiences, Track residue guard, auth controls | 5 | Fail-closed tenancy | AC1–AC7 |
+| 4 | OK-103 Family-table migration lint | 3 | Fail-closed tenancy | AC1–AC4 (the `KEEP_LIST` exception ships as an empty list; OK-161 fills it) |
+| 5 | OK-104 ISO jurisdictions, tier boundary, child CHECKs | 5 | Teen category-only (one boundary) | AC1–AC6 |
+| 6 | OK-105a `tierAt`, typed DTO unions, shared builders | 5 | Teen category-only | AC1–AC4 (AC1's pending-downgrade case is tested with a stubbed pending row) |
+| 7 | OK-106 Protected resources list and refusals | 3 | Crisis/health exclusion | AC1–AC4 (AC4: the DB refusal; the `/platform` editor is E4) |
+| 8 | OK-105b DB triggers, RAISE codes only, export refusal | 3 | Teen category-only; crisis/health exclusion | AC1–AC5 |
+| 9 | OK-107 Family notification emails without child data | 5 | No child data in email | AC1–AC6 |
+| 10 | OK-159 No child data in any family email | 3 | No child data in email | AC1–AC6 |
+| 11 | OK-108 Consent gate and seeded consent record | 3 | (gate for all device data) | AC1–AC7 |
+| 12 | OK-112 Rules API | 5 | Crisis/health exclusion (AC5 refusal) | AC1–AC7 |
+| 13 | OK-113 Signed `family-rules.v1` and sync | 5 | Crisis/health exclusion (`protected_domains` in the payload) | AC1–AC7 (`facts` holds budget facts only until OK-129) |
+| 14 | OK-115a Rust verifier | 5 | — (integrity) | AC1–AC6 |
+| 15 | OK-116a `usage.v1` contract | 5 | (never-collected fields, FR-6) | AC1–AC7 |
+| 16 | OK-116b Teen category-only and protected drop at ingestion | 3 | Teen category-only; crisis/health exclusion | AC1–AC5 |
+| 17 | OK-119 Seed v1 through ingestion | 3 | Teen category-only; crisis/health exclusion (end-of-seed assertions) | AC1–AC4 |
+| 18 | OK-120 Today API, tier-shaped | 5 | Teen category-only | AC1–AC6 (AC5 with `last_seen_at` from the fixture; AC6 is the query-count proxy) |
+| | **Total** | **74** | | |
+
+### 10.3 The four safety-critical server rules in Batch 1
+
+| Rule | Stories | Tests that must be green at the Batch 1 exit |
+|---|---|---|
+| **Teen category-only** | OK-104, OK-105a, OK-105b, OK-116b, OK-119, OK-120 | Boundary unit tests (`CA` 13, `CA-QC` 14, DST and December); type-level test that a category DTO cannot carry apps, sites, titles or browser; query-log assertion; trigger `teen_detail_forbidden`; 0 detail rows for Sam at ingestion, including back-dated days; Today JSON for Sam has no `top_apps` and no seeded app string |
+| **Crisis and health exclusion** | OK-106, OK-105b, OK-112, OK-113, OK-116b, OK-119 | 422 `protected_resource` on a block-list save; trigger `protected_resource`; 0 rows for a help line, a sexual-health site and an LGBTQ+ youth site at ingestion; builder omits a protected row; protected domains in the signed payload; RAISE messages carry the code only |
+| **Fail-closed tenancy** | OK-101a, OK-101b, OK-102, OK-103 | `NO_SCOPE` → 0 rows on every family table; `'*'` only for `rd_system`; per-endpoint isolation tests generated from the route table (404); pooled-connection reset; definer allow-list with owner and `search_path`; `SYSTEM_JOBS` two-family test; route × audience × org-kind table; migration lint |
+| **No child data in email** | OK-107, OK-159 | Template-only notifications (CHECK, `email_refused`); sender refuses any family email not built by `familyEmail()`; the type has no free-text field; the deletion certificate uses `deletion_certificate` with no organisation name; every sendable registry key rendered EN/FR with the Moreno seed shows 0 child names, "Moreno", notes, domains, apps, titles, categories or ids in subject, body, HTML, headers and tags; registry-completeness test |
+
+### 10.4 Batch 1 exit test (one CI job, required on `main`)
+
+1. **Rules to the device channel:** a parent `PUT` of Maya's rules makes a held `sync` return the new revision within 2 s; the fetched signed document is verified by the Rust `rd-agent-core` test binary, and a one-byte change is rejected.
+2. **Teen category-only at ingestion:** `usage.v1` posted for Sam with apps and sites stores 0 detail rows.
+3. **Crisis/health exclusion:** visits to `kidshelpphone.ca` and the seeded sexual-health site for Maya store 0 rows; saving `kidshelpphone.ca` in a block list → 422.
+4. **Today shaping:** `GET /v1/family/today` returns category cards for Sam and app cards for Maya.
+5. **Consent gate:** any device call without consent returns 403.
+6. **Isolation:** every endpoint called with another family's ids returns 404; a family device credential on a Track route returns 403 `not_available`.
+7. **Email:** the every-family-email privacy test passes, including the deletion certificate.
+
+### 10.5 Batch 2 (closes slice 1; for reference)
+
+Server: OK-155, OK-109a, OK-110a, OK-111, OK-156, OK-122, OK-123, OK-160, OK-161. Agent: OK-157, OK-115b, OK-117, OK-125. Contracts and checks: OK-118, OK-150a. Screens: OK-149, OK-109b, OK-114, OK-121, OK-124. Slice exit: OK-126. (Sprints 4–7, less the 2a/2b/2e items scheduled there.)
+
+---
+
+## Appendix A — Review resolution
+
+### Review 1 (completeness and traceability)
+
+| ID | Sev | Resolution |
+|---|---|---|
+| S1-1 | Critical | **Fixed.** New **OK-159** (SG, Batch 1): one registry of every family email, a sender-level refusal, a parameter type with no free text, the deletion certificate routed through `deletion_certificate` with no organisation name, and a privacy test over every sendable template (family name counts as child-linked). OK-144a issues no email (certificate via OK-319 through the registry). Architecture §5.6 patched (v1.1.1). |
+| S1-2 | Major | **Fixed.** New **OK-161** (keep-list tables have no FK to `child_profiles` or `devices`; insert-time same-org trigger); OK-103 AC1 exception; OK-144a AC2 asserts survival; OK-148 AC5. Architecture §3.3 and §4.3 patched (v1.1.1). |
+| S1-3 | Major | **Fixed.** New **OK-158** Family tab and child settings: children list, edit with `child.edited`, who looked (FR-47 display), preview what the child sees (FR-2), pending-downgrade banner, Remove (OK-144b). |
+| S1-4 | Major | **Fixed.** OK-118 AC6 no-stealth schema test; FR-1 primary = OK-118 in §7.1. |
+| S1-5 | Major | **Fixed.** Decision O-9: names only. PRD FR-1 and P1 step 4 patched (v1.3.1). |
+| S1-6 | Major | **Fixed.** PRD **v1.3.1** issued (FR-1, FR-4/E14 with Q-18, FR-9 gate, FR-14, FR-18/E13 at 5 min, FR-20); architecture **v1.1.1** issued. TTL is 5 min (owner instruction; R2-8 wins), so no architecture TTL change was needed. |
+| S1-7 | Major | **Fixed.** OK-150a AC4: third-party egress test on every route and a web dependency allow-list; §7.2 NFR-5 row names it. |
+| S1-8 | Major | **Fixed.** OK-140 AC5 privacy-by-default contract test; §7.2 NFR-18 row. |
+| S1-9 | Minor | **Fixed.** OK-102 AC7 (auth rate limit, cookie flags, CSRF). |
+| S1-10 | Minor | **Fixed.** FR-7 → OK-129 AC4 disclosure fact; FR-70 → OK-116a AC6; FR-8 → OK-148 primary. |
+| S1-11 | Minor | **Fixed.** OK-401 AC2: `'*'` stays `rd_system`-only; the scoping query is a definer function owned by `rd_system`, executable only by `rd_incident`. |
+| S1-12 | Minor | **Fixed.** Revocation table in OK-111 notes, referenced by OK-110b, OK-144a, OK-308, OK-314. |
+| S1-13 | Minor | **Fixed.** RC-9 metrics in OK-151 AC4; RAISE codes only in OK-105b AC3; `tableCsv` refusal in OK-105b AC5; RC-8 in OK-403's DoD; O-8 lists RC-5 – RC-11. |
+| S1-14 | Minor | **Fixed.** OK-106 AC1 seeds sexual-health and LGBTQ+ youth sites; OK-116b AC3 and OK-119 use them; OK-122 AC5 refuses a protected target. |
+| S1-15 | Minor | **Fixed.** `consent.recorded` (OK-108 AC6), `child.edited` (OK-142a AC5, OK-158 AC2), `child.removed` before erasure (OK-144a AC1). |
+| S1-16 | Minor | **Fixed.** OK-152 AC2 registers `privacy.weekly_check`; OK-148 AC3 registers `retention.run`. |
+| S1-17 | Minor | **Fixed.** §7 is generated from the "Traces to" lines by script; the epic table's NFR cell matches §7.2. |
+
+### Review 2 (testability and estimability)
+
+| ID | Sev | Resolution |
+|---|---|---|
+| S2-1 | Critical | **Fixed.** OK-105a → OK-106 → OK-105b; OK-106 no longer depends on OK-105. |
+| S2-2 | Critical | **Fixed.** OK-140 AC5 removed; the tombstone rule is at link approval (OK-110b AC2). |
+| S2-3 | Critical | **Fixed.** OK-110a (slice 1, 3) and OK-110b (slice 2e, 3, after OK-133, OK-142a, OK-144a). |
+| S2-4 | Critical | **Fixed.** New **OK-156** heartbeat API; OK-115b, OK-118, OK-126, OK-133, OK-142b, OK-145, OK-151 depend on it; OK-120 reads `last_seen_at` (fixture in Batch 1). |
+| S2-5 | Critical | **Fixed.** New **OK-157** Rust agent link and enroll; OK-115b, OK-118, OK-126 depend on it. |
+| S2-6 | Critical | **Fixed.** New **OK-160** (2 pts) device read of its own requests, ahead of OK-125; kept separate rather than +1 on OK-123 so every story stays on the Fibonacci scale. |
+| S2-7 | Major | **Fixed.** OK-101, 105, 109, 115, 116, 142 split into stories of ≤ 5 points. |
+| S2-8 | Major | **Fixed.** OK-144a (server only; `erasure_ledger` row with `certificate_id`) and OK-144b (dialog); the agent half moves to OK-314 (re-estimated 3 → 5); certificate issuance stays OK-319. |
+| S2-9 | Major | **Fixed.** OK-143 is Ready on assumption A-1 (PRD Q-18, pending the owner); its v1 AC4 moves to E2 OK-203. |
+| S2-10 | Major | **Fixed.** OK-126, OK-151 and OK-153 re-estimated 3 → 5. |
+| S2-11 | Major | **Fixed.** OK-152 AC3 and OK-151 AC4 are CI-testable (Testcontainers, Terraform plan); the staging fire-drill is a beta-gate check in OK-412; OK-153 declares staging. |
+| S2-12 | Major | **Fixed.** OK-149 AC7 renders a header slot (bell in OK-134); OK-109a AC3/AC5 assert the `notifications` row and the 403 key, not UI. |
+| S2-13 | Major | **Fixed.** `fixtures.enrollDevice` in OK-101a AC6; OK-113, OK-116a, OK-119 use it; Batch 1 needs no real enrollment. |
+| S2-14 | Major | **Fixed.** OK-139 AC3 (10 reads/min for 5 min → one row), OK-145 AC4 (focus refetch, 5-s poll), OK-121 AC6 (`visibilitychange` → one request); the tips page is **deferred** to stretch OK-182 and the link is absent in E1 (rationale: static content, not in the brief's seven screens). |
+| S2-15 | Major | **Fixed.** OK-150a (harness on every route, sprint 4) and OK-150b (board checklists, exit). |
+| S2-16 | Major | **Fixed.** Plan at 24–26 per sprint, 11 sprints, demo exits per sprint, short chains, ≤ 2 Rust stories per sprint. |
+| S2-17 | Major | **Partly fixed, rest deferred.** MoSCoW and SG on every E2/E3 line; the share is computed (§8: 71 % by the PRD's method). The cut is a scope decision on PRD Must FRs and is **deferred to the product owner (O-5)** with candidates; it does not affect Batch 1 or E1 order. |
+| S2-18 | Major | **Fixed.** Shared DoD item 4: `fr-CA` run with 0 fallbacks and formatter assertions; Rust `fr` ≠ `en` test for agent strings. |
+| S2-19 | Minor | **Fixed.** Shared DoD item 5: keyboard-only test and ≥ 44 px bounding-box assertion per screen. |
+| S2-20 | Major | **Fixed.** Shared DoD item 8 (edit-form errors) plus OK-117 AC5, OK-115a AC3 (rotation), OK-130 AC6 (date), OK-135 AC8, OK-124 AC7, OK-125 AC6, OK-141 (DoD 8). |
+| S2-21 | Minor | **Fixed.** OK-120 AC6, OK-122 AC7, OK-123 AC7 keep a functional proxy and defer the p95 to OK-153/OK-126. |
+| S2-22 | Minor | **Fixed.** OK-122 AC4 "set by fixture until OK-175". |
+| S2-23 | Minor | **Fixed.** OK-132 AC3 adds change items; OK-142b AC3 asserts them. |
+| S2-24 | Minor | **Fixed.** Durations "1 h 30" (shared DoD 4, OK-114 AC1); Activity tabs "Websites \| Apps and social" (OK-137 AC1, board annotated). |
+| S2-25 | Minor | **Fixed.** Counts recomputed: 29 safeguard stories, 111 points. |
+| S2-26 | Minor | **Fixed.** `makeFamily()` in OK-101a AC6. |
+
+### Other instructions in this revision
+
+| Item | Resolution |
+|---|---|
+| Link-code expiry | Reverted to **5 minutes** (R2-8 wins over the earlier 10-minute instruction). OK-109a AC1/AC6; PRD FR-18 and E13 v1.3.1; §9 O-1. |
+| Q-18 | Recorded as assumption A-1 pending the owner (OK-143; PRD Q-18 and FR-4/E14 v1.3.1). |
+| RC-7 | OK-161 and the architecture v1.1.1 patch note (§3.3, §4.3). |
+| Batch 1 | §10: 18 stories, 74 points, with the four safety-critical server rules. |
 
 ---
 
@@ -1372,4 +1779,5 @@ Primary stories deliver the FR; supporting stories also trace to it.
 
 | Version | Date | Change |
 |---|---|---|
+| v1.1 | 2026-11-02 | After Review 1 and Review 2: cycles removed (OK-105a/106/105b; OK-140 AC5); forward dependencies fixed (OK-110a/b; OK-160); new OK-156 heartbeat API, OK-157 agent link/enroll, OK-158 child settings, OK-159 every-family-email privacy, OK-160 device requests read, OK-161 keep-list (RC-7); six 8-point stories and OK-110/144/150 split; OK-126/151/153 re-estimated to 5; link-code TTL reverted to 5 min; FR-1 names only; Q-18 assumption; FR-1, NFR-5, NFR-8, NFR-18 tests; shared DoD items for FR, accessibility and edit errors; MoSCoW on E2/E3; traceability regenerated; 11-sprint plan at 24–26; Batch 1 defined (§10); Appendix A. PRD v1.3.1 and architecture v1.1.1 issued alongside. 70 stories, 274 points. |
 | v1 | 2026-11-02 | First draft: 9 epics for the whole product; 55 full Epic-1 stories (244 points) in thin-first order; 11 stretch items; one-line backlogs for E2–E9; full enabling story OK-401 in E4; traceability FR/NFR/ADR; sprint plan. Includes the architecture recheck Majors RC-1 (OK-155), RC-2 (OK-401), RC-3 (10-min TTL in OK-109) and RC-4 (signed `ended` then 401 in OK-144, OK-314), and the PRD recheck carry-overs N-4 (OK-154) and N-5 (OK-143). |
