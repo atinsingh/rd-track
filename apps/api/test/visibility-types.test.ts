@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   ActivityCategoryDTO,
+  ChildCardDTO,
   AlertCategoryDTO,
   ChildDayCategoryDTO,
   FamilyExportCategoryDTO,
@@ -27,6 +28,10 @@ const alert: NoForbidden<AlertCategoryDTO> = true;
 const notification: NoForbidden<NotificationCategoryDTO> = true;
 const summary: NoForbidden<SummaryCategoryDTO> = true;
 const exported: NoForbidden<FamilyExportCategoryDTO> = true;
+// A teen's Today card (OK-121 follow-up): its open requests carry no note and no target either.
+type TeenCard = Extract<ChildCardDTO, { tier: 'category' }>;
+const teenCard: NoForbidden<TeenCard> = true;
+const teenRequestFields: Extract<keyof TeenCard['open_requests'][number], 'note' | 'target'> extends never ? true : false = true;
 
 // And an object literal can't sneak one in.
 const card: TodayCardCategoryDTO = {
@@ -41,7 +46,7 @@ const card: TodayCardCategoryDTO = {
 
 describe('OK-105a AC2 typed DTO unions', () => {
   it('compiles only if no category variant can carry a forbidden field', () => {
-    expect([today, day, activity, alert, notification, summary, exported]).toEqual([true, true, true, true, true, true, true]);
+    expect([today, day, activity, alert, notification, summary, exported, teenCard, teenRequestFields]).toEqual([true, true, true, true, true, true, true, true, true]);
     expect(card.tier).toBe('category');
     const listed: readonly string[] = FORBIDDEN_CATEGORY_FIELDS satisfies readonly Forbidden[];
     expect([...listed].sort()).toEqual(['app', 'apps', 'browser', 'domain', 'sites', 'target', 'title', 'videos']);

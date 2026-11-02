@@ -1,9 +1,11 @@
+import { ageOn } from '@openkin/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { UserActor } from '../src/context';
 import type { Queryable } from '../src/db/pool';
 import { withTx } from '../src/db/pool';
 import { withScope } from '../src/db/tenant-scope';
 import { familyToday } from '../src/modules/family/service';
+import { shapeOpenRequest } from '../src/modules/visibility';
 import { seedFamilies, type SeededFamilies } from '../src/seed/families';
 import { enrollDevice, makeFamily, nextSeq } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
@@ -182,11 +184,78 @@ describe('OK-120 AC6 a fixed number of queries', () => {
       ],
     });
     for (const c of [...small.children, ...big.children]) await enrollDevice(env.deps, c);
+    // With open requests in both families (OK-121 follow-up: their fields come from the head query).
+    for (const c of [small.children[0]!, small.children[1]!, big.children[0]!, big.children[3]!]) {
+      await env.sys.query(
+        `INSERT INTO time_requests (organization_id, child_id, kind, target, note, local_date, created_at, expires_at)
+         SELECT organization_id, user_id, 'unblock_site', 'scratch.mit.edu', 'please', '2026-10-26', $2, $3 FROM child_profiles WHERE user_id = $1`,
+        [c.id, new Date(env.clock.t).toISOString(), new Date(env.clock.t + 3_600_000).toISOString()],
+      );
+    }
     const forTwo = await queriesFor(small.orgId, small.parents[0]!.id);
     const forFive = await queriesFor(big.orgId, big.parents[0]!.id);
     const ana = (await env.sys.query(`SELECT id FROM users WHERE email = $1`, [seeded.morenos.parents.ana.email])).rows[0].id;
     expect(forFive).toBeLessThanOrEqual(6);
     expect(forFive).toBe(forTwo);
     expect(await queriesFor(seeded.morenos.orgId, ana)).toBe(forTwo);
+  });
+});
+
+describe('OK-121 follow-up: open requests and age on the Today card', () => {
+  const at = () => new Date(env.clock.t).toISOString();
+  const later = () => new Date(env.clock.t + 3_600_000).toISOString();
+  async function open(childId: string, kind: 'more_time' | 'unblock_site', note: string) {
+    await env.sys.query(
+      `INSERT INTO time_requests (organization_id, child_id, kind, minutes, target, note, local_date, created_at, expires_at)
+       SELECT organization_id, user_id, $2, $3, $4, $5, '2026-10-26', $6, $7 FROM child_profiles WHERE user_id = $1`,
+      [childId, kind, kind === 'more_time' ? 30 : null, kind === 'unblock_site' ? 'scratch.mit.edu' : null, note, at(), later()],
+    );
+  }
+
+  it('an under-13 child’s open request carries its minutes, note and target', async () => {
+    const maya = seeded.morenos.children.maya!;
+    try {
+      await open(maya, 'more_time', 'Finishing my build');
+      const card = cardOf((await ana.get('/v1/family/today')).body, maya);
+      expect(card.open_requests).toEqual([{ id: expect.any(String), kind: 'more_time', created_at: at(), minutes: 30, note: 'Finishing my build' }]);
+      await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE child_id = $1`, [maya]);
+      await open(maya, 'unblock_site', 'For my project');
+      const again = cardOf((await ana.get('/v1/family/today')).body, maya);
+      expect(again.open_requests).toEqual([{ id: expect.any(String), kind: 'unblock_site', created_at: at(), target: 'scratch.mit.edu', note: 'For my project' }]);
+    } finally {
+      await env.sys.query(`DELETE FROM time_requests WHERE child_id = $1`, [maya]);
+    }
+  });
+
+  it('a teen’s open request keeps its kind and minutes, never its note or target (they could name an app or site)', async () => {
+    const sam = seeded.morenos.children.sam!;
+    try {
+      await open(sam, 'unblock_site', 'reddit for school');
+      let card = cardOf((await ana.get('/v1/family/today')).body, sam);
+      expect(card.tier).toBe('category');
+      expect(card.open_requests).toEqual([{ id: expect.any(String), kind: 'unblock_site', created_at: at() }]);
+      expect(JSON.stringify(card)).not.toMatch(/scratch|reddit for school/);
+      await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE child_id = $1`, [sam]);
+      await open(sam, 'more_time', 'one more game');
+      card = cardOf((await ana.get('/v1/family/today')).body, sam);
+      expect(card.open_requests).toEqual([{ id: expect.any(String), kind: 'more_time', created_at: at(), minutes: 30 }]);
+      expect(JSON.stringify(card)).not.toContain('one more game');
+    } finally {
+      await env.sys.query(`DELETE FROM time_requests WHERE child_id = $1`, [sam]);
+    }
+  });
+
+  it('the visibility builder drops note and target for the category tier only', () => {
+    const row = { id: 'r1', kind: 'unblock_site', created_at: '2026-10-26T22:00:00.000Z', minutes: null, note: 'hi', target: 'scratch.mit.edu' };
+    expect(shapeOpenRequest(row, 'detail')).toEqual({ id: 'r1', kind: 'unblock_site', created_at: '2026-10-26T22:00:00.000Z', note: 'hi', target: 'scratch.mit.edu' });
+    expect(shapeOpenRequest(row, 'category')).toEqual({ id: 'r1', kind: 'unblock_site', created_at: '2026-10-26T22:00:00.000Z' });
+    expect(shapeOpenRequest({ ...row, kind: 'more_time', minutes: 15, target: null }, 'category')).toEqual({ id: 'r1', kind: 'more_time', created_at: '2026-10-26T22:00:00.000Z', minutes: 15 });
+  });
+
+  it('each card has the child’s age in whole years, from birth month and year', async () => {
+    const body = (await ana.get('/v1/family/today')).body;
+    const births = (await env.sys.query(`SELECT user_id, birth_year, birth_month FROM child_profiles WHERE organization_id = $1`, [seeded.morenos.orgId])).rows;
+    expect(births).toHaveLength(3);
+    for (const b of births) expect(cardOf(body, b.user_id).age, b.user_id).toBe(ageOn(b.birth_year, b.birth_month, new Date(env.clock.t)));
   });
 });
