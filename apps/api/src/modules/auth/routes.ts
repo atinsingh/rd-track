@@ -8,6 +8,7 @@ import {
   mfaVerifyRequest,
   passwordResetConfirm,
   passwordResetRequest,
+  stepUpRequest,
   updateMeRequest,
   type AccountSecurity,
   type AppLocale,
@@ -15,7 +16,7 @@ import {
   type Me,
   type RecoveryCodesResponse,
 } from '@openkin/contracts';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Deps } from '../../context';
 import { one, withTx } from '../../db/pool';
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie, userOf, defaultAudience } from '../../http';
@@ -54,6 +55,22 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
       const { code } = parse(mfaVerifyRequest, req.body);
       await withTx(pool, (tx) => auth.verifyMfa(deps, tx, userOf(req), code, req.id));
       return { ok: true };
+    },
+  );
+
+  // OK-164 (RC14-2): "Confirm it's you" before a removal approval, a parent code or the
+  // protection switch. Rate-limited like sign-in, per session (the auth hook runs first).
+  app.post(
+    '/v1/auth/step-up',
+    {
+      config: {
+        auth: 'user',
+        rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => req.user?.sessionId ?? req.ip },
+      },
+    },
+    async (req) => {
+      const body = parse(stepUpRequest, req.body);
+      return withTx(pool, (tx) => auth.stepUp(deps, tx, userOf(req), body, req.id));
     },
   );
 

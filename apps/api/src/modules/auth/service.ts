@@ -148,6 +148,50 @@ export async function verifyMfa(deps: Deps, q: Queryable, actor: UserActor, code
   await q.query('UPDATE user_sessions SET mfa_verified = true, authenticated_at = $2 WHERE id = $1', [actor.sessionId, deps.now().toISOString()]);
 }
 
+/**
+ * `POST /v1/auth/step-up` (OK-164 AC3; PRD FR-87, RC14-2): the parent proves again who they are,
+ * so the session's `authenticated_at` is now and the removal routes (`assertStepUp`) accept it
+ * for 5 minutes. The password, then the MFA code when the account has MFA. Every try is audited
+ * (`auth.step_up`), a failed one outside the transaction so the rollback keeps it; neither the
+ * password nor the code is ever written. A wrong password or code is 401 `step_up_failed`, not
+ * `unauthenticated`: the session is still good, and the app must not sign the parent out.
+ */
+export async function stepUp(deps: Deps, q: Queryable, actor: UserActor, body: { password: string; code?: string }, requestId?: string): Promise<{ ok: true; authenticated_at: string }> {
+  // An API token is not a person at a keyboard: it can never step up (assertStepUp refuses it too).
+  if (actor.token) throw errors.forbidden('Sign in to confirm it is you');
+  const u = await one<{ password_hash: string | null; mfa_enabled: boolean; mfa_secret_enc: string | null }>(
+    q,
+    'SELECT password_hash, mfa_enabled, mfa_secret_enc FROM users WHERE id = $1',
+    [actor.userId],
+  );
+  const record = (ok: boolean, factor: 'password' | 'mfa') =>
+    audit(ok ? q : deps.pool, {
+      organizationId: actor.organizationId,
+      actor,
+      action: 'auth.step_up',
+      targetType: 'user',
+      targetId: actor.userId,
+      result: ok ? 'success' : 'denied',
+      requestId,
+      metadata: { factor },
+    });
+  if (!u || !(await verifyPassword(body.password, u.password_hash))) {
+    await record(false, 'password');
+    throw new AppError(401, 'step_up_failed', 'That password is not right.');
+  }
+  if (u.mfa_enabled) {
+    if (!body.code) throw new AppError(401, 'mfa_code_required', 'Enter the code from your authenticator app too.');
+    if (!u.mfa_secret_enc || !verifyTotp(decryptSecret(deps.config.appEncryptionKey, u.mfa_secret_enc), body.code, deps.now().getTime())) {
+      await record(false, 'mfa');
+      throw new AppError(401, 'step_up_failed', 'That code is not right.');
+    }
+  }
+  const at = deps.now().toISOString();
+  await q.query('UPDATE user_sessions SET authenticated_at = $2 WHERE id = $1', [actor.sessionId, at]);
+  await record(true, u.mfa_enabled ? 'mfa' : 'password');
+  return { ok: true, authenticated_at: at };
+}
+
 export async function startMfaEnrollment(deps: Deps, q: Queryable, actor: UserActor): Promise<MfaEnrollResponse> {
   const u = await one<{ email: string; mfa_enabled: boolean }>(q, 'SELECT email, mfa_enabled FROM users WHERE id = $1', [
     actor.userId,

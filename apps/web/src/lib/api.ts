@@ -5,6 +5,11 @@ import type {
   TodayDTO,
   ChildTransparencyDTO,
   FamilyRulesDTO,
+  FamilyDevicesResponse,
+  RemovalApprovalResponse,
+  RemovalCodeResponse,
+  RemovalProtectionResponse,
+  StepUpResponse,
   OrgKind,
   PartialFamilyRules,
   AccountSecurity,
@@ -424,6 +429,12 @@ export const rd = {
     confirmEmailChange: (token: string) => ok(post('/v1/auth/email-change/confirm', { token }, { redirectOnAuth: false })),
     /** Whether this address signs in through its organization's identity provider (slice 6a). */
     ssoDiscover: (email: string) => post<SsoDiscoverResponse>('/v1/auth/sso/discover', { email }, { redirectOnAuth: false }),
+    /**
+     * "Confirm it's you" (OK-164): refreshes the session's authentication for the removal routes.
+     * A wrong password is 401 `step_up_failed`, which must not sign the parent out.
+     */
+    stepUp: (password: string, code?: string) =>
+      post<StepUpResponse>('/v1/auth/step-up', code ? { password, code } : { password }, { redirectOnAuth: false }),
     ssoStart: (email: string, returnTo?: string) =>
       post<SsoStartResponse>('/v1/auth/sso/start', returnTo ? { email, return_to: returnTo } : { email }, { redirectOnAuth: false }),
   },
@@ -515,6 +526,14 @@ export const rd = {
       };
     },
     transparency: (id: string, signal?: AbortSignal) => get<ChildTransparencyDTO>(`/v1/family/children/${enc(id)}/transparency`, { signal }),
+    /** Removal protection (OK-164): each child's devices and their protection. */
+    devices: (signal?: AbortSignal) => get<FamilyDevicesResponse>('/v1/family/devices', { signal }),
+    /** The next three need step-up: 403 `step_up_required` (see lib/stepUp.ts). */
+    approveRemoval: (deviceId: string) => post<RemovalApprovalResponse>(`/v1/family/devices/${enc(deviceId)}/removal-approvals`),
+    /** The one-time parent code: kept in component state only, never stored or put in a URL. */
+    removalCode: (deviceId: string) => post<RemovalCodeResponse>(`/v1/family/devices/${enc(deviceId)}/removal-code`),
+    setRemovalProtection: (deviceId: string, state: 'on' | 'off') =>
+      put<RemovalProtectionResponse>(`/v1/family/devices/${enc(deviceId)}/removal-protection`, { state }),
   },
   /** Expenses (F7): claims, review, receipts. */
   expenses: {

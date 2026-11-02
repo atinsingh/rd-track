@@ -8,6 +8,9 @@ import {
   removalCodeResponse,
   removalProtectionPut,
   removalStartedRequest,
+  removalProtectionSummary,
+  stepUpRequest,
+  type FamilyDeviceDTO,
   type ProtectionDoc,
 } from '../src/index';
 // The shared vectors rd-agent-core also reads (no node types in this package: a JSON import).
@@ -129,4 +132,20 @@ describe('OK-163a protectionState (the release table, shared vectors)', () => {
       expect(protectionState(doc, new Date(c.trusted_now))).toEqual(c.expect);
     });
   }
+});
+
+describe('OK-164 step-up and the device list', () => {
+  it('step-up takes a password and, for an MFA account, a 6-digit code; nothing else', () => {
+    expect(stepUpRequest.safeParse({ password: 'x' }).success).toBe(true);
+    expect(stepUpRequest.safeParse({ password: 'x', code: '123456' }).success).toBe(true);
+    expect(stepUpRequest.safeParse({ password: '' }).success).toBe(false);
+    expect(stepUpRequest.safeParse({ password: 'x', code: '12345' }).success).toBe(false);
+    expect(stepUpRequest.safeParse({ password: 'x', remember: true }).success).toBe(false);
+  });
+
+  it('the Rules row summary counts protected devices', () => {
+    const d = (protection: FamilyDeviceDTO['protection']) => ({ protection });
+    expect(removalProtectionSummary([])).toEqual({ on: 0, total: 0 });
+    expect(removalProtectionSummary([d('protected'), d('not_protected'), d('protected'), d('turned_off')])).toEqual({ on: 2, total: 4 });
+  });
 });

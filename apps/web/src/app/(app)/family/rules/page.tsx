@@ -1,5 +1,6 @@
 'use client';
 
+import { RemovalProtectionRow } from '@/components/family/RemovalProtectionRow';
 import { RulesForm } from '@/components/family/RulesForm';
 import { Resource } from '@/components/ui/DataState';
 import { PageHeader } from '@/components/ui/Layout';
@@ -17,6 +18,7 @@ export default function FamilyRulesPage() {
       <Resource {...rules} label={t('fam.rules.loading')}>
         {(dto) => <RulesForm key={dto.revision} dto={dto} save={(doc, version) => rd.family.setRules(doc, version)} />}
       </Resource>
+      <RemovalProtectionRow />
     </>
   );
 }

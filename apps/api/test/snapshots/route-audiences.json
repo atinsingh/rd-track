@@ -257,6 +257,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/family/devices": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/family/protected-resources": {
   "audience": "family",
   "auth": "user",
@@ -714,6 +720,12 @@
   "business": "allowed"
  },
  "POST /v1/auth/mfa/verify": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/auth/step-up": {
   "audience": "shared",
   "auth": "user",
   "family": "allowed",

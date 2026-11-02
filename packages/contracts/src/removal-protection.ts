@@ -55,6 +55,56 @@ export interface RemovalProtectionResponse {
   removal_protection: 'on' | 'off';
 }
 
+// ───────────── the parent's screens (OK-164) ─────────────
+
+/**
+ * `POST /v1/auth/step-up` (OK-164 AC3, RC14-2): "Confirm it's you". The password, and the
+ * 6-digit code when the account has MFA; on success the session counts as freshly authenticated
+ * for the next 5 minutes. A wrong password or code is 401 `step_up_failed` (never
+ * `unauthenticated`: the session itself is still good); a missing code is 401 `mfa_code_required`.
+ */
+export const stepUpRequest = z.strictObject({ password: z.string().min(1).max(200), code: z.string().regex(/^\d{6}$/).optional() });
+export type StepUpRequest = z.infer<typeof stepUpRequest>;
+export interface StepUpResponse {
+  ok: true;
+  authenticated_at: string;
+}
+
+/**
+ * A device's protection as the parent sees it: `protected` (on), `not_protected` (never turned
+ * on, or locked off while consent is revoked), `turned_off` (a parent turned it off).
+ */
+export type DeviceProtection = 'protected' | 'not_protected' | 'turned_off';
+
+/** One row of `GET /v1/family/devices`. Never what a child tried (OK-164 AC6). */
+export interface FamilyDeviceDTO {
+  id: string;
+  child_id: string;
+  child_name: string;
+  name: string;
+  os: string;
+  /** The switch the device's signed rules carry (`off` while consent is revoked or rejected). */
+  removal_protection: 'on' | 'off';
+  protection: DeviceProtection;
+  /** When a parent last turned it off, while it stays off. */
+  turned_off_at: string | null;
+  /** Whether "Show a one-time parent code" is offered (a removal secret, not iOS). */
+  parent_code: boolean;
+  /** An open parent approval's end, else null. */
+  removal_allowed_until: string | null;
+}
+
+/** `GET /v1/family/devices`. `protection_locked: 'consent'` while consent is revoked or rejected. */
+export interface FamilyDevicesResponse {
+  items: FamilyDeviceDTO[];
+  protection_locked: 'consent' | null;
+}
+
+/** "On for 2 of 3 devices" (the Rules row). */
+export function removalProtectionSummary(devices: readonly Pick<FamilyDeviceDTO, 'protection'>[]): { on: number; total: number } {
+  return { on: devices.filter((d) => d.protection === 'protected').length, total: devices.length };
+}
+
 /**
  * `POST /v1/device/removal-started` (RC14-7): the device starts an approved uninstall, either
  * through an open approval, or through a parent code it accepted (its TOTP step counter).

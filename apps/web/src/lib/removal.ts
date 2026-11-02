@@ -1,0 +1,72 @@
+import type { FamilyDeviceDTO, RemovalCodeResponse } from '@openkin/contracts';
+import { removalProtectionSummary } from '@openkin/contracts';
+import type { Translate } from './i18n';
+import { formatRelative, formatTime } from './time';
+
+/**
+ * Removal protection screens (OK-164; PRD FR-7, FR-7b, FR-87; boards Protection and
+ * AllowRemoval). What each device's line says, which code is on screen, and the Rules row.
+ * Nothing here ever names what a child tried (AC6): the DTO holds no attempt.
+ */
+
+/** The device's line on the Protection screen, per platform and state (FR-7b says what each can't do). */
+export function deviceDetail(t: Translate, d: FamilyDeviceDTO, tz: string, now: number = Date.now()): string {
+  const name = d.child_name;
+  let line: string;
+  if (d.protection === 'protected') {
+    line =
+      d.os === 'ios'
+        ? t('rp.detail.ios')
+        : d.os === 'android'
+          ? t('rp.detail.android')
+          : t(d.os === 'macos' ? 'rp.detail.mac' : d.os === 'windows' ? 'rp.detail.windows' : 'rp.detail.computer', { name });
+  } else if (d.protection === 'turned_off') {
+    line = t('rp.detail.turnedOff', { name, when: formatRelative(d.turned_off_at, tz, now).toLowerCase() });
+  } else {
+    line = t('rp.detail.notProtected', { name });
+  }
+  const until = d.removal_allowed_until ? Date.parse(d.removal_allowed_until) : NaN;
+  if (until > now) line += ` ${t('rp.detail.allowedUntil', { time: formatTime(until, tz) })}`;
+  return line;
+}
+
+/** "Show a one-time parent code" is for a protected device with a removal secret; never iOS (AC4). */
+export const canShowCode = (d: FamilyDeviceDTO): boolean => d.protection === 'protected' && d.parent_code && d.os !== 'ios';
+
+/** "1234 5678": two groups of four, easier to read out and type. */
+export const formatParentCode = (code: string): string => `${code.slice(0, 4)} ${code.slice(4)}`;
+
+export interface ShownCode {
+  code: string;
+  expires_at: string;
+}
+
+/**
+ * The code on screen at `now`: the current step's until it ends, then the next step's when the
+ * API gave one (the last 2 minutes of a step). After that, none: the parent shows a new one.
+ */
+export function visibleCodes(r: RemovalCodeResponse, now: number): { current: ShownCode | null; next: ShownCode | null } {
+  const steps = [{ code: r.code, expires_at: r.expires_at }, ...(r.next ? [{ code: r.next.code, expires_at: r.next.expires_at }] : [])];
+  const live = steps.filter((s) => Date.parse(s.expires_at) > now);
+  return { current: live[0] ?? null, next: live[1] ?? null };
+}
+
+/** The Rules row: "On", "Off", "On for 2 of 3 devices" or "No devices yet". */
+export function protectionSummaryLabel(t: Translate, devices: readonly Pick<FamilyDeviceDTO, 'protection'>[]): string {
+  const { on, total } = removalProtectionSummary(devices);
+  if (total === 0) return t('rp.summary.none');
+  if (on === 0) return t('rp.summary.off');
+  if (on === total) return t('rp.summary.on');
+  return t('rp.summary.some', { on, total });
+}
+
+/** Devices by child, keeping the API's order (children, then devices). */
+export function groupByChild(devices: readonly FamilyDeviceDTO[]): { childId: string; childName: string; devices: FamilyDeviceDTO[] }[] {
+  const out: { childId: string; childName: string; devices: FamilyDeviceDTO[] }[] = [];
+  for (const d of devices) {
+    let g = out.find((x) => x.childId === d.child_id);
+    if (!g) out.push((g = { childId: d.child_id, childName: d.child_name, devices: [] }));
+    g.devices.push(d);
+  }
+  return out;
+}

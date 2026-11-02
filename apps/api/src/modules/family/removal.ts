@@ -5,6 +5,7 @@ import {
   REMOVAL_WINDOW_MS,
   STEP_UP_MAX_AGE_MS,
   type DeviceEventsRequest,
+  type FamilyDevicesResponse,
   type RemovalApprovalResponse,
   type RemovalCodeResponse,
   type RemovalProtectionResponse,
@@ -121,6 +122,69 @@ async function tellCoParents(q: Queryable, actor: UserActor, deviceId: string, k
     emailTemplate: 'account_security',
     ref: { type: 'device', id: deviceId },
   });
+}
+
+/**
+ * `GET /v1/family/devices` (OK-164 AC1, AC5): the family's children's active devices with
+ * their protection, for the Removal protection screen and the Rules row. "Turned off" is a
+ * parent's last switch to off (the audit row), "not protected" anything else that is off. While
+ * consent is revoked or rejected the signed rules carry `off` (RC14-1), so the list says so and
+ * locks the switch. Deliberately holds no removal attempt: no screen here names what a child
+ * tried (AC6).
+ */
+export async function listFamilyDevices(deps: Pick<Deps, 'now'>, q: Queryable, actor: UserActor): Promise<FamilyDevicesResponse> {
+  await assertFamily(q, actor);
+  const locked = ['revoked', 'rejected'].includes(await consentStatus(q, actor.organizationId));
+  const rows = await many<{
+    id: string;
+    child_id: string;
+    child_name: string;
+    name: string;
+    os: string;
+    removal_protection: 'on' | 'off';
+    has_secret: boolean;
+    allowed_until: Date | null;
+    last_to: string | null;
+    last_at: Date | null;
+  }>(
+    q,
+    `SELECT d.id, u.id AS child_id, u.display_name AS child_name, d.name, d.os, d.removal_protection,
+            d.removal_secret_enc IS NOT NULL AS has_secret,
+            (SELECT max(a.expires_at) FROM device_removal_approvals a
+              WHERE a.device_id = d.id AND a.via = 'app' AND a.started_at IS NULL AND a.expires_at > $2) AS allowed_until,
+            l.to AS last_to, l.created_at AS last_at
+     FROM devices d
+     JOIN users u ON u.id = d.user_id AND u.org_role = 'child' AND u.status = 'active'
+     JOIN child_profiles c ON c.user_id = u.id
+     LEFT JOIN LATERAL (
+       SELECT g.metadata->>'to' AS to, g.created_at FROM audit_logs g
+       WHERE g.organization_id = d.organization_id AND g.action = 'family.removal_protection_changed' AND g.target_id = d.id::text
+       ORDER BY g.id DESC LIMIT 1
+     ) l ON true
+     WHERE d.organization_id = $1 AND d.credential_status = 'active' AND d.lifecycle_state = 'active'
+     ORDER BY c.created_at, u.display_name, d.name, d.id`,
+    [actor.organizationId, deps.now().toISOString()],
+  );
+  return {
+    protection_locked: locked ? 'consent' : null,
+    items: rows.map((r) => {
+      const on = !locked && r.removal_protection === 'on';
+      const turnedOff = !on && !locked && r.last_to === 'off';
+      return {
+        id: r.id,
+        child_id: r.child_id,
+        child_name: r.child_name,
+        name: r.name,
+        os: r.os,
+        removal_protection: on ? 'on' : 'off',
+        protection: on ? 'protected' : turnedOff ? 'turned_off' : 'not_protected',
+        turned_off_at: turnedOff && r.last_at ? new Date(r.last_at).toISOString() : null,
+        // iOS has no code entry (FR-7b); `devices.os` admits no iOS device yet (E8).
+        parent_code: r.has_secret && r.os !== 'ios',
+        removal_allowed_until: r.allowed_until ? new Date(r.allowed_until).toISOString() : null,
+      };
+    }),
+  };
 }
 
 /**

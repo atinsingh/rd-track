@@ -6,6 +6,7 @@ import { withScope, withSystemScope } from '../db/tenant-scope';
 import { childEmail } from '../email/sender';
 import { hashPassword, randomToken, sha256Hex } from '../lib/crypto';
 import { recordConsent } from '../modules/consent';
+import { issueRemovalSecret } from '../modules/family/removal';
 import { createOrganization } from '../modules/platform/routes';
 
 /**
@@ -220,6 +221,11 @@ async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily>
                VALUES ($1, $2, $3, $4, $5, '0.2.0', $6, 'active', $7, $7) RETURNING id`,
               [orgId, child!.id, c.device.name, c.device.os, c.device.os === 'macos' ? '15.6' : 'Windows 11 24H2', sha256Hex(credential), now],
             ));
+          // OK-164: a removal secret (OK-163a), as enrolment issues one, so the parent can be
+          // shown a one-time code for this computer. Issued once: a second run doesn't rotate it.
+          if ((await one<{ missing: boolean }>(tx, 'SELECT removal_secret_enc IS NULL AS missing FROM devices WHERE id = $1', [dev!.id]))!.missing) {
+            await issueRemovalSecret(deps, tx, dev!.id);
+          }
           out.devices[c.key] = { id: dev!.id, credential };
         }
       }

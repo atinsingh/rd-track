@@ -52,6 +52,16 @@ describe('OK-119 AC1 the Moreno family', () => {
     ]);
   });
 
+  // OK-164: the Removal protection screen shows a parent code for each seeded computer, so
+  // each has a removal secret (OK-163a `issueRemovalSecret`) and the configured default.
+  it('each seeded computer has a removal secret (version 1) and protection at the configured default', async () => {
+    const rows = await q(`SELECT removal_secret_enc IS NOT NULL AS secret, removal_secret_version AS v, removal_protection AS p FROM devices WHERE organization_id = ANY($1)`, [
+      [seeded.morenos.orgId, seeded.lees.orgId],
+    ]);
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r).toEqual({ secret: true, v: 1, p: env.deps.config.removalProtectionDefault });
+  });
+
   it('posted 7 days of usage for each computer through the ingestion route', async () => {
     for (const child of [seeded.morenos.children.maya, seeded.morenos.children.sam]) {
       expect((await q(`SELECT count(DISTINCT local_date)::int AS n FROM screen_time_days WHERE child_id = $1`, [child]))[0].n).toBe(7);
@@ -141,5 +151,8 @@ describe('OK-119 AC4 idempotent', () => {
     expect(await counts()).toEqual(before);
     expect(again.morenos.orgId).toBe(seeded.morenos.orgId);
     expect(again.morenos.children).toEqual(seeded.morenos.children);
+    // The removal secret is issued once, not rotated by a second run.
+    const versions = await q(`SELECT removal_secret_version AS v FROM devices WHERE organization_id = $1`, [seeded.morenos.orgId]);
+    expect(versions.map((r: { v: number }) => r.v)).toEqual([1, 1]);
   });
 });

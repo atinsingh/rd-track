@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { RemovalProtectionRow } from '@/components/family/RemovalProtectionRow';
 import s from '@/components/family/family.module.css';
 import { buttonClass } from '@/components/ui/Button';
 import { Resource } from '@/components/ui/DataState';
@@ -67,6 +68,7 @@ export default function FamilyConnect() {
           <p className="small secondary">{t('fam.connect.phones')}</p>
         </Card>
       </div>
+      <RemovalProtectionRow />
     </>
   );
 }

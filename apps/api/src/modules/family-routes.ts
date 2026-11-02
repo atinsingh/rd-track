@@ -63,6 +63,8 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     f.transparency(deps, pool, userOf(req), id(req), req.headers['accept-language']),
   );
 
+  // The Removal protection screen and the Rules row (OK-164): read only, no step-up.
+  app.get('/v1/family/devices', user, async (req) => withTx(pool, (tx) => removal.listFamilyDevices(deps, tx, userOf(req))));
   // Removal protection (OK-163a, ADR-0016, arch §16.1): a parent, with step-up (≤ 5 min).
   app.post<{ Params: { id: string } }>('/v1/family/devices/:id/removal-approvals', user, async (req, reply) =>
     reply.code(201).send(await withTx(pool, (tx) => removal.approveRemoval(deps, tx, userOf(req), id(req), req.id))),
