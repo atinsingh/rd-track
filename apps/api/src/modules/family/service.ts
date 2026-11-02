@@ -453,6 +453,8 @@ interface TodayHead {
   parent_tz: string | null;
   children: { child_id: string; display_name: string; color: string; timezone: string; jurisdiction: string; category_tier_from: string }[];
   docs: { child_id: string | null; document: PartialFamilyRules }[];
+  /** Open requests (OK-122): id, kind and time only. */
+  requests: { id: string; child_id: string; kind: string; created_at: string }[];
 }
 
 /**
@@ -469,9 +471,13 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
                   'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text) ORDER BY c.created_at, c.birth_year, c.birth_month, u.display_name)
                  FROM users u JOIN child_profiles c ON c.user_id = u.id
                  WHERE u.organization_id = o.id AND u.org_role = 'child' AND u.status = 'active'), '[]'::json) AS children,
-       coalesce((SELECT json_agg(json_build_object('child_id', r.child_user_id, 'document', r.document)) FROM family_rules r WHERE r.organization_id = o.id), '[]'::json) AS docs
+       coalesce((SELECT json_agg(json_build_object('child_id', r.child_user_id, 'document', r.document)) FROM family_rules r WHERE r.organization_id = o.id), '[]'::json) AS docs,
+       -- Open requests (OK-122), for every tier: past their expiry they are no longer open, even
+       -- before the expiry job (OK-123) marks them.
+       coalesce((SELECT json_agg(json_build_object('id', t.id, 'child_id', t.child_id, 'kind', t.kind, 'created_at', t.created_at) ORDER BY t.created_at, t.id)
+                 FROM time_requests t WHERE t.organization_id = o.id AND t.status IN ('open', 'talking') AND t.expires_at > $3), '[]'::json) AS requests
      FROM organizations o WHERE o.id = $1`,
-    [actor.organizationId, actor.userId],
+    [actor.organizationId, actor.userId, deps.now().toISOString()],
   );
   if (head?.kind !== 'family') throw notFamily();
   const devices = await many<{ id: string; user_id: string; name: string; os: string; last_seen_at: string | null }>(
@@ -512,8 +518,7 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
         online: Boolean(d.last_seen_at && now.getTime() - Date.parse(d.last_seen_at) < ONLINE_WINDOW_MS),
         last_seen_at: d.last_seen_at ? new Date(d.last_seen_at).toISOString() : null,
       })),
-      // Device requests are OK-122.
-      open_requests: [],
+      open_requests: head.requests.filter((r) => r.child_id === c.child_id).map((r) => ({ id: r.id, kind: r.kind, created_at: new Date(r.created_at).toISOString() })),
     };
   });
   return { date: localDateOf(now, head.parent_tz || 'UTC'), family_name: head.name, children };

@@ -26,7 +26,9 @@ describe('device-request.v1 (OK-122)', () => {
     for (const v of fixture.invalid) {
       const r = deviceRequestV1.safeParse(v.body);
       expect(r.success, v.name).toBe(false);
-      expect(r.error!.issues.map((i) => i.path.join('.')), v.name).toContain(v.path);
+      // An unknown key is reported at the object ('') and by its own path (`url`).
+      const paths = r.error!.issues.flatMap((i) => [i.path.join('.'), ...('keys' in i ? (i.keys as string[]) : []).map((k) => [...i.path, k].join('.'))]);
+      expect(paths, v.name).toContain(v.path);
     }
   });
 

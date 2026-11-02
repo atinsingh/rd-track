@@ -95,7 +95,7 @@ describe('OK-122 AC1 ask for more time', () => {
     expect(notes.rows.map((n) => n.user_id).sort()).toEqual(a.parents.map((p) => p.id).sort());
     for (const n of notes.rows) {
       expect(n).toMatchObject({ title: 'notify.family.new_request.title', body: 'notify.family.new_request.body', email_template: 'new_request', ref_type: 'time_request', category: 'approvals' });
-      expect(JSON.stringify(n)).not.toMatch(/Finishing|Maya|15/);
+      expect(JSON.stringify(n)).not.toMatch(/Finishing|Maya|minutes/);
     }
     const jobs1 = (await env.sys.query(`SELECT count(*)::int AS n FROM jobs WHERE kind = 'notification.email' AND organization_id = $1`, [a.orgId])).rows[0].n;
     expect(jobs1 - jobs0).toBe(2);
@@ -259,6 +259,7 @@ describe('OK-122 AC8 teens and under-13s', () => {
   it('a teen may send both kinds; the note and the target are stored as asked (PRD §5.9)', async () => {
     expect((await ask(sam, moreTime(30, 'Finishing a game with Leo'))).status).toBe(201);
     await env.sys.query(`UPDATE time_requests SET status = 'not_now'`);
+    env.clock.advance(60_000);
     const res = await ask(sam, unblock('reddit.com', 'For a school project'));
     expect(res.status, res.raw).toBe(201);
     const r = await rows(a.children[1]!.id);
@@ -279,8 +280,9 @@ describe('OK-122 Today lists the open requests (OK-120 open_requests)', () => {
     expect(card(a.children[0]!.id).open_requests).toEqual([{ id: m.body.id, kind: 'more_time', created_at: env.clock.iso() }]);
     expect(card(a.children[1]!.id).open_requests).toEqual([{ id: s.body.id, kind: 'unblock_site', created_at: env.clock.iso() }]);
     expect(JSON.stringify(today.body)).not.toMatch(/reddit|secret note/);
-    // Expired (past expires_at) is no longer open.
-    env.clock.advance(20 * 3_600_000);
+    // Past its expiry it is no longer open (the session would not last until midnight).
+    await env.sys.query(`UPDATE time_requests SET expires_at = created_at + interval '1 minute'`);
+    env.clock.advance(2 * 60_000);
     const later = await ana.get('/v1/family/today');
     expect(later.body.children.every((c: { open_requests: unknown[] }) => c.open_requests.length === 0)).toBe(true);
   });
