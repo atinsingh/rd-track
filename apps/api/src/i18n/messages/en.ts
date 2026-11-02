@@ -241,6 +241,8 @@ export const en = {
   'error.device_bound': 'In this version, one computer belongs to one child.',
   'error.device_key_required': 'Update Openkin on this computer, then connect it again.',
   'error.step_up_required': 'For your security, sign in again to do this.',
+  'error.requests_disabled': 'Asking from this device is turned off. Talk to your parent.',
+  'error.request_open': 'You already asked. Your parent will answer soon.',
   'notify.family.new_request.title': 'There’s a new request in Openkin',
   'notify.family.new_request.body': 'Open Openkin to see it and answer.',
   'notify.family.needs_attention.title': 'Openkin needs your attention',

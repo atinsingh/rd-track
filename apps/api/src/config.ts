@@ -55,6 +55,18 @@ export interface Config {
   removalCodeRateLimitPerMinute: number;
   /** `POST /v1/device/events` requests per device per minute (v1.2 review CR2v-9). */
   deviceEventsRateLimitPerMinute: number;
+  /**
+   * Per-credential limits of the family device routes, in the shared Postgres bucket
+   * (architecture §5.3; OK-156 AC6): interval heartbeats, out-of-cycle (state-change)
+   * heartbeats and usage uploads per minute. Sync is one concurrent call (a lease).
+   */
+  deviceRateLimits: { heartbeatPerMinute: number; stateChangeHeartbeatsPerMinute: number; usagePerMinute: number };
+  /**
+   * The oldest family client each platform still supports (§5.1 rule 3), returned in the
+   * heartbeat: an older one shows "Update Openkin" and keeps enforcing.
+   * `FAMILY_MIN_CLIENT_VERSIONS="windows=0.4.0,macos=0.4.0"`; unset platforms: `0.0.0`.
+   */
+  familyMinClientVersions: Record<string, string>;
   /** Public URL of the web app, used in emails and billing redirects. */
   webUrl: string;
   email: { provider: 'console' | 'ses' | 'memory'; from: string; region: string };
@@ -149,6 +161,12 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     removalProtectionDefault: onOff('REMOVAL_PROTECTION_DEFAULT', 'on'),
     removalCodeRateLimitPerMinute: Number(process.env.REMOVAL_CODE_RATE_LIMIT_PER_MINUTE ?? 10),
     deviceEventsRateLimitPerMinute: Number(process.env.DEVICE_EVENTS_RATE_LIMIT_PER_MINUTE ?? 30),
+    deviceRateLimits: {
+      heartbeatPerMinute: Number(process.env.DEVICE_HEARTBEAT_PER_MINUTE ?? 2),
+      stateChangeHeartbeatsPerMinute: Number(process.env.DEVICE_STATE_CHANGE_HEARTBEATS_PER_MINUTE ?? 10),
+      usagePerMinute: Number(process.env.DEVICE_USAGE_PER_MINUTE ?? 1),
+    },
+    familyMinClientVersions: minClientVersions(process.env.FAMILY_MIN_CLIENT_VERSIONS),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
     agentDownloads: {
       baseUrl: process.env.AGENT_DOWNLOAD_BASE_URL?.replace(/\/$/, '') || null,
@@ -194,4 +212,15 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     },
     ...overrides,
   };
+}
+
+/** `windows=0.4.0,macos=0.4.0` → a map; a malformed entry refuses to start. */
+function minClientVersions(raw: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (raw ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
+    const m = /^(windows|macos|linux|android|ios)=(\d{1,6}\.\d{1,6}\.\d{1,6})$/.exec(part);
+    if (!m) throw new Error(`FAMILY_MIN_CLIENT_VERSIONS: "${part}" is not <platform>=<MAJOR.MINOR.PATCH>`);
+    out[m[1]!] = m[2]!;
+  }
+  return out;
 }

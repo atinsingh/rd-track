@@ -1,0 +1,105 @@
+import { z } from 'zod';
+import { normalizeDomain } from './targets';
+
+/**
+ * `device-request.v1` (OK-122; architecture §5.3, §6.4; FR-34, FR-35): what a child's device
+ * sends to `POST /v1/device/requests` to ask for more time or to unblock a site. The server
+ * knows the child and the device from the credential; the body never names them.
+ *
+ * Versioning as `usage.v1` (counsel F6): strict within the minor this server reads; a higher
+ * minor is 400 `unsupported_minor`. The kinds `unblock_app` and `rule_change` (FR-35b, E2) and
+ * `removal` (FR-87, OK-163b) join the union later, additively. Shared fixture:
+ * `agent/crates/rd-agent-core/tests/fixtures/device-request.v1.json`.
+ */
+
+/** The minor of `device-request.v1` this server reads. */
+export const DEVICE_REQUEST_V1_MINOR = 0;
+
+/** Every kind a request can have (FR-34): this server takes `more_time` and `unblock_site` so far. */
+export const REQUEST_KINDS = ['more_time', 'unblock_site', 'unblock_app', 'rule_change', 'removal'] as const;
+export type RequestKind = (typeof REQUEST_KINDS)[number];
+/**
+ * `open` → `approved` | `not_now` | `expired`; `talking` ("Talk about it", FR-36) stays open
+ * until answered or expired. Answers are OK-123.
+ */
+export const REQUEST_STATUSES = ['open', 'talking', 'approved', 'not_now', 'expired'] as const;
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+
+export const MORE_TIME_MINUTES = [15, 30, 60] as const;
+/** The note's length in characters (Unicode code points, so an emoji is one). */
+export const REQUEST_NOTE_MAX = 140;
+/** Requests per child per local day, every kind counted (FR-34; a removal request too). */
+export const REQUESTS_PER_CHILD_DAY = 10;
+/** A request lasts at least this long, even when sent just before local midnight (FR-36). */
+export const REQUEST_MIN_LIFETIME_MS = 30 * 60_000;
+
+/** An optional note to the parent: at most 140 characters, on one line. */
+export const requestNote = z
+  .string()
+  .max(REQUEST_NOTE_MAX * 4)
+  .refine((s) => [...s].length <= REQUEST_NOTE_MAX, `at most ${REQUEST_NOTE_MAX} characters`)
+  .refine((s) => !/[\u0000-\u001f\u007f]/.test(s), 'no control characters');
+
+const common = {
+  schema: z.literal('device-request.v1'),
+  minor: z.int().min(0).default(0),
+  note: requestNote.optional(),
+};
+
+export const moreTimeRequestV1 = z.strictObject({
+  ...common,
+  kind: z.literal('more_time'),
+  minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
+});
+
+/**
+ * The site's host as the block page saw it: a registrable domain only (any case, a trailing
+ * dot); the server stores its canonical form. A URL, path or query is never collected (the
+ * server answers `forbidden_field`), and a protected resource is 422 (FR-77).
+ */
+export const unblockSiteRequestV1 = z.strictObject({
+  ...common,
+  kind: z.literal('unblock_site'),
+  target: z.string().min(1).max(253).refine((t) => normalizeDomain(t) !== null, 'a registrable domain'),
+});
+
+export const deviceRequestV1 = z.discriminatedUnion('kind', [moreTimeRequestV1, unblockSiteRequestV1]);
+export type DeviceRequestV1 = z.infer<typeof deviceRequestV1>;
+
+/** The 201 answer (clients ignore fields they don't know). */
+export const deviceRequestCreated = z.object({
+  id: z.uuid(),
+  kind: z.enum(REQUEST_KINDS),
+  status: z.literal('open'),
+  minutes: z.int().optional(),
+  target: z.string().optional(),
+  created_at: z.iso.datetime({ offset: true }),
+  /** The child's next local midnight, or 30 minutes after `created_at` if that is later (FR-36). */
+  expires_at: z.iso.datetime({ offset: true }),
+});
+export type DeviceRequestCreated = z.infer<typeof deviceRequestCreated>;
+
+/** The offset of `timeZone` from UTC at `at`, in ms (local − UTC). */
+function offsetMs(at: Date, timeZone: string): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(at)
+      .map((x) => [x.type, x.value]),
+  );
+  return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - Math.floor(at.getTime() / 1000) * 1000;
+}
+
+/** The instant of the next local midnight after `at` in `timeZone`. */
+export function nextLocalMidnight(at: Date, timeZone: string): Date {
+  const local = new Date(at.getTime() + offsetMs(at, timeZone));
+  const midnightLocal = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1);
+  // The offset at midnight may differ from the offset now (a daylight-saving change today).
+  let guess = midnightLocal - offsetMs(at, timeZone);
+  guess = midnightLocal - offsetMs(new Date(guess), timeZone);
+  return new Date(guess);
+}
+
+/** When a request sent at `createdAt` expires (FR-36): local midnight, or 30 minutes later if that is later. */
+export function requestExpiresAt(createdAt: Date, timeZone: string): Date {
+  return new Date(Math.max(nextLocalMidnight(createdAt, timeZone).getTime(), createdAt.getTime() + REQUEST_MIN_LIFETIME_MS));
+}

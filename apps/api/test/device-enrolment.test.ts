@@ -26,7 +26,10 @@ async function call(dev: Pick<EnrolledDevice, 'credential' | 'deviceKey'>, metho
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
 }
 
-const heartbeat = () => ({
+/** A family device's heartbeat (`heartbeat.v1`, OK-156). */
+const heartbeat = () => ({ schema: 'heartbeat.v1', client_version: '0.4.0', applied_policy_revision: null, revision_floor: null, extension_state: {}, account_type: 'standard' });
+/** A workforce (Track) device's heartbeat, unchanged. */
+const trackHeartbeat = () => ({
   agent_version: '0.3.0',
   client_time: env.clock.iso(),
   permissions: { input_monitoring: 'not_required', screen_recording: 'not_required', accessibility: 'not_required' },
@@ -124,7 +127,7 @@ describe('OK-111 AC2 every /v1/device/* call is signed by the device key', () =>
     expect(r.statusCode, r.body).toBe(201);
     const b = JSON.parse(r.body);
     expect(b).not.toHaveProperty('signing_keys');
-    const hb = await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', payload: heartbeat(), headers: { authorization: `Device ${b.device_credential}` } });
+    const hb = await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', payload: trackHeartbeat(), headers: { authorization: `Device ${b.device_credential}` } });
     expect(hb.statusCode, hb.body).toBe(200);
   });
 });

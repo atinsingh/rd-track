@@ -18,6 +18,9 @@ import * as f from './family/service';
 import * as removal from './family/removal';
 import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
+import { createDeviceRequest, parseDeviceRequest } from './requests';
+import { takeDeviceToken } from './devices/limits';
+import { dbNow } from './family/clock';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -115,6 +118,14 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
+  // A child's request from their device (OK-122): more time, or unblock a site. The note and
+  // the target are never logged (no route logs a body) and never reach a notification.
+  app.post('/v1/device/requests', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
+    const body = parseDeviceRequest(req.body);
+    const device = deviceOf(req);
+    return reply.code(201).send(await withTx(pool, (tx) => createDeviceRequest(deps, tx, device, body)));
+  });
+
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
   app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {
     const { revision } = parse(deviceSyncQuery, req.query);
@@ -134,6 +145,11 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   // CR2-8: its own body limit (the largest legal day fits; see USAGE_LIMITS).
   app.post('/v1/device/usage', { bodyLimit: USAGE_LIMITS.body_bytes, config: { auth: 'device', vpc: true } }, async (req) => {
     const parsed = parseUsage(req.body);
-    return withTx(pool, (tx) => ingestUsage(deps, tx, deviceOf(req), parsed));
+    const device = deviceOf(req);
+    return withTx(pool, async (tx) => {
+      // 1 upload per minute per credential, in the bucket every API task shares (OK-156 AC6).
+      await takeDeviceToken(tx, device, 'usage', deps.config.deviceRateLimits.usagePerMinute, await dbNow(deps, tx));
+      return ingestUsage(deps, tx, device, parsed);
+    });
   });
 }

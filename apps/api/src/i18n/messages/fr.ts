@@ -241,6 +241,8 @@ export const fr: Record<ServerMessageKey, string> = {
   'error.device_bound': 'Dans cette version, un ordinateur appartient à un seul enfant.',
   'error.device_key_required': 'Mettez Openkin à jour sur cet ordinateur, puis connectez-le de nouveau.',
   'error.step_up_required': 'Pour votre sécurité, reconnectez-vous pour faire ceci.',
+  'error.requests_disabled': 'Les demandes depuis cet appareil sont désactivées. Parle à ton parent.',
+  'error.request_open': 'Tu as déjà demandé. Ton parent va bientôt répondre.',
   'notify.family.new_request.title': 'Il y a une nouvelle demande dans Openkin',
   'notify.family.new_request.body': 'Ouvrez Openkin pour la consulter et y répondre.',
   'notify.family.needs_attention.title': 'Openkin a besoin de votre attention',

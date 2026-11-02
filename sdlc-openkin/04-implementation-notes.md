@@ -1285,3 +1285,131 @@ The quality-gate harness on every route: axe, EN/FR, the teen DOM sweep and thir
 - **No server change.** Gaps for the server agent:
   - OK-114 AC4: `updated_by` on the rules DTO or in the 409, so the stale message can name who saved;
   - OK-114 AC1: the order of the seeded children (seed v2).
+
+# OK-156 (Batch 2, sprint 5)
+
+Heartbeat API `heartbeat.v1` (FR-29, FR-57, FR-82, RC14-3; architecture §5.3, §6.7). Branch `worktree-agent-ad4886c8267b6c763` (from `sdlc/parent-web` at `b691e27`). Private test database `openkin_test_s5srv`. Commits: `d00e116` (tests, red), `68254b7` (feat), `ab330f7` (the OK-115b shapes).
+
+**Tests added (written first)**
+- Shared fixture `agent/crates/rd-agent-core/tests/fixtures/heartbeat.v1.json`: 6 valid bodies (including the two shapes the OK-115b agent sends), 13 invalid bodies with their path, and a 200 response.
+- `packages/contracts/test/heartbeat.test.ts` (6): every valid body parses; every invalid one fails at the fixture's path; the defaults; the CC-2 `protection` is unchanged; the response parses; `isMinClientVersionMet`.
+- `apps/api/test/heartbeat.test.ts` (16):
+  - AC1: the server time comes from `dbNow`; the receipt is `(device, revision, applied_at)`; the response is exactly `{policy_revision, server_time, min_client_version, category_map_version}`; every fixture body answers 200; `going_offline_at` is set, then cleared; `clock_skew_s` is stored.
+  - AC2: `rules_propagation_seconds` is observed once per save: not on an older revision, and not again for another device or a repeat.
+  - AC3: every invalid fixture body answers 400 `validation_failed`, with paths only and nothing stored. `minor` 1 answers 400 `unsupported_minor`. No consent answers 403. The 3rd interval heartbeat in a minute answers 429 and stores nothing. A state change passes, and state changes are capped at 10 a minute.
+  - AC4: `account_type`.
+  - AC5: the alerts hook is called with the old and new state, only on a change (spy).
+  - AC6, two API tasks: a second app is built from a fresh copy of every module (`vi.resetModules()`), with its own pool on the same database. Heartbeat 2 a minute, usage 1 a minute and sync 1 concurrent hold across both.
+  - Two-family isolation: family B's devices, receipts and buckets are unchanged.
+
+**Red → green.**
+- Red: contracts 6/6 failed (no exports); the API file failed to import (`modules/alerts`).
+- One fix on the way: jsonb doesn't keep key order, so the extension-state comparison rebuilds both sides in one order.
+- Then 7 older tests failed, all because a family device sent Track's heartbeat shape (now a 400). Each was updated deliberately:
+  - `consent.test.ts`, `device-enrolment.test.ts` and `removal-counsel-v12.test.ts` now send `heartbeat.v1`. The business devices keep a `trackHeartbeat` body. The CC-2 beats are `trigger: 'state_change'`, because that is what they are.
+  - `rules-revision.test.ts` expects `accepts` to name `heartbeat.v1`.
+- The OK-115b follow-up (`clock_skew_s`) failed in both suites before the field existed (3 API tests, 2 contract tests), then passed.
+
+**Decisions**
+- **Contract**: `packages/contracts/src/heartbeat.ts`, a new file exported from `index.ts`.
+  - Exports: `heartbeatV1`, `heartbeatV1Response`, `HEARTBEAT_V1_MINOR`, `extensionStateV1`, `extensionStatesV1`, `EXTENSION_BROWSERS`, `EXTENSION_INSTALL_STATES`, `OS_ACCOUNT_TYPES`, `HEARTBEAT_TRIGGERS`, `isMinClientVersionMet`; types `HeartbeatV1`, `HeartbeatV1Response`, `ExtensionStateV1`, `ExtensionStatesV1`, `ExtensionBrowser`, `ExtensionInstallState`, `OsAccountType`.
+  - Final field list:
+    - `schema: 'heartbeat.v1'`;
+    - `minor` (default 0);
+    - `client_version` (semver);
+    - `trigger: 'interval'|'state_change'` (default `interval`);
+    - `applied_policy_revision` (an int ≥ 0, or null);
+    - `revision_floor` (an int ≥ 0, or null);
+    - `extension_state: {chrome?, edge?: {state: installed_enabled|installed_disabled|missing, alive}}` (`{}` allowed);
+    - `account_type: 'standard'|'admin'|null`;
+    - `going_offline` (default false);
+    - optional `resolver_errors`;
+    - optional `protection {state: on|off|unsupported, reason?}` (CC-2, unchanged);
+    - optional `clock_skew_s` (a number, in seconds).
+  - The signed `accepts` gains `heartbeat.v1: 0`. The top-level keys are unchanged, so the CI-signed fixtures need no regeneration.
+- **One route, two shapes:** `POST /v1/device/heartbeat` reads the organization's kind. A family device must send `heartbeat.v1`. A business device keeps `heartbeatRequest`; Track is untouched and still has no limit.
+- **Migrations 061 and 062:**
+  - `devices` gains `account_type`, `extension_state` (CHECK: only `chrome` and `edge` keys), `going_offline_at` and `revision_floor`. The CHECKs are added `NOT VALID` and validated in 062 (the Locks rule).
+  - `device_rate_buckets` and `device_leases` are family tables: FORCE RLS and a composite FK to `devices`.
+  - `policy_revision_saves` holds one row per family: the last rules save and when it happened.
+- **Limits (AC6; this closes the OK-113 deviation):**
+  - `devices/limits.ts` keeps a real token bucket per device and limit in Postgres (a row lock, refilled per minute). The token is taken in the request's transaction, so a failed call gives it back.
+  - The limits are: heartbeat 2 a minute; state-change heartbeats 10 a minute (FR-57's out-of-cycle beat is exempt from the 2 a minute, but bounded); usage 1 a minute.
+  - Sync takes a lease row (`held_until` = the hold + 10 s), taken over once expired and released at the end of the hold. The in-process `Set` is gone.
+  - Config `deviceRateLimits`: `DEVICE_HEARTBEAT_PER_MINUTE`, `DEVICE_STATE_CHANGE_HEARTBEATS_PER_MINUTE` and `DEVICE_USAGE_PER_MINUTE`. `testEnv` keeps usage unlimited (the suites post many uploads per frozen minute); `heartbeat.test.ts` runs the production values.
+- **`rules_propagation_seconds`:**
+  - `bumpRevision(q, org, 'rules', at)` records the save; the rules PUT passes `dbNow`.
+  - The first heartbeat whose applied revision is at or above the saved one observes it. One conditional UPDATE makes this happen once, across devices and tasks.
+  - `lib/metrics` gains `observe` and `histogram`.
+- **Alerts hook (AC5):** `modules/alerts/index.ts` holds `alertsWriter.extensionStateChanged`, a no-op until OK-133 writes `extension_off` there. The heartbeat calls it inline, in its own transaction, whenever the canonical state differs. The first report counts as a change.
+- **`min_client_version`** is per platform, from `FAMILY_MIN_CLIENT_VERSIONS` (`windows=0.4.0,…`; default `0.0.0`).
+- **`clock_skew_s`** is stored in `devices.clock_offset_ms` and `clock_skew_detected`; absent means 0.
+
+**Deviations, and work for later stories**
+- Not built yet (architecture §5.3, E2 and E4):
+  - the `rules_stale` and `rules_replay` alerts (the floor and the applied revision are now stored for them);
+  - `rotate_credential` and `key_rotation` in the response;
+  - `unsupported_browsers_seen`.
+- `resolver_errors` only increments `resolver_errors_total{endpoint="family-default"}`.
+- `applied_policy_revision` is stored as reported, null included; Track's handler coalesces it instead.
+- The Rust serde round-trip of the fixture belongs to OK-115b; no Rust code changed here.
+- The agent should mark the immediate heartbeat after a newly applied revision `trigger: 'state_change'`. Otherwise it shares the 2-a-minute bucket, where one extra heartbeat a minute still fits.
+- OK-118 (the JSON Schema export) is still to build. The schemas use refinements only, no transforms.
+
+---
+
+# OK-122 (Batch 2, sprint 5)
+
+Device requests: more time and unblock a site (FR-34, FR-35, FR-28, FR-39, FR-77, FR-79; architecture §5.3, §6.4). Commits: `8895d8a` (tests, red), `ed3654f` (feat).
+
+**Tests added (written first)**
+- Shared fixture `agent/crates/rd-agent-core/tests/fixtures/device-request.v1.json`: 5 valid bodies, 14 invalid ones (each with its `code` and `path`), 2 protected targets and a 201 response.
+- `packages/contracts/test/device-requests.test.ts` (6): the fixture, the constants, and `requestExpiresAt` (09:00 in Toronto → local midnight; 23:50 → +30 min; the end of daylight saving on 1 Nov; Paris).
+- `apps/api/test/device-requests.test.ts` (19):
+  - AC1: a 201 with `expires_at`, and the row. Both parents get a notification (template `new_request`, `ref_type 'time_request'`, category `approvals`; no note, name or minutes) and 2 email jobs are queued. At 23:50 the request expires 30 min later. Every fixture body is accepted.
+  - AC2: a second request answers 409 `request_open`, whatever its kind. A request past its expiry no longer counts as open. The 11th of the local day answers 429, and the next local day starts again.
+  - AC3/AC5: every invalid body answers with its code and path, and no values. The target is stored in canonical form. A protected target answers 422 with 0 rows and 0 notifications, and the database trigger also refuses one.
+  - AC4: 403 `requests_disabled` (set in the child's document).
+  - AC6: 403 `consent_required`.
+  - AC7: `request_to_notification_seconds` is emitted. When the notification insert fails (a test trigger), no request is left behind: one transaction.
+  - AC8: a teen's note and target are stored as asked.
+  - Today's `open_requests`.
+  - Two-family isolation: family B's requests, notifications and jobs are unchanged, and a `child_id` in the body answers 400.
+  - Logs: the production logger never holds the note or the target, on a 201, 409, 400 or 422.
+
+**Red → green.**
+- Red: contracts 6/6 failed (no exports); API 19/19 failed (no route, no table).
+- Test bugs fixed on the way: a UUID matched `/15/`; two rows created in the same instant needed an order; Ana's 12-hour session expired when the clock moved 20 hours, so the test now sets the expiry in the database instead.
+- Then 2 failures elsewhere, each updated deliberately:
+  - the route-audience snapshot, reviewed (`POST /v1/device/requests`: family allowed, business `not_family`) and updated;
+  - OK-120 AC6 (Today's query count): the open requests moved into Today's head query.
+
+**Decisions**
+- **Contract**: `packages/contracts/src/device-requests.ts`, a new file.
+  - Exports: `deviceRequestV1` (discriminated on `kind`: `moreTimeRequestV1`, `unblockSiteRequestV1`), `deviceRequestCreated`, `requestNote`, `requestExpiresAt`, `nextLocalMidnight`, `DEVICE_REQUEST_V1_MINOR`, `REQUEST_KINDS` (all five FR-34 kinds), `REQUEST_STATUSES` (`open, talking, approved, not_now, expired`), `MORE_TIME_MINUTES`, `REQUEST_NOTE_MAX`, `REQUESTS_PER_CHILD_DAY`, `REQUEST_MIN_LIFETIME_MS`.
+  - `schema: 'device-request.v1'` is required, following contract policy rule 1 and OK-118's list, although AC1's example body has none.
+- **Migration 063 `time_requests`** (architecture §4.3):
+  - `kind` takes all five kinds, with shape CHECKs per kind (a canonical domain for `unblock_site`); `note` is at most 140 characters; `local_date` is the child's date at creation.
+  - A partial unique index allows one open request (`open` or `talking`) per child, **except `removal`**, so OK-163b's one per device stays possible.
+  - An expiry index for OK-123's job.
+  - The `device_id` FK is `ON DELETE SET NULL (device_id)`.
+  - The trigger `time_request_target_guard` refuses a protected domain or app of the child's jurisdiction chain as `protected_resource`, and fails closed.
+  - The answer columns are left for OK-123 to add.
+- **Service**: `modules/requests/index.ts` locks the child row, which serialises a child's requests across tasks, then checks in this order:
+  1. `allow_requests` in the resolved rules → 403.
+  2. A protected target → 422, with the help-line message in the child's language.
+  3. Open requests past `expires_at` are marked `expired` inline.
+  4. One open request → 409 `request_open`.
+  5. 10 or more in the local day, every kind counted → 429.
+  6. Insert, then `notify` both active parents (`approvals`, `new_request`, ref `time_request`) in the same transaction; `notify` queues the email.
+  - New EN and FR keys: `error.requests_disabled`, `error.request_open`.
+- **Body checks:** a URL-shaped target, or a key that is never collected (`url`, `content`, `message`, `keystrokes`), answers 400 `forbidden_field`, as for `usage.v1`. Anything else answers `validation_failed`, and a `minor` above 0 answers `unsupported_minor`.
+- **Teens (AC8):** the note and the target are stored as asked, for every tier (PRD §5.9). The visibility module's detail guard covers the usage tables only, so requests never pass through it, and Today shows `{id, kind, created_at}` only. The stories that read requests (the parent list, OK-139 and OK-124; the device read, OK-160) must decide what a category-tier view shows.
+- **Today:** `open_requests` is now filled; it was `[]` until OK-122.
+
+**Deviations, and work for later stories**
+- The limit of 10 a day is a count per child and local day (AC2), not the per-credential token bucket of architecture §5.3.
+- No `NOTIFY child_inbox` on create, because the device has nothing to wake for. OK-123 adds it on the answer.
+- The 90-day retention (§4.4) and the `requests.expire` job belong to OK-123 and the retention job.
+
+**Sprint 5 server counts:** API **644 passed + 1 todo (66 files)**, up from 609 (64 files); contracts **142**, up from 130. API, contracts and web typecheck are green; the migration lint and the Batch 1 exit test are green (both run in the suite). No Rust code changed.

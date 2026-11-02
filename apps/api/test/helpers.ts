@@ -86,7 +86,15 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
   await resetDatabase();
   const clock = new TestClock();
   const store = new MemoryObjectStore();
-  const config = loadConfig({ databaseUrl: TEST_DB, mfaRequiredForAdmins: false, authRateLimitPerMinute: 10_000, ...overrides });
+  // Usage uploads are not limited here (the suites post many per frozen minute); heartbeat.test.ts
+  // runs the production limits (OK-156 AC6).
+  const config = loadConfig({
+    databaseUrl: TEST_DB,
+    mfaRequiredForAdmins: false,
+    authRateLimitPerMinute: 10_000,
+    deviceRateLimits: { heartbeatPerMinute: 2, stateChangeHeartbeatsPerMinute: 10, usagePerMinute: 10_000 },
+    ...overrides,
+  });
   const email = new MemoryEmailSender();
   // The API's pool: rd_app for every request, plus the rd_system connection that only
   // withSystemScope can reach (registered reasons, never inside a family request).

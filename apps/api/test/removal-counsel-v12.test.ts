@@ -38,12 +38,16 @@ async function rulesVia(app: TestEnv['app'], d: EnrolledDevice) {
   return { status: r.statusCode, body: r.body, payload: r.statusCode === 200 ? familyRulesDocumentV1.parse(JSON.parse(Buffer.from(JSON.parse(r.body).payload_b64, 'base64').toString('utf8'))) : null };
 }
 
+/** A family device's heartbeat (`heartbeat.v1`, OK-156): `protection` is unchanged from CC-2. */
 const heartbeat = (protection?: object) => ({
-  agent_version: '0.3.0',
-  client_time: env.clock.iso(),
-  permissions: { input_monitoring: 'granted', screen_recording: 'granted', accessibility: 'granted' },
-  outbox_depth: 0,
+  schema: 'heartbeat.v1',
+  client_version: '0.4.0',
+  // A change of protection is a state change (FR-57): reported at once, outside the 2/min limit.
+  trigger: 'state_change',
   applied_policy_revision: null,
+  revision_floor: null,
+  extension_state: {},
+  account_type: 'standard',
   ...(protection ? { protection } : {}),
 });
 const beat = (d: EnrolledDevice, protection?: object) => env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: auth(d), payload: heartbeat(protection) });

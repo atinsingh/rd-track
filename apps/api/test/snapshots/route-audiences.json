@@ -773,6 +773,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "POST /v1/device/requests": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "POST /v1/device/usage": {
   "audience": "family",
   "auth": "device",

@@ -20,7 +20,10 @@ beforeAll(async () => {
   env = await testEnv();
 });
 
-const heartbeat = {
+/** A family device's heartbeat (`heartbeat.v1`, OK-156). */
+const heartbeat = { schema: 'heartbeat.v1', client_version: '0.4.0', applied_policy_revision: null, revision_floor: null, extension_state: {}, account_type: 'standard' };
+/** A workforce (Track) device's heartbeat, unchanged. */
+const trackHeartbeat = {
   agent_version: '0.2.0',
   client_time: '2026-10-26T13:00:00Z',
   permissions: { input_monitoring: 'granted', screen_recording: 'granted', accessibility: 'granted' },
@@ -125,7 +128,7 @@ describe('OK-108 AC2 with verified consent', () => {
     const { makeOrg, enrollDevice: enrollBiz, deviceReq } = await import('./helpers');
     const biz = await makeOrg(env, 'gatebiz');
     const dev = await enrollBiz(env, biz, 'emp');
-    expect((await deviceReq(env, dev, 'POST', '/v1/device/heartbeat', heartbeat)).status).toBe(200);
+    expect((await deviceReq(env, dev, 'POST', '/v1/device/heartbeat', trackHeartbeat)).status).toBe(200);
   });
 });
 
