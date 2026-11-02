@@ -12,9 +12,9 @@
     { "name": "no decision", "path": "decision", "body": { "minutes": 15 } },
     { "name": "an unknown decision", "path": "decision", "body": { "decision": "maybe" } },
     { "name": "minutes not in the set", "path": "minutes", "body": { "decision": "approve", "minutes": 20 } },
-    { "name": "minutes with not now", "path": "minutes", "body": { "decision": "not_now", "minutes": 15 } },
-    { "name": "a note over 140 characters", "path": "note", "body": { "decision": "not_now", "note": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
-    { "name": "a control character in the note", "path": "note", "body": { "decision": "not_now", "note": "line one\nline two" } },
+    { "name": "minutes with not now", "path": "minutes", "refinement": "a zod superRefine across two fields", "body": { "decision": "not_now", "minutes": 15 } },
+    { "name": "a note over 140 characters", "path": "note", "refinement": "counted in code points by a zod refinement", "body": { "decision": "not_now", "note": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
+    { "name": "a control character in the note", "path": "note", "refinement": "a zod refinement", "body": { "decision": "not_now", "note": "line one\nline two" } },
     { "name": "an unknown field", "path": "child_id", "body": { "decision": "approve", "minutes": 15, "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1" } }
   ],
   "kind_mismatch": [
