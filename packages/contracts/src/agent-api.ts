@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { timestamp, uuid } from './events';
+import { deviceProtectionReport } from './removal-protection';
 import type { LicenseState } from './plans';
 import type { PolicySettings } from './policy';
 import type { AppLocale } from './locale';
@@ -47,6 +48,11 @@ export const heartbeatRequest = z.strictObject({
   applied_policy_revision: z.number().int().min(0).nullable(),
   /** Browsers whose Openkin extension the app heard from lately (website domains, Pro). */
   browser_extensions: z.array(z.enum(BROWSER_FAMILIES)).max(4).optional(),
+  /**
+   * Removal protection as the device holds it (RC14-3, code counsel v1.2 CC-2): `on` only while
+   * its guard is in place. Stored in `devices.protection_state`; absent from older agents.
+   */
+  protection: deviceProtectionReport.optional(),
 });
 export interface HeartbeatResponse {
   server_time: string;

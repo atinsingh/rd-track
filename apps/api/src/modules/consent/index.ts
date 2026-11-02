@@ -7,6 +7,7 @@ import { AppError } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
 import { audit } from '../audit/service';
 import { jurisdictionRules } from '../family/jurisdiction';
+import { bumpRevision } from '../family/revision';
 import { matchLocale } from '@openkin/contracts';
 
 /**
@@ -45,6 +46,7 @@ export async function recordConsent(
   );
   // Actor, method and status only (S1-15): no card, form or reviewer detail.
   await audit(q, { organizationId: r.organizationId, actor: r.actor, action: 'consent.recorded', targetType: 'consent_record', targetId: row!.id, requestId: r.requestId, metadata: { method: r.method, status: r.status } });
+  await consentChanged(q, r.organizationId);
   return row!.id;
 }
 
@@ -62,6 +64,19 @@ export async function setConsentStatus(
   );
   if (!row) throw new AppError(404, 'not_found', 'Consent record not found');
   await audit(q, { organizationId: r.organizationId, actor: r.actor, action: 'consent.status_changed', targetType: 'consent_record', targetId: r.id, requestId: r.requestId, metadata: { method: row.method, status: r.status } });
+  await consentChanged(q, r.organizationId);
+}
+
+/**
+ * A consent decision changes what the family's devices are signed (RC14-1: `removal_protection`
+ * is `off` while consent is revoked or rejected, and back to the parent's switch when it is
+ * verified again), so it bumps the family's rules revision, which wakes their held syncs at
+ * commit (DEF-UAT-2G-01; the operator's revoke route, OK-307, goes through here). A family
+ * organization only: a business organization's revision is its device policy's.
+ */
+async function consentChanged(q: Queryable, organizationId: string): Promise<void> {
+  const org = await one<{ kind: string }>(q, 'SELECT kind FROM organizations WHERE id = $1', [organizationId]);
+  if (org?.kind === 'family') await bumpRevision(q, organizationId, 'consent');
 }
 
 /**

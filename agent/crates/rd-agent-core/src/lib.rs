@@ -17,6 +17,7 @@
 //! | [`policy`] | Signed policy verification, typed settings, work hours |
 //! | [`family_rules`] | The signed `family-rules.v1` document: key set, floor, verify and store |
 //! | [`removal`] | Removal protection: the release table, trusted time, the parent code |
+//! | [`removal_guard`] | The one device-side façade for removal protection, with its state file |
 //! | [`limits`] | Work-limit warnings at 80% / 100% (local only) |
 //! | [`reminders`] | Start / stop / "still tracking?" reminders (local only) |
 //! | [`outbox`] | Encrypted SQLite outbox with a persistent sequence counter |
@@ -44,6 +45,7 @@ pub mod platform;
 pub mod policy;
 pub mod reminders;
 pub mod removal;
+pub mod removal_guard;
 pub mod runtime;
 pub mod screenshot;
 pub mod state;

@@ -5,7 +5,8 @@
 use std::path::PathBuf;
 
 use rd_agent_core::removal::{
-    code_counter, removal_code, OffReason, ProtectionState, ProtectionView,
+    accepted_counters, code_counter, removal_code, CodeEntryState, CodeError, OffReason,
+    ProtectionState, ProtectionView, RemovalCodeVerifier, CODE_EDGE_SECONDS,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -87,5 +88,47 @@ fn the_parent_code_matches_the_shared_vectors() {
             row["code"].as_str().expect("code"),
             "{row}"
         );
+    }
+}
+
+/// CC-4 (code counsel v1.2): the steps a device accepts at a time — the current one, the
+/// previous during the first 120 s, the next during the last 120 s — the same vectors the
+/// TypeScript reference runs (`packages/contracts` `acceptedCodeCounters`, `apps/api`).
+#[test]
+fn the_accepted_steps_match_the_shared_vectors() {
+    let v = fixture("removal-code.v1.json");
+    assert_eq!(v["edge_seconds"].as_i64(), Some(CODE_EDGE_SECONDS));
+    let rows = v["acceptance"].as_array().expect("acceptance");
+    assert!(rows.len() >= 8);
+    for row in rows {
+        let t = rd_agent_core::ts::parse(row["time"].as_str().expect("time")).expect("time");
+        let want: Vec<u64> = serde_json::from_value(row["counters"].clone()).expect("counters");
+        assert_eq!(accepted_counters(t), want, "{row}");
+    }
+}
+
+/// CC-4: code entry on `max(trusted, wall)`, single use above the highest accepted counter.
+#[test]
+fn code_entry_matches_the_shared_vectors() {
+    let v = fixture("removal-code.v1.json");
+    for c in v["verify"].as_array().expect("verify") {
+        let name = c["name"].as_str().expect("name");
+        let secret = hex(c["secret_hex"].as_str().expect("secret"));
+        let trusted = rd_agent_core::ts::parse(c["trusted"].as_str().expect("trusted")).expect("t");
+        let wall = rd_agent_core::ts::parse(c["wall"].as_str().expect("wall")).expect("w");
+        let typed = removal_code(&secret, c["code_counter"].as_u64().expect("code_counter"));
+        let state = CodeEntryState {
+            last_counter: c["last_counter"].as_u64(),
+            ..CodeEntryState::default()
+        };
+        let mut verifier = RemovalCodeVerifier::new(secret, state);
+        let got = verifier.verify(&typed, trusted, wall);
+        let want = &c["expect"];
+        match (want["ok"].as_u64(), want["err"].as_str()) {
+            (Some(counter), None) => assert_eq!(got, Ok(counter), "{name}"),
+            (None, Some("wrong")) => assert_eq!(got, Err(CodeError::Wrong), "{name}"),
+            (None, Some("used")) => assert_eq!(got, Err(CodeError::Used), "{name}"),
+            other => panic!("{name}: bad expectation {other:?}"),
+        }
     }
 }

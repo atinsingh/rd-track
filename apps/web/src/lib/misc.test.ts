@@ -73,11 +73,18 @@ describe('the family tab bar (OK-149 AC1, OK-162 AC7: narrow screens)', () => {
   it('puts the pages the Family tab opens under Family, in the tab bar and the sidebar', () => {
     const current = (p: string) => familyTabs(p).filter((t) => t.current).map((t) => t.href);
     const groups = familyNav([{ id: 'c1', display_name: 'Maya' }]);
-    for (const p of ['/family/connect', '/family/protection', '/family/children/new']) {
+    for (const p of ['/family/connect', '/family/children/new']) {
       expect(current(p), p).toEqual(['/family/members']);
       expect(activeHref(groups, p), p).toBe('/family/members');
     }
     // A child's own page is still that child's row in the sidebar.
     expect(activeHref(groups, '/family/children/c1')).toBe('/family/children/c1');
+  });
+  it('DEF-UAT-2G-03: Removal protection belongs to Rules (its row lives there), in the tab bar and the sidebar', () => {
+    const current = (p: string) => familyTabs(p).filter((t) => t.current).map((t) => t.href);
+    expect(current('/family/protection')).toEqual(['/family/rules']);
+    const groups = familyNav([{ id: 'c1', display_name: 'Maya' }]);
+    expect(activeHref(groups, '/family/protection')).toBe('/family/rules');
+    expect(groupOf(groups, activeHref(groups, '/family/protection'))).toBe('family');
   });
 });

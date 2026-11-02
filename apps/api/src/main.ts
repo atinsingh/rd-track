@@ -35,4 +35,10 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   });
 }
 
+// CC-3: the removal-protection default a newly enrolled family device gets, said at startup
+// (and whether it was set or fell back to the code default), so a deploy's choice is visible.
+app.log.info(
+  { removal_protection_default: config.removalProtectionDefault, source: process.env.REMOVAL_PROTECTION_DEFAULT ? 'env' : 'code_default' },
+  'removal protection default for new devices',
+);
 await app.listen({ port: config.port, host: config.host });

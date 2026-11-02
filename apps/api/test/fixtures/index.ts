@@ -4,7 +4,7 @@ import { withTx } from '../../src/db/pool';
 import { withScope, withSystemScope } from '../../src/db/tenant-scope';
 import { childEmail } from '../../src/email/sender';
 import { hashPassword, randomToken, sha256Hex } from '../../src/lib/crypto';
-import { issueRemovalSecret } from '../../src/modules/family/removal';
+import { enrolFamilyDevice } from '../../src/modules/family/removal';
 import { createOrganization } from '../../src/modules/platform/routes';
 
 /**
@@ -150,10 +150,10 @@ export async function enrollDevice(
     if (!r.rows[0]) throw new Error('enrollDevice: no such child');
     return r.rows[0];
   });
-  // TODO(OK-111): the family enrolment route calls issueRemovalSecret in its own transaction and
-  // returns the secret once, in the enrolment response, for the device's service, daemon or
-  // Keystore only. Until then this fixture is the only caller.
-  const removalSecret = await withScope(id.organization_id, () => withTx(deps.pool, (tx) => issueRemovalSecret(deps, tx, id.id)));
+  // As the enrolment route does (CC-3): the configured default, its audit row, the first secret.
+  const removalSecret = await withScope(id.organization_id, () =>
+    withTx(deps.pool, (tx) => enrolFamilyDevice(deps, tx, { id: id.id, organizationId: id.organization_id, userId: child.id })),
+  );
   return { id: id.id, credential, childId: child.id, orgId: id.organization_id, deviceKey, keySet, removalSecret };
 }
 

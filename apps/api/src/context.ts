@@ -1,6 +1,6 @@
 import type { OrgRole } from '@openkin/contracts';
 import type { Config } from './config';
-import type { Pool } from './db/pool';
+import type { Pool, Queryable } from './db/pool';
 import type { EmailSender } from './email/sender';
 import type { ObjectStore } from './storage/object-store';
 
@@ -13,6 +13,11 @@ export interface Deps {
   store: ObjectStore;
   email: EmailSender;
   now: () => Date;
+  /**
+   * The database's clock, read in the caller's transaction (CC-1). Absent in production, where
+   * it is `SELECT clock_timestamp()`; tests substitute a clock they control.
+   */
+  dbNow?: (q: Queryable) => Promise<Date>;
   /** Outbound HTTP for webhooks; tests substitute a fake. */
   fetch?: typeof fetch;
   /** DNS TXT lookups for SSO domain verification; tests substitute a fake. */

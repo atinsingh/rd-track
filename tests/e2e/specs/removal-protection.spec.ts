@@ -55,7 +55,7 @@ test.describe('Removal protection (OK-164)', () => {
   test('turn on through "Confirm it’s you", allow for 10 minutes, show a code that goes when the sheet closes', async ({ page, context }, info) => {
     const { email, device } = BY_PROJECT[info.project.name]!;
     // A retry starts from the seed's state: protection off, no approval open.
-    await sql(`UPDATE devices SET removal_protection = 'off' WHERE name = $1`, [device]);
+    await sql(`UPDATE devices SET removal_protection = 'off', protection_state = NULL, protection_reason = NULL WHERE name = $1`, [device]);
     await sql(`DELETE FROM device_removal_approvals WHERE device_id IN (SELECT id FROM devices WHERE name = $1)`, [device]);
 
     await signIn(page, email);
@@ -84,6 +84,13 @@ test.describe('Removal protection (OK-164)', () => {
     await expect(stepUp).toBeHidden();
 
     await expect(page.getByRole('status').filter({ hasText: `Removal protection is on for ${device}.` })).toBeVisible();
+    // CC-2: "Protected" only once the device says so; until its heartbeat does, it is waiting.
+    await expect(page.getByText(`Waiting for ${device} to confirm protection.`, { exact: false })).toBeVisible();
+    // The device's heartbeat reports protection {state: 'on'} (as POST /v1/device/heartbeat stores it).
+    await sql(`UPDATE devices SET protection_state = 'on' WHERE name = $1`, [device]);
+    await page.reload();
+    await expect(page.getByText(`Waiting for ${device} to confirm protection.`, { exact: false })).toHaveCount(0);
+    await expect(page.getByText(/^Protected\. Only a parent can remove Openkin/).first()).toBeVisible();
     const allow = page.getByRole('button', { name: `Allow removal of Openkin from ${device}` });
     await expect(allow).toBeVisible();
     await expect(page.getByRole('button', { name: `Turn off removal protection for ${device}` })).toBeVisible();
@@ -131,5 +138,9 @@ test.describe('Removal protection (OK-164)', () => {
     await row.click();
     await expect(page).toHaveURL(/\/family\/protection$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Removal protection' })).toBeVisible();
+    // DEF-UAT-2G-03: the selected sidebar row (desktop) or tab (phones) is Rules, not Today.
+    const current = page.getByRole('navigation', { name: 'Main' }).locator('a[aria-current="page"]:visible');
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveText(/Rules/);
   });
 });

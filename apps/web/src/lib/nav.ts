@@ -197,12 +197,26 @@ export function groupOf(groups: NavGroup[], href: string | null): NavGroupKey | 
   return groups.find((g) => g.items.some((i) => i.href === href))?.key ?? null;
 }
 
-/** Pages that open from the Family tab and sit under it in the navigation (OK-149 AC1). */
-const UNDER_FAMILY = ['/family/connect', '/family/protection', '/family/children/new'];
+/**
+ * Pages that belong to a section whose path doesn't prefix theirs. DEF-UAT-2G-03: Removal
+ * protection opens from the Rules page's "Protection" row, so Rules is selected, not Today.
+ * OK-149 AC1: connecting a computer and adding a child open from the Family tab.
+ */
+const SECTION_OF: Readonly<Record<string, string>> = {
+  '/family/protection': '/family/rules',
+  '/family/connect': '/family/members',
+  '/family/children/new': '/family/members',
+};
+
+/** The path that decides the selected row: the page's section when it has one. */
+export function sectionPath(pathname: string): string {
+  for (const [page, section] of Object.entries(SECTION_OF)) if (pathname === page || pathname.startsWith(`${page}/`)) return section;
+  return pathname;
+}
 
 /** Longest nav href that prefixes the path, so /team/123 highlights "Team". */
 export function activeHref(groups: NavGroup[], pathname: string): string | null {
-  const path = UNDER_FAMILY.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ? '/family/members' : pathname;
+  const path = sectionPath(pathname);
   let best: string | null = null;
   for (const g of groups)
     for (const i of g.items) {

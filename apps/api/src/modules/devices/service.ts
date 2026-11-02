@@ -8,7 +8,7 @@ import { errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertLicensedForTracking, currentSubscription } from '../billing/service';
 import { publish } from '../engine/events';
-import { endFamilyDevices, issueRemovalSecret } from '../family/removal';
+import { endFamilyDevices, enrolFamilyDevice } from '../family/removal';
 import { assertInOrg } from '../org/service';
 import { orgRevision } from '../policy/service';
 import { localesOf } from '../../i18n';
@@ -115,7 +115,7 @@ export async function enroll(
     metadata: { os: input.os, agent_version: input.agent_version },
   });
   // A child's device (OK-163a AC2, AC3; ADR-0016; v1.2 review CR1v-11): its removal secret is
-  // issued here, in this transaction, with REMOVAL_PROTECTION_DEFAULT, and returned in this
+  // issued here, in this transaction, with REMOVAL_PROTECTION_DEFAULT (CC-3: only here), and returned in this
   // response once — for the device's service, daemon or Keystore only; no route returns it again
   // and no request or response body is logged. `TODO(OK-111)`: the family enrolment that
   // replaces Track's keeps this.
@@ -124,7 +124,8 @@ export async function enroll(
     `SELECT u.id FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1 AND u.org_role = 'child' AND o.kind = 'family'`,
     [codeRow.user_id],
   );
-  const removal = child ? await issueRemovalSecret(deps, q, dev!.id) : null;
+  // CC-3: REMOVAL_PROTECTION_DEFAULT applies here, at enrolment only, with its audit row.
+  const removal = child ? await enrolFamilyDevice(deps, q, { id: dev!.id, organizationId: codeRow.organization_id, userId: codeRow.user_id }, requestId) : null;
   const key = deps.config.policySigningKey;
   return {
     device_id: dev!.id,
@@ -157,9 +158,22 @@ export async function heartbeat(
     `UPDATE devices SET last_seen_at = $2, agent_version = $3, permissions = $4,
        applied_policy_revision = COALESCE($5, applied_policy_revision),
        clock_offset_ms = $6::int, clock_skew_detected = (abs($6::int) > 120000),
-       browser_extensions = $7
+       browser_extensions = $7,
+       protection_state = CASE WHEN $8::text IS NULL THEN protection_state ELSE $8::text END,
+       protection_reason = CASE WHEN $8::text IS NULL THEN protection_reason ELSE $9::text END
      WHERE id = $1`,
-    [device.deviceId, now.toISOString(), input.agent_version, input.permissions, input.applied_policy_revision, Math.round(offset), [...new Set(input.browser_extensions ?? [])].sort()],
+    [
+      device.deviceId,
+      now.toISOString(),
+      input.agent_version,
+      input.permissions,
+      input.applied_policy_revision,
+      Math.round(offset),
+      [...new Set(input.browser_extensions ?? [])].sort(),
+      // Removal protection as the device holds it (RC14-3, CC-2): the parent's "effective" state.
+      input.protection?.state ?? null,
+      input.protection?.reason ?? null,
+    ],
   );
   // A permission the agent needs was just turned off (or never granted): tell the person, once a day.
   for (const [key, label, what] of MEASURED_PERMISSIONS) {

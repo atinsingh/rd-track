@@ -88,7 +88,9 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
   const platformPool = createPool({ app: TEST_PLATFORM_DB, system: TEST_SYSTEM_DB });
   // As in production: every email to a family member must be a familyEmail() (OK-159).
   // `env.email` records what was actually delivered.
-  const deps: Deps = { pool, platformPool, config, store, email: guardFamilyEmail(email, pool), now: clock.now };
+  // The database's clock (CC-1) follows the test clock, as a real database's does a correct API
+  // clock; a test moves `deps.now` to skew the API, or sets `dbNow` undefined for the real one.
+  const deps: Deps = { pool, platformPool, config, store, email: guardFamilyEmail(email, pool), now: clock.now, dbNow: async () => clock.now() };
   const app = await buildApp(deps, { logger: Boolean(process.env.DEBUG_API) });
   return {
     app,

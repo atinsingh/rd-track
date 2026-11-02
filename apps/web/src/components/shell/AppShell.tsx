@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { TabBar } from '@/components/hig/TabBar';
 import { OrgLogo } from '@/components/OrgLogo';
-import { rd } from '@/lib/api';
+import { rd, signOutAndLeave } from '@/lib/api';
 import { cx } from '@/lib/cx';
 import { onApprovalsChanged, onFamilyChanged } from '@/lib/events';
 import { initials } from '@/lib/format';
@@ -88,15 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { reload: reloadCounts } = counts;
   useEffect(() => onApprovalsChanged(reloadCounts), [reloadCounts]);
 
-  const signOut = async () => {
-    try {
-      await rd.auth.logout();
-    } finally {
-      // Full navigation so no data from the signed-out session stays in memory.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign('/login');
-    }
-  };
+  // FLAKE-1: one navigation to /login; the page's own 401s meanwhile don't add `?next=`.
+  const signOut = () => signOutAndLeave();
 
   return (
     <div className={s.app}>

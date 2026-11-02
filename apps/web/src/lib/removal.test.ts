@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FamilyDeviceDTO } from '@openkin/contracts';
-import { ApiError } from './api';
+import { ApiError, describeError } from './api';
 import { translate } from './i18n';
+import { en as EN } from './messages/en';
+import { fr as FR } from './messages/fr';
 import { canShowCode, deviceDetail, formatParentCode, groupByChild, isConsentLocked, protectionSummaryLabel, visibleCodes } from './removal';
 import { isStepUpRequired, runWithStepUp, stepUpErrorKey } from './stepUp';
 
@@ -20,6 +22,7 @@ const dev = (over: Partial<FamilyDeviceDTO> = {}): FamilyDeviceDTO => ({
   os: 'macos',
   removal_protection: 'on',
   protection: 'protected',
+  effective: 'on',
   turned_off_at: null,
   parent_code: true,
   removal_allowed_until: null,
@@ -86,9 +89,9 @@ describe('device lines (AC1, FR-7b: what each platform can and cannot do)', () =
     expect(deviceDetail(en, dev({ os: 'windows', name: 'PC' }), tz, now)).toMatch(/A Windows admin can still remove it\.$/);
     expect(deviceDetail(en, dev({ os: 'linux' }), tz, now)).toMatch(/An admin of this computer can still remove it\.$/);
   });
-  it('iOS is Screen Time; Android is an alert, not a lock', () => {
+  it('iOS is Screen Time; Android has the parity line (ADR-0016 rev 4)', () => {
     expect(deviceDetail(en, dev({ os: 'ios' }), tz, now)).toBe('Protected by Screen Time. Deleting Openkin needs your approval.');
-    expect(deviceDetail(en, dev({ os: 'android' }), tz, now)).toMatch(/Android can’t fully stop a removal/);
+    expect(deviceDetail(en, dev({ os: 'android' }), tz, now)).toBe('Protected. Only a parent can remove Openkin.');
   });
   it('not protected yet, and turned off (with when)', () => {
     expect(deviceDetail(en, dev({ protection: 'not_protected', removal_protection: 'off' }), tz, now)).toBe('Not protected yet. Maya can remove Openkin from this device.');
@@ -153,5 +156,34 @@ describe('CR1v-2: turning protection on while consent is revoked or rejected (40
   it('says why, in EN and FR', () => {
     expect(en('rp.locked')).toBe('Removal protection stays off while your consent isn’t confirmed.');
     expect(fr('rp.locked')).not.toBe(en('rp.locked'));
+  });
+});
+
+describe('code counsel v1.2 CC-2: the line follows the effective state', () => {
+  it('"Protected" only once the device has confirmed; until then it is waiting', () => {
+    expect(deviceDetail(en, dev({ effective: 'waiting' }), 'America/Toronto')).toBe('Waiting for Maya’s MacBook to confirm protection. Maya can still remove Openkin until then.');
+    expect(deviceDetail(fr, dev({ effective: 'waiting' }), 'America/Toronto')).toMatch(/^En attente de Maya’s MacBook/);
+    expect(deviceDetail(en, dev({ effective: 'waiting' }), 'America/Toronto')).not.toMatch(/Protected/);
+    expect(deviceDetail(en, dev({ effective: 'on' }), 'America/Toronto')).toMatch(/^Protected\./);
+  });
+
+  it('a device that can’t hold protection says so', () => {
+    expect(deviceDetail(en, dev({ os: 'android', effective: 'unsupported' }), 'America/Toronto')).toBe('This device can’t hold removal protection yet. Maya can remove Openkin, and you’re told if it happens.');
+  });
+
+  it('Android has the parity wording (ADR-0016 rev 4), only once confirmed', () => {
+    expect(deviceDetail(en, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protected. Only a parent can remove Openkin.');
+    expect(deviceDetail(fr, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protégé. Seul un parent peut retirer Openkin.');
+    expect(deviceDetail(en, dev({ os: 'android', effective: 'waiting' }), 'America/Toronto')).toMatch(/^Waiting for/);
+    // No out-of-date Android wording left anywhere in the catalogues.
+    for (const cat of [EN, FR]) for (const [k, text] of Object.entries(cat)) expect(String(text), k).not.toMatch(/can’t fully stop|ne peut pas tout à fait|ne peut pas empêcher complètement|Removal alerts are on/i);
+  });
+});
+
+describe('DEF-UAT-2G-02 the toggle’s consent refusal reads as the protection line', () => {
+  it('maps error.removal_protection_consent_required to rp.locked, whatever the server’s words', () => {
+    const e = new ApiError(403, 'consent_required', 'No device can connect until we do.', null, { message_key: 'error.removal_protection_consent_required' });
+    expect(describeError(e)).toBe(en('rp.locked'));
+    expect(isConsentLocked(e)).toBe(true);
   });
 });

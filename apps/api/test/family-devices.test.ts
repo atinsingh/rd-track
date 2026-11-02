@@ -64,6 +64,8 @@ describe('OK-164 GET /v1/family/devices', () => {
       os: 'macos',
       removal_protection: 'off',
       protection: 'not_protected',
+      // CC-2: what holds (the switch and the device's own report).
+      effective: 'off',
       turned_off_at: null,
       parent_code: true,
       removal_allowed_until: null,
@@ -72,7 +74,8 @@ describe('OK-164 GET /v1/family/devices', () => {
 
   it('protected after it is turned on; "turned off" (with the time) after a parent turns it off', async () => {
     expect((await ana.put(`/v1/family/devices/${mac.id}/removal-protection`, { state: 'on' })).status).toBe(200);
-    expect(await byId(mac.id)).toMatchObject({ removal_protection: 'on', protection: 'protected', turned_off_at: null });
+    // On, but the device hasn't confirmed it yet (CC-2).
+    expect(await byId(mac.id)).toMatchObject({ removal_protection: 'on', protection: 'protected', effective: 'waiting', turned_off_at: null });
     env.clock.advance(1000);
     expect((await ana.put(`/v1/family/devices/${mac.id}/removal-protection`, { state: 'off' })).status).toBe(200);
     const off = await byId(mac.id);
