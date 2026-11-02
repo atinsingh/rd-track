@@ -1,5 +1,6 @@
 import type { FamilyDeviceDTO, RemovalCodeResponse } from '@openkin/contracts';
 import { removalProtectionSummary } from '@openkin/contracts';
+import { isApiError, type ApiError } from './api';
 import type { Translate } from './i18n';
 import { formatRelative, formatTime } from './time';
 
@@ -70,3 +71,10 @@ export function groupByChild(devices: readonly FamilyDeviceDTO[]): { childId: st
   }
   return out;
 }
+
+/**
+ * `PUT …/removal-protection {state:'on'}` while consent is revoked or rejected: 403
+ * `consent_required` (arch §6.6, §16.1; v1.2 review CR1v-2). The page then says why (`rp.locked`)
+ * and reloads, so the switch shows locked; it never happens from the page's own controls.
+ */
+export const isConsentLocked = (e: unknown): e is ApiError => isApiError(e) && e.status === 403 && e.code === 'consent_required';

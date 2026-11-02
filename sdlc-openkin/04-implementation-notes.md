@@ -769,3 +769,82 @@ The parent's side of PRD FR-7 and FR-87 (boards Protection, AllowRemoval and Rul
 - API: `src/modules/auth/{service.ts, routes.ts}` (step-up), `src/modules/family/removal.ts` (`listFamilyDevices`), `src/modules/family-routes.ts`, `src/seed/families.ts`; new `test/step-up.test.ts`, `test/family-devices.test.ts`; `test/seed.test.ts`, snapshot `test/snapshots/route-audiences.json`.
 - Web: new `src/app/(app)/family/protection/page.tsx`, `src/components/hig/{Sheet.tsx, sheet.module.css}`, `src/components/family/{StepUpSheet.tsx, ProtectionList.tsx, AllowRemovalSheet.tsx, RemovalProtectionRow.tsx, protection.module.css, protection.test.tsx}`, `src/lib/{stepUp.ts, removal.ts, removal.test.ts}`; `src/lib/api.ts`, `src/lib/messages/{en,fr}.ts`, `src/app/(app)/family/{rules,connect}/page.tsx`.
 - E2E: new `tests/e2e/specs/removal-protection.spec.ts`.
+
+---
+
+# Review fixes (v1.2): OK-162, OK-163a and OK-164
+
+Fixes for `04-code-review1-v1.2.md` (CR1v-n) and `04-code-review2-v1.2.md` (CR2v-n), with the lead's decisions. Test first throughout: each new test was run red on the code as it stood, then the code was fixed. Not committed (the lead commits). Per-finding dispositions and the proving tests are in the "Resolution" section of both review files. The API tests used a private database (`TEST_DATABASE_URL=…/openkin_test_fix`), and the e2e used `E2E_DATABASE_URL=…/openkin_e2e_fix`, `E2E_API_PORT=4170` and `E2E_WEB_PORT=3170`.
+
+**Red → green.**
+- **Rust:** new API stubs first (the old step, a no-op latch), then 6 behavioural failures: the 8-hours-asleep code, the approval's `issued_at`, the inclusive lapse and the three latch tests. Then green. The lifecycle-only tests were compile-red. The shared vector failed on the "exactly" boundary until the vectors were updated. Mutant M5 re-applied: the new trusted-time test fails.
+- **Contracts:** 7 failed → green, **106** (was 98).
+- **API:** 18 new or changed tests failed (AC1 columns; 403; the 422 window; protection_until; four lifecycle-only cases; the code proof; `removal_allowed_issued_at`; two notice tests; enrolment; the events limit; invite, signup and password freshness). `email-hig` would not load until the new templates had copy. Then green.
+  - Expected follow-on failures, updated with the change: the registry lists (`family-email-guard`, `family-email-privacy`: 5 → 7 sendable); `family.test.ts` "removes a child" (the device now gets a signed `ended` for 7 days instead of 401); `family-email-guard` "every exported builder" (the frame moved to `email/frame.ts`, which isn't a builder).
+  - Mutants M2, M3 and M4, and dropping the code check, each re-applied in turn: each makes its test fail. All restored.
+  - The `family-rules-ended.v1.json` fixture failed as "missing" until `UPDATE_FIXTURES=1`.
+- **Web:** 5 token/CSS tests failed and the consent-lock test failed → green, **160** (was 145). Mutant M6 re-applied: 2 tests fail.
+
+**Decisions**
+- **Migration 053** (+ **054**, no-transaction, VALIDATE only):
+  - `devices.protection_state` / `protection_reason` with no default, CHECKs `NOT VALID` (CR1v-1);
+  - `child_profiles.protection_until` with the trigger `child_profiles_protection_until` (on insert, the computed date; on update, `least(coalesce(OLD, computed(OLD)), computed(NEW))`; no backfill, because a NULL reads as the computed date everywhere) (CR2v-1);
+  - `devices.protection_until`, the device's copy stamped when it is ended;
+  - the `notifications.email_template` CHECK replaced `NOT VALID` with the two new templates, and the family guard accepting `notify.family.<t>(.on|.off)?.{title,body}`.
+- **Lifecycle-only document** (`familyRulesLifecycleV1`; `familyRulesDocumentV1` = full | lifecycle-only):
+  - `signedRules` reads the device first. For `ended`, `released` or `paused` it signs only the header, lifecycle, `removal_protection` (`off` unless `paused`), `removal_secret_version` and `protection_until`, and needs no active child or profile.
+  - `authenticateDevice` serves the delivery route without an active user.
+  - `endFamilyDevices(deps, q, orgId, {userId}|{deviceId}, reason)` ends and revokes in one statement, for family devices only. `endAccess` and `revokeDevice` call it first. Aging out (OK-312) will use it.
+- **Rust:**
+  - `FamilyRulesDocument.rules`, `child`, `resolver` and `bonus` are optional. A document without rules verifies only for `ended`, `released` or `paused`. `FamilyRulesStore::rules_in_force()` keeps the last rules. After a restart on a lifecycle-only document the runtime must restore its last full envelope (OK-115b).
+  - `ProtectionLatch` / `FileProtectionLatch` (CR2v-1).
+  - `verify(code, trusted_now, wall_now)` (CR1v-3).
+  - `removal_allowed_issued_at` (CR1v-5); the lapse is inclusive (CR1v-14).
+- **`removal-started {via:'code', counter, code}`** (CR2v-4): the constant-time `timingSafeEqual` against the code recomputed from the sealed secret, for a shown, unexpired, unused step. A refusal writes a `denied` audit row through the pool (outside the rolled-back transaction).
+- **Co-parent notices** (CR1v-4): `notify` takes `variant: 'on'|'off'` for a family template. The bell renders the variant keys ("Removal protection was turned off for a device", "A removal code was viewed"). The emails `removal_protection_changed` / `removal_code_viewed` are generic, link to `/family/protection` and name nobody. FR wording follows the web ("Protection contre le retrait").
+- **Step-up freshness** (CR2v-7): `startUserSession` and the signup `startSession` now call `createSession`. `assertPassword` (password and email change) refreshes `authenticated_at`.
+- **Enrolment** (CR1v-11): `enroll` issues the removal secret for a family child's device and returns `removal_secret {secret_b64, version: 1}` once. Contract `EnrollResponse.removal_secret?`.
+- **Events** (CR1v-15, CR2v-9): the window is 7 days back and 5 minutes ahead, else 422 `event_time_out_of_range`. Per-device rate limit `DEVICE_EVENTS_RATE_LIMIT_PER_MINUTE` (default 30).
+- **Email frame** (CR2v-12): `src/email/frame.ts` holds `HIG`, `escape`, `SafeHtml`, the `html` tag and `page()`, which escapes `footer` and accepts only `SafeHtml` as `inner`.
+- **Web:**
+  - `isConsentLocked` and the protection page's `rp.locked` notice on 403 `consent_required`;
+  - `.primaryLink` on `--on-tint`;
+  - the sidebar's selected row on `--tint-soft` / `--tint`;
+  - dark hatches;
+  - the token test checks the whole dark table and AC8;
+  - a stylesheet scan forbids white text on a tint background.
+- **Docs:**
+  - arch §16.1 "v1.2.3": the two OK-164 routes, the lifecycle-only document, monotonic `protection_until` and the latch, the step rule, `removal-started` with the code, 403, `removal_allowed_issued_at`, the 422 window;
+  - ADR-0016 "Implementation decisions (v1.2 code review)", including CR2v-5 accepted and CR2v-13 recorded;
+  - `03-stories.md`: OK-163a AC8's silence clause → OK-207, AC9 done (aging out → OK-312);
+  - `design-system.md`: the Inter note.
+
+**Not done / open**
+- **OK-149 AC6** still says "with a self-hosted Inter". The lead said it already allows the system stack only; it doesn't, and it needs a one-line amendment.
+- Deferred with owners (see the resolutions):
+  - CR1v-12 AC8 silence → OK-207 (`test.todo`);
+  - CR1v-15 / CR2v-9 de-duplication → OK-163b;
+  - CR1v-21 component axe → OK-150b;
+  - CR2v-8 HKDF/AAD → OK-111.
+- Accepted: CR1v-19, CR2v-5, CR2v-11, CR2v-13.
+
+**Suites**
+- **API:** **526 passed + 1 todo (59 files)** (was 492).
+- **Contracts:** **106** (was 98).
+- **Web:** **160 (12 files)** (was 145).
+- **Rust `rd-agent-core`:** **222 unit** (was 209) **+ 3 fixture** (was 2) **+ 2 vector**; the shared release vectors have 21 cases (was 17).
+- `cargo clippy --workspace --all-targets -D warnings` and `cargo fmt --check` green.
+- `pnpm typecheck` (api, web, contracts), `pnpm lint` (web), and the API and web builds green.
+- **Batch 1 exit:** 7/7, plus the Rust `family_rules_fixture` step (3/3 with the new ended fixture).
+- **E2E (`pnpm e2e`, private DB and ports): 66 passed, 39 skipped (`test.fixme` Batch 2 journeys), 0 failed.**
+
+**Files changed**
+- Rust: `src/family_rules.rs`, `src/removal.rs`, `tests/family_rules_fixture.rs`, `tests/fixtures/removal-protection.v1.json`, regenerated `tests/fixtures/family-rules.v1.json`, new `tests/fixtures/family-rules-ended.v1.json`.
+- Contracts: `src/family-device.ts`, `src/removal-protection.ts`, `src/engine.ts`, `src/agent-api.ts`; `test/removal-protection.test.ts`.
+- API:
+  - new `src/db/migrations/053_removal_review_fixes.sql`, `054_removal_review_fixes_validate.sql` and `src/email/frame.ts`;
+  - changed `src/modules/family/{removal,service}.ts`, `src/modules/{family-routes,auth/service,auth/identity,signup/service,devices/service,org/service,engine/notify}.ts`, `src/email/templates.ts`, `src/config.ts`, `.env.example`, `src/i18n/messages/{en,fr}.ts`;
+  - tests `removal-protection`, `step-up`, `email-hig`, `family-rules-sync`, `family`, `family-email-guard`, `integration/family-email-privacy`.
+- Web: `src/styles/{tokens.css,tokens.test.ts}`, `src/app/login/login.module.css`, `src/components/shell/shell.module.css`, `src/lib/{removal.ts,removal.test.ts}`, `src/app/(app)/family/protection/page.tsx`.
+- E2E: `tests/e2e/specs/hig.spec.ts`.
+- Docs: `02-architecture.md` §16.1, ADR-0016, `03-stories.md`, `docs/design/design-system.md`, both review files.

@@ -229,10 +229,11 @@
   color: var(--label);
   background: var(--fill);
 }
+/* OK-162 AC7, design-system.md §1 Layout: the selected row is tint.soft with the tint glyph and label. */
 .link[aria-current='page'],
 .link[aria-current='page']:hover {
-  color: var(--on-tint);
-  background: var(--tint);
+  color: var(--tint);
+  background: var(--tint-soft);
   font-weight: 600;
 }
 @media (forced-colors: active) {

@@ -19,6 +19,11 @@ test.describe('HIG shell', () => {
       expect((await nav.boundingBox())!.width).toBe(260);
       await expect(tabs).toBeHidden();
       await expect(nav.getByRole('link', { name: 'Rules' })).toBeVisible();
+      // OK-162 AC7 (CR1v-9): the selected row is tint.soft with the tint label, not a filled tint.
+      const current = nav.locator('a[aria-current="page"]').first();
+      await expect(current).toBeVisible();
+      const look = await current.evaluate((a) => ({ bg: getComputedStyle(a).backgroundColor, fg: getComputedStyle(a).color }));
+      expect(look).toEqual({ bg: 'rgb(251, 234, 223)', fg: 'rgb(180, 70, 12)' });
     } else {
       await expect(tabs).toBeVisible();
       await expect(tabs.getByRole('link')).toHaveText(TABS);

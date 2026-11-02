@@ -14,7 +14,6 @@ import {
   ruleConflict,
   jurisdictionToRegion,
   localDateOf,
-  protectionUntil,
   regionToJurisdiction,
   type ChildDTO,
   type ChildCardDTO,
@@ -29,6 +28,7 @@ import {
   type RuleGrantDTO,
   type Routine,
   type FamilyRulesPayloadV1,
+  type FamilyRulesLifecycleV1,
   type Weekday,
   type childCreate,
   type childUpdate,
@@ -586,7 +586,64 @@ export async function signedRulesForDevice(deps: Deps, device: DeviceActor): Pro
   return withTx(deps.pool, (q) => signedRules(deps, q, device), { isolation: 'repeatable read' });
 }
 
+/** Signs a `family-rules.v1` payload (either variant) with the policy key (ADR-0008). */
+function sign(deps: Deps, payload: FamilyRulesPayloadV1 | FamilyRulesLifecycleV1): FamilyRulesResponse {
+  const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
+  const key = deps.config.policySigningKey;
+  return { payload_b64: bytes.toString('base64'), signature_b64: signEd25519(key.privateKey, bytes).toString('base64'), key_id: key.keyId };
+}
+
+/**
+ * The lifecycle-only document (v1.2 review CR2v-3, CR2v-6) for a device that is `ended`,
+ * `released` or `paused`: the lifecycle, the removal protection and `protection_until`, and
+ * nothing else — no rules, lists, budgets or names. It needs no active child and no child
+ * profile (a removed child's are gone). `ended` and `released` carry `off`; `paused` keeps the
+ * device's protection (containment never releases), off only while consent is lost (RC14-1).
+ */
+async function lifecycleOnly(
+  deps: Deps,
+  q: Queryable,
+  device: DeviceActor,
+  dev: { lifecycle_state: FamilyRulesLifecycleV1['lifecycle']['state']; lifecycle_reason: string | null; removal_protection: 'on' | 'off'; removal_secret_version: number | null; protection_until: string | null },
+): Promise<FamilyRulesResponse> {
+  const now = deps.now();
+  const consentLost = ['revoked', 'rejected'].includes(await consentStatus(q, device.organizationId));
+  return sign(deps, {
+    type: 'family-rules',
+    schema: 'family-rules.v1',
+    minor: FAMILY_RULES_V1_MINOR,
+    device_id: device.deviceId,
+    revision: await revisionOf(q, device.organizationId),
+    issued_at: now.toISOString(),
+    not_after: new Date(now.getTime() + RULES_VALID_MS).toISOString(),
+    server_time: now.toISOString(),
+    lifecycle: { state: dev.lifecycle_state, ...(dev.lifecycle_reason ? { reason: dev.lifecycle_reason } : {}) },
+    removal_protection: dev.lifecycle_state === 'paused' && !consentLost ? dev.removal_protection : 'off',
+    removal_secret_version: dev.removal_secret_version ?? 0,
+    ...(dev.protection_until ? { protection_until: dev.protection_until } : {}),
+  });
+}
+
 async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promise<FamilyRulesResponse> {
+  // Removal protection (OK-163a, ADR-0016, arch §16.1): this device's own state only.
+  // `protection_until` never moves later (CR2v-1): the child's stored date (053), else its own copy.
+  const dev = await one<{
+    removal_protection: 'on' | 'off';
+    removal_secret_version: number | null;
+    lifecycle_state: FamilyRulesPayloadV1['lifecycle']['state'];
+    lifecycle_reason: string | null;
+    protection_until: string | null;
+  }>(
+    q,
+    `SELECT d.removal_protection, d.removal_secret_version, d.lifecycle_state, d.lifecycle_reason,
+            least(c.protection_until, make_date(c.birth_year + 18, c.birth_month, 1), d.protection_until)::text AS protection_until
+     FROM devices d LEFT JOIN child_profiles c ON c.user_id = d.user_id WHERE d.id = $1`,
+    [device.deviceId],
+  );
+  if (!dev) throw errors.notFound('Family rules');
+  if (dev.lifecycle_state === 'ended' || dev.lifecycle_state === 'released' || dev.lifecycle_state === 'paused') {
+    return lifecycleOnly(deps, q, device, { ...dev, lifecycle_state: dev.lifecycle_state });
+  }
   const child = await one<{ locale: string | null }>(
     q,
     `SELECT u.locale FROM users u JOIN organizations o ON o.id = u.organization_id
@@ -604,18 +661,13 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     [device.organizationId],
   );
   const categoryMap = await one<{ v: number }>(q, 'SELECT coalesce(max(version), 0)::int AS v FROM category_map');
-  // Removal protection (OK-163a, ADR-0016, arch §16.1): this device's own state only.
-  const dev = await one<{ removal_protection: 'on' | 'off'; removal_secret_version: number | null; lifecycle_state: FamilyRulesPayloadV1['lifecycle']['state']; lifecycle_reason: string | null; birth_year: number; birth_month: number }>(
+  if (!dev.protection_until) throw errors.notFound('Family rules');
+  // An open parent approval (via the app; a shown code never reaches the signed rules), with
+  // its own time (CR1v-5): the device bounds the window by it.
+  const approval = await one<{ until: Date; approved_at: Date }>(
     q,
-    `SELECT d.removal_protection, d.removal_secret_version, d.lifecycle_state, d.lifecycle_reason, c.birth_year, c.birth_month
-     FROM devices d JOIN child_profiles c ON c.user_id = d.user_id WHERE d.id = $1`,
-    [device.deviceId],
-  );
-  if (!dev) throw errors.notFound('Family rules');
-  // An open parent approval (via the app; a shown code never reaches the signed rules).
-  const approval = await one<{ until: Date | null }>(
-    q,
-    `SELECT max(expires_at) AS until FROM device_removal_approvals WHERE device_id = $1 AND via = 'app' AND started_at IS NULL AND expires_at > $2`,
+    `SELECT expires_at AS until, approved_at FROM device_removal_approvals WHERE device_id = $1 AND via = 'app' AND started_at IS NULL AND expires_at > $2
+     ORDER BY expires_at DESC LIMIT 1`,
     [device.deviceId, now.toISOString()],
   );
   // RC14-1 (ADR-0004, ADR-0016 rev 2): consent revoked or rejected keeps the rules, protection off.
@@ -645,11 +697,9 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     // Bonuses are written by answered requests (OK-123).
     bonus: { local_date: localDateOf(now, tierChild.timezone || 'UTC'), minutes: 0 },
     removal_protection: consentLost ? 'off' : dev.removal_protection,
-    ...(approval?.until ? { removal_allowed_until: new Date(approval.until).toISOString() } : {}),
+    ...(approval ? { removal_allowed_until: new Date(approval.until).toISOString(), removal_allowed_issued_at: new Date(approval.approved_at).toISOString() } : {}),
     removal_secret_version: dev.removal_secret_version ?? 0,
-    protection_until: protectionUntil(dev.birth_year, dev.birth_month),
+    protection_until: dev.protection_until,
   };
-  const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
-  const key = deps.config.policySigningKey;
-  return { payload_b64: bytes.toString('base64'), signature_b64: signEd25519(key.privateKey, bytes).toString('base64'), key_id: key.keyId };
+  return sign(deps, payload);
 }

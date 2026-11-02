@@ -2,53 +2,23 @@ import { FAMILY_EMAIL_TEMPLATES, MANDATORY_CATEGORIES, type DeletionCertificateD
 import type { ServerMessageKey } from '../i18n/messages/en';
 import type { Lang } from '../i18n';
 import type { EmailMessage } from './sender';
+import { HIG, SafeHtml, html, page } from './frame';
 
 /**
  * Notification emails: the title, one line, and a link into the app. They never carry
  * activity data (times, apps, screenshots), only what the in-app notice says.
  */
 
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-
-/**
- * The Apple HIG tokens of docs/design/design-system.md §1 (ADR-0017, OK-162), light only: email
- * clients ignore most dark-mode CSS. The grouped background, a white cell with a 10px radius,
- * black and secondary labels, the tint for the one filled button, the system font stack (no web
- * fonts: Inter only if it is installed).
- */
-const HIG = {
-  grouped: '#F2F2F7',
-  cell: '#FFFFFF',
-  label: '#000000',
-  secondary: '#6C6C70',
-  separator: '#C6C6C8',
-  tint: '#B4460C',
-  font: `-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',Inter,system-ui,sans-serif`,
-  mono: `ui-monospace,'SF Mono',SFMono-Regular,Menlo,monospace`,
-} as const;
-
-/** The page around every email: the grouped background and one inset cell holding `inner`. */
-function page(p: { lang?: string; width: number; inner: string; footer?: string }): string {
-  const lang = p.lang ? ` lang="${escape(p.lang)}"` : '';
-  const footer = p.footer ? `\n<p style="max-width:${p.width}px;margin:7px auto 0;padding:0 16px;font-size:13px;line-height:18px;color:${HIG.secondary}">${p.footer}</p>` : '';
-  return `<!doctype html><html${lang}><body style="margin:0;background:${HIG.grouped};font-family:${HIG.font};color:${HIG.label};-webkit-text-size-adjust:100%">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${HIG.grouped}"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${p.width}px;background:${HIG.cell};border-radius:10px">
-${p.inner}
-</table>${footer}
-</td></tr></table></body></html>`;
-}
-
 /** The one email layout: a Footnote line, the title (Title 2), a short body, one filled button. */
 function layout(p: { eyebrow: string; title: string; body: string; actionLabel: string; url: string; footer: string; lang: string }): string {
   return page({
     lang: p.lang,
     width: 560,
-    footer: escape(p.footer),
-    inner: `<tr><td style="padding:20px 16px 0;font-size:13px;line-height:18px;letter-spacing:-.08px;text-transform:uppercase;color:${HIG.secondary}">${escape(p.eyebrow)}</td></tr>
-<tr><td style="padding:6px 16px 0"><h1 style="margin:0;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.35px;color:${HIG.label}">${escape(p.title)}</h1></td></tr>
-<tr><td style="padding:8px 16px 0;font-size:17px;line-height:22px;letter-spacing:-.41px;color:${HIG.label}">${escape(p.body)}</td></tr>
-<tr><td style="padding:20px 16px"><a href="${escape(p.url)}" style="display:inline-block;background:${HIG.tint};color:${HIG.cell};text-decoration:none;font-weight:600;font-size:17px;line-height:22px;letter-spacing:-.41px;padding:14px 20px;border-radius:12px">${escape(p.actionLabel)}</a></td></tr>`,
+    footer: p.footer,
+    inner: html`<tr><td style="padding:20px 16px 0;font-size:13px;line-height:18px;letter-spacing:-.08px;text-transform:uppercase;color:${HIG.secondary}">${p.eyebrow}</td></tr>
+<tr><td style="padding:6px 16px 0"><h1 style="margin:0;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.35px;color:${HIG.label}">${p.title}</h1></td></tr>
+<tr><td style="padding:8px 16px 0;font-size:17px;line-height:22px;letter-spacing:-.41px;color:${HIG.label}">${p.body}</td></tr>
+<tr><td style="padding:20px 16px"><a href="${p.url}" style="display:inline-block;background:${HIG.tint};color:${HIG.cell};text-decoration:none;font-weight:600;font-size:17px;line-height:22px;letter-spacing:-.41px;padding:14px 20px;border-radius:12px">${p.actionLabel}</a></td></tr>`,
   });
 }
 
@@ -124,32 +94,36 @@ export function invoiceEmail(p: {
     '',
     l.t('invoice.reply', { org: p.orgName }),
   ].join('\n');
-  const cell = `padding:8px 0;border-top:0.5px solid ${HIG.separator}`;
-  const rows = p.lines
-    .map(
-      (l) =>
-        `<tr><td style="${cell}">${escape(l.label)}</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${escape(l.hours)} h</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${escape(l.rate)}</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${escape(l.amount)}</td></tr>`,
-    )
-    .join('');
+  const cell = new SafeHtml(`padding:8px 0;border-top:0.5px solid ${HIG.separator}`);
+  const rows = new SafeHtml(
+    p.lines
+      .map(
+        (l) =>
+          html`<tr><td style="${cell}">${l.label}</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${l.hours} h</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${l.rate}</td><td style="${cell};text-align:right;font-variant-numeric:tabular-nums">${l.amount}</td></tr>`.value,
+      )
+      .join(''),
+  );
+  const bold = (strong: boolean) => new SafeHtml(strong ? 'font-weight:700' : '');
   const sum = (label: string, value: string, strong = false) =>
-    `<tr><td colspan="3" style="padding:6px 0;text-align:right;${strong ? 'font-weight:700' : ''}">${escape(label)}</td><td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;${strong ? 'font-weight:700' : ''}">${escape(value)}</td></tr>`;
-  const html = page({
+    html`<tr><td colspan="3" style="padding:6px 0;text-align:right;${bold(strong)}">${label}</td><td style="padding:6px 0;text-align:right;font-variant-numeric:tabular-nums;${bold(strong)}">${value}</td></tr>`;
+  const none = new SafeHtml('');
+  const body = page({
     lang: l.locale,
     width: 640,
-    footer: escape(l.t('invoice.reply', { org: p.orgName })),
-    inner: `<tr><td style="padding:20px 16px">
-<p style="margin:0;font-size:13px;line-height:18px;text-transform:uppercase;color:${HIG.secondary}">${escape(l.t('invoice.eyebrow', { org: p.orgName }))}</p>
-<h1 style="margin:8px 0 4px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.35px">${escape(p.number)}</h1>
-<p style="margin:0 0 16px;color:${HIG.secondary}">${escape(p.clientName)} · ${escape(p.period)}${p.due ? ` · ${escape(l.t('invoice.dueShort', { date: p.due }))}` : ''}</p>
-${p.message ? `<p style="margin:0 0 16px;white-space:pre-line">${escape(p.message)}</p>` : ''}
+    footer: l.t('invoice.reply', { org: p.orgName }),
+    inner: html`<tr><td style="padding:20px 16px">
+<p style="margin:0;font-size:13px;line-height:18px;text-transform:uppercase;color:${HIG.secondary}">${l.t('invoice.eyebrow', { org: p.orgName })}</p>
+<h1 style="margin:8px 0 4px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.35px">${p.number}</h1>
+<p style="margin:0 0 16px;color:${HIG.secondary}">${p.clientName} · ${p.period}${p.due ? html` · ${l.t('invoice.dueShort', { date: p.due })}` : none}</p>
+${p.message ? html`<p style="margin:0 0 16px;white-space:pre-line">${p.message}</p>` : none}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:20px">
-<tr><th align="left" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.item'))}</th><th align="right" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.hours'))}</th><th align="right" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.rate'))}</th><th align="right" style="padding:0 0 8px;font-weight:600">${escape(l.t('invoice.amount'))}</th></tr>
-${rows}${sum(l.t('invoice.subtotal'), p.subtotal)}${p.tax ? sum(l.t('invoice.tax'), p.tax) : ''}${sum(l.t('invoice.total'), p.total, true)}
+<tr><th align="left" style="padding:0 0 8px;font-weight:600">${l.t('invoice.item')}</th><th align="right" style="padding:0 0 8px;font-weight:600">${l.t('invoice.hours')}</th><th align="right" style="padding:0 0 8px;font-weight:600">${l.t('invoice.rate')}</th><th align="right" style="padding:0 0 8px;font-weight:600">${l.t('invoice.amount')}</th></tr>
+${rows}${sum(l.t('invoice.subtotal'), p.subtotal)}${p.tax ? sum(l.t('invoice.tax'), p.tax) : none}${sum(l.t('invoice.total'), p.total, true)}
 </table>
-${p.notes ? `<p style="margin:16px 0 0;white-space:pre-line;color:${HIG.secondary}">${escape(p.notes)}</p>` : ''}
+${p.notes ? html`<p style="margin:16px 0 0;white-space:pre-line;color:${HIG.secondary}">${p.notes}</p>` : none}
 </td></tr>`,
   });
-  return { to: p.to, replyTo: p.replyTo, subject, text, html };
+  return { to: p.to, replyTo: p.replyTo, subject, text, html: body };
 }
 
 /**
@@ -159,11 +133,11 @@ ${p.notes ? `<p style="margin:16px 0 0;white-space:pre-line;color:${HIG.secondar
  */
 export function certificateEmail(to: string, c: DeletionCertificateDTO, certificateText: string): EmailMessage {
   const text = `${certificateText}\n\nCertificate ${c.id} · SHA-256 ${c.digest}`;
-  const html = page({
+  const body = page({
     width: 640,
-    inner: `<tr><td style="padding:20px 16px"><pre style="margin:0;white-space:pre-wrap;font:13px/1.55 ${HIG.mono}">${escape(text)}</pre></td></tr>`,
+    inner: html`<tr><td style="padding:20px 16px"><pre style="margin:0;white-space:pre-wrap;font:13px/1.55 ${new SafeHtml(HIG.mono)}">${text}</pre></td></tr>`,
   });
-  return { to, subject: `Certificate of deletion — ${c.organization_name}`, text, html };
+  return { to, subject: `Certificate of deletion — ${c.organization_name}`, text, html: body };
 }
 
 /** Where each family email links: a page behind sign-in, never with a child's id (OK-107 AC4). */
@@ -172,6 +146,8 @@ const FAMILY_EMAIL_PATH: Record<FamilyEmailTemplate, string> = {
   needs_attention: '/family/alerts',
   account_security: '/me/settings',
   consent_status: '/family/connect',
+  removal_protection_changed: '/family/protection',
+  removal_code_viewed: '/family/protection',
   deletion_certificate: '/family/certificates',
   verify_email: '/signup/verify',
   password_reset: '/reset',
@@ -219,8 +195,8 @@ export function familyEmail(to: string, p: FamilyEmailParams): EmailMessage {
   const query = p.token ? `?token=${encodeURIComponent(p.token)}` : p.certificateId ? `?id=${encodeURIComponent(p.certificateId)}` : '';
   const url = `${p.webUrl}${FAMILY_EMAIL_PATH[p.template]}${query}`;
   const text = `${subject}\n\n${body}\n\n${open}: ${url}\n\n—\n${footer}\n`;
-  const html = layout({ eyebrow: 'Openkin', title: subject, body, actionLabel: open, url, footer, lang: htmlLang });
-  const m: EmailMessage = Object.freeze({ to, subject, text, html, fromName: 'Openkin', tags: Object.freeze([{ name: 'template', value: p.template }]) as EmailMessage['tags'], familyTemplate: p.template });
+  const markup = layout({ eyebrow: 'Openkin', title: subject, body, actionLabel: open, url, footer, lang: htmlLang });
+  const m: EmailMessage = Object.freeze({ to, subject, text, html: markup, fromName: 'Openkin', tags: Object.freeze([{ name: 'template', value: p.template }]) as EmailMessage['tags'], familyTemplate: p.template });
   builtByFamilyEmail.add(m);
   return m;
 }

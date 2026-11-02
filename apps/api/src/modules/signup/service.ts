@@ -5,6 +5,7 @@ import { one, type Queryable } from '../../db/pool';
 import { hashPassword, randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { createOrganization } from '../platform/routes';
+import { createSession } from '../auth/service';
 
 /**
  * Self-serve signup (commercial model §2): a 14-day Pro trial that exists only after the
@@ -101,12 +102,10 @@ export async function completeSignup(deps: Deps, q: Queryable, token: string): P
   return { userId: created.admin_user_id, organizationId: created.organization_id };
 }
 
-/** Starts a signed-in session for the new admin (no MFA yet; they're prompted to enroll). */
+/**
+ * Starts a signed-in session for the new admin (no MFA yet; they're prompted to enroll). The
+ * password was just set and the address proven, so it is a fresh authentication (CR2v-7).
+ */
 export async function startSession(deps: Deps, q: Queryable, userId: string, organizationId: string): Promise<string> {
-  const token = randomToken();
-  await q.query(
-    `INSERT INTO user_sessions (user_id, organization_id, token_hash, mfa_verified, expires_at) VALUES ($1, $2, $3, $4, $5)`,
-    [userId, organizationId, sha256Hex(token), !deps.config.mfaRequiredForAdmins, new Date(deps.now().getTime() + deps.config.sessionTtlHours * 3600_000).toISOString()],
-  );
-  return token;
+  return createSession(deps, q, userId, organizationId, !deps.config.mfaRequiredForAdmins);
 }

@@ -11,6 +11,7 @@ import { ActionError, Resource } from '@/components/ui/DataState';
 import { Dialog } from '@/components/ui/Dialog';
 import { PageHeader } from '@/components/ui/Layout';
 import { rd } from '@/lib/api';
+import { isConsentLocked } from '@/lib/removal';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
 import { useAction, useApi } from '@/lib/useApi';
@@ -36,8 +37,19 @@ export default function ProtectionPage() {
     const { device, next } = confirm;
     setConfirm(null);
     setNotice(null);
-    const out = await toggle.run(() => stepUp.run(() => rd.family.setRemovalProtection(device.id, next)));
-    if (out?.done) {
+    const out = await toggle.run(async () => {
+      try {
+        return await stepUp.run(() => rd.family.setRemovalProtection(device.id, next));
+      } catch (e) {
+        // Consent was lost since the page loaded (403 consent_required): say why, show the lock.
+        if (isConsentLocked(e)) return 'locked' as const;
+        throw e;
+      }
+    });
+    if (out === 'locked') {
+      setNotice(t('rp.locked'));
+      devices.reload();
+    } else if (out?.done) {
       setNotice(t(next === 'on' ? 'rp.changed.on' : 'rp.changed.off', { device: device.name }));
       devices.reload();
     }

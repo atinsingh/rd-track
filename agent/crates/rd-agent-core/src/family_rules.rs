@@ -298,26 +298,36 @@ pub struct FamilyRulesDocument {
     pub server_time: DateTime<Utc>,
     /// Enrollment lifecycle.
     pub lifecycle: Lifecycle,
-    /// The rules to enforce.
-    pub rules: FamilyRules,
+    /// The rules to enforce. Absent only from a **lifecycle-only** document (CR2v-3, CR2v-6):
+    /// what an `ended`, `released` or `paused` device receives — the lifecycle, the removal
+    /// protection and `protection_until`, and nothing else. The last rules then stay in force
+    /// ([`FamilyRulesStore::rules_in_force`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<FamilyRules>,
     /// Never blocked, counted or reported (FR-77).
+    #[serde(default)]
     pub protected_domains: Vec<String>,
     /// Never blocked, counted or reported (FR-77).
+    #[serde(default)]
     pub protected_apps: Vec<String>,
     /// The category map version to hold.
+    #[serde(default)]
     pub category_map_version: i64,
     /// Signed list versions to hold.
     #[serde(default)]
     pub signed_lists: BTreeMap<String, i64>,
     /// DNS resolver.
-    pub resolver: Resolver,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolver: Option<Resolver>,
     /// The child.
-    pub child: ChildInfo,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child: Option<ChildInfo>,
     /// What the child's app shows (shape grows with OK-129).
     #[serde(default)]
     pub facts: serde_json::Value,
     /// Today's bonus.
-    pub bonus: Bonus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bonus: Option<Bonus>,
     /// Removal protection on this device: `on` or `off` (OK-163a; absent before it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removal_protection: Option<String>,
@@ -328,6 +338,13 @@ pub struct FamilyRulesDocument {
         skip_serializing_if = "Option::is_none"
     )]
     pub removal_allowed_until: Option<DateTime<Utc>>,
+    /// When that approval was given: the window is bounded by it (CR1v-5).
+    #[serde(
+        default,
+        with = "crate::ts::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removal_allowed_issued_at: Option<DateTime<Utc>>,
     /// Which removal secret the parent codes use.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removal_secret_version: Option<i64>,
@@ -335,6 +352,16 @@ pub struct FamilyRulesDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protection_until: Option<chrono::NaiveDate>,
 }
+
+impl FamilyRulesDocument {
+    /// A lifecycle-only document: no rules, lists or budgets (an ended, released or paused device).
+    pub fn is_lifecycle_only(&self) -> bool {
+        self.rules.is_none()
+    }
+}
+
+/// The lifecycle states a lifecycle-only document may carry.
+const LIFECYCLE_ONLY_STATES: [&str; 3] = ["ended", "released", "paused"];
 
 /// The floor: the newest document accepted, as `(revision, issued_at)` plus the SHA-256 of its
 /// payload bytes. Documents are ordered by `(revision, issued_at)` (CR1-4, CR2-2, counsel F1).
@@ -504,6 +531,16 @@ pub fn verify_family_rules(
     if doc.device_id != device_id {
         return Err(FamilyRulesError::WrongDevice);
     }
+    // Only a device that stops (or pauses) may be sent no rules; an active one always has them.
+    if doc.is_lifecycle_only()
+        != (doc.child.is_none() && doc.resolver.is_none() && doc.bonus.is_none())
+        || (doc.is_lifecycle_only()
+            && !LIFECYCLE_ONLY_STATES.contains(&doc.lifecycle.state.as_str()))
+    {
+        return Err(FamilyRulesError::Invalid(
+            "a document without rules must end, release or pause the device".into(),
+        ));
+    }
     let window = chrono::TimeDelta::days(MAX_VALIDITY_DAYS);
     if doc.not_after - doc.issued_at > window {
         return Err(FamilyRulesError::ValidityTooLong);
@@ -544,6 +581,8 @@ pub struct FamilyRulesStore {
     device_id: String,
     floor: Box<dyn RevisionFloorStore>,
     current: Option<(FamilyRulesDocument, SignedEnvelope)>,
+    /// The rules of the newest verified document that carried rules.
+    rules: Option<FamilyRules>,
 }
 
 impl std::fmt::Debug for FamilyRulesStore {
@@ -570,6 +609,7 @@ impl FamilyRulesStore {
             device_id: device_id.into(),
             floor,
             current: None,
+            rules: None,
         }
     }
 
@@ -607,8 +647,19 @@ impl FamilyRulesStore {
             }
             _ => self.floor.store(&next).map_err(FamilyRulesError::Floor)?,
         }
+        if let Some(rules) = &doc.rules {
+            self.rules = Some(rules.clone());
+        }
         self.current = Some((doc, env.clone()));
         Ok(self.current.as_ref().map(|(d, _)| d).expect("just stored"))
+    }
+
+    /// The rules to enforce: those of the newest verified document that carried rules. A
+    /// lifecycle-only `paused` document leaves them in force (arch §6.6). After a restart on a
+    /// lifecycle-only document they are `None` until the service restores its last full
+    /// envelope (the runtime's cache, OK-115b).
+    pub fn rules_in_force(&self) -> Option<&FamilyRules> {
+        self.rules.as_ref()
     }
 
     /// Restores the envelope the service cached on disk at startup. It must still verify for
@@ -626,6 +677,9 @@ impl FamilyRulesStore {
                 floor: floor.map_or(0, |f| f.revision),
                 received: doc.revision,
             });
+        }
+        if let Some(rules) = &doc.rules {
+            self.rules = Some(rules.clone());
         }
         self.current = Some((doc, env.clone()));
         Ok(self.current.as_ref().map(|(d, _)| d).expect("just stored"))
@@ -814,8 +868,11 @@ mod tests {
         }
         let doc: FamilyRulesDocument = serde_json::from_value(p.clone()).unwrap();
         assert_eq!(doc.revision, 41);
-        assert_eq!(doc.rules.web.allowed_domains, vec!["khanacademy.org"]);
-        assert_eq!(doc.child.adults[0].name, "Ana");
+        assert_eq!(
+            doc.rules.as_ref().unwrap().web.allowed_domains,
+            vec!["khanacademy.org"]
+        );
+        assert_eq!(doc.child.as_ref().unwrap().adults[0].name, "Ana");
         // Track's policy document cannot read it.
         assert!(serde_json::from_value::<crate::policy::PolicyDocument>(p).is_err());
     }
@@ -863,6 +920,88 @@ mod tests {
         let old = s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
         assert_eq!(old.removal_protection, None);
         assert_eq!(old.protection_until, None);
+    }
+
+    /// A lifecycle-only document (CR2v-3, CR2v-6): what an ended, released or paused device gets.
+    fn lifecycle_only(revision: i64, issued: DateTime<Utc>, state: &str) -> Value {
+        json!({
+            "type": "family-rules",
+            "schema": "family-rules.v1",
+            "minor": 0,
+            "device_id": DEVICE,
+            "revision": revision,
+            "issued_at": crate::ts::format(&issued),
+            "not_after": crate::ts::format(&(issued + chrono::TimeDelta::days(8))),
+            "server_time": crate::ts::format(&issued),
+            "lifecycle": { "state": state, "reason": "child_removed" },
+            "removal_protection": "off",
+            "protection_until": "2032-05-01"
+        })
+    }
+
+    #[test]
+    fn a_lifecycle_only_ended_document_verifies_and_releases_protection() {
+        let mut s = store();
+        s.apply(&signed(41, at(2, 12)), at(2, 12)).unwrap();
+        let p = lifecycle_only(42, at(2, 13), "ended");
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            .unwrap()
+            .clone();
+        assert!(doc.is_lifecycle_only());
+        assert_eq!(doc.lifecycle.state, "ended");
+        assert_eq!(
+            crate::removal::protection_state(&doc, at(2, 13)),
+            crate::removal::ProtectionState::Off(crate::removal::OffReason::Ended)
+        );
+    }
+
+    #[test]
+    fn a_lifecycle_only_paused_document_keeps_the_last_rules_and_protection() {
+        let mut s = store();
+        let mut full = payload(41, at(2, 12));
+        full["removal_protection"] = json!("on");
+        full["protection_until"] = json!("2032-05-01");
+        s.apply(&sign_with(&key(1), "k1", &full), at(2, 12))
+            .unwrap();
+        let mut p = lifecycle_only(42, at(2, 13), "paused");
+        p["removal_protection"] = json!("on");
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+            .unwrap()
+            .clone();
+        assert_eq!(doc.lifecycle.state, "paused");
+        assert_eq!(
+            crate::removal::protection_state(&doc, at(2, 13)),
+            crate::removal::ProtectionState::On
+        );
+        let rules = s.rules_in_force().expect("the last rules stay in force");
+        assert_eq!(rules.web.allowed_domains, vec!["khanacademy.org"]);
+    }
+
+    #[test]
+    fn a_document_without_rules_is_refused_unless_it_ends_releases_or_pauses() {
+        for state in ["active", "ending"] {
+            let mut s = store();
+            let p = lifecycle_only(42, at(2, 13), state);
+            assert!(
+                matches!(
+                    s.apply(&sign_with(&key(1), "k1", &p), at(2, 13)),
+                    Err(FamilyRulesError::Invalid(_))
+                ),
+                "{state}"
+            );
+        }
+    }
+
+    #[test]
+    fn carries_the_approvals_own_issued_at() {
+        let mut p = payload(41, at(2, 12));
+        p["removal_allowed_until"] = json!("2026-11-02T12:10:00Z");
+        p["removal_allowed_issued_at"] = json!("2026-11-02T12:00:00Z");
+        let mut s = store();
+        let doc = s.apply(&sign_with(&key(1), "k1", &p), at(2, 12)).unwrap();
+        assert_eq!(doc.removal_allowed_issued_at, Some(at(2, 12)));
     }
 
     // ── AC2 ──

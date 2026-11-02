@@ -53,3 +53,16 @@ describe('OK-162 AC6: family emails on the HIG tokens', () => {
     expect(has(html, 'border-radius:12px')).toBe(true);
   });
 });
+
+describe('CR2v-12 page() never trusts its callers to escape', () => {
+  it('escapes the footer text itself, and refuses an inner that was not built as SafeHtml', async () => {
+    const { page, html } = await import('../src/email/frame');
+    const out = page({ width: 560, inner: html`<tr><td>${'<b>Leo & Maya</b>'}</td></tr>`, footer: '<script>alert(1)</script> & co' });
+    expect(out).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; co');
+    expect(out).not.toContain('<script>');
+    // Values interpolated into the html template are escaped; the template's own markup is not.
+    expect(out).toContain('<tr><td>&lt;b&gt;Leo &amp; Maya&lt;/b&gt;</td></tr>');
+    // A raw string is refused at run time too (a caller that bypasses the type).
+    expect(() => page({ width: 560, inner: '<tr><td>raw</td></tr>' as never })).toThrow(/SafeHtml/);
+  });
+});

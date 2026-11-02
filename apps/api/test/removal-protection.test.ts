@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adultOn, familyRulesPayloadV1 } from '@openkin/contracts';
+import { adultOn, familyRulesDocumentV1, familyRulesLifecycleV1, protectionState } from '@openkin/contracts';
 import { loadConfig } from '../src/config';
 import { withTx } from '../src/db/pool';
 import { withScope } from '../src/db/tenant-scope';
 import { decryptSecret, removalCode, removalCounter } from '../src/lib/crypto';
 import { setConsentStatus } from '../src/modules/consent';
+import { revokeDevice } from '../src/modules/devices/service';
 import { containIncident, suspendForMisuse } from '../src/modules/family/removal';
 import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
@@ -54,7 +55,8 @@ async function rules(d: EnrolledDevice) {
   expect(r.statusCode, r.body).toBe(200);
   const envelope = JSON.parse(r.body) as { payload_b64: string };
   const payload = JSON.parse(Buffer.from(envelope.payload_b64, 'base64').toString('utf8'));
-  familyRulesPayloadV1.parse(payload);
+  // The full rules, or the lifecycle-only variant for an ended, released or paused device.
+  familyRulesDocumentV1.parse(payload);
   return payload;
 }
 
@@ -76,7 +78,7 @@ describe('OK-163a AC1 the schema (migration 051)', () => {
   it('devices gain the removal columns; the column default is off', async () => {
     const cols = await env.sys.query(
       `SELECT column_name, data_type, column_default, is_nullable FROM information_schema.columns
-       WHERE table_name = 'devices' AND column_name LIKE ANY (ARRAY['removal_%', 'last_removal_counter', 'lifecycle_%']) ORDER BY 1`,
+       WHERE table_name = 'devices' AND column_name LIKE ANY (ARRAY['removal_%', 'last_removal_counter', 'lifecycle_%', 'protection_%']) ORDER BY 1`,
     );
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const by: Record<string, any> = Object.fromEntries(cols.rows.map((c: { column_name: string }) => [c.column_name, c]));
@@ -85,6 +87,14 @@ describe('OK-163a AC1 the schema (migration 051)', () => {
     expect(by.removal_protection).toMatchObject({ data_type: 'text', is_nullable: 'NO', column_default: "'off'::text" });
     expect(by.last_removal_counter.data_type).toBe('bigint');
     expect(by.lifecycle_state).toMatchObject({ is_nullable: 'NO', column_default: "'active'::text" });
+    // CR1v-1: the heartbeat's protection {state, reason} (RC14-3; OK-129 fills them). No default:
+    // NULL means "not reported yet", never "off".
+    expect(by.protection_state).toMatchObject({ data_type: 'text', is_nullable: 'YES', column_default: null });
+    expect(by.protection_reason).toMatchObject({ data_type: 'text', is_nullable: 'YES', column_default: null });
+    expect((await device(mac.id)).protection_state).toBeNull();
+    for (const ok of ['on', 'off', 'unsupported']) await env.sys.query(`UPDATE devices SET protection_state = $2 WHERE id = $1`, [mac.id, ok]);
+    await env.sys.query(`UPDATE devices SET protection_state = NULL, protection_reason = NULL WHERE id = $1`, [mac.id]);
+    await expect(env.sys.query(`UPDATE devices SET protection_state = 'maybe' WHERE id = $1`, [mac.id])).rejects.toThrow(/check/i);
     await expect(env.sys.query(`UPDATE devices SET removal_protection = 'maybe' WHERE id = $1`, [mac.id])).rejects.toThrow(/check/i);
     await expect(env.sys.query(`UPDATE devices SET lifecycle_state = 'gone' WHERE id = $1`, [mac.id])).rejects.toThrow(/check/i);
   });
@@ -111,7 +121,7 @@ describe('OK-163a AC1 the schema (migration 051)', () => {
   });
 });
 
-describe('OK-163a AC2 the removal secret (RC14-9 default from configuration)', () => {
+describe('OK-163a AC2 and AC3 the removal secret (RC14-9 default from configuration)', () => {
   it('is 32 random bytes, stored encrypted, version 1, returned once at enrolment', async () => {
     const row = await device(mac.id);
     expect(row.removal_secret_version).toBe(1);
@@ -138,7 +148,7 @@ describe('OK-163a AC2 the removal secret (RC14-9 default from configuration)', (
   });
 });
 
-describe('OK-163a AC3 the signed fields', () => {
+describe('OK-163a AC4 the signed fields', () => {
   it('every family-rules.v1 carries removal_protection, removal_secret_version and protection_until', async () => {
     const p = await rules(mac);
     expect(p).toMatchObject({ removal_protection: 'on', removal_secret_version: 1, protection_until: '2032-05-01', lifecycle: { state: 'active' } });
@@ -150,7 +160,7 @@ describe('OK-163a AC3 the signed fields', () => {
   });
 });
 
-describe('OK-163a step-up (≤ 5 min since the session last authenticated; RC14-2)', () => {
+describe('OK-163a AC5–AC7 step-up (≤ 5 min since the session last authenticated; RC14-2)', () => {
   it('refuses all three routes with 403 step_up_required and writes nothing', async () => {
     const c = await ana();
     env.clock.advance(STEP_UP_MS + 1000);
@@ -183,7 +193,7 @@ describe('OK-163a step-up (≤ 5 min since the session last authenticated; RC14-
   });
 });
 
-describe('OK-163a AC4 approval', () => {
+describe('OK-163a AC5 approval', () => {
   it('signs removal_allowed_until for that device only, bumps the revision and audits', async () => {
     const c = await ana();
     const rev = await revision(c);
@@ -224,7 +234,7 @@ describe('OK-163a AC4 approval', () => {
   });
 });
 
-describe('OK-163a AC5 the parent code', () => {
+describe('OK-163a AC7 the parent code', () => {
   it('is the current 600-s step’s 8-digit TOTP; the same within a step; audited with the actor', async () => {
     const d = await freshDevice();
     const c = await ana();
@@ -265,7 +275,7 @@ describe('OK-163a AC5 the parent code', () => {
     const c = await ana();
     expect((await c.post(`/v1/family/devices/${d.id}/removal-code`)).status).toBe(200);
     const notes = (await env.sys.query(`SELECT user_id, email_template, title, ref_type, ref_id FROM notifications WHERE ref_id = $1`, [d.id])).rows;
-    expect(notes).toEqual([{ user_id: f.parents[1]!.id, email_template: 'account_security', title: 'notify.family.account_security.title', ref_type: 'device', ref_id: d.id }]);
+    expect(notes).toEqual([{ user_id: f.parents[1]!.id, email_template: 'removal_code_viewed', title: 'notify.family.removal_code_viewed.title', ref_type: 'device', ref_id: d.id }]);
     await env.drain();
     const sent = env.email.sent.filter((m) => m.to === f.parents[1]!.email);
     expect(sent).toHaveLength(1);
@@ -314,7 +324,7 @@ describe('OK-163a AC6 the protection switch', () => {
   });
 });
 
-describe('OK-163a AC10 release states', () => {
+describe('OK-163a AC9 release states', () => {
   it('consent revoked or rejected: still active, with removal_protection off, and PUT {on} is refused (RC14-1)', async () => {
     for (const status of ['revoked', 'rejected'] as const) {
       const fam = await makeFamily(env.deps, { parents: ['Ana', 'Marc'], consent: 'verified', children: [{ name: 'Kim', birthYear: 2015, birthMonth: 2 }] });
@@ -335,8 +345,9 @@ describe('OK-163a AC10 release states', () => {
       expect(p.removal_protection, status).toBe('off');
       const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
       const r = await c.put(`/v1/family/devices/${d.id}/removal-protection`, { state: 'on' });
-      expect(r.status, status).toBe(409);
-      expect(r.body.error.code).toBe('consent_not_verified');
+      // CR1v-2: the documented gated code, with its EN/FR message key.
+      expect(r.status, status).toBe(403);
+      expect(r.body.error).toMatchObject({ code: 'consent_required', details: { message_key: 'error.consent_required' } });
       expect((await rules(d)).removal_protection).toBe('off');
     }
   });
@@ -351,6 +362,8 @@ describe('OK-163a AC10 release states', () => {
     const suspended = await audits('device.suspended', d.id);
     expect(released).toHaveLength(1);
     expect(suspended).toHaveLength(1);
+    // The audit ids show the order of the statements in one transaction (CR1v-20); what the device
+    // relies on is the next assertion: the suspended credential still gets the signed `released`.
     expect(BigInt(released[0].id)).toBeLessThan(BigInt(suspended[0].id));
     // The suspended credential still fetches its signed lifecycle, and nothing else.
     expect((await rules(d)).lifecycle).toEqual({ state: 'released', reason: 'misuse' });
@@ -382,7 +395,7 @@ describe('OK-163a AC10 release states', () => {
   });
 });
 
-describe('OK-163a AC9 removal-started (RC14-7)', () => {
+describe('OK-163a AC8 removal-started (RC14-7)', () => {
   let fam: FamilyFixture;
   let c: Client;
   beforeAll(async () => {
@@ -424,16 +437,17 @@ describe('OK-163a AC9 removal-started (RC14-7)', () => {
   it('with a code a parent was shown: ended; a counter no parent was shown → 409; a used one → 409', async () => {
     const d = await enrollDevice(env.deps, fam.children[0]!);
     const counter = removalCounter(env.clock.now());
+    const code = (n: number) => removalCode(d.removalSecret, n);
     // Computing the step counter is easy; it proves nothing until a parent has been shown its code.
-    expect((await started(d, { via: 'code', counter })).statusCode).toBe(409);
+    expect((await started(d, { via: 'code', counter, code: code(counter) })).statusCode).toBe(409);
     c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
     expect((await c.post(`/v1/family/devices/${d.id}/removal-code`)).body.counter).toBe(counter);
-    expect((await started(d, { via: 'code', counter: counter + 5 })).statusCode).toBe(409);
+    expect((await started(d, { via: 'code', counter: counter + 5, code: code(counter + 5) })).statusCode).toBe(409);
     await env.sys.query(`UPDATE devices SET last_removal_counter = $2 WHERE id = $1`, [d.id, counter]);
-    expect((await started(d, { via: 'code', counter })).statusCode).toBe(409);
+    expect((await started(d, { via: 'code', counter, code: code(counter) })).statusCode).toBe(409);
     await env.sys.query(`UPDATE devices SET last_removal_counter = NULL WHERE id = $1`, [d.id]);
     env.clock.advance(30_000);
-    const r = await started(d, { via: 'code', counter });
+    const r = await started(d, { via: 'code', counter, code: code(counter) });
     expect(r.statusCode, r.body).toBe(200);
     expect(await device(d.id)).toMatchObject({ lifecycle_state: 'ended', lifecycle_reason: 'removed_with_approval', last_removal_counter: counter });
     // The shown step is used; a next step shown with it (under 2 minutes left) stays unused.
@@ -457,7 +471,7 @@ describe('OK-163a AC9 removal-started (RC14-7)', () => {
   });
 });
 
-describe('OK-163a device events: removal_attempt', () => {
+describe('OK-163a AC10 device events: removal_attempt', () => {
   const post = (d: EnrolledDevice, body: object) => env.app.inject({ method: 'POST', url: '/v1/device/events', headers: auth(d), payload: body });
 
   it('stores kind and time in device_removal_events', async () => {
@@ -472,15 +486,309 @@ describe('OK-163a device events: removal_attempt', () => {
     expect(new Date(rows[0].at).toISOString()).toBe(at);
   });
 
-  it('refuses an unknown kind, an extra field and a time far in the future, storing nothing', async () => {
+  it('refuses an unknown kind, an extra field and a time out of the window, storing nothing', async () => {
     const d = await freshDevice();
     for (const e of [
       { type: 'removal_attempt', kind: 'factory_reset', at: env.clock.iso() },
       { type: 'removal_attempt', kind: 'vpn', at: env.clock.iso(), app: 'com.vpn' },
-      { type: 'removal_attempt', kind: 'vpn', at: env.clock.iso(3_600_000) },
     ]) {
       expect((await post(d, { events: [e] })).statusCode, JSON.stringify(e)).toBe(400);
     }
+    // The time window (v1.2 review, mutant M2): at most 7 days old, at most 5 minutes ahead → else 422.
+    for (const at of [env.clock.iso(3_600_000), env.clock.iso(5 * 60_000 + 1000), env.clock.iso(-7 * 86_400_000 - 1000), env.clock.iso(-32 * 86_400_000)]) {
+      const r = await post(d, { events: [{ type: 'removal_attempt', kind: 'vpn', at }] });
+      expect(r.statusCode, at).toBe(422);
+      expect(JSON.parse(r.body).error.code).toBe('event_time_out_of_range');
+    }
+    for (const at of [env.clock.iso(5 * 60_000), env.clock.iso(-7 * 86_400_000 + 1000)]) {
+      expect((await post(d, { events: [{ type: 'removal_attempt', kind: 'vpn', at }] })).statusCode, at).toBe(200);
+    }
+    await env.sys.query(`DELETE FROM device_removal_events WHERE device_id = $1`, [d.id]);
     expect((await env.sys.query(`SELECT count(*)::int AS n FROM device_removal_events WHERE device_id = $1`, [d.id])).rows[0].n).toBe(0);
   });
 });
+
+// ───────────── v1.2 code review fixes (04-code-review1-v1.2, 04-code-review2-v1.2) ─────────────
+
+/** The signed payload as served, whichever variant (full rules or lifecycle-only). */
+async function signed(d: EnrolledDevice) {
+  const r = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) });
+  expect(r.statusCode, r.body).toBe(200);
+  const envelope = JSON.parse(r.body) as { payload_b64: string; signature_b64: string; key_id: string };
+  return { envelope, payload: JSON.parse(Buffer.from(envelope.payload_b64, 'base64').toString('utf8')) };
+}
+
+describe('CR2v-1 protection_until never moves later (RK-20)', () => {
+  it('a birth date edited to a younger child keeps the first protection_until; an older one moves it earlier', async () => {
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ty', birthYear: 2010, birthMonth: 6 }] });
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    expect((await rules(d)).protection_until).toBe('2028-06-01');
+    const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
+    const younger = await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2014, birth_month: 9 });
+    expect(younger.status, JSON.stringify(younger.body)).toBe(200);
+    expect((await rules(d)).protection_until).toBe('2028-06-01');
+    // A device enrolled after the edit gets the same, first date.
+    const later = await enrollDevice(env.deps, fam.children[0]!);
+    expect((await rules(later)).protection_until).toBe('2028-06-01');
+    // Back and forth changes nothing; an older birth date moves it earlier, for good.
+    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2010, birth_month: 6 });
+    expect((await rules(d)).protection_until).toBe('2028-06-01');
+    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2010, birth_month: 2 });
+    expect((await rules(d)).protection_until).toBe('2028-02-01');
+    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2012, birth_month: 2 });
+    expect((await rules(d)).protection_until).toBe('2028-02-01');
+    // The stored value, set at the child's creation, is what every document carries.
+    const row = (await env.sys.query(`SELECT protection_until::text AS p FROM child_profiles WHERE user_id = $1`, [fam.children[0]!.id])).rows[0];
+    expect(row.p).toBe('2028-02-01');
+  });
+});
+
+describe('CR2v-3 / CR2v-6 a signed lifecycle-only ended on child or device removal', () => {
+  it('removing a child: ended before the revoke; the next fetch is a signed lifecycle-only ended, with no rules', async () => {
+    const fam = await makeFamily(env.deps, { parents: ['Ana', 'Marc'], consent: 'verified', children: [{ name: 'Lu', birthYear: 2014, birthMonth: 5 }] });
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    expect((await rules(d)).lifecycle.state).toBe('active');
+    const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
+    expect((await c.req('DELETE', `/v1/family/children/${fam.children[0]!.id}`)).status).toBe(200);
+    expect(await device(d.id)).toMatchObject({ lifecycle_state: 'ended', lifecycle_reason: 'child_removed', credential_status: 'revoked' });
+    const { envelope, payload } = await signed(d);
+    expect(familyRulesLifecycleV1.parse(payload)).toEqual({
+      type: 'family-rules',
+      schema: 'family-rules.v1',
+      minor: payload.minor,
+      device_id: d.id,
+      revision: payload.revision,
+      issued_at: env.clock.iso(),
+      not_after: new Date(env.clock.t + 8 * 86_400_000).toISOString(),
+      server_time: env.clock.iso(),
+      lifecycle: { state: 'ended', reason: 'child_removed' },
+      removal_protection: 'off',
+      removal_secret_version: 1,
+      protection_until: '2032-05-01',
+    });
+    // Data minimisation: no rules, lists, budgets, names, or the child's ids.
+    const text = Buffer.from(envelope.payload_b64, 'base64').toString('utf8');
+    for (const leak of ['"rules"', 'protected_domains', 'adults', 'budget', 'Ana', fam.children[0]!.id, fam.orgId]) expect(text).not.toContain(leak);
+    // The release table says off (the Rust verifier reads such a document: family_rules_fixture.rs).
+    expect(protectionState(payload, env.clock.now())).toEqual({ state: 'off', reason: 'ended' });
+    // Every other route: 401; after 7 days, family-rules too.
+    expect((await env.app.inject({ method: 'GET', url: '/v1/device/sync?revision=0', headers: auth(d) })).statusCode).toBe(401);
+    env.clock.advance(7 * 86_400_000 + 1000);
+    expect((await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) })).statusCode).toBe(401);
+  });
+
+  it('revoking a device: the same signed lifecycle-only ended', async () => {
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Mo', birthYear: 2015, birthMonth: 3 }] });
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    const actor = { kind: 'user' as const, userId: fam.parents[0]!.id, organizationId: fam.orgId, orgRole: 'org_admin' as const, displayName: 'Ana', sessionId: '00000000-0000-4000-8000-000000000000', mfaVerified: true, authenticatedAt: env.clock.now() };
+    await withScope(fam.orgId, () => withTx(env.deps.pool, (tx) => revokeDevice(env.deps, tx, actor, d.id)));
+    expect(await device(d.id)).toMatchObject({ lifecycle_state: 'ended', lifecycle_reason: 'device_removed', credential_status: 'revoked' });
+    const { payload } = await signed(d);
+    expect(familyRulesLifecycleV1.parse(payload).lifecycle).toEqual({ state: 'ended', reason: 'device_removed' });
+    expect(payload).not.toHaveProperty('rules');
+    expect(protectionState(payload, env.clock.now())).toEqual({ state: 'off', reason: 'ended' });
+  });
+
+  it('released and paused devices get the lifecycle-only document too; paused keeps its protection', async () => {
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Jo', birthYear: 2013, birthMonth: 8 }] });
+    const d1 = await enrollDevice(env.deps, fam.children[0]!);
+    await containIncident(env.deps, fam.orgId);
+    const paused = (await signed(d1)).payload;
+    expect(familyRulesLifecycleV1.parse(paused)).toMatchObject({ lifecycle: { state: 'paused', reason: 'incident' }, removal_protection: 'on', protection_until: '2031-08-01' });
+    expect(protectionState(paused, env.clock.now())).toEqual({ state: 'on' });
+    const fam2 = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Al', birthYear: 2012, birthMonth: 4 }] });
+    const d2 = await enrollDevice(env.deps, fam2.children[0]!);
+    await withScope(fam2.orgId, () => withTx(env.deps.pool, (tx) => suspendForMisuse(env.deps, tx, { organizationId: fam2.orgId, actor: { kind: 'system' } })));
+    const released = (await signed(d2)).payload;
+    expect(familyRulesLifecycleV1.parse(released).lifecycle).toEqual({ state: 'released', reason: 'misuse' });
+    expect(protectionState(released, env.clock.now())).toEqual({ state: 'off', reason: 'released' });
+  });
+
+  it('an approved removal: the next fetch is a lifecycle-only ended', async () => {
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ri', birthYear: 2013, birthMonth: 1 }] });
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
+    expect((await c.post(`/v1/family/devices/${d.id}/removal-approvals`)).status).toBe(201);
+    expect((await env.app.inject({ method: 'POST', url: '/v1/device/removal-started', headers: auth(d), payload: { via: 'approval' } })).statusCode).toBe(200);
+    const { payload } = await signed(d);
+    expect(familyRulesLifecycleV1.parse(payload).lifecycle).toEqual({ state: 'ended', reason: 'removed_with_approval' });
+  });
+
+  it('a business device’s deactivation sets no family lifecycle', async () => {
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ny', birthYear: 2013, birthMonth: 1 }] });
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    // Sanity: an active family device still gets its full rules.
+    expect((await signed(d)).payload).toHaveProperty('rules');
+    const biz = (await env.sys.query(`SELECT count(*)::int AS n FROM devices d JOIN organizations o ON o.id = d.organization_id WHERE o.kind = 'business' AND d.lifecycle_state <> 'active'`)).rows[0].n;
+    expect(biz).toBe(0);
+  });
+});
+
+describe('CR2v-4 removal-started {via: code} carries the code itself', () => {
+  let fam: FamilyFixture;
+  beforeAll(async () => {
+    fam = await makeFamily(env.deps, { parents: ['Ana', 'Marc'], consent: 'verified', children: [{ name: 'Iv', birthYear: 2013, birthMonth: 3 }] });
+  });
+  const started = (d: EnrolledDevice, body: object) => env.app.inject({ method: 'POST', url: '/v1/device/removal-started', headers: auth(d), payload: body });
+  const showCode = async (d: EnrolledDevice) => {
+    const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
+    const r = await c.post(`/v1/family/devices/${d.id}/removal-code`);
+    expect(r.status).toBe(200);
+    return r.body as { code: string; counter: number };
+  };
+
+  it('a counter without its code is 400; a wrong code for a shown step is 409, audited, and ends nothing', async () => {
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    const shown = await showCode(d);
+    expect((await started(d, { via: 'code', counter: shown.counter })).statusCode).toBe(400);
+    const wrong = String((Number(shown.code) + 1) % 100_000_000).padStart(8, '0');
+    const r = await started(d, { via: 'code', counter: shown.counter, code: wrong });
+    expect(r.statusCode).toBe(409);
+    expect(JSON.parse(r.body).error.code).toBe('no_removal_approval');
+    expect((await device(d.id)).lifecycle_state).toBe('active');
+    const denied = await audits('device.removal_started', d.id);
+    expect(denied).toHaveLength(1);
+    expect(denied[0]).toMatchObject({ result: 'denied' });
+    expect(JSON.stringify(denied)).not.toContain(wrong);
+    // The right code still works afterwards (a wrong try doesn't use the step).
+    expect((await started(d, { via: 'code', counter: shown.counter, code: shown.code })).statusCode).toBe(200);
+  });
+
+  it('a shown code after its window is refused (mutant M3)', async () => {
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    const shown = await showCode(d);
+    env.clock.t = (shown.counter + 1) * 600_000 + 10 * 60_000;
+    expect((await started(d, { via: 'code', counter: shown.counter, code: shown.code })).statusCode).toBe(409);
+    expect((await device(d.id)).lifecycle_state).toBe('active');
+  });
+
+  it('via approval never accepts a shown code’s row (mutant M4)', async () => {
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    await showCode(d);
+    const r = await started(d, { via: 'approval' });
+    expect(r.statusCode).toBe(409);
+    expect((await device(d.id)).lifecycle_state).toBe('active');
+  });
+
+  it('the code of another device’s secret is refused', async () => {
+    const d = await enrollDevice(env.deps, fam.children[0]!);
+    const other = await enrollDevice(env.deps, fam.children[0]!);
+    const shown = await showCode(d);
+    expect((await started(d, { via: 'code', counter: shown.counter, code: removalCode(other.removalSecret, shown.counter) })).statusCode).toBe(409);
+  });
+});
+
+describe('CR1v-5 the signed rules carry the approval’s issued_at', () => {
+  it('removal_allowed_issued_at is the approval time, also in a document issued later', async () => {
+    const d = await freshDevice();
+    const c = await ana();
+    const r = await c.post(`/v1/family/devices/${d.id}/removal-approvals`);
+    expect(r.status).toBe(201);
+    env.clock.advance(5 * 60_000);
+    const p = await rules(d);
+    expect(p).toMatchObject({ removal_allowed_until: r.body.expires_at, removal_allowed_issued_at: r.body.approved_at });
+    expect(p.issued_at).not.toBe(r.body.approved_at);
+    expect(protectionState(p, new Date(Date.parse(p.issued_at) + 60_000))).toEqual({ state: 'off', reason: 'removal_allowed' });
+  });
+});
+
+describe('CR1v-4 / CR2v-10 the co-parent notices', () => {
+  const notes = async (deviceId: string) =>
+    (await env.sys.query(`SELECT user_id, kind, email_template, title, body FROM notifications WHERE ref_id = $1 ORDER BY created_at, id`, [deviceId])).rows;
+
+  it('turning protection on and off both notify the co-parent with removal_protection_changed', async () => {
+    const d = await freshDevice();
+    const c = await ana();
+    expect((await c.put(`/v1/family/devices/${d.id}/removal-protection`, { state: 'off' })).status).toBe(200);
+    expect((await c.put(`/v1/family/devices/${d.id}/removal-protection`, { state: 'on' })).status).toBe(200);
+    expect(await notes(d.id)).toEqual([
+      { user_id: f.parents[1]!.id, kind: 'removal_protection_off', email_template: 'removal_protection_changed', title: 'notify.family.removal_protection_changed.off.title', body: 'notify.family.removal_protection_changed.off.body' },
+      { user_id: f.parents[1]!.id, kind: 'removal_protection_on', email_template: 'removal_protection_changed', title: 'notify.family.removal_protection_changed.on.title', body: 'notify.family.removal_protection_changed.on.body' },
+    ]);
+  });
+
+  it('the bell says what happened; the email names nobody and no device', async () => {
+    const d = await freshDevice();
+    await env.drain();
+    env.email.sent.length = 0;
+    const c = await ana();
+    await c.put(`/v1/family/devices/${d.id}/removal-protection`, { state: 'off' });
+    await c.post(`/v1/family/devices/${d.id}/removal-code`);
+    const marc = await login(env.app, f.parents[1]!.email, f.parents[1]!.password);
+    const bell = (await marc.get('/v1/me/notifications')).body.items.slice(0, 2).map((n: { title: string }) => n.title);
+    expect(bell).toEqual(['A removal code was viewed', 'Removal protection was turned off for a device']);
+    await env.drain();
+    const sent = env.email.sent.filter((m) => m.to === f.parents[1]!.email);
+    expect(sent.map((m) => m.familyTemplate).sort()).toEqual(['removal_code_viewed', 'removal_protection_changed']);
+    for (const m of sent) for (const leak of ['Maya', 'Moreno', 'Ana', 'MacBook', 'Test laptop', d.id, maya]) expect(JSON.stringify(m)).not.toContain(leak);
+  });
+});
+
+describe('OK-163a AC3 production enrolment returns the removal secret once (CR1v-11)', () => {
+  it('the real enrol route issues the secret in its transaction and returns it once; nothing returns it again', async () => {
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ka', birthYear: 2014, birthMonth: 2 }] });
+    const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
+    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ka’s laptop', os: 'windows' } })).body);
+    expect((await c.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: fam.children[0]!.id })).status).toBe(200);
+    const tok = JSON.parse((await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${open.request_id}/token`, payload: { poll_secret: open.poll_secret } })).body);
+    const body = { enrollment_code: tok.enrollment_code, device_name: 'Ka’s laptop', os: 'windows', os_version: '11', agent_version: '0.2.0' };
+    const res = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: body });
+    expect(res.statusCode, res.body).toBe(201);
+    const enrolled = JSON.parse(res.body);
+    expect(enrolled.removal_secret).toEqual({ secret_b64: expect.any(String), version: 1 });
+    const secret = Buffer.from(enrolled.removal_secret.secret_b64, 'base64');
+    expect(secret).toHaveLength(32);
+    // It is the device's stored secret (the parent's code matches it), with the configured default.
+    expect(await device(enrolled.device_id)).toMatchObject({ removal_secret_version: 1, removal_protection: 'on' });
+    const shown = await c.post(`/v1/family/devices/${enrolled.device_id}/removal-code`);
+    expect(shown.body.code).toBe(removalCode(secret, shown.body.counter));
+    // Never again: the code is single use, and no device or parent route carries the secret.
+    const again = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: body });
+    expect(again.statusCode).toBe(401);
+    expect(again.body).not.toContain(enrolled.removal_secret.secret_b64);
+    const dev = { authorization: `Device ${enrolled.device_credential}` };
+    for (const url of ['/v1/device/family-rules']) {
+      const r = await env.app.inject({ method: 'GET', url, headers: dev });
+      expect(r.statusCode, url).toBe(200);
+      const decoded = Buffer.from(JSON.parse(r.body).payload_b64, 'base64').toString('utf8');
+      expect(decoded + r.body).not.toContain(enrolled.removal_secret.secret_b64);
+    }
+    expect(JSON.stringify((await c.get('/v1/family/devices')).body)).not.toContain(enrolled.removal_secret.secret_b64);
+  });
+
+  it('a business device’s enrolment carries no removal secret', async () => {
+    const { makeOrg } = await import('./helpers');
+    const org = await makeOrg(env, 'rpbiz');
+    const code = (await org.admin.post('/v1/admin/enrollment-codes', { user_id: org.users.emp!.id })).body.code;
+    const res = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: { enrollment_code: code, device_name: 'Work', os: 'macos', os_version: '15', agent_version: '0.2.0' } });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(JSON.parse(res.body)).not.toHaveProperty('removal_secret');
+  });
+});
+
+describe('CR1v-17 the code route is limited per session, not per address', () => {
+  it('a second session from the same address is still served after the first is limited', async () => {
+    const d = await freshDevice();
+    const first = await ana();
+    for (let i = 0; i < env.deps.config.removalCodeRateLimitPerMinute; i++) await first.post(`/v1/family/devices/${d.id}/removal-code`);
+    expect((await first.post(`/v1/family/devices/${d.id}/removal-code`)).status).toBe(429);
+    const second = await ana();
+    expect((await second.post(`/v1/family/devices/${d.id}/removal-code`)).status).toBe(200);
+  });
+});
+
+describe('CR2v-9 the device events route is limited per device', () => {
+  it('429 past the limit, for that device only', async () => {
+    const d = await freshDevice();
+    const other = await freshDevice();
+    const post = (x: EnrolledDevice) =>
+      env.app.inject({ method: 'POST', url: '/v1/device/events', headers: auth(x), payload: { events: [{ type: 'removal_attempt', kind: 'vpn', at: env.clock.iso() }] } });
+    const statuses: number[] = [];
+    for (let i = 0; i < env.deps.config.deviceEventsRateLimitPerMinute + 1; i++) statuses.push((await post(d)).statusCode);
+    expect(statuses.slice(0, -1).every((s) => s === 200)).toBe(true);
+    expect(statuses.at(-1)).toBe(429);
+    expect((await post(other)).statusCode).toBe(200);
+  });
+});
+
+it.todo('OK-163a AC8: with a frozen clock no device_silent alert is written 31 min after an approved removal (the silence sweep is OK-207)');

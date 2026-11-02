@@ -89,12 +89,45 @@ export const familyRulesPayloadV1 = z.strictObject({
   removal_protection: z.enum(['on', 'off']).optional(),
   /** Only on this device's document, while a parent approval is open: ≤ `issued_at` + 10 min. */
   removal_allowed_until: iso.optional(),
+  /** The approval's own time (CR1v-5): the device bounds the window by it, and ignores an approval later than the document. */
+  removal_allowed_issued_at: iso.optional(),
   /** Which `removal_secret` the device's parent codes use. */
   removal_secret_version: z.int().min(0).optional(),
   /** The first day of the month of the child's 18th birthday: protection lifts on this date, offline too. */
   protection_until: localDate.optional(),
 });
 export type FamilyRulesPayloadV1 = z.infer<typeof familyRulesPayloadV1>;
+
+/** The states a lifecycle-only document carries (arch §6.6, §16.1). */
+export const LIFECYCLE_ONLY_STATES = ['ended', 'released', 'paused'] as const;
+
+/**
+ * The **lifecycle-only** variant of `family-rules.v1` (v1.2 review CR2v-3, CR2v-6): what a device
+ * that is `ended`, `released` or `paused` fetches from `GET /v1/device/family-rules` (for 7 days
+ * after its credential ended). Same signer and payload type; the lifecycle, the removal
+ * protection and `protection_until`, and nothing else: no rules, lists, budgets, names or ids
+ * beyond the device's. A `paused` device keeps enforcing its last rules; an `ended` or
+ * `released` one stops. Needs no active child or child profile on the server.
+ */
+export const familyRulesLifecycleV1 = z.strictObject({
+  type: z.literal('family-rules'),
+  schema: z.literal('family-rules.v1'),
+  minor: z.int().min(0),
+  device_id: z.uuid(),
+  revision: z.int().min(0),
+  issued_at: iso,
+  not_after: iso,
+  server_time: iso,
+  lifecycle: z.strictObject({ state: z.enum(LIFECYCLE_ONLY_STATES), reason: z.string().max(40).optional() }),
+  removal_protection: z.enum(['on', 'off']),
+  removal_secret_version: z.int().min(0).optional(),
+  protection_until: localDate.optional(),
+});
+export type FamilyRulesLifecycleV1 = z.infer<typeof familyRulesLifecycleV1>;
+
+/** What `GET /v1/device/family-rules` signs: the full rules, or the lifecycle-only variant. */
+export const familyRulesDocumentV1 = z.union([familyRulesPayloadV1, familyRulesLifecycleV1]);
+export type FamilyRulesDocumentV1 = z.infer<typeof familyRulesDocumentV1>;
 
 /** `GET /v1/device/sync`: the long-poll answer (200), or 304 with no body when nothing changed. */
 export interface DeviceSyncResponse {

@@ -1,0 +1,24 @@
+{
+  "note": "A lifecycle-only ended (child removed), signed by the API test signer with the CI key set (apps/api/test/family-rules-sync.test.ts). Regenerate with UPDATE_FIXTURES=1.",
+  "now": "2026-10-26T13:00:00.000Z",
+  "device_id": "5fda4e9d-e426-4acb-99a0-9786541944ad",
+  "key_set": {
+    "keys": [
+      {
+        "key_id": "ci-1",
+        "public_key": "SAdaWX5yGhVuLgeZ3lzAxTJNxufq8c3UYlCGjsUyFd0=",
+        "status": "current"
+      },
+      {
+        "key_id": "ci-2",
+        "public_key": "XiEsCYDks5/AlyETSqAhCTdO39JgwNPQPLUByNZUV6k=",
+        "status": "next"
+      }
+    ]
+  },
+  "envelope": {
+    "payload_b64": "eyJ0eXBlIjoiZmFtaWx5LXJ1bGVzIiwic2NoZW1hIjoiZmFtaWx5LXJ1bGVzLnYxIiwibWlub3IiOjAsImRldmljZV9pZCI6IjVmZGE0ZTlkLWU0MjYtNGFjYi05OWEwLTk3ODY1NDE5NDRhZCIsInJldmlzaW9uIjoyLCJpc3N1ZWRfYXQiOiIyMDI2LTEwLTI2VDEzOjAwOjAwLjAwMFoiLCJub3RfYWZ0ZXIiOiIyMDI2LTExLTAzVDEzOjAwOjAwLjAwMFoiLCJzZXJ2ZXJfdGltZSI6IjIwMjYtMTAtMjZUMTM6MDA6MDAuMDAwWiIsImxpZmVjeWNsZSI6eyJzdGF0ZSI6ImVuZGVkIiwicmVhc29uIjoiY2hpbGRfcmVtb3ZlZCJ9LCJyZW1vdmFsX3Byb3RlY3Rpb24iOiJvZmYiLCJyZW1vdmFsX3NlY3JldF92ZXJzaW9uIjoxLCJwcm90ZWN0aW9uX3VudGlsIjoiMjAzMi0wNS0wMSJ9",
+    "signature_b64": "cJr/OHcdQRjobRmuEfoFUiFbAjmPSe1sumUtMBieJlJWh+PTUgvnojDINUlfEKTRSw8mopmcz2MsU0sSrbe7Cw==",
+    "key_id": "ci-1"
+  }
+}

@@ -144,6 +144,11 @@
     --warn-bg: #2b2210;
     --warn-border: #5c4a1e;
     --hatch-other: repeating-linear-gradient(45deg, #8e8e93 0 2px, #1c1c1e 2px 5px);
+    /* CR1v-22: no pale stripes on dark cells. */
+    --hatch-paused: repeating-linear-gradient(135deg, #8e8e93 0 2px, #2c2c2e 2px 5px);
+    --hatch-offline: repeating-linear-gradient(45deg, #48484a 0 2px, #1c1c1e 2px 6px);
+    --hatch-permission: repeating-linear-gradient(0deg, #636366 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, #636366 0 1px, #1c1c1e 1px 4px);
   }
 }
 

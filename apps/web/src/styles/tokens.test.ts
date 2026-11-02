@@ -41,6 +41,12 @@ const SPEC_DARK: Record<string, string> = {
   tint: '#FF8A4C',
   'tint.soft': '#3A2015',
   destructive: '#FF6961',
+  // rev 2 (CR1v-13): the values the dark table added.
+  success: '#30D158',
+  'tint.pressed': '#FFA574',
+  'on-tint': '#0B0C0F',
+  lamp: '#F5A524',
+  'label.tertiary': '#8E8E93',
 };
 const SPEC_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, system-ui, sans-serif';
 
@@ -94,6 +100,12 @@ describe('OK-162 AC1: the spec table', () => {
       }
     });
   }
+  it('the dark table has no row this test does not check (CR1v-13)', () => {
+    const start = spec.findIndex((l) => l.startsWith('### Colour (dark)'));
+    const end = spec.findIndex((l, i) => i > start && l.startsWith('### '));
+    const rows = spec.slice(start, end).filter((l) => /^\| `[a-z.-]+` \|/.test(l));
+    expect(rows.map((l) => /`([a-z.-]+)`/.exec(l)![1]).sort()).toEqual(Object.keys(SPEC_DARK).sort());
+  });
   it('design-system.md §1 gives the system font stack', () => {
     expect(spec.some((l) => norm(l).includes(norm(SPEC_FONT)))).toBe(true);
   });
@@ -104,9 +116,9 @@ describe('OK-162 AC1: tokens.css matches design-system.md §1', () => {
     expect(light(token), cssName(token)).toBeDefined();
     expect(norm(light(token)!)).toBe(norm(value));
   });
-  it.each(Object.entries(SPEC_DARK))('dark %s = %s (prefers-color-scheme: dark)', (token, value) => {
-    expect(tokens.dark.get(cssName(token)), cssName(token)).toBeDefined();
-    expect(norm(tokens.dark.get(cssName(token))!)).toBe(norm(value));
+  it.each(Object.entries(SPEC_DARK))('dark %s = %s (prefers-color-scheme: dark, or unchanged from light)', (token, value) => {
+    expect(dark(token), cssName(token)).toBeDefined();
+    expect(norm(dark(token)!)).toBe(norm(value));
   });
   it('the bar material blurs 20px', () => {
     expect(norm(light('bg.bar.blur') ?? '')).toBe('blur(20px)');
@@ -153,11 +165,63 @@ describe('OK-162 AC4: text contrast over the tokens (WCAG 2.x, ≥ 4.5:1)', () =
   it('white on a filled tint button, light', () => {
     expect(contrastRatio('#FFFFFF', light('tint')!)).toBeGreaterThanOrEqual(4.5);
   });
+  it('OK-162 AC8: text on a filled tint button (on-tint) is white in light, ink #0B0C0F in dark, never white', () => {
+    expect(norm(light('on-tint')!)).toBe(norm('#FFFFFF'));
+    expect(norm(dark('on-tint')!)).toBe(norm(light('ink')!));
+    expect(contrastRatio(light('on-tint')!, light('tint')!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark('on-tint')!, dark('tint')!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#FFFFFF', dark('tint')!)).toBeLessThan(3);
+  });
   it('tint text on the tinted button background (tint.soft)', () => {
     expect(contrastRatio(light('tint')!, light('tint.soft')!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(dark('tint')!, dark('tint.soft')!)).toBeGreaterThanOrEqual(4.5);
   });
   it('the tint is 5.49:1 on white (rev 1 note)', () => {
     expect(contrastRatio(light('tint')!, '#FFFFFF')).toBeCloseTo(5.49, 2);
+  });
+});
+
+/** Every stylesheet of the app, comments dropped. */
+function stylesheets(): [string, string][] {
+  const out: [string, string][] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.css')) out.push([path.relative(WEB, p), fs.readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')]);
+    }
+  };
+  walk(path.join(WEB, 'src'));
+  return out;
+}
+
+describe('OK-162 AC8: no white text on the tint (CR1v-8)', () => {
+  it('no rule sets white text on a tint background; filled tint buttons use var(--on-tint)', () => {
+    const tintBg = /background(-color)?\s*:\s*[^;]*(var\(--(tint|action-red|action-red-hover|brand-red|tint-pressed)\)|#b4460c|#ff8a4c)/i;
+    const whiteText = /(^|[;{\s])color\s*:\s*(#fff\b|#ffffff\b|white\b)/i;
+    const bad: string[] = [];
+    for (const [file, css] of stylesheets()) {
+      for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (tintBg.test(m[2]!) && whiteText.test(m[2]!)) bad.push(`${file}: ${m[1]!.trim()}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('OK-162 AC7: the selected sidebar row (CR1v-9)', () => {
+  it('is tint.soft with the tint glyph and label, not a filled tint', () => {
+    const css = fs.readFileSync(path.join(WEB, 'src/components/shell/shell.module.css'), 'utf8');
+    const rule = /\.link\[aria-current='page'\][^{]*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/background\s*:\s*var\(--tint-soft\)/);
+    expect(rule).toMatch(/(^|[;\s])color\s*:\s*var\(--tint\)/);
+  });
+});
+
+describe('CR1v-22: the hatch patterns have dark values', () => {
+  it.each(['--hatch-paused', '--hatch-offline', '--hatch-permission', '--hatch-other'])('%s has no light stripe in dark mode', (name) => {
+    const v = tokens.dark.get(name);
+    expect(v, name).toBeDefined();
+    expect(v!.toLowerCase()).not.toMatch(/#f2f2f7|#e5e5ea|#ffffff/);
   });
 });

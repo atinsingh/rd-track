@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use rd_agent_core::family_rules::{
     FamilyRulesError, FamilyRulesStore, KeySet, MemoryFloor, SignedEnvelope,
 };
+use rd_agent_core::removal::{OffReason, ProtectionState};
 use serde::Deserialize;
 
 /// What the API test writes: the pinned key set, the envelope, its device and the API's clock.
@@ -93,4 +94,32 @@ fn verifies_the_exit_test_envelope() {
         Some(p) => check(&load(Path::new(&p))),
         None => eprintln!("OPENKIN_EXIT_ENVELOPE not set: the exit-test envelope is checked in the batch1-exit CI job"),
     }
+}
+
+/// v1.2 review CR2v-3 / CR2v-6: after a child's removal the API signs a **lifecycle-only**
+/// `ended` (no rules, lists or budgets). The verifier accepts it on top of the rules in force,
+/// keeps those rules, and the release table maps it to Off (row (a)).
+#[test]
+fn a_removed_childs_device_verifies_the_signed_lifecycle_only_ended_and_protection_is_off() {
+    let ended = load(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/family-rules-ended.v1.json"),
+    );
+    let now: DateTime<Utc> = rd_agent_core::ts::parse(&ended.now).expect("fixture now");
+    let mut store = FamilyRulesStore::new(
+        ended.key_set.clone(),
+        ended.device_id.clone(),
+        Box::new(MemoryFloor::default()),
+    );
+    let doc = store
+        .apply(&ended.envelope, now)
+        .expect("the CI-signed lifecycle-only document verifies")
+        .clone();
+    assert!(doc.is_lifecycle_only());
+    assert_eq!(doc.lifecycle.state, "ended");
+    assert_eq!(doc.lifecycle.reason.as_deref(), Some("child_removed"));
+    assert_eq!(
+        rd_agent_core::removal::protection_state(&doc, now),
+        ProtectionState::Off(OffReason::Ended)
+    );
 }

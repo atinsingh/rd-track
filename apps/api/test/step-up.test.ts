@@ -128,3 +128,47 @@ describe('OK-164 POST /v1/auth/step-up', () => {
     expect((await ana.post('/v1/auth/step-up', { password: f.parents[0]!.password })).status).toBe(200);
   });
 });
+
+describe('CR2v-7 every sign-in path that proves who the person is starts a fresh session', () => {
+  const sessionOf = async (userId: string) =>
+    (await env.sys.query(`SELECT authenticated_at FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`, [userId])).rows[0] as {
+      authenticated_at: Date | null;
+    };
+
+  it('accepting an invite (a new password) is a fresh authentication', async () => {
+    const { makeOrg } = await import('./helpers');
+    const org = await makeOrg(env, 'suinv');
+    expect((await org.admin.post('/v1/admin/users', { email: 'invited@suinv.test', display_name: 'Invited' })).status).toBe(201);
+    const token = /\/invite\?token=([A-Za-z0-9_-]+)/.exec(env.email.sent.filter((m) => m.to === 'invited@suinv.test').at(-1)!.text)![1]!;
+    const r = await env.app.inject({ method: 'POST', url: '/v1/invites/accept', payload: { token, password: 'my-own-password-1' }, headers: { 'x-rd-csrf': '1' } });
+    expect(r.statusCode, r.body).toBe(200);
+    const id = (await env.sys.query(`SELECT id FROM users WHERE email = 'invited@suinv.test'`)).rows[0].id;
+    expect(new Date((await sessionOf(id)).authenticated_at!).toISOString()).toBe(env.clock.iso());
+  });
+
+  it('completing a signup is a fresh authentication', async () => {
+    const res = await env.app.inject({
+      method: 'POST',
+      url: '/v1/signup',
+      payload: { org_name: 'The Step family', display_name: 'Sam Step', email: 'sam@step.test', password: 'a-long-enough-password', accept_terms: true, kind: 'family' },
+    });
+    expect(res.statusCode).toBe(202);
+    const token = /token=([A-Za-z0-9_-]+)/.exec(env.email.sent.filter((m) => m.to === 'sam@step.test').at(-1)!.text)![1]!;
+    expect((await env.app.inject({ method: 'POST', url: '/v1/signup/verify', payload: { token } })).statusCode).toBe(201);
+    const id = (await env.sys.query(`SELECT id FROM users WHERE email = 'sam@step.test'`)).rows[0].id;
+    expect(new Date((await sessionOf(id)).authenticated_at!).toISOString()).toBe(env.clock.iso());
+  });
+
+  it('changing the password (which checks the current one) refreshes it; reading /v1/me does not', async () => {
+    const marc = await login(env.app, f.parents[1]!.email, f.parents[1]!.password);
+    env.clock.advance(STEP_UP_MS + 60_000);
+    const before = (await sessionOf(f.parents[1]!.id)).authenticated_at;
+    expect((await marc.get('/v1/me')).status).toBe(200);
+    expect((await sessionOf(f.parents[1]!.id)).authenticated_at).toEqual(before);
+    expect((await code(marc)).status).toBe(403);
+    const r = await marc.post('/v1/me/password', { current_password: f.parents[1]!.password, new_password: 'another-long-password-2' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(new Date((await sessionOf(f.parents[1]!.id)).authenticated_at!).toISOString()).toBe(env.clock.iso());
+    expect((await code(marc)).status).toBe(200);
+  });
+});

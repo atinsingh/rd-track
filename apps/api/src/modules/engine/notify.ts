@@ -38,6 +38,12 @@ export interface NotificationInput {
    * Ignored for a business organization.
    */
   emailTemplate?: FamilyNotificationTemplate;
+  /**
+   * A family notice whose bell text depends on what happened (`removal_protection_changed`:
+   * `on` or `off`): the row stores `notify.family.<template>.<variant>.{title,body}`. The email
+   * stays the template's one generic text.
+   */
+  variant?: 'on' | 'off';
   ref?: { type: string; id: string };
 }
 
@@ -98,8 +104,8 @@ export async function notify(q: Queryable, orgId: string, userIds: Iterable<stri
         p.id,
         n.kind,
         n.category,
-        t ? `notify.family.${t}.title` : render(n.title, l),
-        t ? `notify.family.${t}.body` : render(n.body, l),
+        t ? `notify.family.${t}${n.variant ? `.${n.variant}` : ''}.title` : render(n.title, l),
+        t ? `notify.family.${t}${n.variant ? `.${n.variant}` : ''}.body` : render(n.body, l),
         n.link ?? null,
         n.eventId ?? null,
         pref.in_app,

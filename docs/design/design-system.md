@@ -71,9 +71,11 @@ Dark mode is required in the native apps. The design canvas shows light mode onl
 
 ### Type
 
-Use San Francisco through the system font stack. On non-Apple systems, Inter is the fallback. The design files may load it from Google Fonts; **production bundles a self-hosted, subset Inter and makes no Google Fonts request** (rev 1; NFR-5 egress test):
+Use San Francisco through the system font stack. On non-Apple systems, Inter is the fallback. The design files may load it from Google Fonts; **production makes no Google Fonts request** (rev 1; NFR-5 egress test):
 
 `font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, system-ui, sans-serif;`
+
+**Production uses the system stack only; Inter is used only if it is installed locally** (v1.2 code review, CR1v-10: no font is bundled or fetched, NFR-5).
 
 | Style | Size / line height | Weight | Letter spacing |
 |---|---|---|---|

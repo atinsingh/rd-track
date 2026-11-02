@@ -27,6 +27,12 @@ export interface EnrollResponse {
   policy_signing_key: { key_id: string; public_key_b64: string };
   /** The employee's own dashboard, opened by the tray's "My dashboard". */
   dashboard_url: string;
+  /**
+   * A child's device only (OK-163a AC3, ADR-0016): the 32-byte removal secret, base64, returned
+   * in this response **once** and never again, for the device's service, daemon or Keystore
+   * only (never a per-user store); never logged. Absent for a business device.
+   */
+  removal_secret?: { secret_b64: string; version: number };
 }
 
 export const heartbeatRequest = z.strictObject({

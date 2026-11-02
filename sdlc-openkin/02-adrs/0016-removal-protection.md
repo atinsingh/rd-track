@@ -107,6 +107,15 @@ The contract stays at v1 because the fields are additive and optional, and verif
 
 **Trusted time (rev 3, RC14-5).** Rows (c) and (d) are evaluated on trusted time, never on the wall clock: the highest verified `issued_at`, plus the monotonic uptime elapsed since that document was seen. The value is persisted, never decreases, and doesn't advance while the device is off. Moving the wall clock forward has no effect; a device that is often off lapses later than 15 calendar days (accepted, PRD RK-20).
 
+**Implementation decisions (v1.2 code review, 2026-11-02; `04-code-review1-v1.2.md`, `04-code-review2-v1.2.md`).**
+- Row (d) is final on the device: once trusted time reaches the earliest `protection_until` it has verified, a latch is persisted and no later document protects the device again. On the server `protection_until` is set when the child is created and only ever moves earlier (CR2v-1, RK-20).
+- `protection_until` is compared at 00:00 UTC of that date, not in the child's timezone: west of UTC protection lifts a few hours before local midnight, which favours the young adult (CR2v-13, accepted).
+- Row (c) lapses **at** `not_after` + 7 days, inclusive (CR1v-14).
+- The parent code's TOTP step is that of `max(trusted time, wall clock)`: trusted time stands still while a device sleeps, so it alone would refuse the parent's current code after a night offline. The single use and the 5-try lockout stay on trusted time (CR1v-3, CR2v-2).
+- An approval's window is bounded by the approval's own `issued_at` (`removal_allowed_issued_at`), never by a later document's (CR1v-5).
+- An `ended`, `released` or `paused` device receives a lifecycle-only signed document: no rules, lists or budgets (CR2v-3, CR2v-6).
+- During incident containment (`paused`) a parent can neither approve a removal nor show a code: containment is global and short, and the misuse path (FR-9) stays open. Accepted as is (CR2v-5).
+
 On iOS, rows (a), (b) and (d) also call `revokeAuthorization`; rows (c) and (e) don't (rev 3, RC14-4). Each client has a lab test for each row, and a contract test asserts that a bare 401 leaves protection on; verifier fixtures assert that a wall clock moved forward 16 days, or past the 18th birthday, with no new document, releases nothing.
 
 **Detection stays:**

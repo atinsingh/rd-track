@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FamilyDeviceDTO } from '@openkin/contracts';
 import { ApiError } from './api';
 import { translate } from './i18n';
-import { canShowCode, deviceDetail, formatParentCode, groupByChild, protectionSummaryLabel, visibleCodes } from './removal';
+import { canShowCode, deviceDetail, formatParentCode, groupByChild, isConsentLocked, protectionSummaryLabel, visibleCodes } from './removal';
 import { isStepUpRequired, runWithStepUp, stepUpErrorKey } from './stepUp';
 
 /**
@@ -139,5 +139,19 @@ describe('the Rules row and the grouping', () => {
       ['Maya', ['a', 'c']],
       ['Sam', ['b']],
     ]);
+  });
+});
+
+describe('CR1v-2: turning protection on while consent is revoked or rejected (403 consent_required)', () => {
+  it('is recognised as the consent lock, and only that', () => {
+    expect(isConsentLocked(new ApiError(403, 'consent_required', 'x', null, { message_key: 'error.consent_required' }))).toBe(true);
+    // The old, undocumented 409 is not the contract.
+    expect(isConsentLocked(new ApiError(409, 'consent_not_verified', 'x', null))).toBe(false);
+    expect(isConsentLocked(new ApiError(403, 'step_up_required', 'x', null))).toBe(false);
+    expect(isConsentLocked(new Error('x'))).toBe(false);
+  });
+  it('says why, in EN and FR', () => {
+    expect(en('rp.locked')).toBe('Removal protection stays off while your consent isn’t confirmed.');
+    expect(fr('rp.locked')).not.toBe(en('rp.locked'));
   });
 });

@@ -7,9 +7,12 @@
 //! * [`TrustedClock`]: the time those rows read (RC14-5): the highest verified `issued_at` plus
 //!   the monotonic time elapsed since, persisted, never decreasing, and not advancing while the
 //!   device is off. Moving the wall clock changes nothing.
+//! * [`ProtectionLatch`]: row (d) is final (v1.2 review CR2v-1): once trusted time reaches the
+//!   earliest `protection_until` ever verified, no later document protects the device again.
 //! * [`RemovalCodeVerifier`]: the parent code (TOTP, RFC 6238, HMAC-SHA-256, 8 digits, 600-s
 //!   step, current step only), accepted once (the last accepted counter), with a 5-try /
-//!   15-minute lockout on trusted time.
+//!   15-minute lockout on trusted time. The step is that of `max(trusted, wall)` (CR1v-3,
+//!   CR2v-2), so a device that slept still accepts the parent's current code.
 //!
 //! The shared vectors in `tests/fixtures/removal-*.v1.json` are also run by the TypeScript
 //! reference (`packages/contracts`, `apps/api`).
@@ -81,6 +84,9 @@ pub struct ProtectionView {
     /// An open approval for this device.
     #[serde(default, with = "crate::ts::option")]
     pub removal_allowed_until: Option<DateTime<Utc>>,
+    /// When that approval was given (CR1v-5).
+    #[serde(default, with = "crate::ts::option")]
+    pub removal_allowed_issued_at: Option<DateTime<Utc>>,
     /// The first day of the month of the 18th birthday.
     #[serde(default)]
     pub protection_until: Option<NaiveDate>,
@@ -94,6 +100,7 @@ impl From<&FamilyRulesDocument> for ProtectionView {
             not_after: d.not_after,
             removal_protection: d.removal_protection.clone(),
             removal_allowed_until: d.removal_allowed_until,
+            removal_allowed_issued_at: d.removal_allowed_issued_at,
             protection_until: d.protection_until,
         }
     }
@@ -118,12 +125,17 @@ impl ProtectionView {
                 return Off(OffReason::ProtectionUntil);
             }
         }
-        if trusted_now > self.not_after + LAPSE_GRACE {
+        if trusted_now >= self.not_after + LAPSE_GRACE {
             return Off(OffReason::Lapse);
         }
         if let Some(until) = self.removal_allowed_until {
-            // A window longer than one approval's is never honoured.
-            if until <= self.issued_at + REMOVAL_WINDOW && trusted_now < until {
+            // A window longer than one approval's is never honoured: it is bounded by the
+            // approval's own time (CR1v-5), which can't postdate the document.
+            let approved = self.removal_allowed_issued_at.unwrap_or(self.issued_at);
+            if approved <= self.issued_at
+                && until <= approved + REMOVAL_WINDOW
+                && trusted_now < until
+            {
                 return Off(OffReason::RemovalAllowed);
             }
         }
@@ -134,6 +146,97 @@ impl ProtectionView {
 /// The release table for the last verified document at `trusted_now`.
 pub fn protection_state(doc: &FamilyRulesDocument, trusted_now: DateTime<Utc>) -> ProtectionState {
     ProtectionView::from(doc).state(trusted_now)
+}
+
+// ───────────── the 18th-birthday latch (CR2v-1) ─────────────
+
+/// Row (d) is final on the device: once trusted time reaches `protection_until`, protection
+/// stays off whatever a later document says, and the device keeps the earliest
+/// `protection_until` it has ever verified. A parent who edits the birth date to a younger one
+/// (or a later document for any other reason) can't protect an adult's device again (RK-20).
+/// Persisted next to the trusted time ([`FileProtectionLatch`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProtectionLatch {
+    /// Row (d) has been reached: never cleared.
+    pub adult: bool,
+    /// The earliest `protection_until` of any verified document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earliest_protection_until: Option<NaiveDate>,
+}
+
+impl ProtectionLatch {
+    /// The release table for `view` at `trusted_now`, with the earliest `protection_until` seen
+    /// and the latch applied; latches when row (d) is reached. Persist the latch afterwards.
+    pub fn observe(
+        &mut self,
+        view: &ProtectionView,
+        trusted_now: DateTime<Utc>,
+    ) -> ProtectionState {
+        if let Some(day) = view.protection_until {
+            self.earliest_protection_until =
+                Some(self.earliest_protection_until.map_or(day, |e| e.min(day)));
+        }
+        if let Some(day) = self.earliest_protection_until {
+            if trusted_now >= day.and_time(chrono::NaiveTime::MIN).and_utc() {
+                self.adult = true;
+            }
+        }
+        let mut v = view.clone();
+        v.protection_until = self.earliest_protection_until;
+        match v.state(trusted_now) {
+            ProtectionState::Off(r @ (OffReason::Ended | OffReason::Released)) => {
+                ProtectionState::Off(r)
+            }
+            _ if self.adult => ProtectionState::Off(OffReason::ProtectionUntil),
+            other => other,
+        }
+    }
+
+    /// The two latches merged: latched if either is, the earlier date.
+    fn merge(&self, other: &ProtectionLatch) -> ProtectionLatch {
+        let earliest = match (
+            self.earliest_protection_until,
+            other.earliest_protection_until,
+        ) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        ProtectionLatch {
+            adult: self.adult || other.adult,
+            earliest_protection_until: earliest,
+        }
+    }
+}
+
+/// A [`ProtectionLatch`] kept in one small JSON file in the service's data directory (replaced
+/// atomically). It never goes back: a store is merged with what is stored.
+#[derive(Debug, Clone)]
+pub struct FileProtectionLatch {
+    path: PathBuf,
+}
+
+impl FileProtectionLatch {
+    /// The file at `path` (created on the first store).
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    /// The stored latch (the default when there is none yet); an unreadable file is an error.
+    pub fn load(&self) -> Result<ProtectionLatch, String> {
+        match std::fs::read(&self.path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|e| format!("unreadable protection latch: {e}")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProtectionLatch::default()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Stores `l` merged with the stored latch: never unlatches, never moves the date later.
+    pub fn store(&self, l: &ProtectionLatch) -> Result<(), String> {
+        let merged = self.load()?.merge(l);
+        let bytes = serde_json::to_vec(&merged).map_err(|e| e.to_string())?;
+        crate::family_rules::write_atomic(&self.path, &bytes)
+    }
 }
 
 // ───────────── trusted time ─────────────
@@ -312,8 +415,19 @@ impl RemovalCodeVerifier {
         &self.state
     }
 
-    /// Checks `code` at `trusted_now`; on success returns its counter (for `removal-started`).
-    pub fn verify(&mut self, code: &str, trusted_now: DateTime<Utc>) -> Result<u64, CodeError> {
+    /// Checks `code`; on success returns its counter (for `removal-started`, with the code).
+    ///
+    /// The step is that of `max(trusted_now, wall_now)` (CR1v-3, CR2v-2): trusted time stands
+    /// still while the device sleeps or is off, so after a night asleep it is hours behind the
+    /// parent's code. The wall clock is right then; moving it forward gains a child nothing
+    /// without the secret, and moving it back is floored by trusted time and by the last used
+    /// step. The single use and the 5-try / 15-minute lockout stay on trusted time.
+    pub fn verify(
+        &mut self,
+        code: &str,
+        trusted_now: DateTime<Utc>,
+        wall_now: DateTime<Utc>,
+    ) -> Result<u64, CodeError> {
         if let Some(until) = self.state.locked_until {
             if trusted_now < until {
                 return Err(CodeError::Locked(until));
@@ -321,7 +435,7 @@ impl RemovalCodeVerifier {
             self.state.locked_until = None;
             self.state.failures = 0;
         }
-        let counter = code_counter(trusted_now);
+        let counter = code_counter(trusted_now.max(wall_now));
         let right = code.len() == CODE_DIGITS as usize
             && code.bytes().all(|b| b.is_ascii_digit())
             && same_code(code, &removal_code(&self.secret, counter));
@@ -365,6 +479,7 @@ mod tests {
             not_after: at("2026-11-10T12:00:00Z"),
             removal_protection: Some("on".into()),
             removal_allowed_until: None,
+            removal_allowed_issued_at: None,
             protection_until: NaiveDate::from_ymd_opt(2032, 5, 1),
         }
     }
@@ -394,7 +509,7 @@ mod tests {
     #[test]
     fn the_lapse_and_protection_until_release_with_no_server() {
         let v = view("active");
-        assert_eq!(v.state(at("2026-11-17T12:00:00Z")), ProtectionState::On);
+        assert_eq!(v.state(at("2026-11-17T11:59:59Z")), ProtectionState::On);
         assert_eq!(
             v.state(at("2026-11-17T12:00:01Z")),
             ProtectionState::Off(OffReason::Lapse)
@@ -516,18 +631,22 @@ mod tests {
         let now = at("2026-11-02T12:05:00Z");
         let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
         // The previous and the next step's codes are refused.
-        assert_eq!(v.verify("06324818", now), Err(CodeError::Wrong));
+        assert_eq!(v.verify("06324818", now, now), Err(CodeError::Wrong));
         assert_eq!(
-            v.verify(&removal_code(&SECRET, 2_989_367), now),
+            v.verify(&removal_code(&SECRET, 2_989_367), now, now),
             Err(CodeError::Wrong)
         );
-        assert_eq!(v.verify("30147633", now), Ok(2_989_368));
+        assert_eq!(v.verify("30147633", now, now), Ok(2_989_368));
         assert_eq!(v.state().last_counter, Some(2_989_368));
         assert_eq!(v.state().failures, 0);
-        assert_eq!(v.verify("30147633", now), Err(CodeError::Used));
+        assert_eq!(v.verify("30147633", now, now), Err(CodeError::Used));
         // The next step's code works in the next step.
         assert_eq!(
-            v.verify("06324818", at("2026-11-02T12:10:00Z")),
+            v.verify(
+                "06324818",
+                at("2026-11-02T12:10:00Z"),
+                at("2026-11-02T12:10:00Z")
+            ),
             Ok(2_989_369)
         );
     }
@@ -537,21 +656,28 @@ mod tests {
         let now = at("2026-11-02T12:01:00Z");
         let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
         for _ in 0..4 {
-            assert_eq!(v.verify("00000000", now), Err(CodeError::Wrong));
+            assert_eq!(v.verify("00000000", now, now), Err(CodeError::Wrong));
         }
         let until = now + CODE_LOCKOUT;
-        assert_eq!(v.verify("00000000", now), Err(CodeError::Locked(until)));
+        assert_eq!(
+            v.verify("00000000", now, now),
+            Err(CodeError::Locked(until))
+        );
         // Even the right code is refused while locked; the lock survives a restart.
         let restored = v.state().clone();
         let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), restored);
         assert_eq!(
-            v.verify("30147633", now + TimeDelta::minutes(5)),
+            v.verify(
+                "30147633",
+                now + TimeDelta::minutes(5),
+                now + TimeDelta::minutes(5)
+            ),
             Err(CodeError::Locked(until))
         );
         // After the lock (trusted time), the current step's code works.
         let later = until + TimeDelta::seconds(1);
         let code = removal_code(&SECRET, code_counter(later));
-        assert_eq!(v.verify(&code, later), Ok(code_counter(later)));
+        assert_eq!(v.verify(&code, later, later), Ok(code_counter(later)));
         assert_eq!(v.state().failures, 0);
         assert_eq!(v.state().locked_until, None);
     }
@@ -561,8 +687,188 @@ mod tests {
         let now = at("2026-11-02T12:01:00Z");
         for bad in ["", "3014763", "301476330", "3014763a", " 30147633"] {
             let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
-            assert_eq!(v.verify(bad, now), Err(CodeError::Wrong), "{bad:?}");
+            assert_eq!(v.verify(bad, now, now), Err(CodeError::Wrong), "{bad:?}");
             assert_eq!(v.state().failures, 1, "{bad:?} counts as a wrong code");
         }
+    }
+
+    // ── v1.2 review fixes ──
+
+    #[test]
+    fn trusted_time_does_not_move_back_for_a_document_between_the_anchor_and_now() {
+        // CR1v-7 (mutant M5): anchor t0, one hour elapsed; a document issued at t0 + 30 min.
+        let t0 = at("2026-11-02T12:00:00Z");
+        let mut c = TrustedClock::restore(TrustedTime { high: t0 }, Duration::from_secs(0));
+        let hour = Duration::from_secs(3_600);
+        c.observe_issued_at(t0 + TimeDelta::minutes(30), hour);
+        assert_eq!(c.now(hour), t0 + TimeDelta::hours(1));
+        assert_eq!(
+            c.now(hour + Duration::from_secs(60)),
+            t0 + TimeDelta::hours(1) + TimeDelta::minutes(1)
+        );
+    }
+
+    #[test]
+    fn after_8_hours_asleep_the_parents_current_code_is_accepted() {
+        // CR1v-3 / CR2v-2: trusted time stood still while the device slept (no new document);
+        // the wall clock is right. The parent sees the server's current step: it must work.
+        let trusted = at("2026-11-02T22:00:00Z");
+        let wall = trusted + TimeDelta::hours(8);
+        let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
+        let code = removal_code(&SECRET, code_counter(wall));
+        assert_eq!(v.verify(&code, trusted, wall), Ok(code_counter(wall)));
+        // The step trusted time is in is not the parent's: its code is refused.
+        let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
+        let stale = removal_code(&SECRET, code_counter(trusted));
+        assert_eq!(v.verify(&stale, trusted, wall), Err(CodeError::Wrong));
+    }
+
+    #[test]
+    fn a_wall_clock_moved_back_below_trusted_time_reopens_no_used_step() {
+        let now = at("2026-11-02T12:05:00Z");
+        let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
+        assert_eq!(v.verify("30147633", now, now), Ok(2_989_368));
+        // The child moves the wall clock back a day: the step is still trusted time's.
+        let back = now - TimeDelta::days(1);
+        assert_eq!(v.verify("30147633", now, back), Err(CodeError::Used));
+        let old = removal_code(&SECRET, code_counter(back));
+        assert_eq!(v.verify(&old, now, back), Err(CodeError::Wrong));
+    }
+
+    #[test]
+    fn the_lockout_stays_on_trusted_time_whatever_the_wall_clock_says() {
+        let now = at("2026-11-02T12:01:00Z");
+        let mut v = RemovalCodeVerifier::new(SECRET.to_vec(), CodeEntryState::default());
+        for _ in 0..4 {
+            assert_eq!(v.verify("00000000", now, now), Err(CodeError::Wrong));
+        }
+        let until = now + CODE_LOCKOUT;
+        assert_eq!(
+            v.verify("00000000", now, now + TimeDelta::hours(5)),
+            Err(CodeError::Locked(until))
+        );
+        // A wall clock moved past the lock frees nothing: the lock is on trusted time.
+        let later_wall = now + TimeDelta::days(1);
+        let code = removal_code(&SECRET, code_counter(later_wall));
+        assert_eq!(
+            v.verify(&code, now + TimeDelta::minutes(1), later_wall),
+            Err(CodeError::Locked(until))
+        );
+    }
+
+    #[test]
+    fn the_lapse_releases_at_exactly_not_after_plus_7_days() {
+        // CR1v-14: AC9 says protection lifts *at* not_after + 7 days.
+        let v = view("active");
+        assert_eq!(v.state(at("2026-11-17T11:59:59Z")), ProtectionState::On);
+        assert_eq!(
+            v.state(at("2026-11-17T12:00:00Z")),
+            ProtectionState::Off(OffReason::Lapse)
+        );
+    }
+
+    #[test]
+    fn an_approval_is_bounded_by_its_own_issued_at_not_the_documents() {
+        // CR1v-5: a document issued 5 minutes after the approval.
+        let mut v = view("active");
+        v.issued_at = at("2026-11-02T12:05:00Z");
+        v.removal_allowed_issued_at = Some(at("2026-11-02T12:00:00Z"));
+        v.removal_allowed_until = Some(at("2026-11-02T12:10:00Z"));
+        assert_eq!(
+            v.state(at("2026-11-02T12:09:00Z")),
+            ProtectionState::Off(OffReason::RemovalAllowed)
+        );
+        // A window stretched past approval + 10 min is never honoured, even within issued_at + 10.
+        v.removal_allowed_until = Some(at("2026-11-02T12:14:00Z"));
+        assert_eq!(v.state(at("2026-11-02T12:09:00Z")), ProtectionState::On);
+        // An approval said to be issued after its own document is refused.
+        v.removal_allowed_issued_at = Some(at("2026-11-02T12:06:00Z"));
+        v.removal_allowed_until = Some(at("2026-11-02T12:16:00Z"));
+        assert_eq!(v.state(at("2026-11-02T12:09:00Z")), ProtectionState::On);
+    }
+
+    // ── CR2v-1: the 18th-birthday latch ──
+
+    #[test]
+    fn once_protection_until_is_reached_a_later_document_cannot_protect_again() {
+        let mut latch = ProtectionLatch::default();
+        let mut v = view("active");
+        v.issued_at = at("2026-11-30T12:00:00Z");
+        v.not_after = at("2026-12-08T12:00:00Z");
+        v.protection_until = NaiveDate::from_ymd_opt(2026, 12, 1);
+        assert_eq!(
+            latch.observe(&v, at("2026-11-30T23:59:59Z")),
+            ProtectionState::On
+        );
+        assert!(!latch.adult);
+        assert_eq!(
+            latch.observe(&v, at("2026-12-01T00:00:00Z")),
+            ProtectionState::Off(OffReason::ProtectionUntil)
+        );
+        assert!(latch.adult);
+        // A parent edits the birth date: the next document carries a later protection_until.
+        let mut later = v.clone();
+        later.issued_at = at("2026-12-01T00:05:00Z");
+        later.protection_until = NaiveDate::from_ymd_opt(2029, 12, 1);
+        assert_eq!(
+            latch.observe(&later, at("2026-12-01T00:10:00Z")),
+            ProtectionState::Off(OffReason::ProtectionUntil)
+        );
+        // Ended and released still say why they release.
+        assert_eq!(
+            latch.observe(&view("ended"), at("2026-12-01T00:10:00Z")),
+            ProtectionState::Off(OffReason::Ended)
+        );
+    }
+
+    #[test]
+    fn the_device_keeps_the_earliest_protection_until_it_has_verified() {
+        let mut latch = ProtectionLatch::default();
+        let mut v = view("active");
+        v.protection_until = NaiveDate::from_ymd_opt(2027, 3, 1);
+        assert_eq!(
+            latch.observe(&v, at("2026-11-02T12:05:00Z")),
+            ProtectionState::On
+        );
+        v.protection_until = NaiveDate::from_ymd_opt(2030, 3, 1);
+        // Not yet reached on the later date, but the earlier one has been: off, and latched.
+        assert_eq!(
+            latch.observe(&v, at("2027-03-01T00:00:00Z")),
+            ProtectionState::Off(OffReason::ProtectionUntil)
+        );
+        assert_eq!(
+            latch.earliest_protection_until,
+            NaiveDate::from_ymd_opt(2027, 3, 1)
+        );
+    }
+
+    #[test]
+    fn the_latch_is_persisted_and_never_unlatched() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = FileProtectionLatch::new(dir.path().join("protection-latch.json"));
+        assert_eq!(f.load().unwrap(), ProtectionLatch::default());
+        let latched = ProtectionLatch {
+            adult: true,
+            earliest_protection_until: NaiveDate::from_ymd_opt(2026, 12, 1),
+        };
+        f.store(&latched).unwrap();
+        // A restart reads it back; a later document's state cannot undo it.
+        let mut restored = f.load().unwrap();
+        assert_eq!(restored, latched);
+        let mut later = view("active");
+        later.protection_until = NaiveDate::from_ymd_opt(2029, 12, 1);
+        assert_eq!(
+            restored.observe(&later, at("2026-11-02T12:00:00Z")),
+            ProtectionState::Off(OffReason::ProtectionUntil)
+        );
+        // Storing an unlatched or later state over it changes nothing.
+        f.store(&ProtectionLatch {
+            adult: false,
+            earliest_protection_until: NaiveDate::from_ymd_opt(2029, 12, 1),
+        })
+        .unwrap();
+        assert_eq!(f.load().unwrap(), latched);
+        std::fs::write(dir.path().join("protection-latch.json"), b"{").unwrap();
+        assert!(f.load().is_err());
     }
 }

@@ -99,10 +99,21 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     return withTx(pool, (tx) => removal.removalStarted(deps, tx, deviceOf(req), body, req.id));
   });
   // Device events other than usage: `removal_attempt` (kind and time only; alerts are OK-163b).
-  app.post('/v1/device/events', { config: { auth: 'device', vpc: true } }, async (req) => {
-    const body = parse(deviceEventsRequest, req.body);
-    return withTx(pool, (tx) => removal.recordDeviceEvents(deps, tx, deviceOf(req), body));
-  });
+  // Limited per device (CR2v-9): a looping or stolen credential can't grow the table unbounded.
+  app.post(
+    '/v1/device/events',
+    {
+      config: {
+        auth: 'device',
+        vpc: true,
+        rateLimit: { max: deps.config.deviceEventsRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => req.device?.deviceId ?? req.ip },
+      },
+    },
+    async (req) => {
+      const body = parse(deviceEventsRequest, req.body);
+      return withTx(pool, (tx) => removal.recordDeviceEvents(deps, tx, deviceOf(req), body));
+    },
+  );
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
   app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {

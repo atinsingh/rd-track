@@ -144,12 +144,13 @@
   padding: 0 18px;
   border-radius: var(--radius-control);
   background: var(--action-red);
-  color: #fff;
+  /* OK-162 AC8: white on the light tint, ink on the dark one (never white on #FF8A4C). */
+  color: var(--on-tint);
   font-weight: 600;
   text-decoration: none;
   align-self: flex-start;
 }
 .primaryLink:hover {
   background: var(--action-red-hover);
-  color: #fff;
+  color: var(--on-tint);
 }

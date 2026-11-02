@@ -8,6 +8,7 @@ import { errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertLicensedForTracking, currentSubscription } from '../billing/service';
 import { publish } from '../engine/events';
+import { endFamilyDevices, issueRemovalSecret } from '../family/removal';
 import { assertInOrg } from '../org/service';
 import { orgRevision } from '../policy/service';
 import { localesOf } from '../../i18n';
@@ -97,9 +98,6 @@ export async function enroll(
   await assertLicensedForTracking(q, codeRow.organization_id, codeRow.user_id, deps.now());
 
   const credential = randomToken(32);
-  // TODO(OK-111): this is Track's enrolment. The family enrolment that replaces it for a child's
-  // device calls family/removal.ts issueRemovalSecret here, in this transaction, and returns the
-  // secret once in its response (ADR-0016: for the service, daemon or Keystore only; never logged).
   const dev = await one<{ id: string }>(
     q,
     `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash)
@@ -116,6 +114,17 @@ export async function enroll(
     requestId,
     metadata: { os: input.os, agent_version: input.agent_version },
   });
+  // A child's device (OK-163a AC2, AC3; ADR-0016; v1.2 review CR1v-11): its removal secret is
+  // issued here, in this transaction, with REMOVAL_PROTECTION_DEFAULT, and returned in this
+  // response once — for the device's service, daemon or Keystore only; no route returns it again
+  // and no request or response body is logged. `TODO(OK-111)`: the family enrolment that
+  // replaces Track's keeps this.
+  const child = await one<{ id: string }>(
+    q,
+    `SELECT u.id FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1 AND u.org_role = 'child' AND o.kind = 'family'`,
+    [codeRow.user_id],
+  );
+  const removal = child ? await issueRemovalSecret(deps, q, dev!.id) : null;
   const key = deps.config.policySigningKey;
   return {
     device_id: dev!.id,
@@ -124,6 +133,8 @@ export async function enroll(
     device_credential: credential,
     policy_signing_key: { key_id: key.keyId, public_key_b64: key.publicKeyB64 },
     dashboard_url: dashboardUrl(deps),
+    // A new device: its first secret is version 1.
+    ...(removal ? { removal_secret: { secret_b64: removal.toString('base64'), version: 1 } } : {}),
   };
 }
 
@@ -198,15 +209,21 @@ export async function listDevices(q: Queryable, orgId: string, userId: string | 
   );
 }
 
-/** IAM-05 / DEV-04: revocation is immediate; open sessions on the device stop. */
+/**
+ * IAM-05 / DEV-04: revocation is immediate; open sessions on the device stop. A family device
+ * first gets a signed `ended` (reason `device_removed`), in the same statement as its revoke
+ * (arch §6.6; v1.2 review CR2v-3), so its removal protection lifts.
+ */
 export async function revokeDevice(deps: Deps, q: Queryable, actor: UserActor, deviceId: string, requestId?: string) {
   const now = deps.now().toISOString();
-  const d = await one<{ user_id: string; name: string }>(
-    q,
-    `UPDATE devices SET credential_status = 'revoked', revoked_at = $3
-     WHERE id = $1 AND organization_id = $2 AND credential_status = 'active' RETURNING user_id, name`,
-    [deviceId, actor.organizationId, now],
-  );
+  const d =
+    (await endFamilyDevices(deps, q, actor.organizationId, { deviceId }, 'device_removed'))[0] ??
+    (await one<{ user_id: string; name: string }>(
+      q,
+      `UPDATE devices SET credential_status = 'revoked', revoked_at = $3
+       WHERE id = $1 AND organization_id = $2 AND credential_status = 'active' RETURNING user_id, name`,
+      [deviceId, actor.organizationId, now],
+    ));
   if (!d) {
     await assertInOrg(q, actor.organizationId, 'devices', deviceId, 'Device');
     return; // already revoked

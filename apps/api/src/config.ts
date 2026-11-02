@@ -41,6 +41,8 @@ export interface Config {
   removalProtectionDefault: 'on' | 'off';
   /** Parent removal-code views per session per minute (OK-163a). */
   removalCodeRateLimitPerMinute: number;
+  /** `POST /v1/device/events` requests per device per minute (v1.2 review CR2v-9). */
+  deviceEventsRateLimitPerMinute: number;
   /** Public URL of the web app, used in emails and billing redirects. */
   webUrl: string;
   email: { provider: 'console' | 'ses' | 'memory'; from: string; region: string };
@@ -123,6 +125,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     authRateLimitPerMinute: Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE ?? 10),
     removalProtectionDefault: onOff('REMOVAL_PROTECTION_DEFAULT', 'off'),
     removalCodeRateLimitPerMinute: Number(process.env.REMOVAL_CODE_RATE_LIMIT_PER_MINUTE ?? 10),
+    deviceEventsRateLimitPerMinute: Number(process.env.DEVICE_EVENTS_RATE_LIMIT_PER_MINUTE ?? 30),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
     agentDownloads: {
       baseUrl: process.env.AGENT_DOWNLOAD_BASE_URL?.replace(/\/$/, '') || null,

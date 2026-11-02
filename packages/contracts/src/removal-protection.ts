@@ -107,12 +107,14 @@ export function removalProtectionSummary(devices: readonly Pick<FamilyDeviceDTO,
 
 /**
  * `POST /v1/device/removal-started` (RC14-7): the device starts an approved uninstall, either
- * through an open approval, or through a parent code it accepted (its TOTP step counter).
+ * through an open approval, or through a parent code it accepted: its TOTP step counter **and
+ * the code itself** (v1.2 review CR2v-4), which the server checks against the device's secret,
+ * in constant time, for a step a parent was shown. The code is single use and goes over TLS.
  * Either moves the device to `ended (removed_with_approval)`; anything else is 409.
  */
 export const removalStartedRequest = z.discriminatedUnion('via', [
   z.strictObject({ via: z.literal('approval') }),
-  z.strictObject({ via: z.literal('code'), counter: z.int().min(0).max(Number.MAX_SAFE_INTEGER) }),
+  z.strictObject({ via: z.literal('code'), counter: z.int().min(0).max(Number.MAX_SAFE_INTEGER), code: z.string().regex(/^\d{8}$/) }),
 ]);
 export type RemovalStartedRequest = z.infer<typeof removalStartedRequest>;
 
@@ -135,6 +137,8 @@ export interface ProtectionDoc {
   not_after: string;
   removal_protection?: 'on' | 'off';
   removal_allowed_until?: string;
+  /** The approval's own time (CR1v-5); absent from older documents (then `issued_at` bounds it). */
+  removal_allowed_issued_at?: string;
   protection_until?: string;
 }
 
@@ -156,10 +160,14 @@ export function protectionState(doc: ProtectionDoc, trustedNow: Date): Protectio
   if (doc.removal_protection === undefined) return off('not_configured');
   if (doc.removal_protection !== 'on') return off('protection_off');
   if (doc.protection_until !== undefined && now >= Date.parse(`${doc.protection_until}T00:00:00Z`)) return off('protection_until');
-  if (now > Date.parse(doc.not_after) + REMOVAL_LAPSE_MS) return off('lapse');
+  // At not_after + 7 days exactly (CR1v-14).
+  if (now >= Date.parse(doc.not_after) + REMOVAL_LAPSE_MS) return off('lapse');
   if (doc.removal_allowed_until !== undefined) {
     const until = Date.parse(doc.removal_allowed_until);
-    if (until <= Date.parse(doc.issued_at) + REMOVAL_WINDOW_MS && now < until) return off('removal_allowed');
+    const issued = Date.parse(doc.issued_at);
+    // Bounded by the approval's own time (CR1v-5), which can't postdate its document.
+    const approved = doc.removal_allowed_issued_at !== undefined ? Date.parse(doc.removal_allowed_issued_at) : issued;
+    if (approved <= issued && until <= approved + REMOVAL_WINDOW_MS && now < until) return off('removal_allowed');
   }
   return { state: 'on' };
 }

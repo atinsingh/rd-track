@@ -9,6 +9,7 @@ import { inviteUser } from '../auth/identity';
 import { publish } from '../engine/events';
 import { assertSeatAvailable } from '../billing/service';
 import { isValidTimeZone } from '../scheduling/tz';
+import { endFamilyDevices } from '../family/removal';
 
 const USER_SELECT = `
   SELECT u.id, u.email, u.display_name, u.org_role, u.status, u.tracking_enabled, u.mfa_enabled, u.timezone, u.created_at,
@@ -158,6 +159,8 @@ export async function endAccess(deps: Deps, q: Queryable, actor: OrgActor, id: s
     now,
   ]);
   await q.query('UPDATE user_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL', [id, now]);
+  // A child's devices first get a signed `ended`, then the revoke (arch §6.6; v1.2 review CR2v-3).
+  await endFamilyDevices(deps, q, actor.organizationId, { userId: id }, 'child_removed');
   await q.query(
     `UPDATE devices SET credential_status = 'revoked', revoked_at = $2 WHERE user_id = $1 AND credential_status = 'active'`,
     [id, now],

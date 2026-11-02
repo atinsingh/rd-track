@@ -9,6 +9,10 @@ import {
   removalProtectionPut,
   removalStartedRequest,
   removalProtectionSummary,
+  familyRulesLifecycleV1,
+  familyRulesDocumentV1,
+  FAMILY_EMAIL_TEMPLATES,
+  FAMILY_NOTIFICATION_TEMPLATES,
   stepUpRequest,
   type FamilyDeviceDTO,
   type ProtectionDoc,
@@ -75,6 +79,55 @@ describe('OK-163a family-rules.v1 removal fields', () => {
   });
 });
 
+describe('v1.2 review: the lifecycle-only document (CR2v-3, CR2v-6) and the approval time (CR1v-5)', () => {
+  const lifecycleOnly = {
+    type: 'family-rules',
+    schema: 'family-rules.v1',
+    minor: 0,
+    device_id: base.device_id,
+    revision: 4,
+    issued_at: '2026-11-02T13:00:00.000Z',
+    not_after: '2026-11-10T13:00:00.000Z',
+    server_time: '2026-11-02T13:00:00.000Z',
+    lifecycle: { state: 'ended', reason: 'child_removed' },
+    removal_protection: 'off',
+    protection_until: '2032-05-01',
+  };
+
+  it('an ended, released or paused device gets the lifecycle, removal_protection and protection_until only', () => {
+    for (const state of ['ended', 'released', 'paused'] as const) {
+      expect(familyRulesLifecycleV1.parse({ ...lifecycleOnly, lifecycle: { state } }).lifecycle.state).toBe(state);
+    }
+    // No rules, lists, budgets, names or identifiers beyond the device.
+    for (const extra of ['rules', 'protected_domains', 'protected_apps', 'child', 'facts', 'bonus', 'organization_id', 'child_id', 'signed_lists']) {
+      expect(() => familyRulesLifecycleV1.parse({ ...lifecycleOnly, [extra]: (base as Record<string, unknown>)[extra] }), extra).toThrow();
+    }
+    // Never for an active or ending device: those always get their rules.
+    for (const state of ['active', 'ending']) expect(() => familyRulesLifecycleV1.parse({ ...lifecycleOnly, lifecycle: { state } }), state).toThrow();
+    expect(() => familyRulesLifecycleV1.parse({ ...lifecycleOnly, removal_protection: undefined })).toThrow();
+  });
+
+  it('the signed document is either the full rules or the lifecycle-only variant', () => {
+    expect(familyRulesDocumentV1.parse(base)).toHaveProperty('rules');
+    expect(familyRulesDocumentV1.parse(lifecycleOnly)).not.toHaveProperty('rules');
+    expect(() => familyRulesDocumentV1.parse({ ...lifecycleOnly, lifecycle: { state: 'active' } })).toThrow();
+  });
+
+  it('the full document carries the approval’s own issued_at', () => {
+    const doc = { ...base, removal_allowed_until: '2026-11-02T12:10:00.000Z', removal_allowed_issued_at: '2026-11-02T12:00:00.000Z' };
+    expect(familyRulesPayloadV1.parse(doc).removal_allowed_issued_at).toBe('2026-11-02T12:00:00.000Z');
+  });
+});
+
+describe('v1.2 review: co-parent notices have their own templates (CR1v-4, CR2v-10)', () => {
+  it('removal_protection_changed and removal_code_viewed are sendable family notification templates', () => {
+    for (const t of ['removal_protection_changed', 'removal_code_viewed'] as const) {
+      expect(FAMILY_EMAIL_TEMPLATES[t]).toEqual({ sendable: true, notification: true });
+      expect(FAMILY_NOTIFICATION_TEMPLATES).toContain(t);
+    }
+  });
+});
+
 describe('OK-163a protection_until: the first day of the month of the 18th birthday', () => {
   it('at month and year boundaries', () => {
     expect(protectionUntil(2014, 5)).toBe('2032-05-01');
@@ -91,9 +144,12 @@ describe('OK-163a route schemas', () => {
     expect(() => removalProtectionPut.parse({ state: 'on', device_id: 'x' })).toThrow();
   });
 
-  it('removal-started takes an approval, or a code step counter (RC14-7)', () => {
+  it('removal-started takes an approval, or a code step counter with the code itself (RC14-7, CR2v-4)', () => {
     expect(removalStartedRequest.parse({ via: 'approval' })).toEqual({ via: 'approval' });
-    expect(removalStartedRequest.parse({ via: 'code', counter: 2989368 })).toEqual({ via: 'code', counter: 2989368 });
+    expect(removalStartedRequest.parse({ via: 'code', counter: 2989368, code: '30147633' })).toEqual({ via: 'code', counter: 2989368, code: '30147633' });
+    // The counter alone proves nothing (anyone can compute it): the code is required.
+    expect(() => removalStartedRequest.parse({ via: 'code', counter: 2989368 })).toThrow();
+    for (const code of ['3014763', '301476330', '3014763a', 30147633]) expect(() => removalStartedRequest.parse({ via: 'code', counter: 1, code }), String(code)).toThrow();
     expect(() => removalStartedRequest.parse({ via: 'code' })).toThrow();
     expect(() => removalStartedRequest.parse({ via: 'approval', counter: 1 })).toThrow();
     expect(() => removalStartedRequest.parse({ via: 'admin' })).toThrow();

@@ -242,7 +242,8 @@ const DELIVERED_STATES = ['ended', 'released', 'paused'];
  * A device credential → the device. A credential that is not active is `'revoked'`, except
  * that with `lifecycleDelivery` (the `family-rules` route) a device whose signed state is
  * `ended`, `released` or `paused` still gets it for 7 days, so it can verify why it stopped
- * (a bare 401 never releases anything on the device).
+ * (a bare 401 never releases anything on the device) — even when its child was removed (the
+ * user is deactivated and the profile deleted; the signed document is then lifecycle-only).
  */
 export async function authenticateDevice(
   q: Queryable,
@@ -266,7 +267,9 @@ export async function authenticateDevice(
     DELIVERED_STATES.includes(r.lifecycle_state) &&
     r.lifecycle_at !== null &&
     (opts.now ?? new Date()).getTime() - new Date(r.lifecycle_at).getTime() <= LIFECYCLE_DELIVERY_MS;
-  if ((r.credential_status !== 'active' && !delivered) || r.user_status !== 'active') return 'revoked';
+  // A delivered lifecycle needs no active user: a removed child's device must still learn it
+  // ended (v1.2 review CR2v-3). Anything else needs an active credential and an active user.
+  if (!delivered && (r.credential_status !== 'active' || r.user_status !== 'active')) return 'revoked';
   return { kind: 'device', deviceId: r.device_id, userId: r.user_id, organizationId: r.organization_id, orgKind: r.org_kind, locale: r.locale };
 }
 

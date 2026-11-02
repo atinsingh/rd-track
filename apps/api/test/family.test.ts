@@ -376,7 +376,15 @@ describe('today, transparency and the child’s computer', () => {
     expect(await q(`SELECT credential_status FROM devices WHERE user_id = $1`)).toEqual([{ credential_status: 'revoked' }]);
     expect(await q(`SELECT display_name, status FROM users WHERE id = $1`)).toEqual([{ display_name: 'Erased person', status: 'deactivated' }]);
     expect((await parent.get(`/v1/family/children/${child.id}`)).status).toBe(404);
-    expect((await deviceReq(env, dev, 'GET', '/v1/device/family-rules')).status).toBe(401);
+    // v1.2 review (CR2v-3): the device was ended before the revoke; for 7 days it still fetches a
+    // signed lifecycle-only `ended` (no rules), and nothing else.
+    expect(await q(`SELECT lifecycle_state, lifecycle_reason FROM devices WHERE user_id = $1`)).toEqual([{ lifecycle_state: 'ended', lifecycle_reason: 'child_removed' }]);
+    const ended = await deviceReq(env, dev, 'GET', '/v1/device/family-rules');
+    expect(ended.status).toBe(200);
+    const signed = JSON.parse(Buffer.from((ended.body as { payload_b64: string }).payload_b64, 'base64').toString('utf8'));
+    expect(signed.lifecycle).toEqual({ state: 'ended', reason: 'child_removed' });
+    expect(signed).not.toHaveProperty('rules');
+    expect((await deviceReq(env, dev, 'GET', '/v1/device/sync?revision=0')).status).toBe(401);
     const removed = await auditOf('family.child_removed');
     expect(removed.filter((e: { target_user_id: string }) => e.target_user_id === child.id)).toHaveLength(1);
   });

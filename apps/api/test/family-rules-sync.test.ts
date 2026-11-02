@@ -1,7 +1,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { familyRulesPayloadV1 } from '@openkin/contracts';
+import { familyRulesLifecycleV1, familyRulesPayloadV1 } from '@openkin/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config';
 import { withTx } from '../src/db/pool';
@@ -18,6 +18,8 @@ import { Client, login, testEnv, type TestEnv } from './helpers';
  */
 
 const FIXTURE = resolve(__dirname, '../../../agent/crates/rd-agent-core/tests/fixtures/family-rules.v1.json');
+/** The lifecycle-only `ended` after a child's removal (v1.2 review CR2v-3), for the same verifier. */
+const ENDED_FIXTURE = resolve(__dirname, '../../../agent/crates/rd-agent-core/tests/fixtures/family-rules-ended.v1.json');
 const HOLD_MS = 600;
 
 let env: TestEnv;
@@ -225,6 +227,32 @@ describe('OK-113 AC7 the CI-signed fixture for the Rust verifier', () => {
     // The committed fixture has the shape the server signs today (regenerate it when this fails).
     expect(Object.keys(fixturePayload).sort()).toEqual(Object.keys(payload).sort());
     expect(fixturePayload.device_id).toBe(committed.device_id);
+  });
+
+  it('a removed child’s device gets a CI-signed lifecycle-only ended, committed for rd-agent-core (CR2v-3)', async () => {
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Lu', birthYear: 2014, birthMonth: 5 }] });
+    const d = await enrollDevice(env.deps, fam.children[0]!, CI_KEY_SET);
+    const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
+    expect((await c.req('DELETE', `/v1/family/children/${fam.children[0]!.id}`)).status).toBe(200);
+    const { envelope, payload } = await fetchRules(d);
+    expect(verifiesWith(envelope, CI_KEY_SET.keys[0]!.public_key)).toBe(true);
+    expect(familyRulesLifecycleV1.parse(payload).lifecycle).toEqual({ state: 'ended', reason: 'child_removed' });
+    if (process.env.UPDATE_FIXTURES === '1') {
+      const fixture = {
+        note: 'A lifecycle-only ended (child removed), signed by the API test signer with the CI key set (apps/api/test/family-rules-sync.test.ts). Regenerate with UPDATE_FIXTURES=1.',
+        now: env.clock.iso(),
+        device_id: d.id,
+        key_set: CI_KEY_SET,
+        envelope,
+      };
+      writeFileSync(ENDED_FIXTURE, `${JSON.stringify(fixture, null, 2)}\n`);
+    }
+    expect(existsSync(ENDED_FIXTURE), `${ENDED_FIXTURE} is missing: regenerate with UPDATE_FIXTURES=1`).toBe(true);
+    const committed = JSON.parse(readFileSync(ENDED_FIXTURE, 'utf8'));
+    expect(verifiesWith(committed.envelope, CI_KEY_SET.keys[0]!.public_key)).toBe(true);
+    const fixturePayload = JSON.parse(Buffer.from(committed.envelope.payload_b64, 'base64').toString('utf8'));
+    expect(familyRulesLifecycleV1.parse(fixturePayload).lifecycle.state).toBe('ended');
+    expect(Object.keys(fixturePayload).sort()).toEqual(Object.keys(payload).sort());
   });
 });
 
