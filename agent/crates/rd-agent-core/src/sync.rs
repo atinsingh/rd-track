@@ -454,6 +454,7 @@ mod tests {
         t.set_handler(move |req| {
             let results: Vec<Value> = batch_events(req).iter().map(&status_for).collect();
             Some(Ok(HttpResponse {
+                headers: Vec::new(),
                 status: 200,
                 body: serde_json::to_vec(
                     &json!({"server_time": "2026-10-28T09:00:00Z", "results": results}),
@@ -641,6 +642,7 @@ mod tests {
             let evs = batch_events(req);
             if evs.iter().any(|e| e["event_id"] == poison.to_string()) {
                 return Some(Ok(HttpResponse {
+                    headers: Vec::new(),
                     status: 400,
                     body: serde_json::to_vec(&json!({"error": {"code": "invalid_batch"}})).unwrap(),
                 }));
@@ -650,6 +652,7 @@ mod tests {
                 .map(|e| json!({"event_id": e["event_id"], "status": "accepted"}))
                 .collect();
             Some(Ok(HttpResponse {
+                headers: Vec::new(),
                 status: 200,
                 body: serde_json::to_vec(&json!({"results": results})).unwrap(),
             }))

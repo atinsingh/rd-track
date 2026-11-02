@@ -243,6 +243,22 @@ messages! {
     link_expired: "This code expired. Start again on this computer." => "Ce code a expiré. Recommencez sur cet ordinateur.",
     link_denied: "Your parent refused this computer. Nothing was connected." => "Votre parent a refusé cet ordinateur. Rien n’a été connecté.",
     family_disconnected: "Openkin is no longer connected on this computer." => "Openkin n’est plus connecté sur cet ordinateur.",
+
+    // Family mode: asking for more time and the answer (OK-125; AskMore, TrayPopover).
+    ask_sent: "Asked. Your parent will see it now." => "C’est demandé. Ton parent va le voir tout de suite.",
+    ask_offline: "You're offline. Your rules still apply. Your request will be sent when you're back online." => "Tu es hors ligne. Tes règles s’appliquent toujours. Ta demande sera envoyée quand tu seras de nouveau en ligne.",
+    ask_disabled: "Talk to your parent about more time." => "Parle à ton parent pour avoir plus de temps.",
+    ask_open: "You already asked. Your parent will answer soon." => "Tu as déjà demandé. Ton parent va bientôt répondre.",
+    ask_rate_limited: "You've asked a lot today. Talk to your parent." => "Tu as fait beaucoup de demandes aujourd’hui. Parles-en à ton parent.",
+    ask_protected: "This site is always available. There's nothing to ask." => "Ce site est toujours accessible. Il n’y a rien à demander.",
+    ask_invalid: "Ask for 15, 30 or 60 minutes, with a short note if you like." => "Demande 15, 30 ou 60 minutes, avec une courte note si tu veux.",
+    ask_consent: "Your parent needs to finish setting up Openkin first." => "Ton parent doit d’abord finir de configurer Openkin.",
+    ask_failed: "That didn't work. Nothing was sent. Try again in a moment." => "Ça n’a pas fonctionné. Rien n’a été envoyé. Réessaie dans un instant.",
+    answer_yes_time: "Your parent said yes: +{minutes} min" => "Ton parent a dit oui : +{minutes} min",
+    answer_yes_site: "Your parent said yes: {site} is allowed now." => "Ton parent a dit oui : {site} est permis maintenant.",
+    answer_from: "+{minutes} min from {name}" => "+{minutes} min de {name}",
+    answer_not_now: "Not now" => "Pas maintenant",
+    answer_expired: "Your parent didn't answer in time." => "Ton parent n’a pas répondu à temps.",
 }
 
 #[cfg(test)]

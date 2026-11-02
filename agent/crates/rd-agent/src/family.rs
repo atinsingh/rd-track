@@ -139,6 +139,7 @@ pub fn open_with(
             account_type: account_type(),
             seed: rand::random(),
             usage,
+            requests: None,
         },
     ))
 }

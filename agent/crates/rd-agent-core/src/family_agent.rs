@@ -38,6 +38,7 @@ use crate::api::{
     HeartbeatTrigger, ProtectionReport,
 };
 use crate::clock::Clock;
+use crate::family_requests::{AskOutcome, BudgetStatus, RequestDesk, RequestStore, RequestsStatus};
 use crate::family_rules::{FamilyRules, FamilyRulesDocument, FamilyRulesStore, SignedEnvelope};
 use crate::family_usage::{
     CategoryMap, Protected, Tier, UploadOutcome, UsageStatus, UsageUploader,
@@ -150,6 +151,8 @@ pub struct FamilyAgentDeps {
     pub seed: u64,
     /// The `usage.v1` producer (OK-117); `None` sends no usage.
     pub usage: Option<UsageUploader>,
+    /// The requests store (OK-125); `None`: the child can't ask from this loop.
+    pub requests: Option<RequestStore>,
 }
 
 /// What the loop reports (`rd-agent status`, the tray in E2).
@@ -192,6 +195,14 @@ pub struct FamilyStatus {
     pub message: Option<String>,
     /// The usage producer (OK-117), when it runs.
     pub usage: Option<UsageStatus>,
+    /// The child's language (the signed document's), for a one-off `rd-agent ask`.
+    pub lang: Lang,
+    /// The signed `allow_requests` (FR-28), when a document applies.
+    pub requests_allowed: Option<bool>,
+    /// Today's time from the signed rules and bonus (OK-125).
+    pub budget: Option<BudgetStatus>,
+    /// Asking for more time and the answer (OK-125).
+    pub requests: Option<RequestsStatus>,
 }
 
 /// The loop's state; one thread drives it (the long-poll may run on another, see
@@ -388,7 +399,18 @@ impl FamilyAgent {
                 .disconnected
                 .then(|| self.lang().messages().family_disconnected.to_owned()),
             usage: self.usage.as_ref().map(UsageUploader::status),
+            lang: self.lang(),
+            requests_allowed: None,
+            budget: None,
+            requests: None,
         }
+    }
+
+    // ----- requests (OK-125) ----------------------------------------------------------------
+
+    /// Asks the parents now (more time, or a site): see [`crate::family_requests::ask`].
+    pub fn ask(&mut self, req: crate::api::DeviceRequestV1) -> AskOutcome {
+        todo!("{req:?}")
     }
 
     // ----- usage (OK-117) -------------------------------------------------------------------

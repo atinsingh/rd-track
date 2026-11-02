@@ -39,7 +39,7 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Script>>) {
         let body: Value = serde_json::from_slice(req.body.as_deref().unwrap_or(b"{}")).unwrap();
         let days = body["days"].as_array().map_or(0, Vec::len);
         if s.too_large_over_one_day && days > 1 {
-            return Some(Ok(HttpResponse {
+            return Some(Ok(HttpResponse { headers: Vec::new(),
                 status: 413,
                 body: br#"{"error":{"code":"payload_too_large"}}"#.to_vec(),
             }));
@@ -57,7 +57,7 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Script>>) {
         if status == 0 {
             return Some(Err(TransportError("connection refused".into())));
         }
-        Some(Ok(HttpResponse {
+        Some(Ok(HttpResponse { headers: Vec::new(),
             status,
             body: serde_json::to_vec(&b).unwrap(),
         }))
@@ -549,6 +549,7 @@ fn the_jitter_varies_between_devices() {
         let t = FakeTransport::new();
         t.set_handler(|_| {
             Some(Ok(HttpResponse {
+                headers: Vec::new(),
                 status: 503,
                 body: vec![],
             }))

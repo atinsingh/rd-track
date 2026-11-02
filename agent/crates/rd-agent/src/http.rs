@@ -116,12 +116,21 @@ impl Default for UreqTransport {
 
 fn read_body(resp: ureq::Response) -> Result<HttpResponse, TransportError> {
     let status = resp.status();
+    // Only the headers the client reads.
+    let headers = ["etag"]
+        .iter()
+        .filter_map(|h| resp.header(h).map(|v| ((*h).to_owned(), v.to_owned())))
+        .collect();
     let mut body = Vec::new();
     resp.into_reader()
         .take(MAX_RESPONSE_BYTES)
         .read_to_end(&mut body)
         .map_err(|e| TransportError(format!("reading response: {e}")))?;
-    Ok(HttpResponse { status, body })
+    Ok(HttpResponse {
+        status,
+        body,
+        headers,
+    })
 }
 
 impl HttpTransport for UreqTransport {

@@ -726,10 +726,10 @@ fn status_snapshot_is_persisted() {
 
 fn fake_server(t: &FakeTransport, revoke_ingestion: bool) {
     t.set_handler(move |req| {
-        let ok = |v: Value| Some(Ok(HttpResponse { status: 200, body: serde_json::to_vec(&v).unwrap() }));
+        let ok = |v: Value| Some(Ok(HttpResponse { headers: Vec::new(), status: 200, body: serde_json::to_vec(&v).unwrap() }));
         if req.url.contains("/v1/ingestion/event-batches") {
             if revoke_ingestion {
-                return Some(Ok(HttpResponse {
+                return Some(Ok(HttpResponse { headers: Vec::new(),
                     status: 401,
                     body: br#"{"error":{"code":"device_revoked","message":"revoked"}}"#.to_vec(),
                 }));
@@ -1007,9 +1007,9 @@ fn license_info_is_exposed_in_status() {
 fn licensing_server(t: &FakeTransport, open: Arc<std::sync::atomic::AtomicBool>) {
     use std::sync::atomic::Ordering;
     t.set_handler(move |req| {
-        let ok = |v: Value| Some(Ok(HttpResponse { status: 200, body: serde_json::to_vec(&v).unwrap() }));
+        let ok = |v: Value| Some(Ok(HttpResponse { headers: Vec::new(), status: 200, body: serde_json::to_vec(&v).unwrap() }));
         if !open.load(Ordering::SeqCst) {
-            return Some(Ok(HttpResponse {
+            return Some(Ok(HttpResponse { headers: Vec::new(),
                 status: 403,
                 body: br#"{"error":{"code":"subscription_inactive","message":"lapsed","request_id":"r"}}"#.to_vec(),
             }));

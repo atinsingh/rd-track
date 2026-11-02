@@ -1263,6 +1263,25 @@ impl ApiClient {
         self.call(Method::Get, self.url("/device/family-rules"), None, true)
     }
 
+    /// `POST /v1/device/requests` (`device-request.v1`, OK-122): ask for more time or to unblock
+    /// a site. 409 `request_open`, 429 `rate_limited`, 403 `requests_disabled` and 422
+    /// `protected_resource` come back as [`ApiError::Http`] with their code.
+    pub fn create_device_request(
+        &self,
+        req: &DeviceRequestV1,
+    ) -> Result<DeviceRequestCreated, ApiError> {
+        todo!("{req:?}")
+    }
+
+    /// `GET /v1/device/requests` (OK-160) with the last `ETag` as `If-None-Match`: `None` on
+    /// 304 (nothing changed), else the list and its new `ETag`.
+    pub fn device_requests(
+        &self,
+        etag: Option<&str>,
+    ) -> Result<Option<(DeviceRequestList, Option<String>)>, ApiError> {
+        todo!("{etag:?}")
+    }
+
     /// `GET /v1/device/sync?revision=` (long-poll ≤ 25 s): `Some` on a change, `None` on 304.
     pub fn device_sync(&self, revision: i64) -> Result<Option<DeviceSyncResponse>, ApiError> {
         let url = self.url(&format!("/device/sync?revision={}", revision.max(0)));

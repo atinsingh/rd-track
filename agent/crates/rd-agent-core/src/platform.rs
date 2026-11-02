@@ -223,6 +223,18 @@ pub struct HttpResponse {
     pub status: u16,
     /// Response body.
     pub body: Vec<u8>,
+    /// Response headers the client reads (names lower-case), e.g. `etag`.
+    pub headers: Vec<(String, String)>,
+}
+
+impl HttpResponse {
+    /// The first header named `name` (case-insensitive).
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
 }
 
 /// Transport-level failure (DNS, TCP, TLS, timeout) — no HTTP status was received.

@@ -33,9 +33,11 @@ impl FakeTransport {
         self.push_raw(status, serde_json::to_vec(&body).unwrap());
     }
     pub fn push_raw(&self, status: u16, body: Vec<u8>) {
-        self.state()
-            .queue
-            .push_back(Ok(HttpResponse { status, body }));
+        self.state().queue.push_back(Ok(HttpResponse {
+            headers: Vec::new(),
+            status,
+            body,
+        }));
     }
     pub fn fail_next(&self, msg: &str) {
         self.state()
@@ -72,6 +74,7 @@ impl HttpTransport for FakeTransport {
             }
         }
         Ok(HttpResponse {
+            headers: Vec::new(),
             status: 500,
             body: vec![],
         })

@@ -17,6 +17,7 @@
 //! | [`policy`] | Signed policy verification, typed settings, work hours |
 //! | [`family_usage`] | Family mode: the `usage.v1` producer (per-day app minutes, SQLite store, `seq`) |
 //! | [`contract`] | The checks the zod contracts make, mirrored for the wire types (OK-118) |
+//! | [`family_requests`] | Family mode: asking for more time, the offline queue, the answer and the day's budget |
 //! | [`family_rules`] | The signed `family-rules.v1` document: key set, floor, verify and store |
 //! | [`removal`] | Removal protection: the release table, trusted time, the parent code |
 //! | [`removal_guard`] | The one device-side façade for removal protection, with its state file |
@@ -42,6 +43,7 @@ pub mod describe;
 pub mod device_key;
 pub mod events;
 pub mod family_agent;
+pub mod family_requests;
 pub mod family_rules;
 pub mod family_usage;
 pub mod i18n;

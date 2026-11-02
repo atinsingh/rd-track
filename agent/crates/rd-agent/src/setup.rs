@@ -575,6 +575,7 @@ mod tests {
             for i in items {
                 c.0.lock().unwrap().push_back(match i {
                     Ok((status, body)) => Ok(HttpResponse {
+                        headers: Vec::new(),
                         status,
                         body: serde_json::to_vec(&body).unwrap(),
                     }),

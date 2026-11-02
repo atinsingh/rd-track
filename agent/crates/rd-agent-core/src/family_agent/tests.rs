@@ -104,6 +104,14 @@ struct Server {
     tier: &'static str,
     /// The next answers of `POST /v1/device/usage` (then 200).
     usage_answers: Vec<(u16, Value)>,
+    /// The signed bonus for 2026-11-02 (OK-125).
+    bonus: u32,
+    /// The signed `allow_requests`.
+    allow_requests: bool,
+    /// What `GET /v1/device/requests` lists (OK-160).
+    requests: Vec<Value>,
+    /// The next long-poll answers `{inbox: true}` (an answer, OK-123).
+    sync_inbox: bool,
 }
 
 fn respond(
@@ -111,6 +119,7 @@ fn respond(
     body: Value,
 ) -> Option<Result<HttpResponse, crate::platform::TransportError>> {
     Some(Ok(HttpResponse {
+        headers: Vec::new(),
         status,
         body: serde_json::to_vec(&body).unwrap(),
     }))
@@ -128,15 +137,21 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
         let now = s.clock.wall();
         if req.url.contains("/v1/device/family-rules") {
             s.fetches.push(now);
-            return respond(200, sign(&payload_for(s.revision, now, s.protection, s.tier)));
+            let mut p = payload_for(s.revision, now, s.protection, s.tier);
+            p["bonus"]["minutes"] = json!(s.bonus);
+            p["rules"]["allow_requests"] = json!(s.allow_requests);
+            return respond(200, sign(&p));
         }
         if req.url.contains("/v1/device/sync") {
             if let Some((status, code)) = s.sync_error {
                 return respond(status, json!({"error": {"code": code}}));
             }
+            if std::mem::take(&mut s.sync_inbox) {
+                return respond(200, json!({"policy_revision": s.revision, "inbox": true}));
+            }
             return match s.sync_revision.take() {
                 Some(r) => respond(200, json!({"policy_revision": r, "inbox": false})),
-                None => Some(Ok(HttpResponse {
+                None => Some(Ok(HttpResponse { headers: Vec::new(),
                     status: 304,
                     body: vec![],
                 })),
@@ -166,6 +181,17 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
                 200,
                 json!({"accepted_days": days, "rejected_days": [], "rejected_items": [], "stored": {}, "server_time": crate::ts::format(&now)}),
             );
+        }
+        if req.url.ends_with("/v1/device/requests") {
+            if req.method == crate::platform::Method::Post {
+                return respond(
+                    201,
+                    json!({"id": "11111111-2222-4333-8444-555555555555", "kind": "more_time",
+                           "status": "open", "minutes": 15, "created_at": crate::ts::format(&now),
+                           "expires_at": crate::ts::format(&(now + chrono::TimeDelta::hours(5)))}),
+                );
+            }
+            return respond(200, json!({"items": s.requests}));
         }
         respond(404, json!({"error": {"code": "not_found"}}))
     });
@@ -244,6 +270,7 @@ fn agent_with(
                 7,
                 clock.monotonic(),
             )),
+            requests: Some(crate::family_requests::RequestStore::in_memory().unwrap()),
         },
     )
 }
@@ -264,6 +291,10 @@ fn harness() -> H {
         fetches: vec![],
         tier: "detail",
         usage_answers: vec![],
+        bonus: 0,
+        allow_requests: true,
+        requests: vec![],
+        sync_inbox: false,
     }));
     serve(&t, server.clone());
     let cache = MemoryEnvelopeCache::default();
@@ -886,4 +917,124 @@ fn ok117_usage_is_sent_on_stop() {
     h.agent.stop();
     assert_eq!(h.usage().len(), 1);
     assert_eq!(h.usage()[0]["days"][0]["total_minutes"], 2);
+}
+
+// ----- OK-125: ask for more time and show the answer ---------------------------------------
+
+fn approved_item() -> Value {
+    json!({"id": "11111111-2222-4333-8444-555555555555", "child_id": "00000000-0000-4000-8000-0000000000bb",
+        "kind": "more_time", "minutes": 15, "status": "approved",
+        "created_at": "2026-11-02T12:00:00.000Z", "expires_at": "2026-11-03T05:00:00.000Z",
+        "answer": {"decision": "approve", "minutes": 15}, "answered_by_name": "Ana",
+        "answered_at": "2026-11-02T12:01:00.000Z"})
+}
+
+#[test]
+fn ok125_ac2_an_inbox_wake_shows_the_answer_and_only_the_signed_bonus_adds_time() {
+    let mut h = harness();
+    h.pass();
+    // Monday 2 November in Toronto: 60 minutes, no bonus yet.
+    let b = h.agent.status().budget.unwrap();
+    assert_eq!(b.local_date, NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+    assert_eq!(
+        (b.daily_minutes, b.bonus_minutes, b.effective_budget),
+        (Some(60), 0, Some(60))
+    );
+
+    // Ana says yes: the inbox wakes the long-poll, the answer is read and shown (fr-CA child)…
+    {
+        let mut s = h.server();
+        s.requests = vec![approved_item()];
+        s.sync_inbox = true;
+    }
+    h.clock.advance(Duration::from_secs(1));
+    h.pass();
+    h.pass();
+    let st = h.agent.status();
+    let r = st.requests.clone().unwrap();
+    assert_eq!(r.message.as_deref(), Some("Ton parent a dit oui : +15 min"));
+    assert_eq!(r.latest.unwrap().detail.as_deref(), Some("+15 min de Ana"));
+    // … but the list never adds time: the budget waits for the signed bonus.
+    assert_eq!(st.budget.unwrap().effective_budget, Some(60));
+
+    // The answer bumped the revision with the bonus: the signed document brings +15.
+    {
+        let mut s = h.server();
+        s.bonus = 15;
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.clock.advance(Duration::from_secs(1));
+    h.pass();
+    let b = h.agent.status().budget.unwrap();
+    assert_eq!(h.agent.applied_revision(), 42);
+    assert_eq!((b.bonus_minutes, b.effective_budget), (15, Some(75)));
+}
+
+#[test]
+fn ok125_ac1_ac3_asking_offline_queues_then_sends_on_reconnect() {
+    let mut h = harness();
+    h.pass();
+    h.server().offline = true;
+    let out = h.agent.ask(crate::family_requests::more_time(
+        15,
+        Some("Finishing my build"),
+    ));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    assert_eq!(
+        out.message(h.agent.lang()),
+        "Tu es hors ligne. Tes règles s’appliquent toujours. Ta demande sera envoyée quand tu seras de nouveau en ligne."
+    );
+    assert_eq!(h.agent.status().requests.unwrap().pending, 1);
+    h.run_for(Duration::from_secs(30), Duration::from_secs(1));
+    h.server().offline = false;
+    h.run_for(Duration::from_secs(90), Duration::from_secs(1));
+    let posts: Vec<Value> =
+        h.t.requests()
+            .iter()
+            .filter(|r| {
+                r.url.ends_with("/v1/device/requests") && r.method == crate::platform::Method::Post
+            })
+            .map(|r| serde_json::from_slice(r.body.as_deref().unwrap()).unwrap())
+            .collect();
+    assert_eq!(posts.len(), 1, "sent once, on reconnect");
+    assert_eq!(posts[0]["note"], "Finishing my build");
+    let r = h.agent.status().requests.unwrap();
+    assert_eq!(r.pending, 0);
+    assert_eq!(r.last_ask.unwrap().code, "sent");
+}
+
+#[test]
+fn ok125_ac1_asking_online_says_asked_in_the_childs_language() {
+    let mut h = harness();
+    h.pass();
+    let out = h.agent.ask(crate::family_requests::more_time(30, None));
+    assert!(
+        matches!(out, crate::family_requests::AskOutcome::Sent(_)),
+        "{out:?}"
+    );
+    assert_eq!(
+        out.message(h.agent.lang()),
+        "C’est demandé. Ton parent va le voir tout de suite."
+    );
+    assert_eq!(h.agent.status().requests_allowed, Some(true));
+}
+
+#[test]
+fn ok125_ac4_the_signed_allow_requests_off_never_asks_the_server() {
+    let mut h = harness();
+    h.server().allow_requests = false;
+    h.pass();
+    let out = h.agent.ask(crate::family_requests::more_time(15, None));
+    assert_eq!(out, crate::family_requests::AskOutcome::Disabled);
+    assert_eq!(
+        out.message(Lang::En),
+        "Talk to your parent about more time."
+    );
+    assert!(h
+        .t
+        .requests()
+        .iter()
+        .all(|r| r.method != crate::platform::Method::Post
+            || !r.url.ends_with("/v1/device/requests")));
 }
