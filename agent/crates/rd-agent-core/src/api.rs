@@ -488,6 +488,122 @@ pub struct DeviceRequestCreated {
     pub expires_at: DateTime<Utc>,
 }
 
+/// Every kind a request can have (FR-34; `REQUEST_KINDS` in `device-requests.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestKind {
+    /// More time today.
+    MoreTime,
+    /// Unblock a site.
+    UnblockSite,
+    /// Unblock an app (FR-35b).
+    UnblockApp,
+    /// A rule change (FR-35b).
+    RuleChange,
+    /// Allow removing Openkin (OK-163b).
+    Removal,
+}
+
+/// A request's status (`REQUEST_STATUSES`): open past its expiry is already `expired`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestStatus {
+    /// Waiting for an answer.
+    Open,
+    /// "Talk about it" (FR-36): still open.
+    Talking,
+    /// A parent said yes.
+    Approved,
+    /// A parent said not now.
+    NotNow,
+    /// Nobody answered in time ("Not answered").
+    Expired,
+}
+
+/// A parent's decision (`REQUEST_DECISIONS`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestDecision {
+    /// Yes (+minutes for more time; a grant for an unblock).
+    Approve,
+    /// Not now.
+    NotNow,
+}
+
+/// What the parent answered: `minutes` only for an approved `more_time`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestAnswerInfo {
+    /// The decision.
+    pub decision: RequestDecision,
+    /// The parent's +15, +30 or +60 (the signed `bonus` carries the day's total).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u32>,
+}
+
+/// One request as the parents and the child's device see it (`RequestDTO`, OK-123, OK-160):
+/// `GET /v1/device/requests` items, `GET /v1/device/requests/:id`. Unknown fields ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestItem {
+    /// The request's id.
+    pub id: Uuid,
+    /// The child (the device's own).
+    pub child_id: Uuid,
+    /// What was asked.
+    pub kind: RequestKind,
+    /// `more_time`: the minutes asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u32>,
+    /// `unblock_site`: the canonical domain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// The child's own note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The effective status.
+    pub status: RequestStatus,
+    /// When it was asked.
+    #[serde(with = "crate::ts")]
+    pub created_at: DateTime<Utc>,
+    /// When it expires (or expired).
+    #[serde(with = "crate::ts")]
+    pub expires_at: DateTime<Utc>,
+    /// `approved` and `not_now` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<RequestAnswerInfo>,
+    /// The answering parent's note to the child.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note_from_parent: Option<String>,
+    /// The answering parent's display name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by_name: Option<String>,
+    /// When it was answered (an unparseable time is refused by [`Validate`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_at: Option<String>,
+}
+
+/// `GET /v1/device/requests` 200 (OK-160): today's requests of the device's child, newest
+/// first. The response has an `ETag`; send it back as `If-None-Match` for a 304.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceRequestList {
+    /// Newest first.
+    pub items: Vec<RequestItem>,
+}
+
+impl crate::contract::Validate for DeviceRequestList {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        for (i, item) in self.items.iter().enumerate() {
+            if let Some(at) = &item.answered_at {
+                crate::contract::check(
+                    crate::ts::parse(at).is_some(),
+                    format!("items.{i}.answered_at"),
+                    "an RFC 3339 time",
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `GET /v1/device/sync` answer (200); a 304 means nothing changed during the hold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceSyncResponse {

@@ -4,6 +4,7 @@ import { deviceRequestCreated, deviceRequestV1 } from './device-requests';
 import { familyRulesPut, familyRulesSchema, partialFamilyRulesSchema } from './family';
 import { deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
 import { heartbeatV1, heartbeatV1Response } from './heartbeat';
+import { requestAnswer, requestDTO, requestList } from './requests';
 
 /**
  * OK-118 AC1, AC4 (contract policy rules 2 and 5, architecture §5.1): the family wire
@@ -18,6 +19,10 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   'device-request.v1': deviceRequestV1,
   'device-request.v1.response': deviceRequestCreated,
   'usage.v1': usageV1,
+  // OK-123, OK-160: a parent's answer, and the request list the device and the parents read.
+  'request-answer.v1': requestAnswer,
+  'request-answer.v1.response': requestDTO,
+  'device-request-list.v1': requestList,
   'family-rules.v1': familyRulesPayloadV1,
   'family-rules.v1.lifecycle': familyRulesLifecycleV1,
   'sync.query': deviceSyncQuery,

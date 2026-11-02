@@ -3,6 +3,8 @@
   "contracts": [
     { "fixture": "heartbeat.v1.json", "kind": "cases", "story": "OK-156", "zod": "heartbeatV1", "zod_response": "heartbeatV1Response", "rust": "heartbeat.v1", "rust_response": "heartbeat.v1.response" },
     { "fixture": "device-request.v1.json", "kind": "cases", "story": "OK-122", "zod": "deviceRequestV1", "zod_response": "deviceRequestCreated", "rust": "device-request.v1", "rust_response": "device-request.v1.response" },
+    { "fixture": "request-answer.v1.json", "kind": "cases", "story": "OK-123, OK-124", "zod": "requestAnswer", "zod_response": "requestDTO", "rust": "request-answer.v1", "rust_response": "request-answer.v1.response" },
+    { "fixture": "device-request-list.v1.json", "kind": "cases", "story": "OK-160, OK-125", "zod": "requestList", "zod_response": null, "rust": "device-request-list.v1", "rust_response": "device-request-list.v1" },
     { "fixture": "usage.v1.json", "kind": "cases", "story": "OK-116a, OK-117", "zod": "usageV1", "zod_response": null, "rust": "usage.v1", "rust_response": "usage.v1.response" },
     { "fixture": "family-rules.v1.json", "kind": "signed-envelope", "story": "OK-113, OK-115a", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
     { "fixture": "family-rules-ended.v1.json", "kind": "signed-envelope", "story": "OK-115a, CR2v-3", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },

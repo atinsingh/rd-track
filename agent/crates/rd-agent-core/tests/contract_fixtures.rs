@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use rd_agent_core::api::{
-    DeviceRequestCreated, DeviceRequestV1, FamilyHeartbeat, HeartbeatResponse,
+    DeviceRequestCreated, DeviceRequestList, DeviceRequestV1, FamilyHeartbeat, HeartbeatResponse,
+    RequestDecision, RequestItem,
 };
-use rd_agent_core::contract::Validate;
+use rd_agent_core::contract::{chars, check, has_control, ContractError, Validate};
 use rd_agent_core::family_rules::{
     FamilyRulesDocument, FamilyRulesStore, KeySet, MemoryFloor, SignedEnvelope,
 };
@@ -56,12 +57,49 @@ fn lenient<T: DeserializeOwned>(body: &Value) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// A parent's answer (`request-answer.v1`, OK-123): the web sends it, never the agent, so the
+/// type lives here, for the cross-language check only.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RequestAnswerBody {
+    decision: RequestDecision,
+    #[serde(default)]
+    minutes: Option<u32>,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+impl Validate for RequestAnswerBody {
+    fn validate(&self) -> Result<(), ContractError> {
+        if let Some(m) = self.minutes {
+            check(matches!(m, 15 | 30 | 60), "minutes", "15, 30 or 60")?;
+            check(
+                self.decision == RequestDecision::Approve,
+                "minutes",
+                "no minutes with not_now",
+            )?;
+        }
+        if let Some(n) = &self.note {
+            check(
+                chars(n) <= 140 && !has_control(n),
+                "note",
+                "at most 140 characters, one line",
+            )?;
+        }
+        Ok(())
+    }
+}
+
 /// The Rust type registered for a request contract. `None`: no Rust type for this name.
 fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
     Some(match rust {
         "heartbeat.v1" => strict::<FamilyHeartbeat>(body),
         "device-request.v1" => strict::<DeviceRequestV1>(body),
         "usage.v1" => strict::<UsageV1>(body),
+        "request-answer.v1" => strict::<RequestAnswerBody>(body),
+        // A server answer the agent reads (OK-160): unknown fields ignored, then validated.
+        "device-request-list.v1" => strict::<DeviceRequestList>(body),
         _ => return None,
     })
 }
@@ -72,6 +110,8 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "heartbeat.v1.response" => lenient::<HeartbeatResponse>(body),
         "device-request.v1.response" => lenient::<DeviceRequestCreated>(body),
         "usage.v1.response" => lenient::<UsageResponse>(body),
+        "request-answer.v1.response" => lenient::<RequestItem>(body),
+        "device-request-list.v1" => lenient::<DeviceRequestList>(body),
         _ => return None,
     })
 }
