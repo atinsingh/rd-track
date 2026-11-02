@@ -24,8 +24,10 @@ These are product rules, not options (plan §3):
 4. **Teen mode** from 13, or 14 in Québec: fewer details, and the teen can see the rules and ask
    for changes.
 5. **Never collected:** message or call content, keystrokes, screenshots or camera, contacts.
-6. **Tamper means an alert, not a trap.** If a device stops checking in, the parent and the child
-   are told. The app is never made hard to uninstall.
+6. **Protected, never hidden** (owner decision, 2026-11-02; PRD v1.4.1 FR-7). A child can't remove
+   Openkin without a parent where the device allows it, and is always told who can remove it. An
+   adult with the computer's admin password can always remove it. If a device stops checking in,
+   or someone tries to remove Openkin, the parent and the child are told.
 7. **Minimal data:** short retention, Canadian hosting, no ads, no analytics SDKs in the child
    apps.
 8. **Abuse path:** reports of use against an adult go to support, and the terms forbid

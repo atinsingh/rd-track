@@ -1,6 +1,6 @@
 # Openkin design system: Apple Human Interface Guidelines
 
-**Status:** adopted 2026-11-02 (owner decision; ADR-0017).
+**Status:** adopted 2026-11-02 (owner decision; ADR-0017). **Rev 1 (2026-11-02, after `01-prd-v1.4-review.md`):** platform controls on Android and Windows (§0), contrast fixes (tint ratio, dark-mode filled buttons, progress, badges, lamp), bottom primary actions and the 1024 px sidebar (NFR-21), self-hosted Inter, and the status bar and home indicator as canvas-only; decisions in `sdlc-openkin/01-prd-v1.4-resolutions.md` (V14-15, V14-16, V14-18 – V14-21).
 **Applies to:**
 - the parent app (the PWA in R1, and the native app later);
 - the child phone app;
@@ -9,8 +9,17 @@
 
 Openkin's apps follow Apple's Human Interface Guidelines (HIG) for structure, type, controls and motion. The Openkin brand appears through the **tint colour**, the app icon and the lamp accent; it does not appear through custom chrome. When a pattern is not covered here, do what a first-party iOS app (Settings, Screen Time, Health) does.
 
-- **Android:** the child app keeps this layout and these tokens. Navigation follows the platform: the system back gesture, the edge-to-edge insets, and Android's own permission and settings screens, which Openkin never imitates.
-- **Windows:** the computer app uses the same tokens in a Fluent-sized window. Controls stay HIG-shaped, and the tray menu is the Windows one.
+## 0. Platforms (rev 1)
+
+The layout, tokens, type scale, copy and information architecture are the same everywhere. The **controls** follow the platform, so Android and Windows users never feel they are in an iPhone emulator.
+
+| Platform | Controls | Navigation and chrome |
+|---|---|---|
+| iOS, iPadOS, macOS, the PWA | HIG controls as in §2 | HIG navigation bar, tab bar (phones) or sidebar (≥ 1024 px), sheets and alerts |
+| **Android** (child app) | **Material-standard** switches, dialogs and progress indicators, themed with these tokens (tint, radii, type) | The system back gesture; a Material top app bar with the screen title and **no duplicate back label** (no "‹ Today"); edge-to-edge insets; Android's own permission and settings screens, which Openkin never imitates |
+| **Windows** (computer app) | **Fluent** controls (toggle switches, buttons, dialogs, focus rings), themed with these tokens | Windows window chrome and title bar; the Windows tray menu; Fluent dialogs |
+
+Inside each platform's controls, the content stays as in §2: inset grouped sections, large titles where the platform has them, and the same copy.
 
 ## 1. Tokens
 
@@ -26,10 +35,10 @@ Openkin's apps follow Apple's Human Interface Guidelines (HIG) for structure, ty
 | `label.tertiary` | `#8E8E93` | **Non-text only:** chevrons, placeholder glyphs |
 | `separator` | `#C6C6C8` | Hairlines, 0.5px. In cells they are inset to the text's leading edge. |
 | `fill` | `#E5E5EA` | Progress tracks, the segmented-control track, unselected chips |
-| `tint` | `#B4460C` | Openkin orange: links, plain buttons, selected tab, filled buttons, switch on-state, progress fill. 5.6:1 on white. |
+| `tint` | `#B4460C` | Openkin orange: links, plain buttons, selected tab, filled buttons, switch on-state, progress fill, badge dots. **5.49:1** on white and **4.92:1** on `bg.grouped`. |
 | `tint.pressed` | `#8A3409` | Pressed state of tint controls |
 | `tint.soft` | `#FBEADF` | Tinted button background (the "gray" button style, tinted) |
-| `lamp` | `#F5A524` | Brand accent for badges and dots, **never for text on light** |
+| `lamp` | `#F5A524` | Brand accent, **decorative only**: always next to a text label, never the only signal, never text on light, and never a badge dot or progress fill (rev 1; it is 2.04:1 on white) |
 | `destructive` | `#D70015` | Destructive text and buttons (iOS accessible red) |
 | `success` | `#1F7A35` | Success text and check glyphs. It is 5.4:1 on white and 4.8:1 on `bg.grouped`; iOS's accessible green `#248A3D` is 4.4:1 on white, so it is not used for text. |
 | `ink` | `#0B0C0F` | Full-screen child lock surfaces (time's up, bedtime) |
@@ -53,9 +62,11 @@ Dark mode is required in the native apps. The design canvas shows light mode onl
 | `tint.soft` | `#3A2015` |
 | `destructive` | `#FF6961` |
 
+**Filled buttons in dark mode (rev 1):** `background: #FF8A4C` with **ink** text `#0B0C0F` (8.37:1), never white (white on `#FF8A4C` is 2.34:1). This is the same rule as the ink surfaces (§3), applied to every dark screen.
+
 ### Type
 
-Use San Francisco through the system font stack. On non-Apple systems, Inter is the fallback, loaded from Google Fonts in the design files:
+Use San Francisco through the system font stack. On non-Apple systems, Inter is the fallback. The design files may load it from Google Fonts; **production bundles a self-hosted, subset Inter and makes no Google Fonts request** (rev 1; NFR-5 egress test):
 
 `font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, system-ui, sans-serif;`
 
@@ -79,9 +90,15 @@ Big numbers (time left) use Large Title with `font-variant-numeric: tabular-nums
 
 - **Phone frame:** 390 × 844 (iPhone 14/15).
 - **Spacing:** 16px screen margins; the spacing scale is 4, 8, 12, 16, 20, 24 and 32.
-- **Status bar:** 47px.
+- **Status bar:** 47px, **canvas only** (rev 1).
 - **Navigation bar:** 44px, plus 52px for the large title.
-- **Tab bar:** 49px, plus 34px for the home indicator.
+- **Tab bar:** 49px, plus 34px for the home indicator in the canvas. In the PWA and native builds the bottom inset is the platform's safe area (`env(safe-area-inset-bottom)` on the web), not a drawn indicator.
+- **Status bar and home indicator (rev 1):** drawn in the design canvas only, to frame the phone. They **never** appear in the PWA or the native builds.
+- **Wide screens, ≥ 1024 px (rev 1, NFR-21):** the PWA replaces the tab bar with a **sidebar**, the iPadOS/macOS source list:
+  - 260px wide, full height, on the leading side, `bg.grouped` with a 0.5px `separator` on its trailing edge;
+  - the family name at the top in Headline, then the four destinations (Today, Rules, Places, Family) as rows at least 44px tall with a 22px line glyph and a Body label, 8px side margins and radius 10;
+  - the selected row is `tint.soft` with the tint glyph and label (the filled glyph, as in the tab bar); the others are `label` with a `label.secondary` glyph;
+  - the content column sits to the right of the sidebar, with the same inset grouped layout as on phones; the large title stays at the top of the content.
 - **Inset grouped list:**
   - 16px side margins, 10px corner radius;
   - rows at least 44px tall, 16px leading padding, 11px vertical padding;
@@ -95,7 +112,7 @@ Big numbers (time left) use Large Title with `font-variant-numeric: tabular-nums
 
 The snippets are the reference markup for the `.dc.html` design files (inline styles, as the canvas requires).
 
-**Status bar** (phone screens only):
+**Status bar** (phone screens in the **design canvas only**; never in the PWA or native builds, rev 1):
 ```html
 <div aria-hidden="true" style="height: 47px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
 ```
@@ -129,18 +146,18 @@ An inline (small) title is Headline, centred in the 44px row.
 A row with an icon has a 29×29 rounded square (radius 7) in a solid colour with a white glyph, as in Settings. The hairline is then inset to 60px.
 
 **Buttons:**
-- Filled: `height: 50px; border-radius: 12px; background: #B4460C; color: #FFF; font-size: 17px; font-weight: 600; letter-spacing: -0.41px;`
+- Filled: `height: 50px; border-radius: 12px; background: #B4460C; color: #FFF; font-size: 17px; font-weight: 600; letter-spacing: -0.41px;` In dark mode: `background: #FF8A4C; color: #0B0C0F` (ink text, rev 1).
 - Tinted: the same shape with `background: #FBEADF; color: #B4460C`.
 - Plain: a tint-coloured 17px label, at least 44px tall.
 - Destructive: plain or tinted, using `#D70015`.
 
-Primary actions sit at the bottom, 16px from the sides and above the home indicator.
+**Primary actions sit at the bottom (rev 1, NFR-21):** on phones, a screen's or a sheet's primary action is a filled button at the bottom, 16px from the sides and above the bottom safe area, inside the bottom 40% of a 360×780 viewport. The HIG allows this, and NFR-21 requires it. A trailing navigation-bar button (such as "Edit") is fine for secondary actions.
 
 **Switch (51 × 31):**
 ```html
 <span role="switch" aria-checked="true" style="width: 51px; height: 31px; border-radius: 16px; background: #B4460C; position: relative; flex: none"><span style="position: absolute; top: 2px; right: 2px; width: 27px; height: 27px; border-radius: 14px; background: #FFF; box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16)"></span></span>
 ```
-Off: `background: #E5E5EA`; the knob moves to `left: 2px`.
+Off: `background: #E5E5EA`; the knob moves to `left: 2px`. The off track is 1.26:1 on white, as on iOS; the control stays identifiable by its white knob and the knob's shadow, its position, and its `role="switch"` with `aria-checked`. On Android and Windows, use the platform switch (§0).
 
 **Segmented control:**
 - the track is `#EEEEEF` with radius 9 and height 32;
@@ -154,12 +171,14 @@ Off: `background: #E5E5EA`; the knob moves to `left: 2px`.
 </nav>
 ```
 - The selected tab is tint with a **filled** glyph; the others are `#6C6C70` with an outline glyph.
-- The home indicator is a 134 × 5 bar, radius 3, `#000`, centred 8px from the bottom. It appears on every phone screen.
+- The home indicator is a 134 × 5 bar, radius 3, `#000`, centred 8px from the bottom. It appears on every phone screen **in the canvas only**; never in the PWA or native builds (rev 1).
+- At ≥ 1024 px the tab bar is replaced by the sidebar (§1, Layout).
 
 **Sheet:**
 - the dimmed screen behind it is `rgba(0,0,0,0.4)`;
 - the sheet is `bg.grouped` with a 10px top radius and a grabber (36 × 5, `#C6C6C8`, radius 3, 5px from the top);
-- the sheet's title bar has Cancel (plain tint) on the left, the title (Headline) centred, and the confirming action (tint, weight 600) on the right.
+- the sheet's title bar has Cancel (plain tint) on the left and the title (Headline) centred;
+- **the confirming action is a filled button at the bottom of the sheet** on phones (rev 1, NFR-21). A confirming action on the right of the title bar (tint, weight 600) is optional and is never the only way to confirm.
 
 **Alert:**
 - 270px wide, radius 14, `rgba(242,242,242,0.92)` with blur;
@@ -168,9 +187,9 @@ Off: `background: #E5E5EA`; the knob moves to `left: 2px`.
 
 **Progress (time left):**
 - the track is a `#E5E5EA` bar, 8px tall with radius 4, filled in tint (or the child's colour on parent screens);
-- below 15 minutes, the fill uses `lamp`.
+- below 15 minutes, the fill **stays in the tint** (or the child's colour) and the text label "Almost out" appears next to the time left, so the state is never shown by colour alone (rev 1; a lamp fill on the track was 1.63:1).
 
-**Badges:** a 10px dot in `lamp` with a 2px white ring; a count badge is 18px tall, `#D70015`, with white Caption 1 semibold text.
+**Badges:** a 10px dot in the tint `#B4460C` (5.49:1 on white) with a 2px white ring; a count badge is 18px tall, `#D70015`, with white Caption 1 semibold text. The lamp is never a badge dot (rev 1).
 
 **Icons:**
 - simple 1.8–2px-stroke rounded line glyphs, drawn to sit beside SF Symbols;
@@ -183,8 +202,8 @@ Off: `background: #E5E5EA`; the knob moves to `left: 2px`.
 - **Computer lock screens (time's up, bedtime):** a full-screen `ink` surface with a centred card. The type follows the macOS sizes ×1.5 for distance reading. The actions are a filled tint button and a plain button.
 - **Child phone lock surfaces** (and any ink surface):
   - use the **dark** tokens: `#1C1C1E` cells, `#AEAEB2` secondary text, `#38383A` hairlines and the `#FF8A4C` tint (8.4:1 on ink);
-  - filled buttons are `#FF8A4C` with **ink** text, because white on `#FF8A4C` is below 3:1;
-  - the home indicator is white.
+  - filled buttons are `#FF8A4C` with **ink** text, because white on `#FF8A4C` is below 3:1 (the same rule applies on every dark screen, §1);
+  - the home indicator is white (canvas only).
 
 ## 4. Content rules (unchanged)
 
@@ -192,9 +211,12 @@ Off: `background: #E5E5EA`; the knob moves to `left: 2px`.
 - Every child surface says what the parent can see.
 - Numbers: "3 h 10", "25 min".
 
-## 5. Removal protection surfaces (PRD v1.4, FR-7)
+## 5. Removal protection surfaces (PRD v1.4.1, FR-7, FR-7b, FR-87)
 
 These screens are part of the canvas:
 - **Protection** (parent onboarding): per-device protection status and the step that turns it on.
-- **Can't remove** (child): the guard sheet a child sees on Android, or the system prompt explained on iOS. It offers "Ask a parent" and "Enter parent code".
-- **Allow removal** (parent): approve a removal for 10 minutes, or show a one-time code.
+- **Can't remove** (child), per platform (rev 1):
+  - **computer, standard account:** Openkin's sheet, "Only a parent can remove Openkin", with "Ask a parent" and "Enter parent code";
+  - **Android:** no guard sheet over Settings (PRD FR-7b, Q-19). The system shows Openkin's device-admin warning, "Only a parent should turn this off. Your parent will be told."; in the Openkin app, "Your parent is told if Openkin is removed" with "Ask a parent" and "Enter parent code";
+  - **iOS:** Apple's own prompt, plus an Openkin explanation, "Removing Openkin needs your parent's approval in Family Sharing", with **"Ask a parent" only: no parent-code entry on iOS**.
+- **Allow removal** (parent): approve a removal for 10 minutes, or show a one-time code (not for iOS devices). Both ask the parent to confirm it is them first (step-up); the allow action is a filled bottom button.

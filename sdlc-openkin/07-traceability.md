@@ -2,7 +2,7 @@
 
 **Version:** v1.0 · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web`
 **Chain:** brief goal → PRD goal → FR/NFR → architecture section and ADR → story → test (unit, integration, e2e) → UAT script.
-**Inputs:** [brief.md](brief.md) and [00-brief-summary.md](00-brief-summary.md) §4 · [01-prd.md](01-prd.md) v1.3.1 · [02-architecture.md](02-architecture.md) v1.1.1 and [02-adrs/](02-adrs/) · [03-stories.md](03-stories.md) v1.1 · the test sources · [05-functional-tests.md](05-functional-tests.md) §2 (e2e results) · [06-uat-scripts.md](06-uat-scripts.md) §3–§4 (UAT mapping and dry-run results).
+**Inputs:** [brief.md](brief.md) and [00-brief-summary.md](00-brief-summary.md) §4 · [01-prd.md](01-prd.md) v1.3.1 (v1.4.1 for the §4 regeneration of 2026-11-02) · [02-architecture.md](02-architecture.md) v1.1.1 (v1.2.1) and [02-adrs/](02-adrs/) · [03-stories.md](03-stories.md) v1.1 (v1.2.1) · the test sources · [05-functional-tests.md](05-functional-tests.md) §2 (e2e results) · [06-uat-scripts.md](06-uat-scripts.md) §3–§4 (UAT mapping and dry-run results).
 
 Everything in §4 is **generated** by [`scripts/gen-traceability.py`](scripts/gen-traceability.py), which greps the IDs out of the documents and the test files. Nothing in the tables is typed by hand. To regenerate it, run this from the repository root and replace §4 with the output:
 
@@ -19,7 +19,7 @@ python3 -I sdlc-openkin/scripts/gen-traceability.py > /tmp/trace.md
 | **Brief goal** (B1–B5) | `00-brief-summary.md` §4: **B1** one place for every rule · **B2** the child sees the same · **B3** enforced reliably, tamper alerts · **B4** privacy line safe · **B5** a sellable "family computers" product first. |
 | **PRD goal → brief goal** | A fixed rule from the goal texts: G-1 → B1, G-2 → B3, G-3 → B3, G-4 → B2, G-5 → B4, G-6 → B5. |
 | **FR → PRD goal** | First, the goal rows and §8 metric rows that name the FR. Then, the `G-n` in the primary stories' "Traces to" lines. If neither gives a goal, the FR's PRD section decides: §5.1 safeguards → G-5; §5.2 consent → G-1, G-5; §5.3 children and §5.4 devices → G-1; §5.5 rules and §5.6 Today → G-2; §5.7 requests and alerts → G-2, G-4; §5.8 activity → G-4, G-5; §5.14 iOS → G-2, G-3; §5.16 enablers → G-1. The PRD has no per-FR goal column, so the section rule is the only editorial step. It is written in the script, not applied by hand. |
-| **Epic-1 FR set** | Stories §7.1, which was itself generated from the "Traces to" lines. It holds 37 FRs: the PRD's **25 core** E1 FRs, the rework FRs (FR-2, FR-14, FR-18, FR-29, FR-39 guard), the API- or schema-only FRs (FR-1, FR-7, FR-70), the regression FR-3, the enabler FR-48, the supporting FR-8 and the carried FR-9. The 11 stretch FRs are listed separately (§4 C). |
+| **Epic-1 FR set** | Stories §7.1, which was itself generated from the "Traces to" lines. It holds 38 FRs: the PRD's **25 core** E1 FRs, the rework FRs (FR-2, FR-14, FR-18, FR-29, FR-39 guard), the API- or schema-only FRs (FR-1, FR-7, FR-70), FR-87 (slice 2g, stories v1.2), the regression FR-3, the enabler FR-48, the supporting FR-8 and the carried FR-9. The 11 stretch FRs are listed separately (§4 C). |
 | **Architecture** | The numbered sections of `02-architecture.md` whose text names the FR. The first four are shown. Appendix A is excluded. |
 | **ADRs** | The ADR files that name the FR, plus the ADRs in the primary stories' "Traces to" lines. |
 | **Stories** | The primary and supporting columns of stories §7.1. **Bold** = built in Batch 1 (stories §10.2). (B2) = Batch 2 (§10.5). |
@@ -29,18 +29,18 @@ python3 -I sdlc-openkin/scripts/gen-traceability.py > /tmp/trace.md
 
 ## 2. Coverage summary
 
-**Epic-1 FRs: 37.**
+**Epic-1 FRs: 38** (FR-87 added with stories v1.2; FR-7 and FR-87 are slice 2g, Batch 2b).
 
 | Status | FRs | Which |
 |---|---|---|
 | Built and tested (Batch 1) | **6** | FR-5, FR-6, FR-39, FR-42, FR-70, FR-77 |
 | Partly built (Batch 1 API; screens or agent in Batch 2 or later) | **6** | FR-21, FR-22, FR-29, FR-31 (rest Batch 2); FR-48, FR-79 (rest later) |
 | Planned Batch 2 | **6** | FR-1, FR-18, FR-34, FR-35, FR-36, FR-78 |
-| Later (slices 2a–X) | **17** | FR-2, FR-4, FR-7, FR-8, FR-13, FR-14, FR-17, FR-23, FR-25, FR-26, FR-30, FR-32, FR-37, FR-43, FR-44, FR-45, FR-47 |
+| Later (slices 2a–X) | **18** | FR-2, FR-4, FR-7, FR-8, FR-13, FR-14, FR-17, FR-23, FR-25, FR-26, FR-30, FR-32, FR-37, FR-43, FR-44, FR-45, FR-47, FR-87 |
 | Regression (built before this run) | **1** | FR-3 ⚠ |
 | Carried, done in the PRD (docs only) | **1** | FR-9 |
 
-**The PRD's 25 core E1 FRs:** 4 built and tested (FR-5, FR-6, FR-42, FR-77), 4 partly built (FR-21, FR-22, FR-31, FR-79), 4 planned for Batch 2 (FR-34, FR-35, FR-36, FR-78) and 13 later. **12 of the 37 FRs (32%) have some built and tested scope, and 6 (16%) are complete.** That matches the plan: Batch 1 is 74 of Epic 1's 274 points (27%), and it is server-side only.
+**The PRD's 25 core E1 FRs:** 4 built and tested (FR-5, FR-6, FR-42, FR-77), 4 partly built (FR-21, FR-22, FR-31, FR-79), 4 planned for Batch 2 (FR-34, FR-35, FR-36, FR-78) and 13 later. **12 of the 38 FRs (32%) have some built and tested scope, and 6 (16%) are complete.** That matches the plan: Batch 1 is 74 of Epic 1's 287 points (26%), and it is server-side only.
 
 **Every built FR has tests.** All 12 FRs with built scope have integration tests against a real PostgreSQL and at least one UAT script that passed in the dry-run. All 18 Batch 1 stories have unit or integration tests (§4 E).
 
@@ -78,8 +78,8 @@ The e2e suite already exercises NFR-15, NFR-16 and NFR-21 on the pre-SDLC screen
 
 | Status | FRs |
 |---|---|
-| planned Batch 2 | 8 |
-| later (slices 2a–X) | 16 |
+| planned Batch 2 | 6 |
+| later (slices 2a–X) | 18 |
 | regression (pre-SDLC build) | 1 |
 | built and tested (Batch 1) | 6 |
 | carried, done in PRD v1.3.1 (docs) | 1 |
@@ -88,17 +88,17 @@ The e2e suite already exercises NFR-15, NFR-16 and NFR-21 on the pre-SDLC screen
 
 **Flagged — claimed built with no unit/integration test or passing e2e found:** FR-3.
 
-Tests scanned: 537 (unit 135, integration 376, e2e 26).
+Tests scanned: 559 (unit 152, integration 376, e2e 31).
 
 ### Goal roll-up (generated)
 
 | PRD goal | Brief goal | Epic-1 FRs | Built and tested / partly built / planned Batch 2 / later or other |
 |---|---|---|---|
-| G-1 | B1 | FR-13, FR-14, FR-17, FR-18, FR-48, FR-79, FR-87 | 0 / 2 / 2 / 3 |
+| G-1 | B1 | FR-13, FR-14, FR-17, FR-18, FR-48, FR-79, FR-87 | 0 / 2 / 1 / 4 |
 | G-2 | B3 | FR-21, FR-22, FR-23, FR-25, FR-26, FR-29, FR-30, FR-31, FR-32, FR-34, FR-35, FR-36, FR-37, FR-39, FR-70 | 2 / 4 / 3 / 6 |
 | G-3 | B3 | FR-70 | 1 / 0 / 0 / 0 |
 | G-4 | B2 | FR-34, FR-35, FR-36, FR-37, FR-39, FR-42, FR-43, FR-44, FR-45, FR-47 | 2 / 0 / 3 / 5 |
-| G-5 | B4 | FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 | 4 / 1 / 3 / 9 |
+| G-5 | B4 | FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-42, FR-43, FR-44, FR-45, FR-47, FR-77, FR-78, FR-79 | 4 / 1 / 2 / 10 |
 | G-6 | B5 | — | 0 / 0 / 0 / 0 |
 
 ### A. Epic-1 FR → goal → architecture → stories → status
@@ -111,9 +111,9 @@ Tests scanned: 537 (unit 135, integration 376, e2e 26).
 | FR-4 | §5.1 · SG | core (downgrade rule) | G-5 → B4 | §3.2, §3.3, §4.2, §4.3 | ADR-0006, ADR-0008, ADR-0013 | OK-142a, OK-142b, OK-143 | OK-104, OK-140, OK-141, OK-110b, OK-158 | later (slices 2a–X) |
 | FR-5 | §5.1 · SG | core | G-5 → B4 | §3.3, §4.3, §4.4, §5.2 | ADR-0006, ADR-0011, ADR-0012 | **OK-105a**, **OK-105b**, **OK-116b** | OK-101a, OK-119, OK-120, OK-121, OK-130, OK-131, OK-133, OK-134, OK-136, OK-138, OK-147, OK-150a, OK-152 | built and tested (Batch 1) |
 | FR-6 | §5.1 · SG | core | G-5 → B4 | §3.2, §3.3, §4.2, §5.1 | ADR-0001, ADR-0007, ADR-0011, ADR-0013, ADR-0014 | **OK-116a**, **OK-102** | OK-151 | built and tested (Batch 1) |
-| FR-7 | §5.1 · SG | API (disclosure fact; v1.2: protection contract, approvals, attempt alert, screens) | G-5 → B4 | §3.2, §8.2, §8.5, §16.1 | ADR-0006, ADR-0016 | OK-129, OK-163 (B2), OK-164 (B2) | — | planned Batch 2 |
+| FR-7 | §5.1 · SG | API (protection fact; v1.2: protection contract, approvals, attempt alert, screens; v1.2.1: release states, `protection_until`) | G-5 → B4 | §3.2, §6.6, §8.2, §8.5 | ADR-0006, ADR-0016 | OK-129, OK-163, OK-164 | — | later (slices 2a–X) |
 | FR-8 | §5.1 · SG | core (retention) | G-5 → B4 | §3.2, §3.3, §4.4 | ADR-0007, ADR-0010 | OK-148 | OK-144a | later (slices 2a–X) |
-| FR-9 | §5.1 · SG | carried (N-4) | G-5 → B4 | §3.2, §3.3, §4.3, §4.4 | ADR-0016 | OK-154 | — | carried, done in PRD v1.3.1 (docs) |
+| FR-9 | §5.1 · SG | carried (N-4) | G-5 → B4 | §3.2, §3.3, §4.3, §4.4 | ADR-0016 | OK-154 | OK-163 | carried, done in PRD v1.3.1 (docs) |
 | FR-13 | §5.3 · M | core | G-1 → B1 | §3.2, §3.3, §4.2, §4.3 | ADR-0007, ADR-0013 | OK-140, OK-141 | OK-104 | later (slices 2a–X) |
 | FR-14 | §5.3 · M | rework | G-1 → B1 | §3.3, §4.2, §4.3, §4.4 | ADR-0001, ADR-0008, ADR-0013, ADR-0016 | OK-144a, OK-144b, OK-158 | OK-159, OK-161 | later (slices 2a–X) |
 | FR-17 | §5.4 · M | core | G-1 → B1 | §3.2, §3.3, §4.2, §4.3 | — | OK-145 | OK-156, OK-120 | later (slices 2a–X) |
@@ -127,7 +127,7 @@ Tests scanned: 537 (unit 135, integration 376, e2e 26).
 | FR-30 | §5.5 · M | core | G-2 → B3 | §3.2, §3.3, §5.2, §5.5 | ADR-0006, ADR-0012 | OK-129 | — | later (slices 2a–X) |
 | FR-31 | §5.6 · M | core | G-2 → B3 | §3.3, §4.3, §5.2, §13.1 | ADR-0006, ADR-0011 | **OK-120**, OK-121 (B2) | OK-117 | partly built (Batch 1); rest Batch 2 |
 | FR-32 | §5.6 · M | core | G-2 → B3 | §3.2, §3.3, §4.3, §5.2 | ADR-0006 | OK-130, OK-131 | — | later (slices 2a–X) |
-| FR-34 | §5.7 · M | core (API) | G-2, G-4 → B2, B3 | §3.3, §4.3, §5.3, §8.2 | ADR-0009 | OK-122 (B2) | OK-160, OK-125 | planned Batch 2 |
+| FR-34 | §5.7 · M | core (API) | G-2, G-4 → B2, B3 | §3.3, §4.3, §5.3, §8.2 | ADR-0009, ADR-0016 | OK-122 (B2) | OK-160, OK-125, OK-163 | planned Batch 2 |
 | FR-35 | §5.7 · M | core (API) | G-2, G-4 → B2, B3 | §3.2, §5.3 | ADR-0009 | OK-122 (B2) | OK-135 | planned Batch 2 |
 | FR-36 | §5.7 · M | core | G-2, G-4 → B2, B3 | §3.2, §3.3, §4.3, §5.2 | ADR-0008 | OK-123 (B2), OK-124 (B2), OK-135 | OK-160, OK-125, OK-126 | planned Batch 2 |
 | FR-37 | §5.7 · M | core | G-2, G-4 → B2, B3 | §3.2, §3.3, §4.2, §4.3 | ADR-0006, ADR-0011 | OK-133, OK-135 | OK-134 | later (slices 2a–X) |
@@ -141,8 +141,8 @@ Tests scanned: 537 (unit 135, integration 376, e2e 26).
 | FR-70 | §5.14 · M | API (contract) | G-2, G-3 → B3 | §4.3, §5.3 | ADR-0007, ADR-0011 | **OK-116a** | — | built and tested (Batch 1) |
 | FR-77 | §5.1 · SG | core | G-5 → B4 | §3.2, §3.3, §4.3, §5.2 | ADR-0005, ADR-0006, ADR-0008, ADR-0012 | **OK-106**, **OK-105b**, **OK-116b** | OK-113, OK-119, OK-128, OK-129, OK-147, OK-152 | built and tested (Batch 1) |
 | FR-78 | §5.1 · SG | core | G-5 → B4 | §3.3, §4.1, §4.2, §4.3 | ADR-0004, ADR-0007, ADR-0013, ADR-0014 | OK-109a (B2), OK-110a (B2), OK-110b | OK-161, OK-109b | planned Batch 2 |
-| FR-79 | §5.2 · M | core (gate) | G-1, G-5 → B1, B4 | §3.2, §3.3, §4.3, §5.2 | ADR-0004 | **OK-108**, OK-146 | OK-161, OK-155, OK-109a, OK-122 | partly built (Batch 1); rest later |
-| FR-87 | §5.4 · M | API and screens (v1.2) | G-1 → B1 | §8.5, §16.1 | ADR-0016 | OK-163 (B2), OK-164 (B2) | — | planned Batch 2 |
+| FR-79 | §5.2 · M | core (gate) | G-1, G-5 → B1, B4 | §3.2, §3.3, §4.3, §5.2 | ADR-0004, ADR-0016 | **OK-108**, OK-146 | OK-161, OK-155, OK-109a, OK-122 | partly built (Batch 1); rest later |
+| FR-87 | §5.4 · M | API and screens (v1.2; v1.2.1: step-up, idempotent code, `removal-started`) | G-1 → B1 | §6.6, §8.2, §8.5, §16.1 | ADR-0016 | OK-163, OK-164 | — | later (slices 2a–X) |
 
 ### B. Epic-1 FR → tests → UAT
 
@@ -204,9 +204,6 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | FR-37b | OK-179 | later (stretch) |
 | FR-43b | OK-180 | later (stretch) |
 | FR-46 | OK-181 | later (stretch) |
-| FR-7 | — | later (stretch) |
-| FR-87 | — | later (stretch) |
-| FR-22 | — | later (stretch) |
 
 ### D. Epic-1 NFR → stories → tests
 
@@ -216,20 +213,20 @@ Unit and integration columns list tests of the FR's **built** primary stories (a
 | NFR-2 | **OK-105a**, **OK-105b**, **OK-116b**, **OK-119**, OK-138, OK-152 | 2 / 48 / 2 | partly built (Batch 1) |
 | NFR-3 | OK-161, OK-132, OK-144a, OK-148 | 0 / 0 / 0 | planned Batch 2 |
 | NFR-4 | **OK-107**, **OK-159**, OK-151 | 1 / 21 / 0 | partly built (Batch 1) |
-| NFR-5 | OK-149, OK-150a | 0 / 0 / 0 | planned Batch 2 |
+| NFR-5 | OK-149, OK-150a | 5 / 0 / 4 | planned Batch 2 |
 | NFR-6 | **OK-101a**, **OK-101b**, **OK-102**, **OK-103**, OK-155 | 0 / 60 / 2 | partly built (Batch 1) |
 | NFR-7 | OK-111, OK-157, **OK-113**, **OK-115a**, OK-115b | 25 / 17 / 0 | partly built (Batch 1) |
 | NFR-8 | **OK-102** | 0 / 26 / 2 | built and tested (Batch 1) |
-| NFR-9 | **OK-108**, OK-109a, **OK-112**, OK-123, OK-132, OK-140, OK-142a, OK-142b, OK-144a, OK-158 | 6 / 41 / 2 | partly built (Batch 1) |
+| NFR-9 | **OK-108**, OK-109a, **OK-112**, OK-123, OK-132, OK-140, OK-142a, OK-142b, OK-144a, OK-158, OK-163 | 6 / 41 / 2 | partly built (Batch 1) |
 | NFR-10 | **OK-120**, OK-153 | 1 / 8 / 3 | partly built (Batch 1) |
 | NFR-11 | OK-156, **OK-113**, OK-115b, OK-122, OK-123, OK-160, OK-125, OK-126, OK-153 | 0 / 15 / 1 | partly built (Batch 1) |
 | NFR-14 | OK-115b, OK-121, OK-149 | 0 / 0 / 4 | planned Batch 2 |
-| NFR-15 | OK-109b, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-144b, OK-158, OK-145, OK-149, OK-150a | 0 / 0 / 18 | planned Batch 2 |
+| NFR-15 | OK-109b, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-144b, OK-158, OK-145, OK-149, OK-150a | 0 / 0 / 19 | planned Batch 2 |
 | NFR-16 | **OK-107**, **OK-159**, OK-109b, OK-157, OK-114, OK-121, OK-124, OK-127, OK-128, OK-129, OK-131, OK-135, OK-137, OK-141, OK-144b, OK-158, OK-145, OK-149, OK-150a | 1 / 21 / 17 | partly built (Batch 1) |
 | NFR-17 | **OK-108**, OK-161, OK-146 | 0 / 29 / 0 | partly built (Batch 1) |
 | NFR-18 | OK-140, OK-154 | 0 / 0 / 0 | later |
-| NFR-21 | OK-109b, OK-114, OK-121, OK-124, OK-134, OK-149 | 0 / 0 / 10 | planned Batch 2 |
-| NFR-22 | OK-162, OK-164, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | 0 / 0 / 15 | planned Batch 2 |
+| NFR-21 | OK-109b, OK-114, OK-121, OK-124, OK-134, OK-149, OK-162 | 0 / 0 / 15 | planned Batch 2 |
+| NFR-22 | OK-162, OK-164, OK-114, OK-121, OK-124, OK-131, OK-135, OK-137, OK-141, OK-158, OK-145, OK-150a, OK-150b | 10 / 0 / 20 | planned Batch 2 |
 | NFR-23 | **OK-105b**, OK-151 | 0 / 23 / 0 | partly built (Batch 1) |
 | NFR-24 | OK-118, OK-126, OK-150a | 0 / 0 / 0 | planned Batch 2 |
 | NFR-25 | **OK-103**, **OK-104**, OK-118 | 5 / 31 / 0 | partly built (Batch 1) |

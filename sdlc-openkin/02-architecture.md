@@ -1,7 +1,7 @@
 # 02 — Openkin system architecture
 
-**Version:** v1.2 · **Status:** v1.1.1 plus §16, the v1.2 amendment for PRD v1.4 (removal protection, ADR-0016; Apple HIG design system, ADR-0017) · **Date:** 2026-11-02
-**PRD:** [01-prd.md](01-prd.md) **v1.4** · **Brief:** [brief.md](brief.md) · **ADRs:** [02-adrs/](02-adrs/) 0001–0017 · **Inherited ADRs:** `docs/adr/0001`–`0003` (modular monolith, Postgres job queue, policy resolution)
+**Version:** v1.2.1 · **Status:** v1.1.1 plus §16, the v1.2 amendment for PRD v1.4 (removal protection, ADR-0016; Apple HIG design system, ADR-0017), revised in v1.2.1 after the PRD v1.4 gate review ([01-prd-v1.4-review.md](01-prd-v1.4-review.md); decisions in [01-prd-v1.4-resolutions.md](01-prd-v1.4-resolutions.md)): §6.6, §8.2 S1 and T1, C1, C5 and §16 · **Date:** 2026-11-02
+**PRD:** [01-prd.md](01-prd.md) **v1.4.1** · **Brief:** [brief.md](brief.md) · **ADRs:** [02-adrs/](02-adrs/) 0001–0017 · **Inherited ADRs:** `docs/adr/0001`–`0003` (modular monolith, Postgres job queue, policy resolution)
 **Reviews resolved:** [02-arch-review1.md](02-arch-review1.md) (R1-n), [02-arch-review2.md](02-arch-review2.md) (R2-n), [02-arch-counsel.md](02-arch-counsel.md) (REC-n). Every finding's resolution is in **Appendix A**.
 
 **How to read this document**
@@ -45,6 +45,19 @@ No component, flow or decision is reversed. These notes close the recheck's Majo
 | Device notices | Names only, no email, on the device (§5.3 unchanged); PRD FR-1 v1.3.1 now matches. | stories S1-5 · OK-113, OK-201 |
 | Heartbeat contract | `heartbeat.v1` (§5.3, "E1 contract") is owned by story OK-156; the agent's link/enroll client by OK-157. | stories S2-4, S2-5 |
 | Tombstone check | The downgrade-protection check for a removed teen's device runs at **link approval** (§5.2 children row), not at child creation, which involves no device. | stories S2-2 · OK-110b |
+
+### What changed in v1.2.1 (patch notes, 2026-11-02)
+
+§16 (v1.2) added removal protection and the design system for PRD v1.4. v1.2.1 applies the decisions on the PRD v1.4 gate review (`01-prd-v1.4-resolutions.md`).
+
+| Area | Change | Findings · stories |
+|---|---|---|
+| Release (§6.6, §16.1) | Protection lifts only on a verified `ended`, a new verified `released` (misuse suspension only), the lapse at `not_after` + 7 days, or `protection_until`; a bare 401 and `paused` never release it. Consent revoked or rejected keeps the rules (ADR-0004) with `removal_protection: 'off'` (rev 2). | V14-1, V14-2 · OK-163, OK-220, OK-511, OK-807 |
+| Approved removal (§16.1) | `POST /v1/device/removal-started` ends the device (`removed_with_approval`) and closes silence monitoring. | V14-12 · OK-163 |
+| Parent code (§16.1) | Step-up on both parent routes; idempotent code route with per-view audit and a co-parent notice; current step only; monotonic lockout; secret only in the SYSTEM/root store or Keystore; anti-replay on `issued_at`. | V14-10, V14-25 · OK-163, OK-164, OK-221 |
+| Desktop (§8.2 S1, T1; §16.1) | An OS admin can always uninstall with the admin password alone, reported as case (d); browser policy in the child's own scope; no service-ACL claim. | V14-3, V14-8 · OK-220 |
+| Android and iOS (§16.1) | Android is a speed bump plus an alert (no Device Owner, no text reading); iOS calls `revokeAuthorization` on release and has no code entry. | V14-5 – V14-7, V14-9 · OK-511, OK-807 |
+| Design (C1, §16.2) | C1 describes the HIG look (tokens, self-hosted Inter, bottom confirm buttons, the 1024 px sidebar). | V14-11, V14-16, V14-19 · OK-162 |
 
 ---
 
@@ -184,11 +197,11 @@ The `api` service connects as `rd_app` (parent and device routes) and, for `/pla
 
 | # | Container | Technology | Responsibilities | Owned data | Epic | Trace |
 |---|---|---|---|---|---|---|
-| C1 | **Parent web app / PWA** (`apps/web`) | Next.js 16, React 19, CSS modules, Figtree, service worker, web manifest | The seven E1 screens (Today, a child's day, Rules, Requests and alerts, Activity under-13 and teen, Add a child, Connect devices); the `/connect` approval page; offline read-only Today; bottom tab bar on phones. Renders server-provided **facts and tier-shaped DTOs only**; it never decides what a teen's parent may see. Data fetching and facts rendering live in a framework-agnostic `packages/client` so a later native parent app reuses them (REC-8 seam). | None (session cookie; a read-only cache of the last Today in the service worker) | **[E1]** | FR-13, FR-17, FR-21–FR-26, FR-30–FR-32, FR-36, FR-37, FR-43, FR-44, NFR-14, NFR-15, NFR-21, NFR-22 |
+| C1 | **Parent web app / PWA** (`apps/web`) | Next.js 16, React 19, CSS modules with the Apple HIG design tokens (`docs/design/design-system.md`, ADR-0017; light and dark), the system font stack with a self-hosted, subset Inter, service worker, web manifest | The seven E1 screens (Today, a child's day, Rules, Requests and alerts, Activity under-13 and teen, Add a child, Connect devices); the `/connect` approval page; offline read-only Today; the HIG look: inset grouped lists on `#F2F2F7`, large titles, sheets with a filled bottom confirm button, the HIG tab bar on phones and the 260 px HIG sidebar at ≥ 1024 px; no drawn status bar or home indicator. Renders server-provided **facts and tier-shaped DTOs only**; it never decides what a teen's parent may see. Data fetching and facts rendering live in a framework-agnostic `packages/client` so a later native parent app reuses them (REC-8 seam). | None (session cookie; a read-only cache of the last Today in the service worker) | **[E1]** | FR-13, FR-17, FR-21–FR-26, FR-30–FR-32, FR-36, FR-37, FR-43, FR-44, NFR-14, NFR-15, NFR-21, NFR-22 |
 | C2 | **API** (`apps/api`, HTTP entry) | Fastify 5, TypeScript, zod from `packages/contracts`, `pg` | Auth (user, device, platform), route audiences, consent gate, visibility enforcement, rules, ingestion, requests, alerts, who-looked, device linking with attestation, signed rules, long-poll sync. Keeps **no in-process state in device routes** other than the `sync` revision cache, so the device traffic class can be split out later (REC-6 seam). | All Postgres tables (through RLS) | **[E1]** for modules marked below | FR-2–FR-6, FR-13–FR-47, FR-77–FR-79, NFR-1–NFR-11 |
 | C3 | **Worker** (`apps/api/src/worker.ts`) | Same codebase; Postgres job queue (`docs/adr/0002`); **2 tasks** in production (claims with `SKIP LOCKED`) | Request expiry, pending-downgrade apply, retention, audit purge, notification fan-out (email, push), tamper silence sweep, teen switch and aged-out jobs, Stripe lifecycle, erasure-ledger replay. Cross-family jobs select ids in `withSystemScope`, then process **each family inside `withScope(org)`**. | `jobs` | **[E1]** (expiry, downgrade apply, retention, notify fan-out with generic email); **[E2]** silence sweep; **[E3]** teen switch, aged-out, billing | FR-4, FR-8, FR-16, FR-16b, FR-36, FR-38, FR-39, FR-80, NFR-3 |
 | C4 | **PostgreSQL** | RDS PostgreSQL 16, Multi-AZ, KMS-encrypted, RLS (`rd_org_visible`, fail-closed from 031) | System of record; tenant isolation; detail/protected triggers; `LISTEN/NOTIFY` for revisions and inboxes. Parameter group logs durations and statement text with placeholders only (§8.5). | Everything in §4 | **[E1]** migrations 031–037 | NFR-1–NFR-3, NFR-6, NFR-13 |
-| C5 | **Child computer app** (`agent/`) | Rust workspace (`rd-agent-core`, `rd-agent`, `rd-agent-desktop`/Tauri tray), SQLite outbox, OS keyring / service-owned store | First-run, sign-in and weekly notices; tray home ("What Ana can see"); enforcement (budget, routines, lock, always-allowed, protected); heartbeat 60 s plus out-of-cycle on change; usage aggregation per local day; ask for more; offline until `not_after`; clock-change detection; native-messaging host for the extension. **E1 slice 1** adds a `FamilyRulesDocument` type and verifier (key set, `type`, `schema`, `not_after`), the `family-rules` fetch, the `sync` long-poll, a minimal `usage.v1` producer (total and categories from its existing aggregation) and request/answer display; the family mode never starts Track capture. | Local cache of signed rules, revision floor (service-owned), outbox | **[E1]** slice 1; **[E2]** the rest | FR-1, FR-7, FR-29, FR-53–FR-57, FR-81–FR-83 |
+| C5 | **Child computer app** (`agent/`) | Rust workspace (`rd-agent-core`, `rd-agent`, `rd-agent-desktop`/Tauri tray), SQLite outbox, OS keyring / service-owned store (the removal secret only in the SYSTEM/root store, never a per-user keyring; §16.1) | First-run, sign-in and weekly notices; tray home ("What Ana can see"); enforcement (budget, routines, lock, always-allowed, protected); heartbeat 60 s plus out-of-cycle on change; usage aggregation per local day; ask for more; offline until `not_after`; clock-change detection; native-messaging host for the extension. **E1 slice 1** adds a `FamilyRulesDocument` type and verifier (key set, `type`, `schema`, `not_after`), the `family-rules` fetch, the `sync` long-poll, a minimal `usage.v1` producer (total and categories from its existing aggregation) and request/answer display; the family mode never starts Track capture. | Local cache of signed rules, revision floor (service-owned), outbox | **[E1]** slice 1; **[E2]** the rest | FR-1, FR-7, FR-29, FR-53–FR-57, FR-81–FR-83 |
 | C6 | **Browser extension** (`agent/browser-extension`) | MV3, Chrome + Edge (Firefox FR-55b) | Category check via the family resolver (DoH) with a local verdict cache; **gambling blocked locally from the signed `gambling` list** (the resolver has no gambling category, ADR-0005); domain block/allow lists; SafeSearch/Restricted Mode; block page with "Ask to unblock"; **detail tier only:** site minutes and YouTube titles (flag); **category tier:** maps domain → category locally from the signed category map and reports category minutes only; liveness ping every 30 s to the native host; `chrome.runtime.setUninstallURL` registered with a per-install nonce (explicit uninstall signal, §6.6); local-only `protected_focus` on/off to the native host (never uploaded) so protected time is not counted. | Verdict cache (memory) | **[E2]** | FR-26, FR-26b, FR-35, FR-42, FR-55, FR-77, FR-81 |
 | C7 | **Android child app** | Kotlin, foreground service, UsageStatsManager, AccessibilityService (foreground detection + overlay only), VpnService (DNS only), FCM, Fused Location | Same contracts as C5; `isMonitoringTool=child_monitoring`; persistent notification; permission states in heartbeat; sites "visited, no minutes". | Local cache, outbox | **[R2]** | FR-18, FR-19, FR-58–FR-62, FR-64–FR-67 |
 | C8 | **iOS app** (child mode + parent mode) | Swift, FamilyControls (`.child`), ManagedSettings, DeviceActivity monitor + report extensions, Core Location, APNs | Shields and schedules on device; sends threshold events and totals only; parent mode renders DeviceActivityReport per tier. | On device only | **[R3]** | FR-68–FR-73 |
@@ -419,7 +432,7 @@ Every `/v1/device/*` route has a per-credential limit in a shared Postgres token
 | Method · path | Purpose | Errors | Epic | Trace |
 |---|---|---|---|---|
 | `POST /v1/devices/link-requests` · `POST …/:id/token` · `POST /v1/devices/enroll` (public) | `os` adds `android`/`ios`. The client sends `install_fingerprint = SHA-256(os_machine_id ‖ "openkin-device-v1")` (`IOPlatformUUID` on macOS, `MachineGuid` on Windows); the server stores `HMAC(pepper, fingerprint)` with the pepper in Secrets Manager and never returns it. Enrollment takes the **device public key** and returns `{device_credential, signing_keys: [{key_id, public_key, status: current\|next}]}` — a key **set** pinned from the first beta device (REC-4). | 410, 429 | **E1** | FR-18, FR-78, NFR-7 |
-| `GET /v1/device/family-rules` | Signed envelope `{payload_b64, signature_b64, key_id}`. Payload: `type:'family-rules'`, `schema:'family-rules.v1'`, `revision`, `issued_at`, `not_after` (issued + 8 d), `server_time`, `device_id`, `lifecycle {state: active\|ending\|ended, ends_at?, reason?}`, `rules` (incl. `always_allowed_apps`, grants unioned), `protected_domains[]`, `protected_apps[]`, `category_map_version`, `signed_lists {gambling: version}`, `resolver {endpoint_id}` (from a built-in list), `child {tier, language, timezone, adults: [{name}]}` (**names only, no email**), `facts`, `bonus {local_date, minutes}`. | 401, 403 | **E1** | FR-1, FR-2, FR-29, FR-77, ADR-0008 |
+| `GET /v1/device/family-rules` | Signed envelope `{payload_b64, signature_b64, key_id}`. Payload: `type:'family-rules'`, `schema:'family-rules.v1'`, `revision`, `issued_at`, `not_after` (issued + 8 d), `server_time`, `device_id`, `lifecycle {state: active\|ending\|ended, ends_at?, reason?}` (v1.2.1: also `paused` and `released`, plus the removal fields of §16.1), `rules` (incl. `always_allowed_apps`, grants unioned), `protected_domains[]`, `protected_apps[]`, `category_map_version`, `signed_lists {gambling: version}`, `resolver {endpoint_id}` (from a built-in list), `child {tier, language, timezone, adults: [{name}]}` (**names only, no email**), `facts`, `bonus {local_date, minutes}`. | 401, 403 | **E1** | FR-1, FR-2, FR-29, FR-77, ADR-0008 |
 | `GET /v1/device/category-map?version=` · `GET /v1/device/lists/:name?version=` | Signed category map and signed lists (304 if current) | 304 | **E1** | FR-26, FR-44, FR-55 |
 | `GET /v1/device/sync?revision=&inbox=` | Long-poll ≤ 25 s on `rules_changed` (org) and `child_inbox` (child) | 401 | **E1** (server + agent slice 1) | FR-29, FR-36, NFR-11 |
 | `POST /v1/device/heartbeat` | Body gains `extension_state: {chrome\|edge: installed_enabled\|installed_disabled\|missing, alive: bool}`, `account_type`, `going_offline`, `unsupported_browsers_seen[]`, `clock_changed`, `applied_policy_revision`, `revision_floor`, `trigger: 'interval'\|'state_change'`. Sent every 60 s **and at once on any state change**. Case (b) alerts are written **in this handler**, inline. Response: `server_time`, `policy_revision`, `category_map_version`, `min_client_version`, `rotate_credential?`, `key_rotation?` (signed). Server alerts `rules_stale` when `applied_policy_revision` lags > 10 min while heartbeating, and `rules_replay` when it goes **down**. | 400, 401 | **E1** contract + inline alert; **E2** producers | FR-38, FR-57, FR-81, FR-82 |
@@ -704,18 +717,19 @@ sequenceDiagram
 
 ### 6.6 Device lifecycle states (R1-16, R2-6, R2-10)
 
-A device stops enforcing **only on a verified signed instruction or a long, stated expiry**, never on a bare 401, which a child with a local proxy could forge.
+A device stops enforcing **only on a verified signed instruction or a long, stated expiry**, never on a bare 401, which a child with a local proxy could forge. **The same rule governs removal protection (v1.2.1, ADR-0016 rev 1, §16.1):** protection lifts only on a verified `ended`, a verified `released` (misuse suspension only), the lapse (`not_after` + 7 days) or `protection_until`; **a bare 401 never releases it**, and neither does `paused`.
 
 | Situation | What the server does | What the device does |
 |---|---|---|
 | Normal | Signed rules with `lifecycle.state = 'active'`, `not_after = issued_at + 8 d` | Enforces; re-fetches on nudge |
-| Child removed, device removed, aged out (FR-14, FR-20, FR-16b) | Issues `state: 'ended'` **before** revoking; keeps the credential valid for `family-rules` and `lifecycle-ack` only, until the ack or 7 days | Verifies `ended`, stops enforcing and collecting, shows "Openkin is off on this device", allows uninstall, acks |
+| Child removed, device removed, aged out (FR-14, FR-20, FR-16b); approved removal (`removal-started`, FR-87; v1.2.1) | Issues `state: 'ended'` **before** revoking; keeps the credential valid for `family-rules` and `lifecycle-ack` only, until the ack or 7 days | Verifies `ended`, turns removal protection off first, stops enforcing and collecting, shows "Openkin is off on this device", acks; uninstall needs no code |
 | Subscription lapse (FR-80) | `state: 'ending'`, `ends_at = +30 d`, then `ended` | Keeps the last rules, shows the end date, then stops |
-| Consent revoked (dispute, rejected form, refund) | Ingestion and new links refused with 403 `consent_required`; existing devices keep receiving signed rules; **no tamper alerts** for consent-gated devices; parents told (ADR-0004) | Keeps enforcing cached rules; uploads stop |
-| Operator suspends a stalkerware enrolment (FR-9) | `credential_status = 'suspended'` and a signed `ended` with reason `suspended`; urgent misuse reports page on-call | As "ended" on next contact |
-| Device kept offline (by a child or by an abuser) | — | After `not_after`: **stale** — keeps the last restrictions, stops uploading, shows "Openkin can't reach the server; rules from <date> still apply; an adult with this computer's admin password can remove Openkin"; after a further 30 days stale, stops enforcing. Parents get `rules_stale` from the server side. |
-| Bare 401 / network failure | — | Keeps enforcing, shows "Can't reach Openkin" |
-| Global containment (incident, §8.4) | `credential_status = 'suspended'` for an org or all, signed `lifecycle.state = 'paused'` | Keeps last rules, shows "Openkin is paused", uploads stop |
+| Consent revoked (dispute, rejected form, refund) | Ingestion and new links refused with 403 `consent_required`; **v1.2.1 (V14-2, rev 2):** devices keep receiving signed rules over the [VPC: rule delivery] routes (ADR-0004: a chargeback doesn't free a child), and those rules carry `removal_protection: 'off'`; **no tamper alerts** for consent-gated devices; parents told (ADR-0004) | Keeps enforcing; removal protection off, so Openkin can be uninstalled without a parent; uploads stop |
+| Operator suspends a stalkerware enrolment (FR-9) | **v1.2.1:** issues a signed `lifecycle.state = 'released'` **before** setting `credential_status = 'suspended'` (as `ended` comes before revocation); `released` is issued for a misuse suspension **only**; urgent misuse reports page on-call; closing the account then issues `ended` | On a verified `released`: removal protection off at once, then as "ended" (stops enforcing and collecting; uninstall needs no code). The server starts no erasure until the operator closes the case |
+| Device kept offline (by a child or by an abuser) | — | After `not_after`: **stale** — keeps the last restrictions, stops uploading, shows "Openkin can't reach the server; rules from <date> still apply", with the device's FR-7 protection line. **At `not_after` + 7 days (at most 15 days without the server; v1.2.1):** removal protection lapses; the device keeps enforcing, shows "Openkin can now be removed: it hasn't reached your family's server for 15 days", and alerts when back online. After a further 30 days stale, stops enforcing. Parents get `rules_stale` from the server side. |
+| Bare 401 / network failure | — | Keeps enforcing **and keeps removal protection as it is** (never a release), shows "Can't reach Openkin" |
+| 18th-birthday month reached on the device (v1.2.1) | Every signed rules document carries `protection_until` | Lifts removal protection locally on that date, even offline; the server's FR-16b path still ends the profile |
+| Global containment (incident, §8.4) | `credential_status = 'suspended'` for an org or all, signed `lifecycle.state = 'paused'`; **never `released`** (it stops sync only) | Keeps last rules and removal protection, shows "Openkin is paused", uploads stop |
 
 ### 6.7 Extension removed or disabled → parent alert ≤ 5 min (R1-11)
 
@@ -825,12 +839,12 @@ flowchart TB
 
 | # | STRIDE | Threat | Mitigation | Residual / owner | Trace |
 |---|---|---|---|---|---|
-| S1 | Spoofing | An adult enrols another adult's computer as a "child" (stalkerware). | As v1 (minors-only, attestations, VPC, named notices, misuse form) **plus** link-flow anti-phishing (nonce, network comparison, other-parent notice), suspension → signed `ended` (§6.6), urgent reports page on-call. | Made visible, attributable, reportable. T&S advisor (D-10). | FR-1, FR-3, FR-9, FR-78, FR-79 |
+| S1 | Spoofing | An adult enrols another adult's computer as a "child" (stalkerware). | As v1 (minors-only, attestations, VPC, named notices, misuse form) **plus** link-flow anti-phishing (nonce, network comparison, other-parent notice), suspension → signed `released` then `ended` (§6.6); **an adult with the computer's admin password can always uninstall Openkin with no parent code** (FR-7b, v1.2.1), and the uninstaller links to the misuse form; removal protection lapses after at most 15 days without the server; urgent reports page on-call. | Made visible, attributable, reportable. T&S advisor (D-10). | FR-1, FR-3, FR-9, FR-78, FR-79 |
 | S2 | Spoofing | Faked parental consent. | Card-only Checkout, `payment_status = paid`; disputes `fraudulent`/`unrecognized` → consent `rejected`; Stripe receipts recorded; signed-form review. | Accepted (regulatory standard). | FR-79, LQ-1 |
 | S3 | Spoofing | Stolen device credential used to read a child's data or forge usage. | Device-key binding (a copied token alone fails), rotation ≤ 30 d, anomaly alert, tray-only reads, rate limits, bundled TLS roots, revocation ≤ 60 s. Adults' emails are no longer in the signed payload. | Copying both key and token from an admin account remains possible; alerted on concurrent use. | NFR-7 |
 | S4 | Spoofing | Parent account takeover then enrolment. | MFA, WAF rate rules, session list, email on new sign-in (template `account_security`). | — | NFR-8 |
 | S5 | Spoofing | Link-flow phishing (RFC 8628 §5.4): an attacker sends a parent the `approve_url` of a request on the attacker's machine. | 5-min TTL; "only approve if this code is in front of you"; network comparison with an extra confirmation; other parent notified; view/deny need the nonce. | Residual social engineering; disclosed. | FR-18 |
-| T1 | Tampering | Child tampers with the agent. | As v1, plus installation-based extension state, uninstall signal, out-of-cycle heartbeat. | Bypass on admin accounts is disclosed (FR-30). | FR-7, FR-38, FR-81, FR-82 |
+| T1 | Tampering | Child tampers with the agent, or removes it. | As v1, plus installation-based extension state, uninstall signal, out-of-cycle heartbeat. **v1.2.1 (§16.1, ADR-0016 rev 1):** removal protection on a standard account (desktop: the service or daemon holds the elevation, and removal needs a parent approval or code; store-hosted extensions force-installed in the child's own policy scope, Guest mode and new profiles off); the `removal_attempt` event (case (d)); the hardened parent code (current step only, monotonic lockout, secret only in the SYSTEM/root store or Keystore, step-up, anti-replay); release only on signed `ended`/`released`, the lapse or `protection_until`, never a bare 401. | Bypass on admin accounts is by design and disclosed (FR-30, FR-82); an admin uninstall is reported as case (d). Android is a speed bump plus an alert (App info, permissions, battery, Developer options and adb, safe mode are residual, detected by FR-38/FR-61). Factory reset and safe mode fall to silence. | FR-7, FR-7b, FR-38, FR-81, FR-82, FR-87 |
 | T2 | Tampering | Forged or replayed rules. | Key-set verification with `key_id`; `type` and `schema` for domain separation; `device_id`; reject `revision < floor`, equal revision only with identical bytes; `not_after`; floor in a service-owned store and reported in the heartbeat; server alerts on lag and on a decrease. | A cache reset on an admin account still possible; detected (`rules_replay`). | NFR-7, ADR-0008 |
 | T3 | Tampering | Detail for a teen, protected domains, a URL, or a teen app id in a limit event. | Strict schemas; tier at ingestion; limit events by rule reference; protected filter; triggers (per-row catch + page). | — | FR-5, FR-6, FR-77, NFR-1, NFR-2 |
 | T4 | Tampering | Concurrent parents overwrite each other. | Per-document `version`; first-answer-wins; grants are separate rows. | — | FR-21, FR-36 |
@@ -1040,8 +1054,8 @@ Stripe fees (2.9 % + 30¢, Stripe Tax ~0.5 %) scale with revenue. Non-infrastruc
 | [0013](02-adrs/0013-family-identity-and-tenancy.md) | **Family identity and tenancy** (new) | New | FR-13, FR-85, FR-86, NFR-6 |
 | [0014](02-adrs/0014-fail-closed-tenancy-and-route-audiences.md) | **Fail-closed tenant scope and route audiences** (new) | New | NFR-6, RK-9 |
 | [0015](02-adrs/0015-security-monitoring-and-incident-response.md) | **Security monitoring and incident response** (new) | New | NFR-26, NFR-18j |
-| [0016](02-adrs/0016-removal-protection.md) | **Removal protection** (v1.2) | New; §16.1 | FR-7, FR-7b, FR-87, FR-38 (d), RK-19, RK-20 |
-| [0017](02-adrs/0017-apple-hig-design-system.md) | **Apple HIG design system** (v1.2) | New; §16.2 | NFR-22 |
+| [0016](02-adrs/0016-removal-protection.md) | **Removal protection** (v1.2; rev 1 in v1.2.1) | New; §16.1 | FR-7, FR-7b, FR-87, FR-38 (d), RK-19, RK-20 |
+| [0017](02-adrs/0017-apple-hig-design-system.md) | **Apple HIG design system** (v1.2; rev 1 in v1.2.1) | New; §16.2 | NFR-22 |
 
 ## 13. Evolution
 
@@ -1144,55 +1158,81 @@ This section adds to §§3–8 without changing them; where it conflicts, it win
 
 ### 16.1 Removal protection (ADR-0016; FR-7, FR-7b, FR-87)
 
-**Signed rules.** `family-rules.v1` gains three optional, additive fields. The contract stays at v1: verifiers ignore unknown fields (§6.4), and an old agent treats them as absent.
+**v1.2.1 (after the PRD v1.4 gate review, V14-1 – V14-12, V14-22, V14-23, V14-25):** release only on signed states, the lapse and `protection_until`; `released` for a misuse suspension; `removal-started`; step-up and an idempotent code route; the code hardening; the desktop admin escape; Android as a speed bump plus an alert; no Device Owner.
+
+**Signed rules.** `family-rules.v1` gains these optional, additive fields. The contract stays at v1: verifiers ignore unknown fields (§6.4), and an old agent treats them as absent.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `removal_protection` | `'on' \| 'off'` | Default `'on'`; the parent can turn it off for one device. |
-| `removal_allowed_until` | ISO timestamp, ≤ `issued_at` + 10 min | Present only after a parent approval for **this** device. |
+| `removal_allowed_until` | ISO timestamp, ≤ `issued_at` + 10 min | Present only after a parent approval for **this** device. It opens one 10-minute removal window on that device and nothing else. |
 | `removal_secret_version` | integer | Which `removal_secret` the device should use for parent codes. |
+| `protection_until` | ISO date (v1.2.1) | The first day of the month of the child's 18th birthday. On that date the device lifts protection locally, even with no server (FR-7 (d)). |
+| `lifecycle.state = 'released'` | lifecycle state (v1.2.1) | Issued **only** for a misuse suspension (FR-9), before the credential is suspended. Never issued by incident containment (`paused`). |
+
+Every document already carries `issued_at` (§5.3). **Anti-replay:** the device rejects any approval or signed document older than the highest `issued_at` it has verified, and records the last accepted code counter.
 
 **Data model.** The changes are in migration 045, in E1 Batch 2.
 
-`devices` gains three columns:
+`devices` gains these columns:
 - `removal_secret_enc bytea`: AES-GCM with the KMS data key, as for other device secrets;
 - `removal_secret_version int`;
-- `removal_protection text CHECK (... IN ('on','off')) DEFAULT 'on'`.
+- `removal_protection text CHECK (... IN ('on','off')) DEFAULT 'on'`;
+- the lifecycle gains the state `released` and the ended reason `removed_with_approval` (v1.2.1).
 
-A new table, `device_removal_approvals`, has the columns `organization_id`, `device_id`, `approved_by`, `approved_at`, `expires_at`, `via ('app'|'code')` and `request_id`. It has FORCE RLS and composite FKs, and is not on the keep-list.
+A new table, `device_removal_approvals`, has the columns `organization_id`, `device_id`, `approved_by`, `approved_at` (the `issued_at` sent to the device), `expires_at`, `via ('app'|'code')`, `request_id` and `started_at` (set by `removal-started`; v1.2.1). It has FORCE RLS and composite FKs, and is not on the keep-list.
 
-The audit log records approvals, code views and protection toggles (NFR-9).
+The audit log records approvals, every code view **with the actor**, code uses, `removal-started` and protection toggles (NFR-9).
 
 **Interfaces.**
 
 | Route | Audience | Purpose |
 |---|---|---|
-| `POST /v1/family/devices/:id/removal-approvals` | user (parent) | Approve for 10 min. Bumps the rules revision so the device gets `removal_allowed_until` within ≤ 60 s (long-poll). 404 if the device is another family's; 409 if it is ended. |
-| `POST /v1/family/devices/:id/removal-code` | user (parent) | Returns the current one-time code and its expiry, computed server-side from the secret; the response is never logged. Rate-limited to 10 per hour per device. |
+| `POST /v1/family/devices/:id/removal-approvals` | user (parent), **step-up** | Approve for 10 min. Needs a fresh parent authentication within the last 5 minutes (password, passkey or MFA); otherwise 403 `step_up_required`. Bumps the rules revision so the device gets `removal_allowed_until` within ≤ 60 s (long-poll). 404 if the device is another family's; 409 if it is ended. |
+| `POST /v1/family/devices/:id/removal-code` | user (parent), **step-up** | Returns the code for the **current** 10-minute step and its expiry, computed server-side from the secret; with under 2 minutes left in the step it also returns the next step's code. **Idempotent:** within one step it returns the same code. Every view is audited with the actor, and the co-parent gets the notice "A removal code was viewed". The response is never logged. 409 for an iOS device (no code entry on iOS). Same step-up rule as above. |
 | `PUT /v1/family/devices/:id/removal-protection` | user (parent) | `{ state: 'on' \| 'off' }`; changes the rules revision. |
-| `POST /v1/device/events` (existing ingestion) | device | New event type `removal_attempt { kind: 'uninstall' \| 'stop_service' \| 'extension' \| 'permission' \| 'vpn' \| 'device_admin', at }`, which becomes alert case (d) inline (≤ 5 min). For a teen, the alert text names no app or setting. |
+| `POST /v1/device/events` (existing ingestion) | device | New event type `removal_attempt { kind: 'uninstall' \| 'stop_service' \| 'extension' \| 'permission' \| 'vpn' \| 'device_admin' \| 'admin_uninstall', at }`, which becomes alert case (d) inline (≤ 5 min). A repeat within 24 h is counted on the open alert, not dropped. For a teen, the alert text names no app or setting. |
 | `POST /v1/device/removal-code-used` | device | `{ counter }`: the device reports a code it accepted offline, for the audit. |
+| `POST /v1/device/removal-started` | device (v1.2.1) | Called when the device starts an approved uninstall, within the approval window. The server marks the device `ended (removed_with_approval)`, runs the FR-20 path (revoke, retention) and closes its silence monitoring. If the call never arrives, the next silence alert reads "<device> stopped checking in after you allowed its removal" and is informational. |
 
-**Requests.** "Ask a parent" from the guard screen creates a request of kind `removal` with an optional note. It uses the existing request model (FR-34, OK-122), and the Requests screen shows it with "Review", which opens Allow removal.
+**Requests.** "Ask a parent" creates a request of kind `removal` with an optional note. It uses the existing request model (FR-34, OK-122), and the Requests screen shows it with "Review", which opens Allow removal. **v1.2.1 (V14-23):** a `removal` request is exempt from the FR-28 toggle and from the one-open limit; at most one `removal` request is open per device; it still counts toward the 10 a day.
 
 **Code scheme.**
-- **Algorithm:** TOTP (RFC 6238), HMAC-SHA-256, 8 digits, 600-s step, accepting ±1 step for clock skew.
-- **Device side:** it remembers the highest accepted counter, so a code works once; 5 failures lock entry for 15 minutes. It verifies the code offline.
-- **Storage:** the secret is generated at enrolment (OK-111) and stored in the device's protected store.
+- **Algorithm:** TOTP (RFC 6238), HMAC-SHA-256, 8 digits, 600-s step. **Only the current step is accepted** (v1.2.1), so a code is valid for at most 10 minutes; the parent app shows the next step's code in the last 2 minutes of a step.
+- **Device side:** it remembers the highest accepted counter, so a code works once. It verifies the code offline.
+- **Lockout (v1.2.1):** 5 failures lock entry for 15 minutes. The failure counter is persisted, and the lock is **monotonic**: it uses uptime plus the stored server time, keeping the highest timestamp ever seen, so a clock change or a reboot can't clear it.
+- **Storage (v1.2.1):** the secret is generated at enrolment (OK-111), returned once, and received and stored **only** by the service or daemon: Windows DPAPI LocalMachine with an ACL for SYSTEM only; a macOS System keychain item owned by root; the Android Keystore. It is never in a per-user keyring, and on desktop enrolment of the secret never runs in the user-session app.
 - **Rotation:** rotating the secret increments `removal_secret_version`.
 
-**Release.** It extends §6.6: on a verified `ended`, a `401 device_revoked` or `suspended`, the client sets protection off before anything else, so uninstall needs no code.
+**Release (v1.2.1).** It extends §6.6. On any row below, the client sets protection off before anything else, so uninstall needs no code. On iOS the client also calls `AuthorizationCenter.shared.revokeAuthorization`.
 
-**Clients.** These are built in E2, E5 and E8; the per-platform mechanisms are in ADR-0016. The C5 agent adds a Windows service ACL and a macOS LaunchDaemon. The C6 extension is force-installed by policy where possible; the uninstall signal (§6.7) remains for computers where it can't be.
+| # | Trigger | When | Client behaviour |
+|---|---|---|---|
+| (a) | Verified signed `lifecycle.state = 'ended'` | Child or device removed, aged out, approved removal (`removal-started`). (Consent revoked or rejected: not `ended` — rules continue with `removal_protection: 'off'`, ADR-0004.) | Protection off; then as §6.6 "ended" |
+| (b) | Verified signed `lifecycle.state = 'released'` | Misuse suspension (FR-9) **only**, issued before the suspension | Protection off; then as §6.6 |
+| (c) | Lapse | The last verified document is past `not_after` (≤ 8 d) + 7 days | Protection off locally; keeps enforcing the last rules (FR-56); "Openkin can now be removed: it hasn't reached your family's server for 15 days"; alerts when back online |
+| (d) | `protection_until` reached | The date in the last verified document | Protection off locally, even offline |
+| — | Bare `401 device_revoked`, network failure | — | **No release**: enforcement and protection stay as they are |
+| — | Signed `paused` (incident containment) | — | **No release**: keeps the last rules and protection |
 
-**Threat model.** T1 gains these mitigations: removal protection, the attempt event, force-installed extensions.
+A contract test asserts that a bare 401 and a `paused` leave protection on. Each client (E2, E5, E8) has a lab test for each of rows (a)–(d).
+
+**Clients.** These are built in E2, E5 and E8; the per-platform mechanisms are in ADR-0016 rev 1. The desktop and Android protection builds wait for counsel and PIA sign-off (PRD LQ-10).
+- **C5 agent, Windows:** a LocalSystem service with recovery (no custom service ACL: standard users already can't stop it); standard-account removal through the service, which holds the elevation, with a parent approval or code; **an OS admin can always uninstall with the admin password alone**, reported as case (d) (`admin_uninstall`), with a "Report misuse" link in the uninstaller. Browser policy goes to the **child's** policy hive (`HKU\<child SID>\Software\Policies\…`): store-hosted extensions only, `BrowserGuestModeEnabled=false`, `BrowserAddPersonEnabled=false`, private windows off.
+- **C5 agent, macOS:** a LaunchDaemon (root) and a root-owned bundle; the same standard-account and admin rules; a configuration profile user-scoped to the child's account, installed with the admin's approval at setup and removable only with admin rights. Safari stays under FR-81.
+- **C6 extension:** force-installed by that policy where possible; the uninstall signal (§6.7) remains for computers where it can't be.
+- **Android (E5):** a speed bump plus an alert: device admin, the `onDisableRequested` warning, case (d) from `onDisabled` and the permission-state heartbeat, Ask a parent. No guard over Settings screens, no screen text read (Q-19), no Device Owner and no `DISALLOW_*` restrictions.
+- **iOS (E8):** Apple's `.child` gate; no parent-code entry; `revokeAuthorization` on release.
+
+**Threat model.** §8.2 T1 carries these mitigations (v1.2.1): removal protection on a standard account, the attempt event, force-installed store extensions in the child's own policy scope, the hardened parent code and the release rules.
 
 Residual risks:
+- an OS admin account: removal by an admin is allowed by design and reported (FR-82, FR-7b);
 - factory reset or reinstall of the OS (detected by silence and FR-78);
-- an OS admin account (FR-82);
-- Android safe mode (detected by silence).
+- Android: App info, notification and location permissions, battery optimisation, Developer options and adb, and safe mode (detected by FR-38 and FR-61);
+- a child who reaches an unlocked parent session: step-up limits it to the last 5 minutes of a fresh authentication.
 
-New abuse risk RK-20: the release-on-revocation rule and the FR-9 suspend path are the mitigation, with one test per client (E2, E5, E8).
+New abuse risk RK-20: the release rules, the desktop admin escape and the FR-9 suspend path (`released`) are the mitigation, with one test per client (E2, E5, E8).
 
 ### 16.2 Design system (ADR-0017; NFR-22)
 
@@ -1202,10 +1242,13 @@ The web app (`apps/web`) moves its design tokens to `docs/design/design-system.m
 - the type scale;
 - an inset grouped list, a large-title header and a tab bar as shared components.
 
-The move happens before the Batch 2 screens. Batch 1 shipped no new screens, so nothing is redone. The native apps map the tokens to platform components:
+The move happens before the Batch 2 screens. Batch 1 shipped no new screens, so no screen is redone; the shipped token file and the family email templates are re-based in OK-162 (v1.2.1, V14-14). The native apps map the tokens to platform components:
 - **SwiftUI** (E8): `List(.insetGrouped)`, `.tint` and `NavigationStack` with large titles;
 - **Tauri** (E2): CSS tokens with macOS and Windows sizing;
-- **Android** (E5): the same tokens, platform navigation.
+- **Android** (E5): the same tokens and layout, with Material-standard switches, back navigation and dialogs (v1.2.1);
+- **Windows** (E2): Fluent controls, window chrome and dialogs inside the same layout (v1.2.1).
+
+**v1.2.1:** OK-162 also moves the shipped `apps/web` tokens and the family email templates (`apps/api/src/email/templates.ts`) to the HIG tokens. Production bundles a self-hosted, subset Inter (no Google Fonts request, NFR-5). The PWA puts a sheet's confirming action in a filled bottom button on phones (NFR-21) and uses the 260 px HIG sidebar at ≥ 1024 px. The status bar and home indicator are drawn in the design canvas only.
 
 ## Appendix A — Review resolution
 

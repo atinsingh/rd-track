@@ -1,8 +1,8 @@
 # ADR-0016: Removal protection — a child can't remove Openkin without a parent, and always knows it
 
-- **Status:** accepted (2026-11-02). Supersedes the "no uninstall friction" clause of PRD FR-7 v1.3.1.
+- **Status:** accepted (rev 2: consent revocation turns protection off without ending the rules, ADR-0004) (2026-11-02); **rev 1 (2026-11-02, after 01-prd-v1.4-review)**. Supersedes the "no uninstall friction" clause of PRD FR-7 v1.3.1. Rev 1 applies the decisions in `01-prd-v1.4-resolutions.md` (V14-1 – V14-12, V14-17, V14-22, V14-25): release only on signed states, a lapse and `protection_until`; the desktop admin-password escape; Android as a speed bump plus an alert; Device Owner dropped; browser-policy scoping; iOS `revokeAuthorization` and no iOS code; a hardened parent code; `removal-started`; the LQ-10 counsel gate.
 - **Date:** 2026-11-02
-- **Deciders:** product owner (decision), engineering lead, trust-and-safety advisor
+- **Deciders:** product owner (decision), engineering lead, trust-and-safety advisor; **counsel and the PIA sign off before the E2 and E5 protection builds (PRD LQ-10, rev 1)**
 
 ## Context
 Up to PRD v1.3.1, FR-7 said "tamper means an alert, not a trap": Openkin added no uninstall friction and used no device-admin features. A removal only raised an alert. The research put "kids bypass or uninstall them" among the top complaints about competitors (R§4 #1), and on 2026-11-02 the owner decided that a child must not be able to disable or remove the app.
@@ -13,85 +13,125 @@ Openkin's other safeguards still stand:
 - there is an abuse path (FR-9);
 - it is for minors only (FR-3).
 
-Protection must not undo any of them. Above all, it must not help an abuser keep Openkin on an adult's device (RK-15, arch R2-10).
+Protection must not undo any of them. Above all, it must not help an abuser keep Openkin on an adult's device (RK-15, arch R2-10), and it must not remove the escape of an adult who owns the computer (RK-15, arch S1).
 
 ## Decision drivers
-- A child on a standard account can't remove or switch off Openkin alone.
-- The child can always see the protection, and can always ask a parent.
-- The parent can always allow a removal, including when the device is offline.
-- Protection lifts by itself when a device is ended, revoked or suspended.
-- It must use only OS mechanisms that the app stores accept for a declared parental-control app. No exploits, and no hiding.
+- A child on a standard account can't remove or switch off Openkin alone, where the OS allows it to hold.
+- The child can always see the protection, is told the truth about who can remove Openkin on that device, and can always ask a parent.
+- The parent can always allow a removal, including when a computer or Android device is offline.
+- Protection lifts by itself only on things a child can't forge: a verified signed state, a long stated lapse, or the 18th-birthday date in the signed rules. Never on a bare 401 (arch §6.6, R2-10).
+- An adult with the computer's admin password can always remove Openkin.
+- It must use only OS mechanisms that the app stores accept for a declared parental-control app. No exploits, no hiding, and no reading of screen text.
 - Protection is never absolute, so detection (FR-38) stays.
 
 ## Options considered
 1. **Keep alert-only (status quo).** It's simple and store-safe, but it fails the owner's requirement.
 2. **Protection through OS mechanisms, visible, with parent override and automatic release.** Per platform:
-   - Windows and macOS: a service or daemon plus an elevated uninstaller, and policy-forced browser extensions;
-   - Android: device admin plus an accessibility guard (Device Owner when set up fresh);
+   - Windows and macOS: a service or daemon that holds the elevation for standard-account removals, and policy-forced store extensions scoped to the child's account;
+   - Android: device admin with its deactivation warning and an immediate alert (a speed bump plus an alert, not a lock);
    - iOS: Apple's Family Controls `.child` gate.
-3. **MDM or Device Owner everywhere.** Strongest on paper, but it needs a factory reset on Android, consumer MDM on iOS (a PRD non-goal) and enterprise enrolment on desktop. That's too heavy for families, and Apple doesn't allow consumer MDM for this.
+3. **MDM or Device Owner everywhere.** Strongest on paper, but it needs a factory reset and an EMM-registered or side-loaded DPC on Android (side-loading is a PRD non-goal), consumer MDM on iOS (a PRD non-goal) and enterprise enrolment on desktop. That's too heavy for families, and Apple doesn't allow consumer MDM for this.
 
 ## Decision
-Option 2.
+Option 2. **PRD FR-7 (SG)** covers visibility and release; **FR-7b (M)** covers the mechanisms below, which can be partial (rev 1).
 
 **Per platform (PRD FR-7b):**
 - **Windows:**
-  - the `openkin` service runs as LocalSystem, and its service ACL denies Stop/Delete to the child's account;
-  - service recovery restarts it;
+  - the `openkin` service runs as LocalSystem and service recovery restarts it; standard users already lack the right to stop it by default, so no custom service ACL is claimed (rev 1);
   - the program files are writable only by admins;
-  - the uninstaller needs elevation **and** a parent approval or code;
-  - Chrome and Edge get the extension through HKLM `ExtensionInstallForcelist`, and InPrivate/Incognito is disabled by policy (FR-81).
+  - a removal from a **standard** account goes through the Openkin service, which holds the elevation, and needs a parent approval or code;
+  - **an OS administrator can always uninstall with the admin password alone, with no parent code** (rev 1). The removal is reported as alert case (d), "Openkin was removed by an administrator of <device>", and the uninstaller links to "Report misuse";
+  - browser policy is written to the **child's** user policy hive (`HKU\<child SID>\Software\Policies\…`), which only an admin or the SYSTEM service can write; parents' and siblings' accounts are not touched (rev 1). It force-installs the store-hosted extension only (Chrome Web Store and Edge Add-ons, FR-55), sets `BrowserGuestModeEnabled=false` and `BrowserAddPersonEnabled=false`, and disables InPrivate/Incognito (FR-81).
 - **macOS:**
   - a LaunchDaemon (root) watches the per-user agent, and the app bundle in `/Applications` is root-owned;
-  - removal needs the admin password and a parent approval or code;
-  - a configuration profile that the parent approves at setup force-installs the extension and turns off private windows.
-- **Android:**
-  - Openkin's device admin: Android won't uninstall an active device admin, so the guard's job is to stop the deactivation;
-  - the accessibility service of FR-59 also recognises Openkin's own uninstall, device-admin, accessibility, usage-access and VPN settings screens, by package and window class only (it never reads text), and covers them with the "Only a parent can remove Openkin" sheet;
-  - on a phone set up fresh, Device Owner provisioning (QR at setup) uses `setUninstallBlocked` and the `DISALLOW_*` restrictions instead.
-- **iOS:** Family Controls `.child` authorization. Apple requires the Family Sharing organiser's approval to delete the app or revoke its Screen Time access. Openkin adds nothing and explains the gate to the child.
+  - a standard-account removal through the daemon needs a parent approval or code; an admin can uninstall with the admin password alone, reported as above (rev 1);
+  - a configuration profile **user-scoped to the child's account**, installed with the admin's approval at setup and removable only with admin rights, force-installs the store-hosted extension and turns off private windows (rev 1);
+  - Safari can't be configured without MDM, so it stays closed as an unsupported browser (FR-81) until FR-55c.
+- **Android (rev 1: a speed bump plus an alert, not a lock):**
+  - Openkin's device admin: Android won't uninstall an active device admin, so it must be deactivated first;
+  - `DeviceAdminReceiver.onDisableRequested` returns the warning the system shows: "Only a parent should turn this off. Your parent will be told.";
+  - `onDisabled` and the permission-state heartbeat raise alert case (d) at once;
+  - the Ask a parent request flow, from the Openkin app;
+  - **no guard over Settings screens and no reading of screen text.** Telling Openkin's own pages apart would need on-device matching of the Openkin label, which breaks FR-59, REC-6 and counsel R-7. It is not built unless the owner and counsel decide otherwise (PRD Q-19, default no; LQ-10);
+  - **no Device Owner mode and no `DISALLOW_*` restrictions** (rev 1; option 3 is rejected);
+  - residual paths, detected by FR-38 and FR-61: App info (Force stop, and Uninstall after deactivation), turning off the notification or location permission, battery optimisation, Developer options and adb, and safe mode.
+- **iOS:** Family Controls `.child` authorization. Deleting the app or turning off its Screen Time access needs approval from **a parent or guardian in Family Sharing**. The Can't remove screen is Apple's own prompt, plus an Openkin explanation with **Ask a parent only: there is no parent-code entry on iOS** (rev 1). On release, the app calls `AuthorizationCenter.shared.revokeAuthorization` (iOS 16+); a device lab test confirms it works under `.child`, and if it needs guardian approval PRD RK-20 says so.
+
+**What the child is told (FR-7, rev 1).** The line depends on the device's state and comes from the facts DTO:
+- standard account, protected: "Only a parent can remove Openkin.";
+- OS admin account: "An adult with this computer's admin password can remove Openkin.";
+- Android: "Your parent is told if Openkin is removed.";
+- iOS: "Removing Openkin needs your parent's approval in Family Sharing."
 
 **Parent override (FR-87):**
-- **(a) Approval in the parent app.** The signed rules carry `removal_allowed_until` (a timestamp ≤ 10 minutes ahead) for that device only.
-- **(b) A one-time parent code typed on the device.** It's an 8-digit TOTP (RFC 6238, SHA-256, 10-minute step) derived from a per-device `removal_secret`:
-  - the secret is created at enrolment, stored encrypted on the server and in the device's protected store (root or SYSTEM, Android Keystore);
-  - a code is accepted once (the device keeps the last-used counter);
-  - 5 wrong codes lock entry for 15 minutes.
+- **(a) Approval in the parent app.** The signed rules carry `removal_allowed_until` (≤ 10 minutes ahead) for that device only, with the approval's `issued_at`.
+- **(b) A one-time parent code typed on the device** (desktop and Android). It's an 8-digit TOTP (RFC 6238, HMAC-SHA-256, 10-minute step) derived from a per-device `removal_secret`. Rev 1 hardening:
+  - **only the current step is accepted**; with under 2 minutes left in a step, the parent app also shows the next step's code;
+  - a code is accepted once (the device records the last accepted counter);
+  - **lockout:** 5 wrong codes lock entry for 15 minutes, using a persisted failure counter and a **monotonic** lock (uptime plus the stored server time, keeping the highest timestamp ever seen), so a clock change or a reboot can't clear it;
+  - **secret storage:** the secret is created at enrolment, stored encrypted on the server, and on the device only in the SYSTEM or root store (Windows DPAPI LocalMachine with an ACL for SYSTEM only; a macOS System keychain item owned by root) or in the Android Keystore; never in a per-user keyring. On desktop, enrolment for the secret runs in the service or daemon, not in the user-session app.
+- **Both (rev 1):**
+  - showing a code or approving a removal needs **step-up**: a fresh parent authentication within the last 5 minutes (password, passkey or MFA);
+  - each unlocks **one 10-minute removal window on that device only**;
+  - **anti-replay:** the device rejects any approval or signed document older than the highest `issued_at` it has verified;
+  - the code route returns the same code within a step (idempotent); every view is audited with the actor, and the co-parent gets "A removal code was viewed".
 
-  The parent app shows a fresh code on demand. The server never sends it anywhere else.
+  The server never sends a code anywhere but the parent app.
 
-**Signed state:** `family-rules.v1` gains three fields:
+**End state of an approved removal (rev 1).** When the device starts an approved uninstall, it calls `POST /v1/device/removal-started` within the approval window. The server marks the device `ended (removed_with_approval)` (the FR-20 path: revoke, retention) and closes its silence monitoring, so no false alert follows. If the call can't reach the server, the next silence alert says "<device> stopped checking in after you allowed its removal" and is marked informational.
+
+**Signed state:** `family-rules.v1` gains these fields:
 - `removal_protection: 'on' | 'off'` (the parent can turn it off per device);
 - `removal_allowed_until?: string`;
-- `removal_secret_version: number`.
+- `removal_secret_version: number`;
+- `protection_until: string` (rev 1): the first day of the month of the child's 18th birthday;
+- the lifecycle gains the state `released` (rev 1).
 
 The contract stays at v1 because the fields are additive and optional, and verifiers ignore unknown fields. Old agents treat them as absent, which is the safe direction.
 
-**Release:**
-- the device stops protecting at once when it verifies `lifecycle.state = 'ended'`, gets `401 device_revoked`, or has its credential suspended (FR-9);
-- the uninstaller then needs no code;
-- this is the same contract as arch R2-10.
+**Release (rev 1).** Protection lifts, with no parent step and no code, **only** when the device verifies one of these:
+
+| # | Trigger | Issued when | Device behaviour |
+|---|---|---|---|
+| (a) | Signed `lifecycle.state = 'ended'` | Child or device removed (FR-14, FR-20); aged out (FR-16b); approved removal (`removal-started`, FR-87) | Protection off at once, stops enforcing (arch §6.6), uninstall needs no code |
+| (b) | Signed `lifecycle.state = 'released'` | **Only** on a misuse suspension (FR-9), issued before the suspension, as `ended` is issued before revocation | Protection off at once |
+| (c) | Lapse | No server: the last verified document is past `not_after` (≤ 8 days, ADR-0008) plus a 7-day grace, so at most 15 days | Protection off locally; keeps enforcing the last rules (FR-56); shows "Openkin can now be removed: it hasn't reached your family's server for 15 days"; alerts when back online |
+| (d) | `protection_until` reached | Carried in every signed rules document | Protection off locally on that date, even offline; FR-16b's server path still ends the profile |
+
+**Never a release:**
+- a bare `401 device_revoked` or a network failure: enforcement and protection stay as they are (arch §6.6, R2-10), because a child with a local proxy could forge them;
+- incident containment (NFR-26, the global or `'*'` suspension): it issues a signed `paused` and stops sync only; it never issues `released`.
+
+On iOS each release also calls `revokeAuthorization`. Each client has a lab test for each row, and a contract test asserts that a bare 401 leaves protection on.
 
 **Detection stays:**
-- every blocked attempt sends a `removal_attempt` event, which becomes alert case (d) within 5 minutes;
+- every blocked attempt, Android device-admin deactivation and admin uninstall sends a `removal_attempt` event, which becomes alert case (d) within 5 minutes; repeats within 24 hours are counted on the open alert (FR-38, rev 1), so "your parent can see that you tried" stays true;
 - removal, reset and safe mode fall to the silence rule (case (a));
 - on an OS admin account, the rules summary says protection can't hold (FR-82).
 
 ## Consequences
 - **Positive:**
-  - this closes the most common bypass;
+  - this closes the most common bypass on a standard-account computer, and makes it visible everywhere else;
   - parents get one clear control ("Removal protection: On") and one clear request flow ("Leo asked to remove Openkin");
-  - the child sees the same facts.
+  - the child sees the same facts, and the line never claims more than the device holds;
+  - an abuser can't keep protection on for more than 15 days without the server, and the adult who owns a computer can always remove it.
 - **Negative:**
+  - Android protection is weak by design (a speed bump plus an alert) until Q-19 and LQ-10 say otherwise;
   - extra store review risk on Android (RK-19);
-  - more installer work on desktop (a service ACL, profiles, policies);
-  - a parent who loses both their phone and the code can't remove Openkin until they sign in again (support runbook);
-  - stronger protection raises the stakes of misuse against adults (RK-20). That is mitigated by visibility, release on revocation, and the misuse form without an account.
+  - more installer work on desktop (per-user policy hives, user-scoped profiles, the service-held elevation);
+  - step-up adds a sign-in when a parent approves a removal;
+  - a parent who loses both their phone and the code can't remove Openkin on a standard account until they sign in again (support runbook), or until an admin uninstalls it;
+  - stronger protection raises the stakes of misuse against adults (RK-20). That is mitigated by visibility, the release rules, the admin escape and the misuse form without an account.
 - **Follow-ups:**
-  - stories OK-163/OK-164 (E1 API and screens), OK-220/OK-221 (desktop), OK-511 (Android), OK-807 (iOS copy);
+  - stories OK-163/OK-164 (E1 API and screens), OK-220/OK-221 (desktop), OK-511 (Android), OK-807 (iOS);
+  - **counsel and PIA sign-off (PRD LQ-10) before OK-220, OK-221 and OK-511 start**; OK-163 can be built first because it only stores state and issues signed documents;
+  - Q-19 (Android guard) answered by the owner, with counsel;
   - extend the bypass bounty D-5 to removal;
   - a Play pre-review before the R2 build;
-  - update the PIA (protection is a processing-free feature, but the attempt alert is new data: event type and time only).
+  - an OEM lab matrix (Pixel, Samsung, Xiaomi) for the Android warning and alert;
+  - update the PIA (the attempt alert is new data: event type and time only).
 
 ## Links
-PRD FR-1, FR-2, FR-7, FR-7b, FR-9, FR-14, FR-16b, FR-20, FR-38, FR-58, FR-59, FR-82, FR-87, RK-15, RK-19, RK-20, D-5; ADR-0003 (native child apps), ADR-0008 (signed rules delivery); architecture §6.6 (lifecycle), §6.7 (tamper) and §16 (v1.2 amendment).
+PRD FR-1, FR-2, FR-7, FR-7b, FR-9, FR-14, FR-16b, FR-20, FR-28, FR-34, FR-38, FR-55, FR-58, FR-59, FR-61, FR-79, FR-81, FR-82, FR-87, RK-15, RK-19, RK-20, Q-19, LQ-10, D-5; ADR-0003 (native child apps), ADR-0008 (signed rules delivery); architecture §6.6 (lifecycle), §6.7 (tamper) and §16 (v1.2 amendment, v1.2.1 release table); `01-prd-v1.4-review.md`, `01-prd-v1.4-resolutions.md`.
+
+**Consent revoked or rejected (rev 2).** ADR-0004 keeps devices enforcing after a revocation, so a chargeback doesn't free a child. Protection, however, lifts: the signed rules carry `removal_protection: 'off'`. Anyone can then remove Openkin, which covers an enrolment made with a fraudulent card.

@@ -30,18 +30,18 @@ Profiles end at 18.
 
 1. One place, one sign-in, for a parent to set and change every rule for every child and device.
 2. The child sees the same rules and the same activity list as the parent, worded for their age.
-3. Rules are enforced reliably on every supported platform, including offline. Tampering raises an alert and never a trap.
+3. Rules are enforced reliably on every supported platform, including offline. Tampering raises an alert. Since 2026-11-02 a child also can't remove Openkin without a parent where the device allows it, and is always told who can remove it (PRD v1.4.1 FR-7, FR-7b).
 4. The privacy line is legally and morally safe: no content, minors only, short retention, Canadian hosting.
 5. A sellable "family computers" product (parent web plus computer app) ships first, while the store gates run.
 
 ## 5. Constraints
 
 - **Stack:** Fastify + Postgres with RLS, Next.js 16, zod contracts (`packages/contracts`), the Rust/Tauri agent and browser extension, and AWS ca-central-1. Android is native Kotlin; iOS is native Swift (plan §5).
-- **Safeguards** (plan §3, hard): always visible; the "what my parent can see" home screen; minors only; teen mode; the §3.5 visibility matrix; never-collected data; tamper means an alert; minimal data and retention; an abuse path.
+- **Safeguards** (plan §3, hard): always visible; the "what my parent can see" home screen; minors only; teen mode; the §3.5 visibility matrix; never-collected data; tamper means an alert, and removal protection is never hidden (FR-7, since 2026-11-02); minimal data and retention; an abuse path.
 - **Platform limits** (plan §2):
   - iOS gives no browsing or YouTube history and no raw per-app minutes on the server. It needs Apple's Family Controls distribution entitlement.
   - Android must be distributed through Play only: no SMS or call logs, `isMonitoringTool=child_monitoring`, a persistent notification, and declarations for accessibility, VPN and background location.
-- **Design:** the "Openkin app designs" canvas (16 + 2 screens). Parent screens are cream (`#FFF7EC`) with orange actions (`#B4460C`). Child screens are dark (ink `#0B0C0F`) with amber (`#F5A524`). The font is Figtree. The voice is honest, calm and two-sided (brand §5).
+- **Design:** the "Openkin app designs" canvas (16 + 2 screens, plus Protection, Allow removal and Can't remove since 2026-11-02). Since the owner's decision of 2026-11-02 (ADR-0017, PRD NFR-22) the apps follow Apple's Human Interface Guidelines (`docs/design/design-system.md`): the system font (SF Pro, with a self-hosted Inter elsewhere), inset grouped lists on `#F2F2F7`, large titles, the HIG tab bar, sheets and alerts. The brand shows through the tint `#B4460C`, the decorative lamp accent `#F5A524` and the app icon; child lock surfaces are ink `#0B0C0F`. The voice is honest, calm and two-sided (brand §5).
 - **Quality bar:** typecheck, lint, unit, integration and build all green; EN/FR catalogue complete; WCAG AA contrast.
 - **Process:** no branch switch, commit or push in this run.
 
@@ -116,7 +116,7 @@ Phase 1 is built.
 - plan gating of location;
 - the weekly digest;
 - Android and iOS device connection;
-- the designs' screen set. The current pages use the generic Track UI kit, not the cream/orange canvas.
+- the designs' screen set. The current pages use the generic Track UI kit, not the designs' look (the Apple HIG look since 2026-11-02).
 
 ## 10. Explicit assumptions
 

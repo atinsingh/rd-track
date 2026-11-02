@@ -80,9 +80,11 @@ reliability, one-app setup and teen trust, not on reading more.
 6. **Never collected:** message or call content, keystrokes, screenshots or camera, contacts.
    Track's screenshot module stays off for family organizations, enforced in the policy
    resolver and not just hidden in the UI.
-7. **Tamper means an alert, not a trap.** If a device stops checking in, or the app is removed or
-   its permissions revoked, the parent and the child are told. We don't make the app hard to
-   uninstall.
+7. **Protected, never hidden** (superseded on 2026-11-02 by the owner's decision; see PRD v1.4.1
+   FR-7, FR-7b and ADR-0016). A child can't remove Openkin without a parent where the device allows
+   it, and is always told who can remove it; an adult with the computer's admin password can always
+   remove it. If a device stops checking in, or the app is removed or its permissions revoked, the
+   parent and the child are told.
 8. **Minimal data.**
    - Location points: 7 days. Usage: 30 days. Alerts: 90 days.
    - Hosted in Canada (ca-central-1).

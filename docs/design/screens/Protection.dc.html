@@ -70,10 +70,10 @@ const device = (d) => ({ ...d, on: d.protected, off: !d.protected });
 const children = [
 { name: 'Maya', color: '#B4460C', devices: [
 device({ name: "Maya's iPhone", detail: 'Protected by Screen Time. Deleting Openkin needs your approval.', icon: phone, protected: true }),
-device({ name: "Maya's MacBook", detail: "Protected. Removing Openkin needs your parent code and this Mac's admin password.", icon: laptop, protected: true }),
+device({ name: "Maya's MacBook", detail: "Protected on Maya's account. A Mac admin can still remove it.", icon: laptop, protected: true }),
 ] },
 { name: 'Leo', color: '#0E7490', devices: [
-device({ name: "Leo's tablet (Android)", detail: 'Not protected yet.', icon: tablet, protected: false, href: 'AndroidSetup.dc.html' }),
+device({ name: "Leo's tablet (Android)", detail: 'Removal alerts are on. Add device admin too.', icon: tablet, protected: false, href: 'AndroidSetup.dc.html' }),
 ] },
 ];
 return {

@@ -6,7 +6,7 @@ The resolution decisions for every finding in [`01-prd-v1.4-review.md`](01-prd-v
 
 **V14-1. Release happens only on a signed state, never on a bare 401.**
 - Protection lifts only when the device verifies one of these signed documents:
-  - **(a)** a signed `lifecycle.state = 'ended'` (child or device removed, consent revoked, aged out, approved removal);
+  - **(a)** a signed `lifecycle.state = 'ended'` (child or device removed, aged out, approved removal);
   - **(b)** a new signed `lifecycle.state = 'released'`, issued on a **misuse suspension** (FR-9) and only that kind;
   - **(c)** a lapse (V14-2).
 - A bare `401 device_revoked` keeps enforcement and protection as they are, per arch §6.6 and R2-10.
@@ -15,7 +15,7 @@ The resolution decisions for every finding in [`01-prd-v1.4-review.md`](01-prd-v
 
 **V14-2. Release gaps are closed.**
 - **(1) Offline, or an abuser blocks the API.** Protection lapses with the rules. When the last verified document is past `not_after` (≤ 8 days, ADR-0008) plus a 7-day grace period, the device turns protection off locally. It keeps enforcing the last rules as FR-56 requires, shows the child "Openkin can now be removed: it hasn't reached your family's server for 15 days", and alerts when it is back online. The maximum time an abuser can keep protection on an offline device is therefore 15 days, and the device owner can always use the misuse form from another device.
-- **(2) Consent revoked or rejected** (FR-79). The server issues `ended`, which is FR-14's path.
+- **(2) Consent revoked or rejected** (FR-79). *Amended while applying:* ADR-0004 deliberately keeps devices enforcing, so a chargeback doesn't free a child. The rules therefore continue, but with `removal_protection: 'off'`, so Openkin can be removed without a parent and nobody is trapped (for example after an enrolment with a fraudulent card).
 - **(3) Turning 18 works on the device too.** The signed rules carry `protection_until` = the first day of the month of the 18th birthday. On that date the device lifts protection locally, even with no server. FR-16b's server path is kept.
 - **(4) A parent-approved removal has an end state.** When the device starts an approved uninstall, it calls `POST /v1/device/removal-started` within the approval window. The server then marks the device `ended (removed_with_approval)` and closes its silence monitoring, so there is no false alert (V14-12). If the call can't reach the server, the next silence alert says "Leo's tablet stopped checking in after you allowed its removal" and is marked informational.
 
