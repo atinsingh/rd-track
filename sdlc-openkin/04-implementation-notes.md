@@ -504,3 +504,33 @@ web 33, Rust `rd-agent-core` 170.
 **Deviations:** dates are relative to the clock (the last 7 days in Toronto), not fixed to the board's "Saturday, Oct 31".
 
 **Existing tests changed:** none.
+
+---
+
+## OK-120 — Today API: tier-shaped child cards
+
+**Tests added (written first)**
+- `apps/api/test/today.test.ts` (the OK-119 seed; Monday 26 Oct, 18:00 Toronto):
+  - AC1 "returns the date, the family name and one card per child, shaped by tier" (Maya: `tier: detail`, ≤ 3 `top_apps` led by Minecraft, budget = her Monday override 120; Sam: `tier: category`, the top 3 categories, budget = the family's 90); "replaces the per-child today route (deleted, no alias)" (404).
+  - AC2 "time_left = budget + bonus − the sum of both devices" (two devices posting 50 and 30 against 120 → 40).
+  - AC3 "a teen's card has no top_apps key and no seeded app string".
+  - AC4 "a child with no devices says no_devices" (Leo).
+  - AC5 "marks a device seen within 10 minutes online, and otherwise gives the last-seen time" (+9 min online, +11 min offline).
+  - States: "limit_reached past the budget, paused while paused, in a routine during one, else normal".
+  - AC6 "issues at most 6 queries, and no more for five children than for two" (a recording `Queryable` around `familyToday`; same tier mix; also the Morenos).
+- `apps/api/test/today-types.test.ts`: the category variant of `ChildCardDTO` has no forbidden key at any depth (`top_apps` included), and the check is not vacuous (the detail variant fails it).
+
+**Red → green.** Red: 8 failing (no route; the old per-child route still answered 200). On the way the first AC6 test ("the same count for one child as for three") contradicted OK-105a's rule that a category-tier read touches only the three count tables; the builder skips the app and protected reads when no child is detail tier, so the count is fixed per tier mix, ≤ 6, and does not grow with children — the test now checks exactly that. Green: **333 passed (48 files)**; contracts 61; web 33.
+
+**Decisions**
+- Contracts `visibility.ts`: `ChildCardCommon` (`display_name`, `color`, `budget {weekday, minutes, bonus_minutes}`, `time_left`, `state` ∈ `no_devices|paused|routine|limit_reached|normal`, `routine`, `paused_until`, `devices_line[]`, `open_requests[]`), `ChildCardDTO = (TodayCardDetailDTO | TodayCardCategoryDTO) & ChildCardCommon`, `TodayDTO {date, family_name, children}`.
+- `visibility.shapeTodayCards(q, children, now)`: one query for screen time of all children, one for categories (category-tier children only), one for apps and one for the protected apps of the detail children's jurisdiction chains (`jurisdiction_chain()` in SQL); rows matched to each child's own local date; ≤ 3 apps / categories. `shapeToday` (OK-105a) is now this builder for one child.
+- `family.familyToday`: 1 query for the organization (kind check, name), the parent's timezone, the children and every rule document (`json_agg`), 1 for devices, then the builder — **≤ 6 queries**. Budget from the child's resolved rules for the local weekday; state precedence `no_devices` → `paused` → `routine` → `limit_reached` → `normal`; online = seen within **10 minutes** (`ONLINE_WINDOW_MS` was 5).
+- `GET /v1/family/today` (audience `family`); `GET /v1/family/children/:id/today` and `childToday` (which read Track's `app_usage`) are deleted.
+- Web (keep the build and the current pages working until OK-121): `rd.family.today(id)` now calls `/v1/family/today` and maps the child's card to the old `ChildTodayDTO` shape (a teen's card maps to no apps); `rd.family.todayAll()` added.
+
+**Deviations:** `bonus_minutes` is 0 and `open_requests` is `[]` until OK-123 / OK-122 create `daily_bonuses` and requests. Usage is summed across devices; the re-enrolment `max()` fold needs `devices.replaced_by` (OK-110a). `last_seen_at` comes from the fixture/seed (heartbeat is OK-156). p95 at 10k families is OK-153.
+
+**Existing tests changed (deliberately)**
+- `family.test.ts` "shows today's screen time against the budget, the routine now and the devices": usage is posted as `usage.v1` by the child's computer (was raw `app_usage` rows) and read from `GET /v1/family/today`; the child is 13 in Canada by then, so it asserts categories and **no** `top_apps` (stronger), the budget, the routine and the device line.
+- Snapshot `route-audiences.json`: `GET /v1/family/children/:id/today` removed, `GET /v1/family/today` added.

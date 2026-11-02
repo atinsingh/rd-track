@@ -14,7 +14,8 @@ import {
   localDateOf,
   regionToJurisdiction,
   type ChildDTO,
-  type ChildTodayDTO,
+  type ChildCardDTO,
+  type TodayDTO,
   type ChildTransparencyDTO,
   type FamilyHeaderDTO,
   type FamilyRules,
@@ -39,7 +40,7 @@ import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
-import { childForTier, tierAt } from '../visibility';
+import { childForTier, shapeTodayCards, tierAt } from '../visibility';
 import { erasePerson } from '../lifecycle/person';
 import { endAccess } from '../org/service';
 
@@ -50,8 +51,8 @@ import { endAccess } from '../org/service';
  * child, resolved field by field (resolveFamilyRules), delivered signed to the child's devices.
  */
 
-/** Heartbeats come every minute; a device seen within this window counts as on. */
-export const ONLINE_WINDOW_MS = 5 * 60_000;
+/** Heartbeats come every minute; a device seen within this window counts as online (OK-120 AC5). */
+export const ONLINE_WINDOW_MS = 10 * 60_000;
 
 const notFamily = () => new AppError(403, 'not_family', 'This is only for families.');
 
@@ -443,46 +444,77 @@ export function routineAt(routines: readonly Routine[], date: string, weekday: W
   return null;
 }
 
-export async function childToday(deps: Deps, q: Queryable, actor: UserActor, id: string): Promise<ChildTodayDTO> {
-  await assertFamily(q, actor);
-  const child = await childRow(q, actor.organizationId, id);
+interface TodayHead {
+  kind: string;
+  name: string;
+  parent_tz: string | null;
+  children: { child_id: string; display_name: string; color: string; timezone: string; jurisdiction: string; category_tier_from: string }[];
+  docs: { child_id: string | null; document: PartialFamilyRules }[];
+}
+
+/**
+ * `GET /v1/family/today` (OK-120, FR-31): one card per child, shaped by tier in `visibility`.
+ * A fixed number of queries whatever the number of children: the family with its children
+ * and rule documents (1), their devices (1), then the visibility builder (≤ 4).
+ */
+export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): Promise<TodayDTO> {
+  if (actor.orgRole !== 'org_admin' && actor.orgRole !== 'super_admin') throw errors.forbidden();
+  const head = await one<TodayHead>(
+    q,
+    `SELECT o.kind, o.name, (SELECT timezone FROM users WHERE id = $2) AS parent_tz,
+       coalesce((SELECT json_agg(json_build_object('child_id', u.id, 'display_name', u.display_name, 'color', c.color, 'timezone', u.timezone,
+                  'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text) ORDER BY c.created_at, c.birth_year, c.birth_month, u.display_name)
+                 FROM users u JOIN child_profiles c ON c.user_id = u.id
+                 WHERE u.organization_id = o.id AND u.org_role = 'child' AND u.status = 'active'), '[]'::json) AS children,
+       coalesce((SELECT json_agg(json_build_object('child_id', r.child_user_id, 'document', r.document)) FROM family_rules r WHERE r.organization_id = o.id), '[]'::json) AS docs
+     FROM organizations o WHERE o.id = $1`,
+    [actor.organizationId, actor.userId],
+  );
+  if (head?.kind !== 'family') throw notFamily();
+  const devices = await many<{ id: string; user_id: string; name: string; os: string; last_seen_at: string | null }>(
+    q,
+    `SELECT id, user_id, name, os, last_seen_at FROM devices WHERE organization_id = $1 AND credential_status = 'active' ORDER BY enrolled_at, id`,
+    [actor.organizationId],
+  );
   const now = deps.now();
-  const tz = child.timezone || 'UTC';
-  const local = localParts(now, tz);
-  const from = instantOf(local.date, 0, tz);
-  const to = instantOf(addDays(local.date, 1), 0, tz);
-  const apps = await many<{ name: string; seconds: number }>(
-    q,
-    `SELECT app_name AS name, sum(duration_seconds)::int AS seconds FROM app_usage
-     WHERE organization_id = $1 AND user_id = $2 AND started_at >= $3 AND started_at < $4
-     GROUP BY app_name ORDER BY seconds DESC`,
-    [actor.organizationId, id, from.toISOString(), to.toISOString()],
-  );
-  const total = apps.reduce((s, a) => s + a.seconds, 0);
-  const { rules } = await rulesForChild(q, actor.organizationId, id);
-  const r = routineAt(rules.routines, local.date, local.weekday, local.minutes);
-  const devices = await many<{ id: string; name: string; os: string; last_seen_at: string | null }>(
-    q,
-    `SELECT id, name, os, last_seen_at FROM devices WHERE user_id = $1 AND credential_status = 'active' ORDER BY enrolled_at`,
-    [id],
-  );
-  const paused = rules.pause_until && new Date(rules.pause_until).getTime() > now.getTime() ? rules.pause_until : null;
-  return {
-    child_id: id,
-    date: local.date,
-    used_minutes: Math.round(total / 60),
-    budget_minutes: rules.daily_budget[local.weekday],
-    apps: apps.slice(0, 8).map((a) => ({ name: a.name, minutes: Math.round(a.seconds / 60) })),
-    routine_now: r ? { name: r.routine.name, until: instantOf(r.endDate, r.endMinutes, tz).toISOString() } : null,
-    paused_until: paused,
-    devices: devices.map((d) => ({
-      id: d.id,
-      name: d.name,
-      os: d.os,
-      last_seen_at: d.last_seen_at ? new Date(d.last_seen_at).toISOString() : null,
-      online: Boolean(d.last_seen_at && now.getTime() - new Date(d.last_seen_at).getTime() < ONLINE_WINDOW_MS),
-    })),
-  };
+  // pending_profile_changes arrives with OK-142a (as in visibility.childForTier).
+  const tierChildren = head.children.map((c) => ({ ...c, pending_downgrade: null }));
+  const usage = await shapeTodayCards(q, tierChildren, now);
+  const familyDoc = head.docs.find((d) => d.child_id === null)?.document ?? null;
+  const children = head.children.map((c, i): ChildCardDTO => {
+    const tz = c.timezone || 'UTC';
+    const local = localParts(now, tz);
+    const { rules } = resolveFamilyRules(familyDoc, head.docs.find((d) => d.child_id === c.child_id)?.document ?? null);
+    const card = usage[i]!;
+    const mine = devices.filter((d) => d.user_id === c.child_id);
+    // Bonuses come from answered requests (OK-123); none yet.
+    const bonus = 0;
+    const budgetMinutes = rules.daily_budget[local.weekday];
+    const time_left = budgetMinutes === null ? null : Math.max(0, budgetMinutes + bonus - card.used_minutes);
+    const routine = routineAt(rules.routines, local.date, local.weekday, local.minutes);
+    const paused_until = rules.pause_until && Date.parse(rules.pause_until) > now.getTime() ? rules.pause_until : null;
+    const state: ChildCardDTO['state'] = !mine.length ? 'no_devices' : paused_until ? 'paused' : routine ? 'routine' : time_left === 0 ? 'limit_reached' : 'normal';
+    return {
+      ...card,
+      display_name: c.display_name,
+      color: c.color,
+      budget: { weekday: local.weekday, minutes: budgetMinutes, bonus_minutes: bonus },
+      time_left,
+      state,
+      routine: routine ? { name: routine.routine.name, until: instantOf(routine.endDate, routine.endMinutes, tz).toISOString() } : null,
+      paused_until,
+      devices_line: mine.map((d) => ({
+        device_id: d.id,
+        name: d.name,
+        os: d.os,
+        online: Boolean(d.last_seen_at && now.getTime() - Date.parse(d.last_seen_at) < ONLINE_WINDOW_MS),
+        last_seen_at: d.last_seen_at ? new Date(d.last_seen_at).toISOString() : null,
+      })),
+      // Device requests are OK-122.
+      open_requests: [],
+    };
+  });
+  return { date: localDateOf(now, head.parent_tz || 'UTC'), family_name: head.name, children };
 }
 
 // ───────────── what the child is told ─────────────

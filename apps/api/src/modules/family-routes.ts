@@ -47,7 +47,8 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     return withTx(pool, (tx) => f.putRules(deps, tx, userOf(req), id(req), rules, version, req.id, req.headers['accept-language']));
   });
   app.get('/v1/family/protected-resources', user, async (req) => f.protectedResources(pool, userOf(req), req.headers['accept-language']));
-  app.get<{ Params: { id: string } }>('/v1/family/children/:id/today', user, async (req) => f.childToday(deps, pool, userOf(req), id(req)));
+  // OK-120: one call for every child; `/v1/family/children/:id/today` is gone (no alias).
+  app.get('/v1/family/today', user, async (req) => withTx(pool, (tx) => f.familyToday(deps, tx, userOf(req))));
   app.get<{ Params: { id: string } }>('/v1/family/children/:id/transparency', user, async (req) =>
     f.transparency(deps, pool, userOf(req), id(req), req.headers['accept-language']),
   );

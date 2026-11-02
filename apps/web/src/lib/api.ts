@@ -2,6 +2,7 @@ import type {
   AppLocale,
   ChildDTO,
   ChildTodayDTO,
+  TodayDTO,
   ChildTransparencyDTO,
   FamilyRulesDTO,
   OrgKind,
@@ -494,7 +495,25 @@ export const rd = {
     setRules: (rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>('/v1/family/rules', { rules, version }),
     childRules: (id: string, signal?: AbortSignal) => get<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { signal }),
     setChildRules: (id: string, rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { rules, version }),
-    today: (id: string, signal?: AbortSignal) => get<ChildTodayDTO>(`/v1/family/children/${enc(id)}/today`, { signal }),
+    /** Every child's Today card in one call (OK-120); the screen moves to it in OK-121. */
+    todayAll: (signal?: AbortSignal) => get<TodayDTO>('/v1/family/today', { signal }),
+    /** One child's card, in the shape today's screens render (until OK-121 rebuilds them). */
+    today: async (id: string, signal?: AbortSignal): Promise<ChildTodayDTO> => {
+      const t = await get<TodayDTO>('/v1/family/today', { signal });
+      const c = t.children.find((x) => x.child_id === id);
+      if (!c) throw new ApiError(404, 'not_found', 'Child not found', null);
+      return {
+        child_id: c.child_id,
+        date: c.date,
+        used_minutes: c.used_minutes,
+        budget_minutes: c.budget.minutes === null ? null : c.budget.minutes + c.budget.bonus_minutes,
+        // A teen's card has categories, never apps (FR-5).
+        apps: c.tier === 'detail' ? c.top_apps.map((a) => ({ name: a.name, minutes: a.minutes })) : [],
+        routine_now: c.routine,
+        paused_until: c.paused_until,
+        devices: c.devices_line.map((d) => ({ id: d.device_id, name: d.name, os: d.os, last_seen_at: d.last_seen_at, online: d.online })),
+      };
+    },
     transparency: (id: string, signal?: AbortSignal) => get<ChildTransparencyDTO>(`/v1/family/children/${enc(id)}/transparency`, { signal }),
   },
   /** Expenses (F7): claims, review, receipts. */

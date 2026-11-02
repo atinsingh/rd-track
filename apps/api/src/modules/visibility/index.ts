@@ -67,7 +67,7 @@ export async function childForTier(q: Queryable, childId: string): Promise<WithI
   return { ...r, pending_downgrade: null };
 }
 
-type WithId = TierChild & { child_id: string; jurisdiction: string };
+export type WithId = TierChild & { child_id: string; jurisdiction: string };
 
 /**
  * Defence in depth (OK-105b AC4): even if a protected domain or app were stored (the trigger
@@ -173,16 +173,85 @@ export function recordTriggerViolation(err: unknown): 'teen_detail_forbidden' | 
 
 // ───────── surface builders ─────────
 
-/** A child's card on Today (FR-31). */
-export async function shapeToday(q: Queryable, child: WithId, now: Date): Promise<TodayCardDTO> {
-  const date = localDateOf(now, child.timezone || 'UTC');
-  const used = await totalMinutes(q, child.child_id, date, date);
-  if (tierAt(child, now) === 'category') {
-    return { tier: 'category', child_id: child.child_id, date, used_minutes: used, categories: await categoryMinutes(q, child.child_id, date, date) };
+/** At most this many apps (detail) or categories (teen) on a Today card (OK-120). */
+export const TODAY_TOP = 3;
+
+/**
+ * Today's usage part of each child's card (FR-31, OK-120), for many children in a fixed number
+ * of queries: screen time for all; categories only for the category tier; apps and the
+ * protected list only for the detail tier. A category-tier child's card reads counts only.
+ */
+export async function shapeTodayCards(q: Queryable, children: readonly WithId[], now: Date): Promise<TodayCardDTO[]> {
+  if (!children.length) return [];
+  const dates = new Map(children.map((c) => [c.child_id, localDateOf(now, c.timezone || 'UTC')]));
+  const tiers = new Map(children.map((c) => [c.child_id, tierAt(c, now)]));
+  const ids = (tier: Tier) => children.filter((c) => tiers.get(c.child_id) === tier).map((c) => c.child_id);
+  const allDates = [...new Set(dates.values())];
+  // Rows for a child's own local date only (children may be in different timezones).
+  const mine = <R extends { child_id: string; local_date: string }>(rows: R[]) => rows.filter((r) => dates.get(r.child_id) === r.local_date);
+
+  const used = mine(
+    await many<{ child_id: string; local_date: string; minutes: number }>(
+      q,
+      `SELECT child_id, local_date, sum(minutes)::int AS minutes FROM screen_time_days
+       WHERE child_id = ANY($1) AND local_date = ANY($2) GROUP BY child_id, local_date`,
+      [children.map((c) => c.child_id), allDates],
+    ),
+  );
+  const category = ids('category');
+  const cats = category.length
+    ? mine(
+        await many<{ child_id: string; local_date: string; category: ProductCategory; minutes: number }>(
+          q,
+          `SELECT child_id, local_date, category, sum(minutes)::int AS minutes FROM usage_category_days
+           WHERE child_id = ANY($1) AND local_date = ANY($2) GROUP BY child_id, local_date, category ORDER BY minutes DESC, category`,
+          [category, allDates],
+        ),
+      )
+    : [];
+  const detail = ids('detail');
+  const apps = detail.length
+    ? mine(
+        await many<AppMinutes & { child_id: string; local_date: string }>(
+          q,
+          `SELECT child_id, local_date, app_id, max(app_name) AS name, max(category) AS category, sum(minutes)::int AS minutes FROM usage_app_days
+           WHERE child_id = ANY($1) AND local_date = ANY($2) GROUP BY child_id, local_date, app_id ORDER BY minutes DESC, app_id`,
+          [detail, allDates],
+        ),
+      )
+    : [];
+  // The protected apps of each detail child's jurisdiction chain, in one query (OK-105b AC4).
+  const jurisdictions = [...new Set(children.filter((c) => tiers.get(c.child_id) === 'detail').map((c) => c.jurisdiction))];
+  const shields = new Map<string, Pick<ProtectedResource, 'app_id'>[]>();
+  if (detail.length) {
+    const rows = await many<{ for_code: string; app_id: string }>(
+      q,
+      `SELECT j.code AS for_code, p.app_id FROM unnest($1::text[]) AS j(code)
+       JOIN protected_resources p ON p.jurisdiction IN (SELECT jurisdiction_chain(j.code)) WHERE p.app_id IS NOT NULL`,
+      [jurisdictions],
+    );
+    for (const r of rows) shields.set(r.for_code, [...(shields.get(r.for_code) ?? []), { app_id: r.app_id }]);
   }
-  const shield = await protectedList(q, child);
-  const apps = (await appMinutes(q, child.child_id, date, date)).filter((a) => !isProtectedApp(a.app_id, shield));
-  return { tier: 'detail', child_id: child.child_id, date, used_minutes: used, top_apps: apps.slice(0, 5) };
+
+  return children.map((c): TodayCardDTO => {
+    const date = dates.get(c.child_id)!;
+    const used_minutes = used.find((u) => u.child_id === c.child_id)?.minutes ?? 0;
+    if (tiers.get(c.child_id) === 'category') {
+      const categories = cats.filter((x) => x.child_id === c.child_id).slice(0, TODAY_TOP).map(({ category, minutes }) => ({ category, minutes }));
+      return { tier: 'category', child_id: c.child_id, date, used_minutes, categories };
+    }
+    const shield = shields.get(c.jurisdiction) ?? [];
+    const top_apps = apps
+      .filter((a) => a.child_id === c.child_id && !isProtectedApp(a.app_id, shield))
+      .slice(0, TODAY_TOP)
+      .map(({ app_id, name, category, minutes }) => ({ app_id, name, category, minutes }));
+    return { tier: 'detail', child_id: c.child_id, date, used_minutes, top_apps };
+  });
+}
+
+/** A child's card on Today (FR-31): the same builder as the family's Today, for one child. */
+export async function shapeToday(q: Queryable, child: WithId, now: Date): Promise<TodayCardDTO> {
+  return (await shapeTodayCards(q, [child], now))[0]!;
 }
 
 /** A child's day (FR-32). The tier is the child's tier now, whatever the day's date (FR-16). */

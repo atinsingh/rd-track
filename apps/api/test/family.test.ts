@@ -259,35 +259,37 @@ describe('today, transparency and the child’s computer', () => {
       blocked_apps: ['com.roblox.client'],
       allow_requests: false,
     });
-    const sid = randomUUID();
-    await env.sys.query(
-      `INSERT INTO work_sessions (id, organization_id, user_id, device_id, state, source, started_at) VALUES ($1, $2, $3, $4, 'active', 'agent', $5)`,
-      [sid, familyId, child.id, dev.id, '2026-10-27T03:00:00Z'],
-    );
-    const usage = async (name: string, at: string, seconds: number) =>
-      env.sys.query(
-        `INSERT INTO app_usage (organization_id, session_id, user_id, event_id, app_identifier, app_name, started_at, duration_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [familyId, sid, child.id, randomUUID(), name.toLowerCase(), name, at, seconds],
-      );
-    await usage('Minecraft', '2026-10-27T03:30:00Z', 1200); // 23:30 yesterday, local: not today
-    await usage('Minecraft', '2026-10-27T04:10:00Z', 1800);
-    await usage('Chrome', '2026-10-27T04:50:00Z', 600);
+    // OK-120: usage arrives as usage.v1 from the child's computer; Today is one call for every child.
+    const up = await deviceReq(env, dev, 'POST', '/v1/device/usage', {
+      schema: 'usage.v1',
+      sent_at: '2026-10-27T05:30:00Z',
+      days: [
+        { local_date: '2026-10-26', total_minutes: 20, categories: [{ category: 'games', minutes: 20 }] }, // yesterday, local: not today
+        { local_date: '2026-10-27', total_minutes: 40, categories: [{ category: 'games', minutes: 30 }, { category: 'browsing', minutes: 10 }], apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 30 }, { app_id: 'com.google.chrome', name: 'Chrome', minutes: 10 }] },
+      ],
+    });
+    expect(up.status, JSON.stringify(up.body)).toBe(200);
     await env.sys.query('UPDATE devices SET last_seen_at = $2 WHERE id = $1', [dev.id, '2026-10-27T05:28:00Z']);
 
-    const t = (await parent.get(`/v1/family/children/${child.id}/today`)).body;
+    const all = (await parent.get('/v1/family/today')).body;
+    const t = all.children.find((c: { child_id: string }) => c.child_id === child.id);
+    // Maya is 13 in Canada after the edit above: her card has categories, never apps (FR-5).
     expect(t).toMatchObject({
+      tier: 'category',
       child_id: child.id,
       date: '2026-10-27',
       used_minutes: 40,
-      budget_minutes: 90,
-      apps: [
-        { name: 'Minecraft', minutes: 30 },
-        { name: 'Chrome', minutes: 10 },
+      budget: { weekday: 'tue', minutes: 90, bonus_minutes: 0 },
+      categories: [
+        { category: 'games', minutes: 30 },
+        { category: 'browsing', minutes: 10 },
       ],
-      routine_now: { name: 'Bedtime', until: '2026-10-27T11:00:00.000Z' },
+      state: 'routine',
+      routine: { name: 'Bedtime', until: '2026-10-27T11:00:00.000Z' },
       paused_until: null,
     });
-    expect(t.devices).toEqual([{ id: dev.id, name: 'Maya’s laptop', os: 'macos', last_seen_at: '2026-10-27T05:28:00.000Z', online: true }]);
+    expect(t).not.toHaveProperty('top_apps');
+    expect(t.devices_line).toEqual([{ device_id: dev.id, name: 'Maya’s laptop', os: 'macos', last_seen_at: '2026-10-27T05:28:00.000Z', online: true }]);
   });
 
   it('names the built-in bedtime in the reader’s language, from their choice or their browser', async () => {

@@ -62,6 +62,34 @@ export interface TodayCardCategoryDTO {
 }
 export type TodayCardDTO = TodayCardDetailDTO | TodayCardCategoryDTO;
 
+/** What a child's card on Today says whatever the tier (OK-120). No app, site or title here. */
+export interface ChildCardCommon {
+  display_name: string;
+  color: string;
+  /** Today's budget in the child's timezone: the weekday's minutes (null = no limit) plus today's bonus. */
+  budget: { weekday: 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'; minutes: number | null; bonus_minutes: number };
+  /** budget + bonus − used across all the child's devices (one shared budget); null = no limit. */
+  time_left: number | null;
+  state: 'no_devices' | 'paused' | 'routine' | 'limit_reached' | 'normal';
+  /** The routine in force (state `routine`), and when it ends. */
+  routine: { name: string; until: string } | null;
+  paused_until: string | null;
+  /** One entry per active device: online if seen within 10 minutes, else when it was last seen. */
+  devices_line: { device_id: string; name: string; os: string; online: boolean; last_seen_at: string | null }[];
+  /** Requests waiting for an answer (OK-122 writes them). */
+  open_requests: { id: string; kind: string; created_at: string }[];
+}
+/** A child's card on Today: `top_apps` (≤ 3) for the detail tier, `categories` (≤ 3) for a teen. */
+export type ChildCardDTO = (TodayCardDetailDTO & ChildCardCommon) | (TodayCardCategoryDTO & ChildCardCommon);
+
+/** `GET /v1/family/today` (FR-31). */
+export interface TodayDTO {
+  /** The parent's local date. */
+  date: string;
+  family_name: string;
+  children: ChildCardDTO[];
+}
+
 // ───────── A child's day ─────────
 
 export interface ChildDayDetailDTO {
