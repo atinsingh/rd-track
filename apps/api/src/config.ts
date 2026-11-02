@@ -19,6 +19,12 @@ export interface Config {
   platformDatabaseUrl: string;
   /** 32-byte key (base64) for encrypting TOTP secrets at rest. */
   appEncryptionKey: Buffer;
+  /**
+   * The server pepper for device fingerprints and link nonces (OK-109a, OK-110a; architecture
+   * §5.3): HMAC key, 32+ bytes, from Secrets Manager (`DEVICE_PEPPER`, base64). Required in
+   * production. Never returned, never logged.
+   */
+  devicePepper: Buffer;
   /** Ed25519 key that signs policies delivered to agents. */
   policySigningKey: { keyId: string; privateKey: KeyObject; publicKeyB64: string };
   mfaRequiredForAdmins: boolean;
@@ -94,6 +100,14 @@ function signingKey(env: Config['env']): Config['policySigningKey'] {
   return { keyId: process.env.POLICY_SIGNING_KEY_ID ?? 'dev-1', privateKey, publicKeyB64 };
 }
 
+function devicePepper(env: Config['env']): Buffer {
+  const b64 = process.env.DEVICE_PEPPER ?? (env === 'production' ? undefined : Buffer.alloc(32, 9).toString('base64'));
+  if (!b64) throw new Error('DEVICE_PEPPER is required in production');
+  const key = Buffer.from(b64, 'base64');
+  if (key.length < 32) throw new Error('DEVICE_PEPPER must be at least 32 bytes, base64-encoded');
+  return key;
+}
+
 function onOff(name: string, fallback: 'on' | 'off'): 'on' | 'off' {
   const v = process.env[name] ?? fallback;
   if (v !== 'on' && v !== 'off') throw new Error(`${name} must be 'on' or 'off'`);
@@ -117,6 +131,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     systemDatabaseUrl: env === 'production' ? required('SYSTEM_DATABASE_URL') : (process.env.SYSTEM_DATABASE_URL ?? required('DATABASE_URL', 'postgres://rd:rd@localhost:5432/openkin')),
     platformDatabaseUrl: env === 'production' ? required('PLATFORM_DATABASE_URL') : (process.env.PLATFORM_DATABASE_URL ?? required('DATABASE_URL', 'postgres://rd:rd@localhost:5432/openkin')),
     appEncryptionKey,
+    devicePepper: devicePepper(env),
     policySigningKey: signingKey(env),
     mfaRequiredForAdmins: (process.env.MFA_REQUIRED_FOR_ADMINS ?? 'true') !== 'false',
     seededConsentAllowed: process.env.SEEDED_CONSENT_ALLOWED === 'true',

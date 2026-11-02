@@ -8,7 +8,7 @@ import { familyEmail } from '../../src/email/templates';
 import { lang } from '../../src/i18n';
 import { MORENO_USAGE, seedFamilies, type SeededFamilies } from '../../src/seed/families';
 import { CI_KEY_SET, CI_SIGNING_KEY } from '../fixtures/ci-keys';
-import { enrollDevice, makeFamily, nextSeq } from '../fixtures';
+import { approveBody, enrollDevice, makeFamily, nextSeq } from '../fixtures';
 import { Client, login, testEnv, type TestEnv } from '../helpers';
 
 /**
@@ -136,7 +136,7 @@ describe('Batch 1 exit (§10.4)', () => {
     const lees = seeded.lees;
     const jin = await login(env.app, 'jin@lees.example', seeded.morenos.parents.ana.password);
     const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ada’s tablet', os: 'windows' } })).body);
-    expect((await jin.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: lees.children.ada })).status).toBe(200);
+    expect((await jin.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, lees.children.ada))).status).toBe(200);
     const jinId = (await env.sys.query(`SELECT id FROM users WHERE email = 'jin@lees.example'`)).rows[0].id;
     const op = await env.sys.query(`INSERT INTO platform_admins (email, display_name, password_hash, mfa_enabled) VALUES ('exit-op@vendor.test', 'Op', 'x', false) RETURNING id`);
     const grant = await env.sys.query(`INSERT INTO support_access_grants (organization_id, platform_admin_id, reason, requested_hours) VALUES ($1, $2, 'help', 4) RETURNING id`, [lees.orgId, op.rows[0].id]);
@@ -162,7 +162,9 @@ describe('Batch 1 exit (§10.4)', () => {
     const bodies: Record<string, unknown> = {
       'PATCH /v1/family/children/:id': { display_name: 'Renamed' },
       'PUT /v1/family/children/:id/rules': { rules: {}, version: 0 },
-      'POST /v1/devices/link-requests/:id/approve': { child_id: seeded.morenos.children.maya },
+      // With the other family's real nonce (OK-109a), so the 404 comes from ownership, not validation.
+      'POST /v1/devices/link-requests/:id/approve': approveBody(env.deps, open.request_id, seeded.morenos.children.maya),
+      'POST /v1/devices/link-requests/:id/deny': approveBody(env.deps, open.request_id),
       'PUT /v1/family/devices/:id/removal-protection': { state: 'off' },
     };
     const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && (r.audience === 'family' || r.audience === 'shared') && r.method !== 'HEAD');

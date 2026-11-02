@@ -17,6 +17,9 @@ export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose:
   // Public write path verifiers (OK-155, RC-1), added early for enrollment and emailed links.
   { name: 'rd_enrollment_code', owner: 'OK-155', purpose: 'enrollment code → its one organization' },
   { name: 'rd_auth_token', owner: 'OK-155', purpose: 'emailed single-use link → its one organization' },
+  // OK-109a: the pre-auth link request table is behind FORCE RLS; these are its only writers.
+  { name: 'rd_link_request_create', owner: 'OK-109a', purpose: 'the app opens a link request (no organization yet)' },
+  { name: 'rd_link_request_set', owner: 'OK-109a', purpose: 'link request status change, bound to the approver organization' },
   // The named definer WRITE function for the one public write that needs no organization yet.
   { name: 'rd_signup_create_org', owner: 'OK-155', purpose: 'signup token → consumed, a new organization id' },
 ];

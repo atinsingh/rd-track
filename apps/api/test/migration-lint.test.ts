@@ -69,11 +69,11 @@ describe('OK-103 family-table migration lint', () => {
   });
 
   it('AC1: a keep-list table needs FORCE RLS and organization_id, and must have no FK to child_profiles or devices and no cascade', async () => {
-    expect(KEEP_LIST).toEqual(['consent_records']); // OK-108; OK-161 adds the attestations and acknowledgements
+    expect(KEEP_LIST).toEqual(['consent_records', 'device_attestations']); // OK-108, OK-109a; OK-161/OK-142b add the guardian attestations and acknowledgements
     await owner.query(`
       CREATE TABLE lint_probe (id uuid PRIMARY KEY, organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE, child_id uuid NOT NULL,
         FOREIGN KEY (organization_id, child_id) REFERENCES child_profiles (organization_id, user_id) ON DELETE CASCADE);`);
-    const problems = await lint({ keepList: ['lint_probe'] });
+    const problems = await lint({ keepList: [...KEEP_LIST, 'lint_probe'] });
     expect(problems).toEqual(
       expect.arrayContaining([
         'lint_probe: FORCE ROW LEVEL SECURITY is missing',

@@ -62,12 +62,13 @@ export async function issueEnrollmentCode(
   organizationId: string,
   userId: string,
   createdBy: string,
+  opts: { linkRequestId?: string } = {},
 ): Promise<{ code: string; expires_at: string }> {
   const code = enrollmentCode();
   const expires = new Date(deps.now().getTime() + CODE_TTL_MIN * 60_000).toISOString();
   await q.query(
-    `INSERT INTO enrollment_codes (organization_id, user_id, code_hash, created_by, expires_at) VALUES ($1, $2, $3, $4, $5)`,
-    [organizationId, userId, sha256Hex(normalizeEnrollmentCode(code)), createdBy, expires],
+    `INSERT INTO enrollment_codes (organization_id, user_id, code_hash, created_by, expires_at, link_request_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [organizationId, userId, sha256Hex(normalizeEnrollmentCode(code)), createdBy, expires, opts.linkRequestId ?? null],
   );
   return { code, expires_at: expires };
 }

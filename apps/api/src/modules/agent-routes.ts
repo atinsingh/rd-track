@@ -6,7 +6,9 @@ import {
   eventBatchSchema,
   heartbeatRequest,
   linkApprove,
+  linkDeny,
   linkRequestCreate,
+  linkViewQuery,
   linkTokenRequest,
   screenshotCompleteRequest,
   sessionCreateRequest,
@@ -58,23 +60,26 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     { config: { auth: 'public', audience: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(linkRequestCreate, req.body);
-      return reply.code(201).send(await withTx(pool, (tx) => createLinkRequest(deps, tx, body)));
+      return reply.code(201).send(await withTx(pool, (tx) => createLinkRequest(deps, tx, body, req.ip)));
     },
   );
   const linkId = z.object({ id: z.string().max(64) });
   app.get('/v1/devices/link-requests/:id', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const { id } = parse(linkId, req.params);
-    return withTx(pool, (tx) => viewLinkRequest(deps, tx, userOf(req), id));
+    // A missing or malformed nonce is the same 404 as a wrong one (OK-109a AC2).
+    const q = linkViewQuery.safeParse(req.query);
+    return withTx(pool, (tx) => viewLinkRequest(deps, tx, userOf(req), id, q.success ? q.data.n : undefined, req.ip));
   });
   app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user', audience: 'shared', vpc: true } }, async (req) => {
     const a = userOf(req);
     const { id } = parse(linkId, req.params);
     const body = parse(linkApprove, req.body ?? {});
-    return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, req.id, body.child_id));
+    return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, body, req.id));
   });
   app.post('/v1/devices/link-requests/:id/deny', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const { id } = parse(linkId, req.params);
-    return withTx(pool, (tx) => denyLinkRequest(deps, tx, userOf(req), id));
+    const { nonce } = parse(linkDeny, req.body ?? {});
+    return withTx(pool, (tx) => denyLinkRequest(deps, tx, userOf(req), id, nonce));
   });
   app.post(
     '/v1/devices/link-requests/:id/token',

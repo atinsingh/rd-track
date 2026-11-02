@@ -120,7 +120,7 @@ function ChildPicker({ value, onChange }: { value: string; onChange: (id: string
   );
 }
 
-function Confirm({ req }: { req: LinkRequestView }) {
+function Confirm({ req, nonce }: { req: LinkRequestView; nonce: string }) {
   const action = useAction();
   const [outcome, setOutcome] = useState<'approved' | 'denied' | null>(null);
   const { me } = useMe();
@@ -189,11 +189,11 @@ function Confirm({ req }: { req: LinkRequestView }) {
         <Button
           variant="primary"
           disabled={action.busy || (family && !childId)}
-          onClick={() => act(() => rd.my.approveLink(req.request_id, family ? childId : undefined), 'approved')}
+          onClick={() => act(() => rd.my.approveLink(req.request_id, nonce, family ? childId : undefined), 'approved')}
         >
           {action.busy ? t('connect.connecting') : t('connect.confirm')}
         </Button>
-        <Button variant="quiet" disabled={action.busy} onClick={() => act(() => rd.my.denyLink(req.request_id), 'denied')}>
+        <Button variant="quiet" disabled={action.busy} onClick={() => act(() => rd.my.denyLink(req.request_id, nonce), 'denied')}>
           {t('connect.cancel')}
         </Button>
         <span className={`small secondary ${s.left}`}>
@@ -211,15 +211,17 @@ function Confirm({ req }: { req: LinkRequestView }) {
  */
 export default function ConnectPage() {
   const kind = useMe().me.organization.kind;
-  const id = useSearchParams().get('request') ?? '';
-  const res = useApi(id ? `link:${id}` : null, (signal) => rd.my.linkRequest(id, signal));
+  const params = useSearchParams();
+  const id = params.get('request') ?? '';
+  const nonce = params.get('n') ?? '';
+  const res = useApi(id ? `link:${id}` : null, (signal) => rd.my.linkRequest(id, nonce, signal));
 
   let body;
   if (!id || res.error?.code === 'not_found') body = <Unusable why="unknown" />;
   else if (res.error) body = <ErrorState error={res.error} onRetry={res.reload} />;
   else if (!res.data) body = <Loading label={t('connect.loading')} />;
   else if (res.data.status !== 'pending') body = <Unusable why={res.data.status} />;
-  else body = <Confirm req={res.data} />;
+  else body = <Confirm req={res.data} nonce={nonce} />;
 
   return (
     <>

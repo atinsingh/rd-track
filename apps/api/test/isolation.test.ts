@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { routeTable } from '../src/app';
-import { enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
+import { approveBody, enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
 import { login, testEnv, type Client, type TestEnv } from './helpers';
 
 /**
@@ -43,9 +43,12 @@ beforeAll(async () => {
   ids['devices/:id'] = (await enrollDevice(env.deps, { id: b.children[0]!.id })).id;
   // A connection request family B already approved.
   const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Bo laptop', os: 'macos' } })).body);
-  const approved = await bea.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: b.children[0]!.id });
+  const approved = await bea.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, b.children[0]!.id));
   expect(approved.status, JSON.stringify(approved.body)).toBe(200);
   ids['link-requests/:id'] = open.request_id;
+  // With family B's real nonce (OK-109a), so the 404 comes from ownership, not validation.
+  BODIES['POST /v1/devices/link-requests/:id/approve'] = approveBody(env.deps, open.request_id, '00000000-0000-4000-8000-000000000000');
+  BODIES['POST /v1/devices/link-requests/:id/deny'] = approveBody(env.deps, open.request_id);
   // A support request an operator made to family B, and one of Bea's notifications.
   const op = await env.sys.query<{ id: string }>(
     `INSERT INTO platform_admins (email, display_name, password_hash, mfa_enabled) VALUES ('iso-op@vendor.test', 'Op', 'x', false) RETURNING id`,
@@ -98,7 +101,7 @@ describe('CR1-9 another family’s id in a body', () => {
   it('Ana approving her own link request with the Betas’ child_id gets 404 and changes nothing in either family', async () => {
     const before = await snapshotB();
     const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Spy laptop', os: 'macos' } })).body);
-    const r = await ana.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: b.children[0]!.id });
+    const r = await ana.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, b.children[0]!.id));
     expect(r.status, JSON.stringify(r.body)).toBe(404);
     expect(r.body.error.code).toBe('not_found');
     expect(await snapshotB()).toEqual(before);

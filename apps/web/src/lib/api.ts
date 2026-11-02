@@ -508,11 +508,16 @@ export const rd = {
     enrollmentCode: () => post<EnrollmentCodeResponse>('/v1/me/enrollment-code', {}),
     agentDownloads: (signal?: AbortSignal) => get<AgentDownloadsResponse>('/v1/agent/downloads', { signal }),
     /** Signing in to connect: the request the desktop app opened, to confirm or cancel. */
-    linkRequest: (id: string, signal?: AbortSignal) => get<LinkRequestView>(`/v1/devices/link-requests/${enc(id)}`, { signal }),
-    /** In a family organization, `childId` is the child the computer belongs to (required there). */
-    approveLink: (id: string, childId?: string) =>
-      post<{ status: 'approved' }>(`/v1/devices/link-requests/${enc(id)}/approve`, childId ? { child_id: childId } : {}),
-    denyLink: (id: string) => post<{ status: 'denied' }>(`/v1/devices/link-requests/${enc(id)}/deny`),
+    /** `nonce` is the `n` the app's link carries (OK-109a): without it the request is not found. */
+    linkRequest: (id: string, nonce: string, signal?: AbortSignal) =>
+      get<LinkRequestView>(`/v1/devices/link-requests/${enc(id)}`, { query: { n: nonce }, signal }),
+    /**
+     * In a family organization, `childId` is the child the computer belongs to and `attestation`
+     * the parent's statement (both required there; the statement UI is OK-109b).
+     */
+    approveLink: (id: string, nonce: string, childId?: string, attestation?: { confirmed: boolean; statement_version: string }) =>
+      post<{ status: 'approved' }>(`/v1/devices/link-requests/${enc(id)}/approve`, { nonce, ...(childId ? { child_id: childId } : {}), ...(attestation ? { attestation } : {}) }),
+    denyLink: (id: string, nonce: string) => post<{ status: 'denied' }>(`/v1/devices/link-requests/${enc(id)}/deny`, { nonce }),
     /** Everything Track holds about me, as a ZIP (G18). */
     dataExports: (signal?: AbortSignal) => list<DataExportDTO>('/v1/me/data-exports', { signal }),
     requestDataExport: () => post<DataExportDTO>('/v1/me/data-exports'),

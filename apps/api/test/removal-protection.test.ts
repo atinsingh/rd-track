@@ -7,7 +7,7 @@ import { decryptSecret, removalCode, removalCounter } from '../src/lib/crypto';
 import { setConsentStatus } from '../src/modules/consent';
 import { revokeDevice } from '../src/modules/devices/service';
 import { containIncident, suspendForMisuse } from '../src/modules/family/removal';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -730,7 +730,7 @@ describe('OK-163a AC3 production enrolment returns the removal secret once (CR1v
     const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ka', birthYear: 2014, birthMonth: 2 }] });
     const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
     const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ka’s laptop', os: 'windows' } })).body);
-    expect((await c.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: fam.children[0]!.id })).status).toBe(200);
+    expect((await c.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, fam.children[0]!.id))).status).toBe(200);
     const tok = JSON.parse((await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${open.request_id}/token`, payload: { poll_secret: open.poll_secret } })).body);
     const body = { enrollment_code: tok.enrollment_code, device_name: 'Ka’s laptop', os: 'windows', os_version: '11', agent_version: '0.2.0' };
     const res = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: body });

@@ -1,10 +1,12 @@
 import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
+import { DEVICE_ATTESTATION_STATEMENT_VERSION } from '@openkin/contracts';
 import type { Deps } from '../../src/context';
 import { withTx } from '../../src/db/pool';
 import { withScope, withSystemScope } from '../../src/db/tenant-scope';
 import { childEmail } from '../../src/email/sender';
 import { hashPassword, randomToken, sha256Hex } from '../../src/lib/crypto';
 import { enrolFamilyDevice } from '../../src/modules/family/removal';
+import { linkNonce } from '../../src/modules/devices/links';
 import { createOrganization } from '../../src/modules/platform/routes';
 
 /**
@@ -190,24 +192,42 @@ export async function linkChild(
   env: AppEnv,
   fam: FamilyFixture,
   childId: string,
-  opts: { stopBefore?: 'approve' | 'token'; name?: string; os?: string; parent?: number } = {},
+  opts: { stopBefore?: 'approve' | 'token'; name?: string; os?: string; parent?: number; fingerprint?: string } = {},
 ): Promise<LinkedRequest> {
   const inject = async (method: 'GET' | 'POST', url: string, payload?: unknown, headers: Record<string, string> = {}) => {
     const r = await env.app.inject({ method, url, payload: payload as object | undefined, headers });
     return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
   };
-  const open = await inject('POST', '/v1/devices/link-requests', { device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos' });
+  const open = await inject('POST', '/v1/devices/link-requests', { device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos', ...(opts.fingerprint ? { install_fingerprint: opts.fingerprint } : {}) });
   if (open.status !== 201) throw new Error(`link request: ${open.status} ${JSON.stringify(open.body)}`);
   const out: LinkedRequest = { requestId: open.body.request_id, pollSecret: open.body.poll_secret, userCode: open.body.user_code, approveUrl: open.body.approve_url };
   if (opts.stopBefore === 'approve') return out;
   const parent = fam.parents[opts.parent ?? 0]!;
   const login = await env.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: parent.email, password: parent.password } });
   const cookie = String(login.headers['set-cookie']).split(';')[0]!;
-  const approved = await inject('POST', `/v1/devices/link-requests/${out.requestId}/approve`, { child_id: childId }, { cookie, 'x-rd-csrf': '1' });
+  const nonce = new URL(out.approveUrl).searchParams.get('n')!;
+  const approved = await inject(
+    'POST',
+    `/v1/devices/link-requests/${out.requestId}/approve`,
+    { child_id: childId, nonce, attestation: { confirmed: true, statement_version: DEVICE_ATTESTATION_STATEMENT_VERSION } },
+    { cookie, 'x-rd-csrf': '1' },
+  );
   if (approved.status !== 200) throw new Error(`approve: ${approved.status} ${JSON.stringify(approved.body)}`);
   if (opts.stopBefore === 'token') return out;
   const tok = await inject('POST', `/v1/devices/link-requests/${out.requestId}/token`, { poll_secret: out.pollSecret });
   if (tok.status !== 200) throw new Error(`token: ${tok.status} ${JSON.stringify(tok.body)}`);
   out.enrollmentCode = tok.body.enrollment_code;
   return out;
+}
+
+/**
+ * The approve body for link request `requestId` (OK-109a): the nonce `approve_url` carries and,
+ * for a family, the child and the parent's attestation.
+ */
+export function approveBody(deps: Pick<Deps, 'config'>, requestId: string, childId?: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    nonce: linkNonce(deps, requestId),
+    ...(childId ? { child_id: childId, attestation: { confirmed: true, statement_version: DEVICE_ATTESTATION_STATEMENT_VERSION } } : {}),
+    ...extra,
+  };
 }

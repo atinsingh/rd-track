@@ -5,7 +5,7 @@ import { RULE_DELIVERY_ROUTES, assertConsentMethodAllowed, recordConsent, setCon
 import { withScope } from '../src/db/tenant-scope';
 import { withTx } from '../src/db/pool';
 import { lang } from '../src/i18n';
-import { enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
+import { approveBody, enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -115,7 +115,8 @@ describe('OK-108 AC2 with verified consent', () => {
     expect(hb.statusCode, hb.body).toBe(200);
     const rules = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: { authorization: `Device ${d.credential}` } });
     expect(rules.statusCode, rules.body).toBe(200);
-    const approve = await parent.post(`/v1/devices/link-requests/${await openLink()}/approve`, { child_id: f.children[0]!.id });
+    const linkId = await openLink();
+    const approve = await parent.post(`/v1/devices/link-requests/${linkId}/approve`, approveBody(env.deps, linkId, f.children[0]!.id));
     expect(approve.status, JSON.stringify(approve.body)).toBe(200);
   });
 
@@ -259,6 +260,7 @@ describe('CR2-4 after a revocation, connected devices keep receiving signed rule
     expect((await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: auth, payload: heartbeat })).statusCode).toBe(200);
     const u = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: auth, payload: { schema: 'usage.v1', seq: 1, sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 1 }] } });
     expect(u.statusCode).toBe(403);
-    expect((await parent.post(`/v1/devices/link-requests/${await openLink()}/approve`, { child_id: f.children[0]!.id })).status).toBe(403);
+    const linkId = await openLink();
+    expect((await parent.post(`/v1/devices/link-requests/${linkId}/approve`, approveBody(env.deps, linkId, f.children[0]!.id))).status).toBe(403);
   });
 });

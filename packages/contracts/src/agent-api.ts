@@ -145,6 +145,12 @@ export interface DeviceScheduleTodayResponse {
 export const linkRequestCreate = z.strictObject({
   device_name: z.string().trim().min(1).max(200),
   os: z.enum(['windows', 'macos', 'linux']),
+  /**
+   * OK-109a, OK-110a: `SHA-256(os_machine_id ‖ "openkin-device-v1")`, hex, computed on the
+   * device (OK-157). The server stores only an HMAC of it with its pepper and never returns
+   * either. Optional within v1 (additive); a family's one-device-one-child check needs it.
+   */
+  install_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 export interface LinkRequestCreated {
   request_id: string;
@@ -156,12 +162,29 @@ export interface LinkRequestCreated {
   expires_at: string;
   interval_seconds: number;
 }
+/** The version of "This computer is used by my child, <Name>, who is under 18" (OK-109a, FR-78). */
+export const DEVICE_ATTESTATION_STATEMENT_VERSION = 'device-attestation-v1';
+
 export type LinkRequestStatus = 'pending' | 'approved' | 'denied' | 'used' | 'expired';
 /**
  * `POST /v1/devices/link-requests/:id/approve`. In a family organization the parent picks the
  * child the computer belongs to (`child_id`, required there and refused elsewhere).
  */
-export const linkApprove = z.strictObject({ child_id: z.uuid().optional() });
+export const linkApprove = z.strictObject({
+  child_id: z.uuid().optional(),
+  /** The signed nonce from `approve_url` (`n=`): without it the request is not found (OK-109a AC2). */
+  nonce: z.string().min(16).max(200),
+  /**
+   * A family's statement, "This computer is used by my child, <Name>, who is under 18" (FR-78):
+   * required there, `confirmed: true` and the current `statement_version` (else 422
+   * `attestation_required`).
+   */
+  attestation: z.strictObject({ confirmed: z.boolean(), statement_version: z.string().min(1).max(64) }).optional(),
+});
+/** `POST /v1/devices/link-requests/:id/deny`. */
+export const linkDeny = z.strictObject({ nonce: z.string().min(16).max(200) });
+/** `GET /v1/devices/link-requests/:id?n=<nonce>`. */
+export const linkViewQuery = z.object({ n: z.string().min(16).max(200) });
 
 /** `GET /v1/devices/link-requests/:id`, for the signed-in person's confirmation page. */
 export interface LinkRequestView {
@@ -171,6 +194,12 @@ export interface LinkRequestView {
   user_code: string;
   status: LinkRequestStatus;
   expires_at: string;
+  /** The approver's family's children to pick from (empty outside a family; OK-109a AC2). */
+  children: { id: string; display_name: string }[];
+  /** Whether the app's network prefix matches the approver's; the page asks again when not. */
+  network_matches: boolean;
+  /** The attestation statement the page shows and the approval must echo. */
+  statement_version: string;
 }
 export const linkTokenRequest = z.strictObject({ poll_secret: z.string().min(16).max(200) });
 /** `POST /v1/devices/link-requests/:id/token`: pending until approved, then a one-time enrollment code. */

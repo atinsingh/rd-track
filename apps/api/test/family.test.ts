@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { notify } from '../src/modules/engine/notify';
 import { routineAt } from '../src/modules/family/service';
 import { hashPassword } from '../src/lib/crypto';
+import { approveBody } from './fixtures';
 import { Client, PASSWORD, deviceReq, enrollDevice, login, makeOrg, testEnv, type Device, type Org, type TestEnv } from './helpers';
 
 /** Family (docs/design/08-family-plan.md, phase 1): children, rules, today, transparency, devices. */
@@ -69,7 +70,7 @@ async function connectForChild(childId: string, name = 'Maya’s laptop'): Promi
   const open = JSON.parse(
     (await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: name, os: 'macos' } })).body,
   );
-  expect((await parent.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: childId })).body).toEqual({ status: 'approved' });
+  expect((await parent.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, childId))).body).toEqual({ status: 'approved' });
   const tok = JSON.parse(
     (await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${open.request_id}/token`, payload: { poll_secret: open.poll_secret } })).body,
   );
@@ -238,12 +239,15 @@ describe('today, transparency and the child’s computer', () => {
 
     const open = async () =>
       JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'X', os: 'windows' } })).body).request_id;
-    const noChild = await parent.post(`/v1/devices/link-requests/${await open()}/approve`, {});
+    const id1 = await open();
+    const noChild = await parent.post(`/v1/devices/link-requests/${id1}/approve`, approveBody(env.deps, id1));
     expect(noChild.status).toBe(422);
     expect(noChild.body.error.code).toBe('child_required');
-    const notOurs = await parent.post(`/v1/devices/link-requests/${await open()}/approve`, { child_id: business.users.emp!.id });
+    const id2 = await open();
+    const notOurs = await parent.post(`/v1/devices/link-requests/${id2}/approve`, approveBody(env.deps, id2, business.users.emp!.id));
     expect(notOurs.status).toBe(404);
-    const biz = await business.users.emp!.client.post(`/v1/devices/link-requests/${await open()}/approve`, { child_id: child.id });
+    const id3 = await open();
+    const biz = await business.users.emp!.client.post(`/v1/devices/link-requests/${id3}/approve`, approveBody(env.deps, id3, child.id));
     expect(biz.status).toBe(422);
     expect(biz.body.error.code).toBe('not_family');
   });

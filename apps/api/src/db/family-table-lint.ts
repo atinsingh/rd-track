@@ -34,7 +34,7 @@ export const GLOBAL_TABLES: readonly { name: string; app: 'select' | 'none' }[] 
  * but no foreign key to child_profiles or devices and no cascade. OK-108 adds consent_records;
  * OK-161 adds the rest.
  */
-export const KEEP_LIST: readonly string[] = ['consent_records'];
+export const KEEP_LIST: readonly string[] = ['consent_records', 'device_attestations'];
 
 /**
  * Track tables that existed before E1 (migrations 001–030) and predate the composite-key rule.
@@ -48,8 +48,9 @@ export const LEGACY_TABLES: Readonly<Record<string, readonly Check[]>> = {
   jobs: ['org_not_null'],
   // Kept outside the tenant by design: the certificate outlives the organization (E3 rework).
   deletion_certificates: ['enable_rls', 'force_rls', 'policy'],
-  // Pre-auth rows, read only through rd_link_request; RLS and the nonce rule are OK-109a.
-  device_link_requests: ['org_not_null', 'enable_rls', 'force_rls', 'policy'],
+  // Pre-auth rows: FORCE RLS since OK-109a, read and written through the rd_link_request*
+  // definer functions; a pending request has no organization yet.
+  device_link_requests: ['org_not_null'],
   // Pre-auth rows before the organization exists; OK-155 (rd_signup_create_org) replaces the path.
   signup_requests: ['org_not_null', 'enable_rls', 'force_rls', 'policy'],
   // Track SSO, pre-auth (removed by the Track trim, OK-404).
