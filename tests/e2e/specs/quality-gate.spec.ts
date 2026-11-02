@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type BrowserContext, type Page } 
 import { ROUTES, type RouteEntry } from '../../../apps/web/src/lib/routes';
 import { API_PORT, BASE_URL } from '../env';
 import { SEED } from '../helpers';
-import { RAW_KEY, i18nWarnings, seriousViolations } from '../quality';
+import { RAW_KEY, i18nWarnings, seriousViolations, sql } from '../quality';
 
 /**
  * OK-150a — the quality gate on every route (NFR-15, NFR-16, NFR-5, FR-5, NFR-22; review S2-15,
@@ -96,16 +96,67 @@ for (const lang of ['en', 'fr'] as const) {
   });
 }
 
+/**
+ * Sam's own request for the sweep of Requests and alerts (the seed has none): an unblock whose
+ * site and note both name seeded detail, as a teen may send it (PRD §5.9 shows it as asked).
+ * Answered "Not now" by Marc, it is history only: Today's banner and the one-open rule (FR-34)
+ * are untouched. A fixed id, so the three projects add it once.
+ */
+const SAM_REQUEST = '15015015-0150-4150-8150-150150150150';
+type OwnRequest = { id: string; target?: string; note?: string };
+async function samsOwnRequests(request: APIRequestContext): Promise<OwnRequest[]> {
+  await sql(
+    `INSERT INTO time_requests (id, organization_id, child_id, kind, target, note, status, local_date, created_at, expires_at, answered_by, answered_at)
+     SELECT $1, k.organization_id, k.id, 'unblock_site', 'reddit.com', 'Discord is down, I need reddit.com for the group project', 'not_now', current_date,
+            now() - interval '2 hours', now() - interval '1 hour', p.id, now() - interval '110 minutes'
+       FROM users k JOIN organizations o ON o.id = k.organization_id JOIN users p ON p.organization_id = o.id AND p.email = $3
+      WHERE o.name = $2 AND k.display_name = 'Sam' AND k.org_role = 'child'
+     ON CONFLICT (id) DO NOTHING`,
+    [SAM_REQUEST, SEED.family, SEED.marc],
+  );
+  const sam = await concrete('{sam}', request);
+  const r = await request.get(`/v1/family/requests?child=${sam}`);
+  expect(r.ok(), await r.text()).toBe(true);
+  const items = ((await r.json()) as { items: OwnRequest[] }).items;
+  expect(items.map((i) => i.id)).toContain(SAM_REQUEST);
+  return items;
+}
+
 test.describe('Teen DOM sweep (OK-150a AC3, FR-5)', () => {
-  for (const path of ROUTES.flatMap((r) => r.teen ?? [])) {
+  for (const { path, entry } of ROUTES.flatMap((r) => (r.teen ?? []).map((p) => ({ path: p, entry: r })))) {
     test(`${path} shows none of Sam’s seeded detail`, async ({ page }) => {
       await signInAsParent(page);
+      // The one exception (RouteEntry.teenOwnRequests, Requests and alerts only): Sam's own
+      // requests, as asked. Every other route gets the full sweep, with nothing taken out.
+      const own = entry.teenOwnRequests ? await samsOwnRequests(page.request) : [];
       await page.goto(await concrete(path, page.request));
       await settled(page);
       // The page has Sam on it (not an empty state that would pass by accident).
       await expect(page.getByText('Sam', { exact: false }).first()).toBeAttached();
-      const dom = await page.locator('body').evaluate((b) => `${b.innerText}\n${b.innerHTML}`);
-      for (const s of SEED.samDetail) expect(dom, `"${s}" (Sam's detail) on ${path}`).not.toContain(s);
+      for (const r of own) await expect(page.locator(`[data-request-id="${r.id}"]`).first()).toBeAttached();
+      // Sam's own request elements come out of a copy of the page and are checked on their own;
+      // the rest of the page is swept in full (its text and its markup).
+      const { rest, parts } = await page.locator('body').evaluate(
+        (b, ids) => {
+          const copy = b.cloneNode(true) as HTMLElement;
+          const parts: Record<string, string> = {};
+          for (const el of [...copy.querySelectorAll<HTMLElement>('[data-request-id]')]) {
+            const id = el.getAttribute('data-request-id')!;
+            if (!ids.includes(id)) continue;
+            parts[id] = `${parts[id] ?? ''}${el.outerHTML}\n`;
+            el.remove();
+          }
+          return { rest: `${ids.length ? '' : b.innerText}\n${copy.textContent}\n${copy.innerHTML}`, parts };
+        },
+        own.map((r) => r.id),
+      );
+      for (const s of SEED.samDetail) expect(rest, `"${s}" (Sam's detail) on ${path}`).not.toContain(s);
+      // Inside his own request: nothing beyond that request's own site and note.
+      for (const r of own) {
+        let mine = parts[r.id] ?? '';
+        for (const asked of [r.target, r.note]) if (asked) mine = mine.split(asked).join('');
+        for (const s of SEED.samDetail) expect(mine, `"${s}" in Sam's request ${r.id}, beyond its own site and note`).not.toContain(s);
+      }
     });
   }
 });

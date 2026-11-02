@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { SEED, signIn } from '../helpers';
-import { RAW_KEY, i18nWarnings, seriousViolations, sql } from '../quality';
+import { RAW_KEY, i18nWarnings, seriousViolations } from '../quality';
+import { holdRequests } from '../requests';
 
 /**
  * OK-121 — the Today screen (PRD FR-31, FR-5, NFR-14, NFR-15, NFR-16, NFR-21, NFR-22; board
@@ -87,45 +88,61 @@ async function tabTo(page: Page, target: Locator, max = 60) {
  * whatever the server returns. The worker is blocked in these tests, so the route sees the call.
  */
 async function withRequest(page: Page, extra: Partial<Card['open_requests'][number]> = {}) {
+  const request = { id: MOCK_ID, kind: 'more_time', created_at: new Date().toISOString(), minutes: 15, note: 'Finishing my Minecraft build with Zoe', ...extra };
+  let mayaId = '';
   await page.route('**/v1/family/today', async (route) => {
     try {
       const res = await route.fetch();
       const body = (await res.json()) as Today;
-      for (const c of body.children)
-        if (c.display_name === 'Maya')
-          c.open_requests = [{ id: '11111111-1111-4111-8111-111111111111', kind: 'more_time', created_at: new Date().toISOString(), minutes: 15, note: 'Finishing my Minecraft build with Zoe', ...extra }];
+      // Only the mocked request is waiting (another project may have a real one open, OK-124).
+      for (const c of body.children) c.open_requests = c.display_name === 'Maya' ? [request] : [];
+      mayaId = body.children.find((c) => c.display_name === 'Maya')!.child_id;
       await route.fulfill({ response: res, json: body });
     } catch {
       // The test ended (or navigated away) while this answer was in flight.
     }
   });
+  // The Requests screen (OK-124) reads the same request from its own list.
+  await page.route('**/v1/family/requests', (route) =>
+    route.fulfill({
+      json: { items: [{ ...request, child_id: mayaId, status: 'open', expires_at: new Date(Date.now() + 30 * 60_000).toISOString() }] },
+    }),
+  );
 }
+const MOCK_ID = '11111111-1111-4111-8111-111111111111';
 
 test.describe('Today (OK-121)', () => {
   test('header, then Maya’s under-13 card: status line, time left, meter and up to three apps (AC1, AC2, AC8)', async ({ page }) => {
-    await signIn(page, SEED.ana);
-    const today = await todayOf(page.request);
-    const age = await ages(page.request);
-    const main = page.getByRole('main');
-    await expect(main.getByRole('heading', { level: 1, name: SEED.family })).toBeVisible();
-    // The localised date above the title (en-CA: "Monday, Nov. 2").
-    const date = await page.evaluate((d) => new Intl.DateTimeFormat('en-CA', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)), today.date);
-    await expect(main.getByText(date, { exact: true })).toBeVisible();
+    // Maya's numbers are compared with the API: no answer (OK-124) may add to them meanwhile.
+    test.setTimeout(150_000);
+    const release = await holdRequests('read');
+    try {
+      await signIn(page, SEED.ana);
+      const today = await todayOf(page.request);
+      const age = await ages(page.request);
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', { level: 1, name: SEED.family })).toBeVisible();
+      // The localised date above the title (en-CA: "Monday, Nov. 2").
+      const date = await page.evaluate((d) => new Intl.DateTimeFormat('en-CA', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)), today.date);
+      await expect(main.getByText(date, { exact: true })).toBeVisible();
 
-    const maya = cardOf(today, 'Maya');
-    const card = region(page, 'Maya');
-    await expect(card.getByRole('heading', { name: 'Maya' })).toBeVisible();
-    await expect(card.getByText('M', { exact: true })).toBeAttached(); // the initial, on her colour
-    const online = maya.devices_line.filter((d) => d.online).map((d) => d.name);
-    await expect(card).toContainText(online.length ? `${age.Maya} · ${online.join(' and ')} online` : `${age.Maya} · ${maya.devices_line[0]!.name} last seen`);
-    await expect(card).toContainText(`${dur(maya.time_left!)} left of ${dur(total(maya))}`);
-    const meter = card.getByRole('meter', { name: 'Maya’s time left today' });
-    await expect(meter).toHaveAttribute('aria-valuetext', `${words(maya.time_left!)} left of ${words(total(maya))}`);
-    await expect(meter).toHaveAttribute('aria-valuemax', String(total(maya)));
-    // Up to three apps with their time ("Minecraft 1 h 10").
-    expect(maya.top_apps!.length).toBeGreaterThan(0);
-    await expect(card.getByRole('list', { name: 'Apps today' }).getByRole('listitem')).toHaveText(maya.top_apps!.slice(0, 3).map((a) => `${a.name} ${dur(a.minutes)}`));
-    await expect(card.getByRole('listitem').filter({ hasText: 'Minecraft' })).toBeVisible();
+      const maya = cardOf(today, 'Maya');
+      const card = region(page, 'Maya');
+      await expect(card.getByRole('heading', { name: 'Maya' })).toBeVisible();
+      await expect(card.getByText('M', { exact: true })).toBeAttached(); // the initial, on her colour
+      const online = maya.devices_line.filter((d) => d.online).map((d) => d.name);
+      await expect(card).toContainText(online.length ? `${age.Maya} · ${online.join(' and ')} online` : `${age.Maya} · ${maya.devices_line[0]!.name} last seen`);
+      await expect(card).toContainText(`${dur(maya.time_left!)} left of ${dur(total(maya))}`);
+      const meter = card.getByRole('meter', { name: 'Maya’s time left today' });
+      await expect(meter).toHaveAttribute('aria-valuetext', `${words(maya.time_left!)} left of ${words(total(maya))}`);
+      await expect(meter).toHaveAttribute('aria-valuemax', String(total(maya)));
+      // Up to three apps with their time ("Minecraft 1 h 10").
+      expect(maya.top_apps!.length).toBeGreaterThan(0);
+      await expect(card.getByRole('list', { name: 'Apps today' }).getByRole('listitem')).toHaveText(maya.top_apps!.slice(0, 3).map((a) => `${a.name} ${dur(a.minutes)}`));
+      await expect(card.getByRole('listitem').filter({ hasText: 'Minecraft' })).toBeVisible();
+    } finally {
+      await release();
+    }
   });
 
   test('Sam (a teen) sees categories only, and no seeded app, site or title is in the DOM (AC3, FR-5)', async ({ page }) => {
@@ -204,7 +221,8 @@ test.describe('The request banner (OK-121 AC4, AC8; NFR-21)', () => {
     await answer.click();
     await expect(page).toHaveURL(/\/family\/requests\?request=11111111-1111-4111-8111-111111111111$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Requests and alerts' })).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Maya asks for 15 more minutes' })).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator(`[data-request-id="${MOCK_ID}"]`)).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator(`[data-request-id="${MOCK_ID}"]`)).toContainText('Maya asks for more time');
   });
 
   test('Answer is at least 44 px and in the bottom 40 % of a 360×780 viewport (NFR-21)', async ({ page }, info) => {
@@ -232,7 +250,7 @@ test.describe('The request banner (OK-121 AC4, AC8; NFR-21)', () => {
     expect(await answer.evaluate((a) => getComputedStyle(a).outlineStyle)).not.toBe('none');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/family\/requests\?request=/);
-    await expect(page.getByRole('listitem').filter({ hasText: 'Maya asks for 15 more minutes' })).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator(`[data-request-id="${MOCK_ID}"]`)).toHaveAttribute('aria-current', 'true');
   });
 
   test('screenshot for the board checklist (NFR-22, shared DoD 6)', async ({ page }, info) => {
@@ -288,32 +306,5 @@ test.describe('Today stays current and fails gently (OK-121 AC6, AC7)', () => {
   });
 });
 
-test.describe('A request from the server (OK-122 → OK-121)', () => {
-  // One project writes Maya's open request (one may be open per child), and removes it after.
-  test.describe.configure({ mode: 'serial' });
-
-  test('Maya’s open request shows in the banner, and Answer opens it on Requests and alerts', async ({ page }, info) => {
-    test.skip(info.project.name !== 'desktop-chromium', 'one open request per child: one project writes it');
-    const { rows } = await sql(
-      `INSERT INTO time_requests (organization_id, child_id, kind, minutes, note, local_date, expires_at)
-       SELECT u.organization_id, u.id, 'more_time', 15, 'Finishing my Minecraft build with Zoe', current_date, now() + interval '20 minutes'
-         FROM users u JOIN organizations o ON o.id = u.organization_id
-        WHERE o.name = $1 AND u.display_name = 'Maya' AND u.org_role = 'child'
-       ON CONFLICT DO NOTHING RETURNING id`,
-      [SEED.family],
-    );
-    test.skip(rows.length === 0, 'Maya already has an open request');
-    const id = (rows[0] as { id: string }).id;
-    try {
-      await signIn(page, SEED.ana);
-      const banner = page.getByRole('region', { name: 'Waiting for you' });
-      // Today's card names the kind (OK-120); the minutes and note follow when the server sends them.
-      await expect(banner).toContainText(/Maya asks for (15 )?more (minutes|time)/);
-      await banner.getByRole('link', { name: 'Answer' }).click();
-      await expect(page).toHaveURL(new RegExp(`/family/requests\\?request=${id}$`));
-      await expect(page.getByRole('listitem').filter({ hasText: /Maya asks for/ })).toHaveAttribute('aria-current', 'true');
-    } finally {
-      await sql(`DELETE FROM time_requests WHERE id = $1`, [id]);
-    }
-  });
-});
+// A real request from the server (OK-122), from Today's banner to its card on Requests and alerts,
+// is in requests.spec.ts (OK-124), which answers it and checks Today again.

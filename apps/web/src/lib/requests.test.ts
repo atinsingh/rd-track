@@ -13,6 +13,7 @@ import {
   historyLine,
   outcomeOfError,
   outcomeText,
+  parentName,
   pastTitle,
   splitRequests,
   type Outcome,
@@ -152,6 +153,19 @@ describe('a refused answer (AC3, AC5, AC7; DoD 8)', () => {
     });
     expect(outcomeOfError(e)).toEqual({ kind: 'other', name: 'Marc', answer: '+30 min' });
   });
+  it('a parent is named by their first name, as the family says it ("Marc", not "Marc Moreno")', () => {
+    const e = new ApiError(409, 'already_answered', 'Marc Moreno already answered: +30 min', null, {
+      answered_by_name: 'Marc Moreno',
+      answer: '+30 min',
+      decision: 'approve',
+      minutes: 30,
+      answered_at: '2026-11-02T20:59:00Z',
+    });
+    expect(outcomeOfError(e)).toEqual({ kind: 'other', name: 'Marc', answer: '+30 min' });
+    expect(parentName('  Ana  Moreno ')).toBe('Ana');
+    expect(parentName('Marc')).toBe('Marc');
+    expect(parentName('')).toBe('');
+  });
   it('410 request_expired → expired', () => {
     expect(outcomeOfError(new ApiError(410, 'request_expired', 'This request expired before you answered.', null))).toEqual({ kind: 'expired', late: true });
   });
@@ -174,7 +188,7 @@ describe('history (answered and expired requests)', () => {
     expect(historyLine(en, req({ status: 'expired' }), TZ, NOW)).toBe('Not answered');
   });
   it('an answer from another day carries its date', () => {
-    const old = req({ status: 'approved', answer: { decision: 'approve', minutes: 15 }, answered_by_name: 'Ana', answered_at: '2026-10-30T20:30:00Z' });
+    const old = req({ status: 'approved', answer: { decision: 'approve', minutes: 15 }, answered_by_name: 'Ana Moreno', answered_at: '2026-10-30T20:30:00Z' });
     expect(historyLine(en, old, TZ, NOW)).toBe('Ana answered: +15 min · 30 Oct');
   });
   it('answer labels', () => {

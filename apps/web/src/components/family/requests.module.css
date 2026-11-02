@@ -30,6 +30,7 @@
 }
 
 .section {
+  max-width: 720px;
   margin: 0 0 var(--section-gap);
 }
 .sectionHeader {

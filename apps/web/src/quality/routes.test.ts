@@ -50,6 +50,11 @@ describe('the router table (OK-150a AC1)', () => {
     expect(sweep).toEqual(expect.arrayContaining(['/family', '/family/children/{sam}', '/family/rules?child={sam}']));
     for (const p of sweep) expect(p.startsWith('/family')).toBe(true);
   });
+  it('a teen’s own requests are allowed on Requests and alerts only (PRD §5.9; OK-150a AC3)', () => {
+    const allowing = ROUTES.filter((r) => r.teenOwnRequests);
+    expect(allowing.map((r) => r.route)).toEqual(['/family/requests']);
+    expect(allowing[0]!.teen).toEqual(['/family/requests']);
+  });
   it('only parent pages are visited signed in as a parent', () => {
     for (const r of ROUTES.filter((x) => x.audience === 'parent')) expect(r.route.startsWith('/platform'), r.route).toBe(false);
   });

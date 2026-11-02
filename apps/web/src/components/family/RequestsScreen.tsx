@@ -403,7 +403,7 @@ export function RequestsScreen({ selected }: { selected: string | null }) {
   };
 
   const selectedWaits = !!selected && waiting.some((r) => r.id === selected && !outcomes[r.id]);
-  const sheetId = wide ? null : (sheet ?? (!autoDone && selectedWaits && online ? selected : null));
+  const sheetId = wide ? null : (sheet ?? (!autoDone && selectedWaits ? selected : null));
   const sheetRequest = sheetId ? (waiting.find((r) => r.id === sheetId && !outcomes[r.id]) ?? null) : null;
 
   const loading = !requests.data || !today.data;

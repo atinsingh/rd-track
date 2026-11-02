@@ -25,6 +25,14 @@ export interface RouteEntry {
   path?: string;
   /** Paths of this page that show Sam (a teen), for the DOM sweep (OK-150a AC3, FR-5). */
   teen?: string[];
+  /**
+   * The one exception to the sweep (PRD §5.9, "The child's own requests": shown as asked, the
+   * teen chose to send it; OK-150a AC3, "Sam's own request target excepted on Requests"). On
+   * this page the sweep removes Sam's own request elements (`data-request-id` of his requests)
+   * before it looks, and checks each of them holds nothing of his detail beyond that request's
+   * own target and note. Every other page, and the rest of this one, is swept in full.
+   */
+  teenOwnRequests?: true;
 }
 
 export const ROUTES: RouteEntry[] = [
@@ -40,8 +48,8 @@ export const ROUTES: RouteEntry[] = [
   // A parent (doc 08; OK-149's tabs Today · Rules · Places · Family)
   { route: '/', audience: 'parent' },
   { route: '/family', audience: 'parent', teen: ['/family'] },
-  // Today's Answer opens it (OK-121); OK-124 builds the screen that answers.
-  { route: '/family/requests', audience: 'parent' },
+  // Today's Answer opens it (OK-121); OK-124 answers there. A teen's own request shows as asked.
+  { route: '/family/requests', audience: 'parent', teen: ['/family/requests'], teenOwnRequests: true },
   { route: '/family/rules', audience: 'parent', teen: ['/family/rules?child={sam}'] },
   { route: '/family/places', audience: 'parent' },
   { route: '/family/members', audience: 'parent', teen: ['/family/members'] },

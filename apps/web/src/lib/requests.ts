@@ -140,6 +140,12 @@ export function outcomeText(t: Translate, o: Outcome): string {
 }
 
 /**
+ * A parent as the family says it: the first name ("Marc already answered", PRD FR-36). The server
+ * sends the account's display name ("Marc Moreno").
+ */
+export const parentName = (displayName: string): string => displayName.trim().split(/\s+/)[0] ?? '';
+
+/**
  * A refused answer: 409 `already_answered` (with who and what) or 410 `request_expired` close
  * the card; anything else (the network, a 5xx) changed nothing, so the buttons stay (null).
  */
@@ -147,7 +153,7 @@ export function outcomeOfError(e: ApiError): Outcome | null {
   if (e.status === 410 && e.code === 'request_expired') return { kind: 'expired', late: true };
   if (e.status === 409 && e.code === 'already_answered') {
     const d = e.details as Partial<AlreadyAnsweredDetails> | undefined;
-    if (d && typeof d.answered_by_name === 'string' && typeof d.answer === 'string') return { kind: 'other', name: d.answered_by_name, answer: d.answer };
+    if (d && typeof d.answered_by_name === 'string' && typeof d.answer === 'string') return { kind: 'other', name: parentName(d.answered_by_name), answer: d.answer };
   }
   return null;
 }
@@ -157,7 +163,7 @@ export function historyLine(t: Translate, r: RequestDTO, tz: string, now: number
   if (r.status === 'expired' || !r.answer || !r.answered_at) return t('fam.requests.notAnswered');
   const ms = Date.parse(r.answered_at);
   const when = dateInTz(ms, tz) === dateInTz(now, tz) ? formatTime(ms, tz) : formatDayMonth(dateInTz(ms, tz));
-  return t('fam.requests.answeredBy', { name: r.answered_by_name ?? '', answer: answerLabel(t, r.answer), when });
+  return t('fam.requests.answeredBy', { name: parentName(r.answered_by_name ?? ''), answer: answerLabel(t, r.answer), when });
 }
 
 const isOpen = (r: RequestDTO) => r.status === 'open' || r.status === 'talking';
