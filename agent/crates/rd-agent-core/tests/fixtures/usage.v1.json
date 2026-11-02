@@ -1,0 +1,114 @@
+{
+  "note": "OK-116a/OK-117 usage.v1 (POST /v1/device/usage from a family device; architecture §5.4; FR-42, FR-5, FR-6, FR-77). `valid` bodies are accepted by the API's zod schema `usageV1` (packages/contracts/src/family-device.ts) and by the agent's serde types plus `Validate` (rd-agent-core family_usage.rs); `invalid` ones are refused by both (`path` is the first offending path as zod prints it, '' for the object itself). At the route an unknown or never-collected key, or a URL-shaped domain, target or app id, is 400 `forbidden_field` for the whole request, while any other invalid list item is dropped alone (`rejected_items`); this fixture is about the schema. `response` is a 200 answer the agent must deserialise (it ignores unknown fields). The first two `valid` bodies are what the OK-117 agent sends for the detail and the category tier. Read by packages/contracts/test/contract-fixtures.test.ts and agent/crates/rd-agent-core/tests/contract_fixtures.rs (OK-118).",
+  "valid": [
+    {
+      "name": "the OK-117 agent, detail tier: total, categories, apps and sites with minutes",
+      "body": {
+        "schema": "usage.v1",
+        "minor": 0,
+        "seq": 1042,
+        "sent_at": "2026-11-02T20:05:00.000Z",
+        "days": [
+          {
+            "local_date": "2026-11-02",
+            "total_minutes": 155,
+            "categories": [{ "category": "other", "minutes": 155 }],
+            "apps": [
+              { "app_id": "com.mojang.minecraft", "name": "Minecraft", "minutes": 70 },
+              { "app_id": "com.google.chrome", "name": "Google Chrome", "minutes": 85 }
+            ],
+            "sites": [{ "domain": "roblox.com", "minutes": 40, "visits": 2 }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the OK-117 agent, category tier (a teen): total and categories only, several days",
+      "body": {
+        "schema": "usage.v1",
+        "minor": 0,
+        "seq": 7,
+        "sent_at": "2026-11-02T20:05:00.000Z",
+        "days": [
+          { "local_date": "2026-10-31", "total_minutes": 210, "categories": [{ "category": "games", "minutes": 120 }, { "category": "other", "minutes": 90 }] },
+          { "local_date": "2026-11-01", "total_minutes": 0, "categories": [] },
+          { "local_date": "2026-11-02", "total_minutes": 45, "categories": [{ "category": "other", "minutes": 45 }] }
+        ]
+      }
+    },
+    {
+      "name": "the minimum: a day with its total only (categories default to [], minor to 0)",
+      "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 0 }] }
+    },
+    {
+      "name": "every list of the contract (detail tier, titles on): videos, blocked, limit and threshold events",
+      "body": {
+        "schema": "usage.v1",
+        "minor": 0,
+        "seq": 9007199254740991,
+        "sent_at": "2026-11-02T15:05:00-05:00",
+        "days": [
+          {
+            "local_date": "2026-11-02",
+            "total_minutes": 60,
+            "categories": [{ "category": "video", "minutes": 14 }, { "category": "games", "minutes": 46 }],
+            "apps": [{ "app_id": "minecraft launcher.exe", "name": "Minecraft Launcher", "category": "games", "minutes": 46 }],
+            "sites": [{ "domain": "youtube.com", "category": "video", "minutes": null, "visits": 3 }],
+            "videos": [{ "title": "How to build a redstone door", "category": "video", "minutes": 14, "started_at": "2026-11-02T19:00:00Z" }],
+            "blocked": [{ "kind": "site", "target": "roblox.com", "count": 2 }, { "kind": "app", "target": "com.epicgames.fortnite", "count": 1 }, { "kind": "site", "count": 4 }],
+            "limit_events": [{ "rule": "app_limit", "rule_index": 0, "revision": 42, "at": "2026-11-02T19:30:00Z", "app_id": "com.mojang.minecraft" }],
+            "threshold_events": [{ "event": "budget_75", "at": "2026-11-02T19:40:00Z" }],
+            "ios_thresholds": [{ "event": "budget_100", "at": "2026-11-02T19:50:00Z" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "upper-case ids and hosts (stored in canonical form) and minutes over a day (clamped to 1440)",
+      "body": {
+        "schema": "usage.v1",
+        "seq": 2,
+        "sent_at": "2026-11-02T20:05:00Z",
+        "days": [
+          {
+            "local_date": "2026-11-01",
+            "total_minutes": 1500,
+            "apps": [{ "app_id": "Com.Mojang.Minecraft", "name": "Minecraft", "minutes": 1500 }],
+            "sites": [{ "domain": "Scratch.MIT.edu.", "minutes": 3, "visits": 1 }]
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    { "name": "no schema", "path": "schema", "body": { "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1 }] } },
+    { "name": "another schema", "path": "schema", "body": { "schema": "usage.v2", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1 }] } },
+    { "name": "no seq (counsel F4: required)", "path": "seq", "body": { "schema": "usage.v1", "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1 }] } },
+    { "name": "seq 0", "path": "seq", "body": { "schema": "usage.v1", "seq": 0, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1 }] } },
+    { "name": "sent_at that is not a date-time", "path": "sent_at", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "yesterday", "days": [{ "local_date": "2026-11-02", "total_minutes": 1 }] } },
+    { "name": "no days", "path": "days", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [] } },
+    { "name": "ten days in one request", "path": "days", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-10-24", "total_minutes": 1 }, { "local_date": "2026-10-25", "total_minutes": 1 }, { "local_date": "2026-10-26", "total_minutes": 1 }, { "local_date": "2026-10-27", "total_minutes": 1 }, { "local_date": "2026-10-28", "total_minutes": 1 }, { "local_date": "2026-10-29", "total_minutes": 1 }, { "local_date": "2026-10-30", "total_minutes": 1 }, { "local_date": "2026-10-31", "total_minutes": 1 }, { "local_date": "2026-11-01", "total_minutes": 1 }, { "local_date": "2026-11-02", "total_minutes": 1 }] } },
+    { "name": "the same local_date twice", "path": "days", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1 }, { "local_date": "2026-11-02", "total_minutes": 2 }] } },
+    { "name": "a url field anywhere (FR-6: never collected)", "path": "", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "url": "https://roblox.com/games/1", "days": [{ "local_date": "2026-11-02", "total_minutes": 1 }] } },
+    { "name": "a url field on a site", "path": "days.0.sites.0", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "sites": [{ "domain": "roblox.com", "url": "https://roblox.com/games/1", "minutes": 1, "visits": 1 }] }] } },
+    { "name": "content in a day (FR-6)", "path": "days.0", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "content": "hello" }] } },
+    { "name": "a window title on an app", "path": "days.0.apps.0", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "apps": [{ "app_id": "com.mojang.minecraft", "name": "Minecraft", "minutes": 1, "window_title": "Survival world" }] }] } },
+    { "name": "a domain with a path", "path": "days.0.sites.0.domain", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "sites": [{ "domain": "roblox.com/games/1", "minutes": 1, "visits": 1 }] }] } },
+    { "name": "a domain as a URL", "path": "days.0.sites.0.domain", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "sites": [{ "domain": "https://roblox.com", "minutes": 1, "visits": 1 }] }] } },
+    { "name": "an app id that is a path", "path": "days.0.apps.0.app_id", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "apps": [{ "app_id": "/Applications/Minecraft.app", "name": "Minecraft", "minutes": 1 }] }] } },
+    { "name": "an app without a name", "path": "days.0.apps.0.name", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "apps": [{ "app_id": "com.mojang.minecraft", "name": "", "minutes": 1 }] }] } },
+    { "name": "an unknown category", "path": "days.0.categories.0.category", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "categories": [{ "category": "dating", "minutes": 1 }] }] } },
+    { "name": "negative minutes", "path": "days.0.total_minutes", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": -1 }] } },
+    { "name": "fractional minutes", "path": "days.0.total_minutes", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1.5 }] } },
+    { "name": "a local_date that is not a date", "path": "days.0.local_date", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "11/02/2026", "total_minutes": 1 }] } },
+    { "name": "a blocked site target that is a URL", "path": "days.0.blocked.0.target", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "blocked": [{ "kind": "site", "target": "roblox.com/games", "count": 1 }] }] } },
+    { "name": "a video without started_at", "path": "days.0.videos.0.started_at", "body": { "schema": "usage.v1", "seq": 1, "sent_at": "2026-11-02T20:05:00Z", "days": [{ "local_date": "2026-11-02", "total_minutes": 1, "videos": [{ "title": "x", "minutes": 1 }] }] } }
+  ],
+  "response": {
+    "accepted_days": 1,
+    "rejected_days": [{ "local_date": "2026-10-20", "code": "date_window" }],
+    "rejected_items": [{ "path": "days.0.apps.3", "code": "invalid_item" }],
+    "stored": { "categories": 1, "apps": 2, "sites": 1, "videos": 0, "blocked": 0 },
+    "server_time": "2026-11-02T20:05:01.000Z"
+  }
+}

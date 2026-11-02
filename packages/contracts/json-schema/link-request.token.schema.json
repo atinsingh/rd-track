@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "poll_secret": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "poll_secret"
+  ],
+  "additionalProperties": false
+}

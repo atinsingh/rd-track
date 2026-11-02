@@ -35,7 +35,7 @@ use serde::Serialize;
 
 use crate::api::{
     AccountType, ApiClient, ApiError, DeviceSyncResponse, FamilyHeartbeat, HeartbeatResponse,
-    ProtectionReport,
+    HeartbeatTrigger, ProtectionReport,
 };
 use crate::clock::Clock;
 use crate::family_rules::{FamilyRules, FamilyRulesDocument, FamilyRulesStore, SignedEnvelope};
@@ -636,13 +636,17 @@ impl FamilyAgent {
         };
         FamilyHeartbeat {
             schema: "heartbeat.v1".into(),
-            applied_policy_revision: self.applied_revision(),
-            revision_floor: self.rules().revision_floor(),
-            extension_state: Default::default(),
-            account_type: self.account_type,
+            minor: None,
             client_version: crate::AGENT_VERSION.into(),
-            clock_skew_s: self.clock_skew_s(),
+            trigger: HeartbeatTrigger::Interval,
+            applied_policy_revision: Some(self.applied_revision()),
+            revision_floor: Some(self.rules().revision_floor()),
+            extension_state: Default::default(),
+            account_type: Some(self.account_type),
+            going_offline: false,
+            resolver_errors: None,
             protection: Some(protection),
+            clock_skew_s: self.clock_skew_s().map(|s| s as f64),
         }
     }
 
@@ -657,7 +661,7 @@ impl FamilyAgent {
                 "accessibility": "not_required",
             },
             "outbox_depth": 0,
-            "applied_policy_revision": v1.applied_policy_revision,
+            "applied_policy_revision": v1.applied_policy_revision.unwrap_or(0),
             "protection": v1.protection,
         })
     }

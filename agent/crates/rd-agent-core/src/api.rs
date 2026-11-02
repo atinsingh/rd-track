@@ -245,6 +245,7 @@ pub enum AccountType {
 
 /// Removal protection as the device holds it (`heartbeat.protection`, RC14-3, CC-2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProtectionReport {
     /// `on`, `off` or `unsupported`.
     pub state: String,
@@ -253,27 +254,238 @@ pub struct ProtectionReport {
     pub reason: Option<String>,
 }
 
-/// `POST /v1/device/heartbeat` as `heartbeat.v1` (OK-156 AC1, OK-115b AC2; architecture §5.3).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Why a heartbeat is sent (`HEARTBEAT_TRIGGERS`): the server counts each in its own bucket.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeartbeatTrigger {
+    /// The regular 60-second heartbeat (2 a minute per credential).
+    #[default]
+    Interval,
+    /// Out of cycle, at once, on a state change such as a newly applied revision (FR-57).
+    StateChange,
+}
+
+/// The browser extension's installation state (`EXTENSION_INSTALL_STATES`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(missing_docs)]
+pub enum ExtensionInstallState {
+    InstalledEnabled,
+    InstalledDisabled,
+    Missing,
+}
+
+/// One browser's extension (`extensionStateV1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtensionState {
+    /// From the browser's installation state.
+    pub state: ExtensionInstallState,
+    /// A liveness ping in the last 60 s while that browser runs.
+    pub alive: bool,
+}
+
+/// Per browser (Chrome and Edge, FR-55); a browser not listed was not seen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtensionStates {
+    /// Chrome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chrome: Option<ExtensionState>,
+    /// Edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<ExtensionState>,
+}
+
+fn whole_seconds<S: serde::Serializer>(v: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
+    match v {
+        Some(x) if x.fract() == 0.0 && x.abs() < 1e15 => s.serialize_i64(*x as i64),
+        Some(x) => s.serialize_f64(*x),
+        None => s.serialize_none(),
+    }
+}
+
+/// `POST /v1/device/heartbeat` as `heartbeat.v1` (OK-156 AC1, OK-115b AC2; architecture §5.3):
+/// the whole contract (`heartbeatV1` in `packages/contracts/src/heartbeat.ts`), strict like
+/// the server, so the shared fixture round-trips (OK-118).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FamilyHeartbeat {
     /// Always `heartbeat.v1`.
     pub schema: String,
-    /// The revision of the family rules in force.
-    pub applied_policy_revision: i64,
-    /// The stored revision floor.
-    pub revision_floor: i64,
-    /// Per browser (`chrome`, `edge`) the extension's state; empty until the extension (E2).
-    pub extension_state: BTreeMap<String, serde_json::Value>,
-    /// The computer account type.
-    pub account_type: AccountType,
-    /// Agent version.
-    pub client_version: String,
-    /// Wall clock minus trusted time, when they disagree by more than 5 minutes (AC6).
+    /// The additive minor (default 0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clock_skew_s: Option<i64>,
+    pub minor: Option<u32>,
+    /// Agent version (`MAJOR.MINOR.PATCH[-suffix]`).
+    pub client_version: String,
+    /// `interval` or `state_change` (default `interval`).
+    #[serde(default)]
+    pub trigger: HeartbeatTrigger,
+    /// The revision of the family rules in force; `null` before the first document.
+    #[serde(deserialize_with = "crate::contract::required")]
+    pub applied_policy_revision: Option<i64>,
+    /// The stored revision floor; `null` before the first document.
+    #[serde(deserialize_with = "crate::contract::required")]
+    pub revision_floor: Option<i64>,
+    /// Per browser the extension's state; empty until the extension (E2).
+    pub extension_state: ExtensionStates,
+    /// The computer account type; `null` on a platform without one.
+    #[serde(deserialize_with = "crate::contract::required")]
+    pub account_type: Option<AccountType>,
+    /// Sent on a clean shutdown or sleep (FR-57).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub going_offline: bool,
+    /// Family DNS resolver failures since the last heartbeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolver_errors: Option<u32>,
     /// Removal protection as held (RC14-3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protection: Option<ProtectionReport>,
+    /// Wall clock minus trusted time in seconds, when they disagree by more than 5 minutes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "whole_seconds"
+    )]
+    pub clock_skew_s: Option<f64>,
+}
+
+impl crate::contract::Validate for FamilyHeartbeat {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        use crate::contract::{check, is_client_version, is_short_code};
+        check(self.schema == "heartbeat.v1", "schema", "heartbeat.v1")?;
+        check(
+            is_client_version(&self.client_version),
+            "client_version",
+            "MAJOR.MINOR.PATCH",
+        )?;
+        check(
+            self.applied_policy_revision.is_none_or(|r| r >= 0),
+            "applied_policy_revision",
+            "≥ 0",
+        )?;
+        check(
+            self.revision_floor.is_none_or(|r| r >= 0),
+            "revision_floor",
+            "≥ 0",
+        )?;
+        check(
+            self.resolver_errors.is_none_or(|n| n <= 1_000_000),
+            "resolver_errors",
+            "at most 1000000",
+        )?;
+        if let Some(p) = &self.protection {
+            check(
+                matches!(p.state.as_str(), "on" | "off" | "unsupported"),
+                "protection.state",
+                "on, off or unsupported",
+            )?;
+            check(
+                p.reason.as_deref().is_none_or(is_short_code),
+                "protection.reason",
+                "a short code",
+            )?;
+        }
+        check(
+            self.clock_skew_s
+                .is_none_or(|s| s.is_finite() && s.abs() <= 1e9),
+            "clock_skew_s",
+            "a finite number of seconds",
+        )
+    }
+}
+
+/// The kinds of `device-request.v1` this server takes so far (OK-122); more join additively.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceRequestKind {
+    /// 15, 30 or 60 more minutes today.
+    MoreTime,
+    /// Unblock a site (a registrable domain, never a URL).
+    UnblockSite,
+}
+
+/// `POST /v1/device/requests` (`device-request.v1`, OK-122; the agent's ask is OK-125).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceRequestV1 {
+    /// Always `device-request.v1`.
+    pub schema: String,
+    /// The additive minor (default 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minor: Option<u32>,
+    /// What is asked.
+    pub kind: DeviceRequestKind,
+    /// `more_time` only: 15, 30 or 60.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u32>,
+    /// `unblock_site` only: the host the block page saw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// An optional note: at most 140 characters, one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl crate::contract::Validate for DeviceRequestV1 {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        use crate::contract::{chars, check, has_control, normalize_domain};
+        check(
+            self.schema == "device-request.v1",
+            "schema",
+            "device-request.v1",
+        )?;
+        if let Some(n) = &self.note {
+            check(
+                chars(n) <= 140 && !has_control(n),
+                "note",
+                "at most 140 characters, one line",
+            )?;
+        }
+        match self.kind {
+            DeviceRequestKind::MoreTime => {
+                check(self.target.is_none(), "", "no target on a time request")?;
+                check(
+                    matches!(self.minutes, Some(15 | 30 | 60)),
+                    "minutes",
+                    "15, 30 or 60",
+                )
+            }
+            DeviceRequestKind::UnblockSite => {
+                check(self.minutes.is_none(), "", "no minutes on a site request")?;
+                check(
+                    self.target
+                        .as_deref()
+                        .is_some_and(|t| t.len() <= 253 && normalize_domain(t).is_some()),
+                    "target",
+                    "a registrable domain",
+                )
+            }
+        }
+    }
+}
+
+/// The 201 answer to a `device-request.v1` (unknown fields ignored).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceRequestCreated {
+    /// The request's id.
+    pub id: Uuid,
+    /// Its kind (a later kind is kept as text).
+    pub kind: String,
+    /// `open`.
+    pub status: String,
+    /// `more_time`.
+    #[serde(default)]
+    pub minutes: Option<u32>,
+    /// `unblock_site` (canonical).
+    #[serde(default)]
+    pub target: Option<String>,
+    /// When it was made.
+    #[serde(with = "crate::ts")]
+    pub created_at: DateTime<Utc>,
+    /// The child's next local midnight, or 30 minutes later if that is later.
+    #[serde(with = "crate::ts")]
+    pub expires_at: DateTime<Utc>,
 }
 
 /// `GET /v1/device/sync` answer (200); a 304 means nothing changed during the hold.
