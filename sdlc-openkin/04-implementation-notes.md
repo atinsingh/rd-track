@@ -173,3 +173,27 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Existing tests changed (deliberately)**
 - `family.test.ts` "never lets a child sign in…": setting a child's password is now refused by the database (asserted), instead of being set and then refused at sign-in; the sign-in refusal is still asserted.
 - `test/fixtures/index.ts`: children are inserted with `jurisdiction`; fixture locales use the app's locale codes.
+
+---
+
+## OK-105a — Visibility module: `tierAt`, typed DTO unions, shared builders
+
+**Tests added (written first)**
+- `apps/api/test/visibility.test.ts`
+  - AC1 "is category from the first local day of the teen month, detail before it — Sam, Maya and Leo at T−1, T, T+1"; "compares in the child's timezone: the switch is at local midnight"; "a pending downgrade keeps a teen in the category tier until it applies (stubbed pending row)".
+  - AC3 "for Sam, today, the day and activity read only screen_time_days, usage_category_days and blocked_attempts" (a recording `Queryable` logs every SQL statement; the tables after FROM/JOIN must be exactly those three; the DTOs carry no forbidden key at any depth and no seeded app, site or title); "for Maya, the detail builders return apps, sites, titles and blocked targets".
+  - AC4 "one builder per surface, with no reader parameter: a parent and the child's device get the same output" (endpoint parity itself is OK-139).
+  - Lint "usage tables are read only by visibility and usage": "passes on the source tree", "fails SQL on a usage table from any other module".
+- `apps/api/test/visibility-types.test.ts` (AC2): a `DeepKeys` type check per category variant (Today, Day, Activity, Alert, Notification, Summary, Export) plus a `@ts-expect-error` object literal; adding a forbidden field at any depth fails `tsc` (verified by adding a nested `domain` to `ChildDayCategoryDTO`: `TS2322` at the test line).
+
+**Red → green.** Red: 9 tests (both files failed to import `src/modules/visibility`). Green: **218 passed (34 files)**; contracts and web typecheck green.
+
+**Decisions**
+- `packages/contracts/src/visibility.ts`: `Tier`, the 8 `PRODUCT_CATEGORIES` (ADR-0011), and the unions `TodayCardDTO`, `ChildDayDTO`, `ActivityDTO`, `AlertDTO`, `NotificationShapedDTO`, `SummaryDTO`, `FamilyExportDTO` (renamed from `ExportDTO`, which Track's contracts already export). Category variants: totals, categories, `blocked_count`; no `apps/app/sites/domain/videos/title/browser/target`.
+- `apps/api/src/modules/visibility/index.ts`: `tierAt(child, instant)` (local date in the child's timezone vs `category_tier_from`; a pending downgrade keeps `category` until `effective_at`), `childForTier(q, id)` (404 outside the scope; `pending_downgrade` is always null until OK-142a adds `pending_profile_changes`), builders `shapeToday`, `shapeDay`, `shapeActivity` (query the DB), `shapeAlert`, `shapeNotification` (pure, over stored rows: references and keys only), `shapeExport` (built from `shapeActivity`) and `shapeSummary` (typed stub that throws until E7).
+- Migration **037** creates the six usage tables of architecture §4.3 (`screen_time_days`, `usage_category_days`, `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts`) with `organization_id`, FORCE RLS, composite FKs (the OK-103 lint passes them), indexes leading `(organization_id, child_id, local_date)`, minute bounds, the 8-category CHECK and the registrable-domain CHECK.
+- The "lint rule forbidding usage tables outside `visibility` and `usage`" is a static test (`lintUsageTableUse`), like OK-101b's.
+
+**Deviations:** the usage tables are created here (not in OK-116a) because the builders' query-log test and OK-105b's triggers need them; OK-116a adds the ingestion path and may add columns additively. `shapeDay`/`shapeActivity` sum across devices without the re-enrolment fold (`devices.replaced_by`, OK-110a).
+
+**Existing tests changed:** none.

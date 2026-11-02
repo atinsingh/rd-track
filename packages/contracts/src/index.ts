@@ -19,3 +19,4 @@ export * from './expenses';
 export * from './client-portal';
 export * from './locale';
 export * from './family';
+export * from './visibility';
