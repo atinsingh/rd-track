@@ -252,8 +252,8 @@ async function postWeek(deps: Deps, app: FastifyInstance, credential: string, da
  */
 export async function assertSeedPrivacy(deps: Pick<Deps, 'pool'>, seeded: SeededFamilies): Promise<void> {
   const m = seeded.morenos;
+  const n = async (sql: string, args: unknown[]) => (await one<{ n: number }>(deps.pool, sql, args))!.n;
   await withScope(m.orgId, async () => {
-    const n = async (sql: string, args: unknown[]) => (await one<{ n: number }>(deps.pool, sql, args))!.n;
     const sam = m.children.sam!;
     const detail =
       (await n(`SELECT count(*)::int AS n FROM usage_app_days WHERE child_id = $1`, [sam])) +
@@ -261,11 +261,20 @@ export async function assertSeedPrivacy(deps: Pick<Deps, 'pool'>, seeded: Seeded
       (await n(`SELECT count(*)::int AS n FROM video_views WHERE child_id = $1`, [sam])) +
       (await n(`SELECT count(*)::int AS n FROM blocked_attempts WHERE child_id = $1 AND target <> '*'`, [sam]));
     if (detail) throw new Error(`seed privacy check failed: Sam (category tier) has ${detail} detail rows`);
-    const protectedRows =
-      (await n(`SELECT count(*)::int AS n FROM activity_sites a WHERE EXISTS (SELECT 1 FROM protected_resources p WHERE p.domain IS NOT NULL AND (a.domain = p.domain OR a.domain LIKE '%.' || p.domain))`, [])) +
-      (await n(`SELECT count(*)::int AS n FROM blocked_attempts b WHERE EXISTS (SELECT 1 FROM protected_resources p WHERE p.domain IS NOT NULL AND (b.target = p.domain OR b.target LIKE '%.' || p.domain))`, []));
-    if (protectedRows) throw new Error(`seed privacy check failed: ${protectedRows} rows mention a protected resource`);
   });
+  // CR1-11: every seeded family, protected domains and protected app ids, sites and blocked attempts.
+  const orgs = [m.orgId, seeded.lees.orgId];
+  const protectedRows = await withSystemScope('seed.dev', async () => {
+    const domain = (col: string) => `EXISTS (SELECT 1 FROM protected_resources p WHERE p.domain IS NOT NULL AND (${col} = p.domain OR ${col} LIKE '%.' || p.domain))`;
+    const app = (col: string) => `EXISTS (SELECT 1 FROM protected_resources p WHERE p.app_id IS NOT NULL AND lower(${col}) = lower(p.app_id))`;
+    return (
+      (await n(`SELECT count(*)::int AS n FROM activity_sites a WHERE a.organization_id = ANY($1) AND ${domain('a.domain')}`, [orgs])) +
+      (await n(`SELECT count(*)::int AS n FROM usage_app_days a WHERE a.organization_id = ANY($1) AND ${app('a.app_id')}`, [orgs])) +
+      (await n(`SELECT count(*)::int AS n FROM blocked_attempts b WHERE b.organization_id = ANY($1) AND b.kind = 'site' AND ${domain('b.target')}`, [orgs])) +
+      (await n(`SELECT count(*)::int AS n FROM blocked_attempts b WHERE b.organization_id = ANY($1) AND b.kind = 'app' AND ${app('b.target')}`, [orgs]))
+    );
+  });
+  if (protectedRows) throw new Error(`seed privacy check failed: ${protectedRows} rows mention a protected resource`);
 }
 
 export async function seedFamilies(deps: Deps, app: FastifyInstance): Promise<SeededFamilies> {

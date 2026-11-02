@@ -227,3 +227,44 @@ describe('OK-113 AC7 the CI-signed fixture for the Rust verifier', () => {
     expect(fixturePayload.device_id).toBe(committed.device_id);
   });
 });
+
+describe('CR1-6 the sync slot and the LISTEN connection', () => {
+  it('a dropped request frees its slot at once: the reconnect is not 429', async () => {
+    const { deviceSync } = await import('../src/modules/family/sync');
+    const device = { kind: 'device' as const, deviceId: dev.id, userId: maya, organizationId: f.orgId };
+    const rev = (await env.sys.query('SELECT policy_revision FROM organizations WHERE id = $1', [f.orgId])).rows[0].policy_revision;
+    const ac = new AbortController();
+    const started = Date.now();
+    const first = withScope(f.orgId, () => deviceSync(env.deps, env.deps.pool, device, rev, ac.signal));
+    setTimeout(() => ac.abort(), 50);
+    expect(await first).toBeNull();
+    expect(Date.now() - started).toBeLessThan(HOLD_MS - 100);
+    const again = await sync(rev);
+    expect(again.statusCode).toBe(304);
+  });
+
+  it('a lost LISTEN connection wakes every held sync so it re-reads the revision', async () => {
+    const rev = (await env.sys.query('SELECT policy_revision FROM organizations WHERE id = $1', [f.orgId])).rows[0].policy_revision;
+    const held = sync(rev);
+    await new Promise((r) => setTimeout(r, 100));
+    const owner = new (await import('pg')).default.Client({ connectionString: (await import('./helpers')).TEST_DB });
+    await owner.connect();
+    await owner.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE 'LISTEN rules_changed%' AND pid <> pg_backend_pid()`);
+    await owner.end();
+    const r = await held;
+    expect(r.statusCode).toBe(200);
+    expect(r.ms).toBeLessThan(HOLD_MS - 100);
+    expect(JSON.parse(r.body)).toEqual({ policy_revision: rev, inbox: false });
+  });
+});
+
+describe('CR1-6 over a real socket', () => {
+  it('a held sync is held for the whole hold (the abort fires only when the client goes away)', async () => {
+    const address = await env.app.listen({ port: 0, host: '127.0.0.1' });
+    const rev = (await env.sys.query('SELECT policy_revision FROM organizations WHERE id = $1', [f.orgId])).rows[0].policy_revision;
+    const started = Date.now();
+    const r = await fetch(`${address}/v1/device/sync?revision=${rev}&inbox=0`, { headers: auth(dev) });
+    expect(r.status).toBe(304);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(HOLD_MS - 50);
+  });
+});

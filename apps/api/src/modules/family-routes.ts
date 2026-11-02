@@ -59,7 +59,14 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
   app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {
     const { revision } = parse(deviceSyncQuery, req.query);
-    const r = await deviceSync(deps, pool, deviceOf(req), revision);
+    // CR1-6: a dropped connection ends the hold and frees the device's slot.
+    const ac = new AbortController();
+    // The response's 'close' before it ended means the client went away (a request's own
+    // 'close' fires as soon as its body is read, which for a GET is at once).
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableEnded) ac.abort();
+    });
+    const r = await deviceSync(deps, pool, deviceOf(req), revision, ac.signal);
     return r ? r : reply.code(304).send();
   });
   app.addHook('onClose', async () => closeChangeBus(deps));

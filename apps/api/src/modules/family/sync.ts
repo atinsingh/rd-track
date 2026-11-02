@@ -41,10 +41,15 @@ export class ChangeBus {
     const c = new pg.Client({ connectionString: this.url });
     this.connecting = (async () => {
       c.on('notification', (n) => this.dispatch(n.channel, n.payload ?? ''));
-      c.on('error', () => {
+      // CR1-6: a lost connection wakes every waiter, so each re-reads the revision instead of
+      // holding on a connection that will never notify; the next wait re-connects.
+      const lost = () => {
         if (this.client === c) this.client = null;
         c.end().catch(() => undefined);
-      });
+        for (const w of [...this.waiters]) w.wake({ inbox: false });
+      };
+      c.on('error', lost);
+      c.on('end', lost);
       await c.connect();
       await c.query(`LISTEN ${RULES_CHANNEL}; LISTEN ${INBOX_CHANNEL}`);
       this.client = c;
@@ -113,8 +118,11 @@ export async function notifyChildInbox(q: Queryable, childId: string): Promise<v
 /** Credentials with a sync in flight in this process (architecture §5.3: 1 concurrent). */
 const inFlight = new Set<string>();
 
-/** `null` means 304: nothing changed while held. */
-export async function deviceSync(deps: Deps, q: Queryable, device: DeviceActor, revision: number): Promise<DeviceSyncResponse | null> {
+/**
+ * `null` means 304: nothing changed while held. `signal` aborts the hold when the device drops
+ * the connection, so its slot is free for the reconnect at once (CR1-6).
+ */
+export async function deviceSync(deps: Deps, q: Queryable, device: DeviceActor, revision: number, signal?: AbortSignal): Promise<DeviceSyncResponse | null> {
   if (inFlight.has(device.deviceId)) {
     metrics.inc('device_rate_limited_total', { route: 'sync' });
     throw new AppError(429, 'rate_limited', 'One sync at a time');
@@ -129,11 +137,16 @@ export async function deviceSync(deps: Deps, q: Queryable, device: DeviceActor, 
       return { policy_revision: now, inbox: false };
     }
     let timer: NodeJS.Timeout | undefined;
+    let onAbort: (() => void) | undefined;
     const timeout = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), deps.config.syncHoldMs);
+      onAbort = () => resolve(null);
+      if (signal?.aborted) resolve(null);
+      signal?.addEventListener('abort', onAbort, { once: true });
     });
     const woke = await Promise.race([sub.next, timeout]);
     clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
     sub.cancel();
     if (!woke) return null;
     return { policy_revision: woke.revision ?? (await current()), inbox: woke.inbox };

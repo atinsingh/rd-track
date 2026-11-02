@@ -139,6 +139,14 @@ describe('audit and access', () => {
     await expect(env.sys.query(`DELETE FROM audit_logs`)).rejects.toThrow(/append-only/);
   });
 
+  it('CR1-10: the API role rd_app, in the organization’s scope, cannot UPDATE an existing audit row either', async () => {
+    const { withScope } = await import('../src/db/tenant-scope');
+    const row = (await env.sys.query(`SELECT id FROM audit_logs WHERE organization_id = $1 LIMIT 1`, [org.id])).rows[0];
+    expect(row).toBeDefined();
+    await expect(withScope(org.id, () => env.deps.pool.query(`UPDATE audit_logs SET action = 'x' WHERE id = $1`, [row.id]))).rejects.toThrow(/append-only|permission denied/);
+    expect((await env.sys.query(`SELECT action FROM audit_logs WHERE id = $1`, [row.id])).rows[0].action).not.toBe('x');
+  });
+
   it('auditors read the audit log; employees cannot', async () => {
     const r = await org.admin.post('/v1/admin/users', { email: 'auditor@acme.test', display_name: 'Auditor', org_role: 'auditor', tracking_enabled: false, password: 'correct-horse-battery' });
     expect(r.status).toBe(201);

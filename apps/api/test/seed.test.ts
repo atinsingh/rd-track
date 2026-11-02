@@ -78,6 +78,30 @@ describe('OK-119 AC2 privacy holds through the seed', () => {
     expect((await q(`SELECT count(*)::int AS n FROM blocked_attempts WHERE target ~ '(kidshelpphone|sexandu)'`))[0].n).toBe(0);
   });
 
+  it('CR1-11: the end-of-seed check covers both families and protected app ids', async () => {
+    const pg = (await import('pg')).default;
+    const c = new pg.Client({ connectionString: (await import('./helpers')).TEST_DB });
+    await c.connect();
+    const lees = seeded.lees;
+    const ada = Object.values(lees.children)[0]!;
+    const dev = (await q(`SELECT id FROM devices WHERE user_id = $1`, [ada]))[0].id;
+    try {
+      await c.query(`INSERT INTO protected_resources (jurisdiction, app_id, name_en, name_fr, kind, reviewed_at) VALUES ('ZZ', 'org.example.helpline', 'Help', 'Aide', 'crisis', '2026-10-15')`);
+      for (const t of ['usage_app_days', 'blocked_attempts']) await c.query(`ALTER TABLE ${t} DISABLE TRIGGER family_detail_guard`);
+      await c.query(`INSERT INTO blocked_attempts (organization_id, child_id, device_id, local_date, kind, target, count) VALUES ($1, $2, $3, '2026-10-20', 'app', 'org.example.helpline', 1)`, [lees.orgId, ada, dev]);
+      await expect(assertSeedPrivacy(env.deps, seeded)).rejects.toThrow(/protected/);
+      await c.query(`DELETE FROM blocked_attempts WHERE target = 'org.example.helpline'`);
+      await c.query(`INSERT INTO usage_app_days (organization_id, child_id, device_id, local_date, app_id, app_name, category, minutes) VALUES ($1, $2, $3, '2026-10-20', 'org.example.helpline', 'Help', 'other', 1)`, [lees.orgId, ada, dev]);
+      await expect(assertSeedPrivacy(env.deps, seeded)).rejects.toThrow(/protected/);
+    } finally {
+      await c.query(`DELETE FROM usage_app_days WHERE app_id = 'org.example.helpline'`);
+      await c.query(`DELETE FROM blocked_attempts WHERE target = 'org.example.helpline'`);
+      for (const t of ['usage_app_days', 'blocked_attempts']) await c.query(`ALTER TABLE ${t} ENABLE TRIGGER family_detail_guard`);
+      await c.query(`DELETE FROM protected_resources WHERE app_id = 'org.example.helpline'`);
+      await c.end();
+    }
+  });
+
   it('the seed’s own end-of-seed assertions fail on a planted detail row for Sam', async () => {
     await expect(assertSeedPrivacy(env.deps, seeded)).resolves.toBeUndefined();
     const owner = (await import('pg')).default;

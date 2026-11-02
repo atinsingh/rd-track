@@ -43,7 +43,7 @@ import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
-import { childForTier, shapeTodayCards, tierAt } from '../visibility';
+import { childForTier, shapeTodayCards, tierAt, tierChildOf } from '../visibility';
 import { erasePerson } from '../lifecycle/person';
 import { endAccess } from '../org/service';
 
@@ -57,7 +57,8 @@ import { endAccess } from '../org/service';
 /** Heartbeats come every minute; a device seen within this window counts as online (OK-120 AC5). */
 export const ONLINE_WINDOW_MS = 10 * 60_000;
 
-const notFamily = () => new AppError(403, 'not_family', 'This is only for families.');
+/** 403 `not_family` (CR2-15: with its catalogue key; the web renders the key in the reader's language). */
+const notFamily = () => new AppError(403, 'not_family', 'This is only for families.', { message_key: 'error.not_family' });
 
 /** The actor must be an admin (a parent) of a family organization. */
 export async function assertFamily(q: Queryable, actor: UserActor): Promise<void> {
@@ -295,14 +296,15 @@ export async function getRules(q: Queryable, actor: UserActor, childId: string |
   return rulesDTO(q, actor.organizationId, childId, await readerLang(q, actor.userId, acceptLanguage));
 }
 
-const staleRevision = () => new AppError(409, 'stale_revision', 'These rules changed since you opened them. Reload to see the latest.');
-const ruleConflictError = () => new AppError(422, 'rule_conflict', 'An app can’t be both blocked and always allowed.');
+// CR2-15: worded in the reader's language, with the catalogue key.
+const staleRevision = (l: Lang) => new AppError(409, 'stale_revision', l.t('error.stale_revision'), { message_key: 'error.stale_revision' });
+const ruleConflictError = (l: Lang) => new AppError(422, 'rule_conflict', l.t('error.rule_conflict'), { message_key: 'error.rule_conflict' });
 
 /**
  * The resolutions a document takes part in must not block and always allow the same app: a
  * child's document with the family's; the family's on its own and with each child's.
  */
-async function assertNoConflict(q: Queryable, orgId: string, childId: string | null, document: PartialFamilyRules): Promise<void> {
+async function assertNoConflict(q: Queryable, orgId: string, childId: string | null, document: PartialFamilyRules, l: Lang): Promise<void> {
   const pairs: [PartialFamilyRules | null, PartialFamilyRules | null][] = [];
   if (childId) pairs.push([(await documentOf(q, orgId, null))?.document ?? null, document]);
   else {
@@ -310,7 +312,7 @@ async function assertNoConflict(q: Queryable, orgId: string, childId: string | n
     const children = await many<{ document: PartialFamilyRules }>(q, 'SELECT document FROM family_rules WHERE organization_id = $1 AND child_user_id IS NOT NULL', [orgId]);
     for (const c of children) pairs.push([document, c.document]);
   }
-  for (const [family, child] of pairs) if (ruleConflict(resolveFamilyRules(family, child).rules)) throw ruleConflictError();
+  for (const [family, child] of pairs) if (ruleConflict(resolveFamilyRules(family, child).rules)) throw ruleConflictError(l);
 }
 
 /**
@@ -332,8 +334,9 @@ export async function putRules(
   const document = partialFamilyRulesSchema.parse(rules);
   // FR-77: a help line is never blocked, for any child this document applies to (OK-106).
   const jurisdictions = await jurisdictionsOf(q, actor.organizationId, childId);
-  assertNotBlocked(document, await protectedFor(q, jurisdictions), await readerLang(q, actor.userId, acceptLanguage));
-  await assertNoConflict(q, actor.organizationId, childId, document);
+  const l = await readerLang(q, actor.userId, acceptLanguage);
+  assertNotBlocked(document, await protectedFor(q, jurisdictions), l);
+  await assertNoConflict(q, actor.organizationId, childId, document, l);
   const before = (await documentOf(q, actor.organizationId, childId))?.document ?? {};
   const now = deps.now().toISOString();
   const written =
@@ -348,7 +351,7 @@ export async function putRules(
            WHERE organization_id = $1 AND child_user_id IS NOT DISTINCT FROM $2 AND version = $6`,
           [actor.organizationId, childId, JSON.stringify(document), now, actor.userId, version],
         );
-  if (written.rowCount !== 1) throw staleRevision();
+  if (written.rowCount !== 1) throw staleRevision(l);
   await bumpRevision(q, actor.organizationId, 'rules');
   // Which fields changed, never their values (domains and apps say a lot about a child).
   const changed = FAMILY_RULE_FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(document[f]));
@@ -474,8 +477,7 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
     [actor.organizationId],
   );
   const now = deps.now();
-  // pending_profile_changes arrives with OK-142a (as in visibility.childForTier).
-  const tierChildren = head.children.map((c) => ({ ...c, pending_downgrade: null }));
+  const tierChildren = head.children.map(tierChildOf);
   const usage = await shapeTodayCards(q, tierChildren, now);
   const familyDoc = head.docs.find((d) => d.child_id === null)?.document ?? null;
   const children = head.children.map((c, i): ChildCardDTO => {

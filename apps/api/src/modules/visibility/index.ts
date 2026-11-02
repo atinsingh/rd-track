@@ -47,6 +47,9 @@ export interface TierChild {
 /**
  * The tier at `instant`: `category` once the child's local date (in their timezone) reaches
  * `category_tier_from`, else `detail`; a pending downgrade keeps `category` until it applies.
+ * `instant` is the API's clock (`deps.now()`); the database guard uses the database clock
+ * (`now()`). Near a boundary they may disagree for the skew between the two clocks (seconds;
+ * the trigger stays the backstop, CR1-7); tests keep away from boundaries.
  */
 export function tierAt(child: TierChild, instant: Date): Tier {
   if (child.pending_downgrade && instant.getTime() < Date.parse(child.pending_downgrade.effective_at)) return 'category';
@@ -63,8 +66,16 @@ export async function childForTier(q: Queryable, childId: string): Promise<WithI
     [childId],
   );
   if (!r) throw errors.notFound('Child');
-  // pending_profile_changes arrives with OK-142a; until then there is never a pending downgrade.
-  return { ...r, pending_downgrade: null };
+  return tierChildOf(r);
+}
+
+/**
+ * A child row as the tier rule needs it (CR1-8): the one place that fills
+ * `pending_downgrade`, for `childForTier` and for callers that read children in bulk
+ * (`familyToday`). pending_profile_changes arrives with OK-142a, which changes only this.
+ */
+export function tierChildOf<T extends { child_id: string; jurisdiction: string; category_tier_from: string; timezone: string }>(row: T): T & WithId {
+  return { ...row, pending_downgrade: null };
 }
 
 export type WithId = TierChild & { child_id: string; jurisdiction: string };

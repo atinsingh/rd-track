@@ -67,7 +67,7 @@ function notAvailable(locale: string | null | undefined, acceptLanguage: string 
  */
 function assertAudience(audience: Audience | undefined, caller: CallerOrg, acceptLanguage: string | undefined): void {
   if (caller.orgKind === 'family' && audience !== 'family' && audience !== 'shared') throw notAvailable(caller.locale, acceptLanguage);
-  if (caller.orgKind !== 'family' && audience === 'family') throw new AppError(403, 'not_family', 'This is only for families.');
+  if (caller.orgKind !== 'family' && audience === 'family') throw new AppError(403, 'not_family', 'This is only for families.', { message_key: 'error.not_family' });
 }
 
 /** From here on, row-level security limits this request to one organization. */

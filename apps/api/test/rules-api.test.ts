@@ -171,3 +171,26 @@ describe('OK-112 AC7 grants', () => {
     expect(leo.resolved.web.allowed_domains).not.toContain('khanacademy.org');
   });
 });
+
+describe('CR2-15 refusals carry a catalogue key and the reader’s language', () => {
+  const fr = (method: 'PUT', url: string, payload: object) =>
+    env.app.inject({ method, url, payload, headers: { cookie: ana.cookie, 'x-rd-csrf': '1', 'accept-language': 'fr-CA' } }).then((r) => JSON.parse(r.body).error);
+
+  it('stale_revision and rule_conflict, in French for a French reader', async () => {
+    const v = (await ana.get(`/v1/family/children/${maya}/rules`)).body.version;
+    const stale = await fr('PUT', `/v1/family/children/${maya}/rules`, { rules: { allow_requests: true }, version: v + 50 });
+    expect(stale).toMatchObject({ code: 'stale_revision', details: { message_key: 'error.stale_revision' } });
+    expect(stale.message).toMatch(/modifi/i);
+    const conflict = await fr('PUT', `/v1/family/children/${maya}/rules`, { rules: { blocked_apps: ['com.x'], always_allowed_apps: ['com.x'] }, version: v });
+    expect(conflict).toMatchObject({ code: 'rule_conflict', details: { message_key: 'error.rule_conflict' } });
+    expect(conflict.message).toMatch(/appli/i);
+  });
+
+  it('not_family carries its key', async () => {
+    const { makeOrg } = await import('./helpers');
+    const biz = await makeOrg(env, 'cr215');
+    const r = await biz.admin.get('/v1/family/rules');
+    expect(r.status).toBe(403);
+    expect(r.body.error).toMatchObject({ code: 'not_family', details: { message_key: 'error.not_family' } });
+  });
+});

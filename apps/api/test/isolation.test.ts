@@ -82,3 +82,33 @@ describe('OK-101a AC3: cross-family ids answer 404 on every family endpoint', ()
     expect(still.rows[0]?.display_name).toBe('Bo');
   });
 });
+
+describe('CR1-9 another family’s id in a body', () => {
+  /** What Ana could change in family B: its rules, devices, children, links and notifications. */
+  const snapshotB = async () => ({
+    revision: (await env.sys.query('SELECT policy_revision FROM organizations WHERE id = $1', [b.orgId])).rows[0].policy_revision,
+    rules: (await env.sys.query('SELECT child_user_id, version FROM family_rules WHERE organization_id = $1 ORDER BY child_user_id NULLS FIRST', [b.orgId])).rows,
+    devices: (await env.sys.query('SELECT id, user_id, credential_status FROM devices WHERE organization_id = $1 ORDER BY id', [b.orgId])).rows,
+    children: (await env.sys.query(`SELECT id, display_name, status FROM users WHERE organization_id = $1 ORDER BY id`, [b.orgId])).rows,
+    links: (await env.sys.query('SELECT id, status, approved_by FROM device_link_requests WHERE organization_id = $1 ORDER BY id', [b.orgId])).rows,
+    notifications: (await env.sys.query('SELECT id, read_at FROM notifications WHERE organization_id = $1 ORDER BY id', [b.orgId])).rows,
+  });
+
+  it('Ana approving her own link request with the Betas’ child_id gets 404 and changes nothing in either family', async () => {
+    const before = await snapshotB();
+    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Spy laptop', os: 'macos' } })).body);
+    const r = await ana.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: b.children[0]!.id });
+    expect(r.status, JSON.stringify(r.body)).toBe(404);
+    expect(r.body.error.code).toBe('not_found');
+    expect(await snapshotB()).toEqual(before);
+    const mine = await env.sys.query('SELECT status FROM device_link_requests WHERE id = $1', [open.request_id]);
+    expect(mine.rows[0]?.status).toBe('pending');
+  });
+
+  it('every user route of family A that took another family’s path id left family B unchanged (wider snapshot)', async () => {
+    const before = await snapshotB();
+    const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && (r.audience === 'family' || r.audience === 'shared') && r.method !== 'HEAD' && r.method !== 'GET');
+    for (const r of routes) await ana.req(r.method as 'POST', fill(r.url), BODIES[`${r.method} ${r.url}`] ?? {});
+    expect(await snapshotB()).toEqual(before);
+  });
+});
