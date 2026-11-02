@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Places</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column">
+<div style="position: relative; height: 380px; flex: none; background: #EFE6D8; overflow: hidden" role="img" aria-label="Map: Maya is at school, Leo is at home">
+<div style="position: absolute; left: -20px; top: 150px; width: 440px; height: 22px; background: #FFFFFF; transform: rotate(-8deg)"></div>
+<div style="position: absolute; left: 170px; top: -20px; width: 18px; height: 420px; background: #FFFFFF; transform: rotate(12deg)"></div>
+<div style="position: absolute; left: 30px; top: 40px; width: 110px; height: 80px; border-radius: 10px; background: #DCE8D2"></div>
+<div style="position: absolute; left: 240px; top: 220px; width: 120px; height: 100px; border-radius: 10px; background: #DCE8D2"></div>
+<div style="position: absolute; left: 230px; top: 50px; width: 130px; height: 130px; border-radius: 65px; border: 2px dashed #B4460C; background: rgba(180,70,12,0.08)"></div>
+<div style="position: absolute; left: 270px; top: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px"><span style="width: 44px; height: 44px; border-radius: 22px; background: #B4460C; color: #FFFFFF; border: 3px solid #FFFFFF; display: grid; place-items: center; font-weight: 800">M</span><span style="font-size: 12px; font-weight: 700; background: #FFFFFF; padding: 2px 8px; border-radius: 8px">School</span></div>
+<div style="position: absolute; left: 60px; top: 250px; width: 100px; height: 100px; border-radius: 50px; border: 2px dashed #0E7490; background: rgba(14,116,144,0.08)"></div>
+<div style="position: absolute; left: 88px; top: 276px; display: flex; flex-direction: column; align-items: center; gap: 4px"><span style="width: 44px; height: 44px; border-radius: 22px; background: #0E7490; color: #FFFFFF; border: 3px solid #FFFFFF; display: grid; place-items: center; font-weight: 800">L</span><span style="font-size: 12px; font-weight: 700; background: #FFFFFF; padding: 2px 8px; border-radius: 8px">Home</span></div>
+<span style="position: absolute; top: 20px; left: 20px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; padding: 6px 10px; border-radius: 10px; background: #0B0C0F; color: #F5A524">FAMILY PLUS</span>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 12px; overflow: hidden">
+<h1 style="margin: 0; font-size: 24px; font-weight: 800">Places</h1>
+<sc-for list="{{kids}}" as="k" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: #FFFFFF">
+<span style="width: 36px; height: 36px; border-radius: 18px; background: {{k.color}}; color: #FFFFFF; display: grid; place-items: center; font-weight: 800; flex: none">{{k.i}}</span>
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 800">{{k.where}}</span><span style="font-size: 13px; color: #5B6370">{{k.when}}</span></span>
+</div>
+</sc-for>
+<div style="display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #FDEBD6; font-size: 13px; line-height: 1.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8A3409" stroke-width="2.2" stroke-linecap="round" style="flex: none; margin-top: 1px" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><span>Maya and Leo see a notice while their location is shared. Teens can see yours too.</span></div>
+</div>
+<nav aria-label="Main" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px 22px; background: #FFFFFF; border-top: 1px solid #F1E6D6">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<a href="{{t.href}}" style="display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 48px; justify-content: center; font-size: 12px; font-weight: 700; text-decoration: none; color: {{t.color}}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>{{t.label}}</a>
+</sc-for>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const tab = (label, href, icon, on) => ({ label, href, icon, color: on ? '#B4460C' : '#5B6370' });
+return {
+kids: [
+{ i: 'M', color: '#B4460C', where: 'Maya is at School', when: 'Arrived 8:22 am · alert on leave' },
+{ i: 'L', color: '#0E7490', where: 'Leo is at Home', when: 'Since 3:40 pm' },
+],
+tabs: [
+tab('Today', 'ParentToday.dc.html', 'M3 11 12 4l9 7v9H3zM9 20v-6h6v6', false),
+tab('Rules', 'Rules.dc.html', 'M4 6h16M4 12h16M4 18h10', false),
+tab('Places', 'Location.dc.html', 'M12 21s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', true),
+tab('Family', '#', 'M16 20v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 20v-1a3 3 0 0 0-3-3M4 20v-1a3 3 0 0 1 3-3', false),
+],
+};
+}
+}
+</script>
+</body>
+</html>

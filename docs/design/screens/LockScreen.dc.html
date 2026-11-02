@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Computer time's up</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; padding: 96px 120px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 22px">
+<span style="display: flex; align-items: center; gap: 10px"><svg width="30" height="30" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M5 15.5 17 5l12 10.5V29H5z" stroke="#0B0C0F" stroke-width="2.4" stroke-linejoin="round"></path><rect x="13" y="17" width="8" height="8" rx="1.5" fill="#F5A524"></rect></svg><span style="font-size: 20px; font-weight: 800">openkin</span></span>
+<h1 style="margin: 0; font-size: 56px; line-height: 1.05; font-weight: 800; letter-spacing: -0.03em">That's today's screen time, Maya.</h1>
+<p style="margin: 0; font-size: 20px; line-height: 1.5; color: #5B6370; max-width: 480px">This computer is resting until tomorrow at 7:00 am. Anything you were working on is saved where you left it.</p>
+<div style="display: flex; gap: 14px; margin-top: 8px">
+<button type="button" style="height: 56px; padding: 0 28px; border-radius: 28px; border: 0; background: #B4460C; color: #FFFFFF; font: 700 17px Figtree, sans-serif">Ask for more time</button>
+<button type="button" style="height: 56px; padding: 0 28px; border-radius: 28px; border: 1.5px solid #E2D3BE; background: #FFFFFF; color: #0B0C0F; font: 700 17px Figtree, sans-serif">Sign out</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 28px; border-radius: 24px; background: #FFFFFF">
+<span style="font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6370">Still allowed now</span>
+<sc-for list="{{allowed}}" as="a" hint-placeholder-count="2">
+<a href="#" style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: #FFF7EC; color: #0B0C0F; text-decoration: none"><span style="width: 40px; height: 40px; border-radius: 10px; background: {{a.bg}}; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 17px; font-weight: 700">{{a.name}}</span><span style="font-size: 14px; color: #5B6370">{{a.why}}</span></span></a>
+</sc-for>
+<span style="font-size: 14px; line-height: 1.5; color: #5B6370; margin-top: 6px">Your family's rules are in Openkin in the menu bar, the same ones your parents see.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return { allowed: [
+{ name: 'Khan Academy', why: 'Always allowed', bg: '#14BF96' },
+{ name: 'Pages', why: 'For homework', bg: '#F5A524' },
+] };
+}
+}
+</script>
+</body>
+</html>

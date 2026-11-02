@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Connect Maya's devices</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; padding: 20px 24px 28px; gap: 22px">
+<div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+<a href="AddChild.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: grid; place-items: center; color: #0B0C0F"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg></a>
+<span style="font-size: 14px; font-weight: 600; color: #5B6370">Step 2 of 3</span>
+<span style="width: 44px"></span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px"><span style="height: 4px; border-radius: 2px; background: #0B0C0F"></span><span style="height: 4px; border-radius: 2px; background: #B4460C"></span><span style="height: 4px; border-radius: 2px; background: #EADBC8"></span></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em">Connect Maya's devices</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #5B6370">Install Openkin on each device Maya uses, then sign in as yourself and pick Maya. It takes about two minutes per device.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{devices}}" as="d" hint-placeholder-count="4">
+<a href="{{d.href}}" style="display: flex; align-items: center; gap: 14px; padding: 16px; min-height: 76px; box-sizing: border-box; border-radius: 18px; background: #FFFFFF; text-decoration: none; color: #0B0C0F">
+<span style="width: 44px; height: 44px; border-radius: 12px; background: #0B0C0F; color: #FFFFFF; display: grid; place-items: center; flex: none; font-size: 13px; font-weight: 700">{{d.badge}}</span>
+<span style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0"><span style="font-size: 17px; font-weight: 700">{{d.name}}</span><span style="font-size: 14px; color: #5B6370">{{d.detail}}</span></span>
+<sc-if value="{{d.done}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 700; color: #0E7490; background: #DDF0F4; padding: 6px 10px; border-radius: 12px">Connected</span></sc-if>
+<sc-if value="{{d.todo}}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B6370" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></sc-if>
+</a>
+</sc-for>
+</div>
+<div style="padding: 16px; border-radius: 16px; background: #FDEBD6; display: flex; gap: 12px; font-size: 14px; line-height: 1.5">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8A3409" stroke-width="2.2" stroke-linecap="round" style="flex: none; margin-top: 2px" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+<span>Openkin shows Maya a notice on every device, and she can always open it to see what you see.</span>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
+<a href="ParentToday.dc.html" style="display: flex; align-items: center; justify-content: center; height: 56px; border-radius: 28px; background: #B4460C; color: #FFFFFF; font-size: 17px; font-weight: 700; text-decoration: none">Continue to rules</a>
+<a href="ParentToday.dc.html" style="display: flex; align-items: center; justify-content: center; height: 44px; font-size: 16px; font-weight: 600; text-decoration: none; color: #0B0C0F">I'll do this later</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = [
+{ badge: 'iOS', name: 'iPhone or iPad', detail: 'Uses Apple Screen Time', href: 'IOSSetup.dc.html' },
+{ badge: 'AND', name: 'Android phone or tablet', detail: 'From Google Play', href: 'AndroidSetup.dc.html' },
+{ badge: 'MAC', name: 'Mac or Windows computer', detail: "Maya's laptop", href: 'TrayPopover.dc.html', done: true },
+{ badge: 'CHR', name: 'Chromebook', detail: 'Coming later', href: '#' },
+];
+return { devices: d.map((x) => ({ ...x, done: !!x.done, todo: !x.done })) };
+}
+}
+</script>
+</body>
+</html>

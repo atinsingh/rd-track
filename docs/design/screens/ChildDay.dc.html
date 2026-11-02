@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maya's day</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; padding: 16px 20px 24px; gap: 16px">
+<div style="display: flex; align-items: center; gap: 8px; height: 44px">
+<a href="ParentToday.dc.html" aria-label="Back to Today" style="width: 44px; height: 44px; display: grid; place-items: center; color: #0B0C0F; margin-left: -10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg></a>
+<span style="width: 32px; height: 32px; border-radius: 16px; background: #B4460C; color: #FFFFFF; display: grid; place-items: center; font-weight: 800">M</span>
+<h1 style="margin: 0; font-size: 22px; font-weight: 800; flex: 1">Maya's day</h1>
+<a href="Activity.dc.html" style="font-size: 14px; font-weight: 700; text-decoration: none">Sites and videos</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 20px; background: #FFFFFF">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; color: #5B6370">Screen time</span><span style="font-size: 15px"><strong style="font-size: 26px">2 h 35</strong> of 3 h</span></div>
+<div aria-hidden="true" style="display: flex; align-items: flex-end; gap: 4px; height: 90px">
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="14"><span style="flex: 1; height: {{h.h}}; border-radius: 3px; background: {{h.c}}"></span></sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #5B6370"><span>8 am</span><span>Noon</span><span>4 pm</span><span>9 pm</span></div>
+<p style="margin: 0; font-size: 13px; color: #5B6370">Darker hours were during the School routine, Khan Academy only.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<button type="button" style="height: 64px; border-radius: 16px; border: 0; background: #0B0C0F; color: #FFFFFF; font: 700 14px Figtree, sans-serif">Pause now</button>
+<button type="button" style="height: 64px; border-radius: 16px; border: 1.5px solid #E2D3BE; background: #FFFFFF; color: #0B0C0F; font: 700 14px Figtree, sans-serif">+15 min today</button>
+<a href="Rules.dc.html" style="height: 64px; border-radius: 16px; border: 1.5px solid #E2D3BE; background: #FFFFFF; color: #0B0C0F; font-size: 14px; font-weight: 700; display: grid; place-items: center; text-decoration: none">Maya's rules</a>
+</div>
+<div style="display: flex; flex-direction: column; border-radius: 20px; background: #FFFFFF; overflow: hidden">
+<span style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6370; padding: 14px 16px 6px">Apps today</span>
+<sc-for list="{{apps}}" as="a" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 16px; min-height: 48px; box-sizing: border-box">
+<span style="width: 34px; height: 34px; border-radius: 9px; background: {{a.bg}}; flex: none"></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 700">{{a.name}}</span><span style="font-size: 13px; color: #5B6370">{{a.note}}</span></span>
+<span style="font-size: 15px; font-weight: 700">{{a.time}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 10px; align-items: center; font-size: 13px; color: #5B6370"><span style="width: 8px; height: 8px; border-radius: 4px; background: #0E7490"></span>MacBook online · iPhone last seen 4 min ago</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const v = [10, 70, 85, 60, 30, 20, 45, 80, 95, 60, 40, 0, 0, 0];
+return {
+hours: v.map((x, i) => ({ h: Math.max(x, 4) + '%', c: i >= 1 && i <= 3 ? '#6B2A06' : x ? '#B4460C' : '#F1E6D6' })),
+apps: [
+{ name: 'Minecraft', note: 'Limit 1 h 30 a day', time: '1 h 10', bg: '#7BA05B' },
+{ name: 'YouTube', note: 'Restricted Mode on', time: '45 min', bg: '#D9534F' },
+{ name: 'Khan Academy', note: 'Always allowed', time: '40 min', bg: '#14BF96' },
+{ name: 'Roblox', note: 'Not allowed', time: '0 min', bg: '#9AA3AD' },
+],
+};
+}
+}
+</script>
+</body>
+</html>

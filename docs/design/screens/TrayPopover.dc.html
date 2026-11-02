@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Openkin tray app</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F5A524}a:hover{color:#FFC861}
+</style>
+</helmet>
+<div style="width: 360px; height: 560px; box-sizing: border-box; background: #0B0C0F; color: #FFFFFF; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; padding: 20px; gap: 16px; border-radius: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="display: flex; align-items: center; gap: 8px"><svg width="22" height="22" viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M5 15.5 17 5l12 10.5V29H5z" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round"></path><rect x="13" y="17" width="8" height="8" rx="1.5" fill="#F5A524"></rect></svg><span style="font-size: 16px; font-weight: 800">openkin</span></span>
+<span style="font-size: 13px; color: #C9CDD2">Maya's MacBook</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 16px; background: #17191D">
+<span style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 40px; font-weight: 800; letter-spacing: -0.02em">25 min</span><span style="font-size: 14px; color: #C9CDD2">left today</span></span>
+<span style="height: 8px; border-radius: 4px; background: #2A2D33; display: flex; overflow: hidden"><span style="width: 86%; background: #F5A524; border-radius: 4px"></span></span>
+<span style="font-size: 13px; color: #C9CDD2">2 h 35 of 3 h · shared with your iPhone</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 0; border-radius: 16px; background: #17191D">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<div style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; font-size: 14px; border-top: {{r.rule}}"><span style="color: #C9CDD2">{{r.k}}</span><span style="font-weight: 700; text-align: right">{{r.v}}</span></div>
+</sc-for>
+</div>
+<button type="button" style="height: 48px; border-radius: 24px; border: 0; background: #F5A524; color: #0B0C0F; font: 800 15px Figtree, sans-serif">Ask for more time</button>
+<div style="margin-top: auto; display: flex; justify-content: space-between; align-items: center; font-size: 13px">
+<a href="#" style="text-decoration: none; font-weight: 700">What my parents can see</a>
+<span style="display: flex; align-items: center; gap: 6px; color: #C9CDD2"><span style="width: 8px; height: 8px; border-radius: 4px; background: #F5A524"></span>On</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":560}}'>
+class Component extends DCLogic {
+renderVals() {
+const r = [['Now', 'Free time'], ['Bedtime', '8:30 pm'], ['Minecraft', '20 min left today'], ['Websites', 'Safe browsing on']];
+return { rows: r.map(([k, v], i) => ({ k, v, rule: i ? '1px solid #23262C' : 'none' })) };
+}
+}
+</script>
+</body>
+</html>

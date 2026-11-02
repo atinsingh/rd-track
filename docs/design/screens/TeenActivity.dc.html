@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Teen activity</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; padding: 16px 20px 20px; gap: 14px">
+<div style="display: flex; align-items: center; gap: 8px; height: 44px">
+<a href="ParentToday.dc.html" aria-label="Back to Today" style="width: 44px; height: 44px; display: grid; place-items: center; color: #0B0C0F; margin-left: -10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg></a>
+<h1 style="margin: 0; font-size: 22px; font-weight: 800; flex: 1">Sam's activity</h1>
+<span style="font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 10px; background: #0B0C0F; color: #F5A524">TEEN · 15</span>
+</div>
+<div style="display: flex; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #FDEBD6; font-size: 14px; line-height: 1.45">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8A3409" stroke-width="2.2" stroke-linecap="round" style="flex: none; margin-top: 2px" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4"></path><path d="M5 11h14v10H5z"></path></svg>
+<span>Since Sam turned 13 you see time by category only: not the apps, sites or videos. Blocked attempts still show.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #FFFFFF">
+<span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; color: #5B6370">Today</span><span style="font-size: 15px"><strong style="font-size: 24px">3 h 10</strong> of 4 h</span></span>
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="display: flex; justify-content: space-between; font-size: 14px"><span style="font-weight: 700">{{c.name}}</span><span>{{c.time}}</span></span>
+<span style="height: 8px; border-radius: 4px; background: #F1E6D6; display: flex; overflow: hidden"><span style="width: {{c.pct}}; background: #B4460C; border-radius: 4px"></span></span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 16px; background: #FFFFFF">
+<span style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6370">Blocked today</span>
+<span style="font-size: 14px">2 tries on an adult site · Sam saw the block page</span>
+</div>
+<a href="#" style="font-size: 14px; font-weight: 700; text-decoration: none; text-align: center; padding: 6px">Talk about it with Sam: tips for parents</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const c = [
+['Social', '1 h 05', 34, 'Instagram, TikTok, Snapchat'],
+['Video', '50 min', 26, 'YouTube, Netflix'],
+['Games', '40 min', 21, 'Fortnite'],
+['School and learning', '25 min', 13, 'Google Classroom, Duolingo'],
+['Other', '10 min', 6, 'Web browsing, Spotify'],
+];
+return { cats: c.map(([name, time, p, apps]) => ({ name, time, pct: p * 2.5 + '%', apps })) };
+}
+}
+</script>
+</body>
+</html>

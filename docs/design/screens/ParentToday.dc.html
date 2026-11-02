@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parent today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 24px 20px 16px; overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600; color: #5B6370">Saturday, Oct 31</span><h1 style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em">The Morenos</h1></div>
+<a href="Requests.dc.html" aria-label="Requests, 1 waiting" style="position: relative; width: 44px; height: 44px; border-radius: 22px; background: #FFFFFF; display: grid; place-items: center; color: #0B0C0F"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21h4"></path></svg><span style="position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 5px; background: #B4460C; border: 2px solid #FFFFFF"></span></a>
+</div>
+<a href="Requests.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: #0B0C0F; color: #FFFFFF; text-decoration: none">
+<span style="width: 10px; height: 10px; border-radius: 5px; background: #F5A524; flex: none"></span>
+<span style="flex: 1; font-size: 15px; line-height: 1.35"><strong>Maya asks for 15 more minutes</strong><br><span style="color: #C9CDD2">"Finishing my Minecraft build with Zoe"</span></span>
+<span style="font-size: 14px; font-weight: 700; color: #F5A524">Answer</span>
+</a>
+<sc-for list="{{kids}}" as="k" hint-placeholder-count="2">
+<a href="ChildDay.dc.html" style="display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 20px; background: #FFFFFF; text-decoration: none; color: #0B0C0F">
+<span style="display: flex; align-items: center; gap: 10px"><span style="width: 36px; height: 36px; border-radius: 18px; background: {{k.color}}; color: #FFFFFF; display: grid; place-items: center; font-weight: 800">{{k.initial}}</span><span style="display: flex; flex-direction: column"><span style="font-size: 18px; font-weight: 800">{{k.name}}</span><span style="font-size: 13px; color: #5B6370">{{k.status}}</span></span></span>
+<span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em">{{k.left}}</span><span style="font-size: 15px; color: #5B6370">left of {{k.budget}}</span></span>
+<span style="height: 10px; border-radius: 5px; background: #F1E6D6; display: flex; overflow: hidden"><span style="width: {{k.pct}}; background: {{k.bar}}; border-radius: 5px"></span></span>
+<span style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{k.apps}}" as="a" hint-placeholder-count="3"><span style="font-size: 13px; padding: 5px 10px; border-radius: 12px; background: #FFF7EC">{{a}}</span></sc-for>
+</span>
+</a>
+</sc-for>
+</div>
+<nav aria-label="Main" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px 22px; background: #FFFFFF; border-top: 1px solid #F1E6D6">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<a href="{{t.href}}" style="display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 48px; justify-content: center; font-size: 12px; font-weight: 700; text-decoration: none; color: {{t.color}}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>{{t.label}}</a>
+</sc-for>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const tab = (label, href, icon, on) => ({ label, href, icon, color: on ? '#B4460C' : '#5B6370' });
+return {
+kids: [
+{ name: 'Maya', initial: 'M', color: '#B4460C', status: '12 · MacBook and iPhone online', left: '25 min', budget: '3 h', pct: '86%', bar: '#B4460C', apps: ['Minecraft 1 h 10', 'YouTube 45 min', 'Khan Academy 40 min'] },
+{ name: 'Leo', initial: 'L', color: '#0E7490', status: '9 · Tablet online', left: '2 h 20', budget: '3 h', pct: '22%', bar: '#0E7490', apps: ['Roblox paused', 'Scratch 25 min', 'YouTube Kids 15 min'] },
+],
+tabs: [
+tab('Today', 'ParentToday.dc.html', 'M3 11 12 4l9 7v9H3zM9 20v-6h6v6', true),
+tab('Rules', 'Rules.dc.html', 'M4 6h16M4 12h16M4 18h10', false),
+tab('Places', 'Location.dc.html', 'M12 21s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', false),
+tab('Family', '#', 'M16 20v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 20v-1a3 3 0 0 0-3-3M4 20v-1a3 3 0 0 1 3-3', false),
+],
+};
+}
+}
+</script>
+</body>
+</html>

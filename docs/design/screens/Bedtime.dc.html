@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bedtime</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F5A524}a:hover{color:#FFC861}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #10131C; color: #FFFFFF; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 130px 30px 32px; gap: 16px">
+<svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="#F5A524" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg>
+<h1 style="margin: 8px 0 0; font-size: 34px; font-weight: 800; letter-spacing: -0.02em">Bedtime</h1>
+<p style="margin: 0; font-size: 18px; line-height: 1.5; color: #C9CDD2">Your phone rests until <strong style="color: #FFFFFF">7:00 am</strong>. Sleep well, Maya.</p>
+<div style="width: 100%; margin-top: 24px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #8C939C">Still works</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{allowed}}" as="a" hint-placeholder-count="3">
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; border-radius: 16px; background: #1A1E2A; color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 600"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5A524" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{a.icon}}"></path></svg>{{a.name}}</a>
+</sc-for>
+</div>
+</div>
+<p style="margin: auto 0 0; font-size: 14px; line-height: 1.5; color: #8C939C">Bedtime is one of your family's rules. You can see all of them in Openkin.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { allowed: [
+{ name: 'Phone', icon: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z' },
+{ name: 'Messages', icon: 'M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z' },
+{ name: 'Alarm', icon: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M5 3 2 6M22 6l-3-3' },
+] };
+}
+}
+</script>
+</body>
+</html>

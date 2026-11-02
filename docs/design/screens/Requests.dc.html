@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Requests and alerts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFF7EC; color: #0B0C0F; font-family: Figtree, system-ui, sans-serif; display: flex; flex-direction: column; padding: 16px 20px 24px; gap: 16px">
+<div style="display: flex; align-items: center; gap: 8px; height: 44px">
+<a href="ParentToday.dc.html" aria-label="Back to Today" style="width: 44px; height: 44px; display: grid; place-items: center; color: #0B0C0F; margin-left: -10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg></a>
+<h1 style="margin: 0; font-size: 22px; font-weight: 800">Requests and alerts</h1>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 0 0 2px #B4460C">
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 36px; height: 36px; border-radius: 18px; background: #B4460C; color: #FFFFFF; display: grid; place-items: center; font-weight: 800">M</span><span style="display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 800">Maya asks for more time</span><span style="font-size: 13px; color: #5B6370">2 min ago · 25 min left today</span></span></div>
+<p style="margin: 0; font-size: 17px; line-height: 1.45; padding: 12px 14px; border-radius: 14px; background: #FFF7EC">"Finishing my Minecraft build with Zoe"</p>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="height: 48px; border-radius: 14px; border: 0; background: #B4460C; color: #FFFFFF; font: 700 15px Figtree, sans-serif">+15 min</button>
+<button type="button" style="height: 48px; border-radius: 14px; border: 1.5px solid #E2D3BE; background: #FFFFFF; color: #0B0C0F; font: 700 15px Figtree, sans-serif">+30 min</button>
+<button type="button" style="height: 48px; border-radius: 14px; border: 1.5px solid #E2D3BE; background: #FFFFFF; color: #0B0C0F; font: 700 15px Figtree, sans-serif">Not now</button>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #5B6370">Add a note for Maya (optional)
+<input placeholder="Dinner at 6, ok?" style="height: 44px; border-radius: 12px; border: 1.5px solid #E2D3BE; padding: 0 12px; font: 500 15px Figtree, sans-serif; color: #0B0C0F"></label>
+</div>
+<span style="font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5B6370">Earlier today</span>
+<sc-for list="{{alerts}}" as="a" hint-placeholder-count="4">
+<div style="display: flex; gap: 12px; padding: 14px 16px; border-radius: 16px; background: #FFFFFF; align-items: flex-start">
+<span style="width: 10px; height: 10px; border-radius: 5px; margin-top: 6px; flex: none; background: {{a.dot}}"></span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 700">{{a.title}}</span><span style="font-size: 13px; line-height: 1.4; color: #5B6370">{{a.body}}</span></span>
+<span style="font-size: 12px; color: #5B6370">{{a.time}}</span>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { alerts: [
+{ dot: '#0E7490', title: 'Leo asked to unblock scratch.mit.edu', body: 'You allowed it. It is on the always-allowed list now.', time: '4:12 pm' },
+{ dot: '#F5A524', title: "Leo's tablet stopped checking in", body: 'It may be off or out of battery. Back online at 2:05 pm.', time: '1:40 pm' },
+{ dot: '#B4460C', title: 'Maya arrived at School', body: 'Places alert (Family Plus).', time: '8:22 am' },
+{ dot: '#5B6370', title: 'Bedtime ended for both', body: 'Devices unlocked at 7:00 am.', time: '7:00 am' },
+] };
+}
+}
+</script>
+</body>
+</html>
