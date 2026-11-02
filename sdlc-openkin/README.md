@@ -179,8 +179,8 @@ A workflow cannot make itself required, so the repository admin adds these in br
 | **Batch 1 exit (§10.4)** | **Now** (stories §10.4) | Repository admin |
 | Contracts, API, web · Desktop agent (Rust) · Agent ↔ API end to end | **Now** (UAT entry criterion E-1) | Repository admin |
 | Parent web E2E (Playwright) | `web-e2e` is blocking now (BUG-1 to BUG-3 fixed, `continue-on-error` removed); add it to `main`'s required checks | Repository admin |
-| zod ↔ Rust contract tests and the no-stealth schema test (OK-118) | When OK-118 lands (sprint 6, Batch 2) | Eng lead |
-| Slice-1 end to end (OK-126) | When OK-126 lands (sprint 7, the end of Batch 2) | Eng lead |
+| **Contracts (zod ↔ Rust)** (OK-118: zod ↔ Rust contract tests and the no-stealth schema test) | **Now** (OK-118 landed in sprint 6; the job is blocking) | Repository admin |
+| **Slice 1 exit (OK-126)** (web ↔ API ↔ the real Rust agent) | **Now** (OK-126 landed; sprint 7 closes slice 1) | Repository admin |
 
 ### 4.5 Deferred findings (each has a target story)
 
@@ -221,6 +221,8 @@ These are open at `a492331`. A parallel session is fixing the web bugs now, so c
 | Today screen | — (Batch 2 work, not a defect) | No app list for Maya and no categories for Sam on the screen yet. Durations show as "3h 30m" in French. The routine name "Bedtime" is in English. | OK-121, OK-147 | Batch 2, slice X |
 
 ## 5. Next steps: Batch 2 (closes slice 1)
+
+**Status: Batch 2 / slice 1 closed (sprint 7).** OK-126, the slice-1 exit check, is the CI job **"Slice 1 exit (OK-126)"** (`pnpm e2e:slice1`): the real agent links with `rd-agent login`, Ana approves on `/connect`, the agent enrols with its own key; a rule saved on Rules is applied by the agent and reported by its heartbeat in well under 60 s, and +15 on Requests reaches the agent's signed budget (local runs: about 0.2 s and 0.4 s). Make it and "Contracts (zod ↔ Rust)" required on `main` (§4.4). Still open from OK-126: the nightly Windows and macOS runs with the OS keyring (AC1, AC5). See [04-implementation-notes.md](04-implementation-notes.md), "OK-126".
 
 **Scope** (stories §10.5): **21 stories and 85 points**. Batch 2 replaces the test-only `fixtures.enrollDevice` with real link and enroll, runs one child end to end through the existing Rust agent, and builds the first screens.
 

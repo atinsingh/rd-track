@@ -231,3 +231,57 @@ jobs:
             tests/e2e/.out/results
             tests/e2e/.out/*.log
           retention-days: 7
+
+  # OK-126: the slice-1 exit check (stories §3.2 slice 1, §8 sprint 7). The parent web app in a
+  # real Chromium and the real Rust agent (headless, Linux file credential store) against one
+  # API, worker and fresh seeded database: the agent links with `rd-agent login`, Ana approves the
+  # code on /connect, the agent enrols with its own key; a rule saved on Rules is applied by the
+  # agent and reported by its heartbeat ≤ 60 s; `rd-agent ask` → +15 on Requests reaches the agent
+  # (its signed budget grows by 15) ≤ 60 s; its usage upload shows on Today. Each step is named
+  # and timed (tests/e2e/.out/slice1/timings.json). Must be a required status check on `main`
+  # from the end of sprint 7 (branch protection: "Slice 1 exit (OK-126)"; the owner sets it),
+  # with "Contracts (zod ↔ Rust)" above.
+  slice1-exit:
+    name: Slice 1 exit (OK-126)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rd
+          POSTGRES_PASSWORD: rd
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rd" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://rd:rd@localhost:5432/openkin_slice1_e2e
+      CI: "true"
+      # Pinned (code counsel v1.2 CC-3): the owner's decision, not the code default.
+      REMOVAL_PROTECTION_DEFAULT: "on"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: agent
+          key: slice1-exit
+      - run: pnpm install --frozen-lockfile
+      - name: Build the agent (rd-agent)
+        working-directory: agent
+        run: cargo build -p rd-agent
+      - name: Install Playwright's Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Slice 1 exit (web ↔ API ↔ real agent)
+        run: pnpm e2e:slice1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slice1-exit
+          path: tests/e2e/.out/slice1
+          retention-days: 14

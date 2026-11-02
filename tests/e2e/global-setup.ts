@@ -9,6 +9,7 @@
  *    The production build is the default because `next dev` compiles each route on first hit
  *    (slow, and flaky across three projects in parallel); set E2E_WEB_MODE=dev to use it.
  *
+ * The slice-1 exit run (OK-126, ./slice1) reuses this and its helpers, and adds the worker.
  * Set E2E_REUSE_SERVERS=1 to skip all of this and use servers you started yourself.
  * Returns the teardown, which stops both servers.
  */
@@ -21,14 +22,14 @@ import { API_PORT, DATABASE_URL, ROOT, WEB_PORT } from './env';
 
 const require = createRequire(path.join(ROOT, 'apps/api/package.json'));
 
-const LOG_DIR = process.env.E2E_LOG_DIR ?? path.join(ROOT, 'tests/e2e/.out');
+export const LOG_DIR = process.env.E2E_LOG_DIR ?? path.join(ROOT, 'tests/e2e/.out');
 
 async function resetDatabase() {
   const { Client } = require('pg') as typeof import('pg');
   const url = new URL(DATABASE_URL);
   const name = url.pathname.slice(1);
-  if (!/^[a-z0-9_]+$/.test(name) || !name.includes('e2e')) {
-    throw new Error(`E2E_DATABASE_URL must name a throwaway database containing "e2e" (got "${name}")`);
+  if (!/^[a-z0-9_]+$/.test(name) || !/e2e|slice1/.test(name)) {
+    throw new Error(`E2E_DATABASE_URL must name a throwaway database containing "e2e" (or "slice1", OK-126) (got "${name}")`);
   }
   const admin = new URL(DATABASE_URL);
   admin.pathname = '/postgres';
@@ -39,7 +40,7 @@ async function resetDatabase() {
   await c.end();
 }
 
-const serverEnv = (): NodeJS.ProcessEnv => ({
+export const serverEnv = (): NodeJS.ProcessEnv => ({
   ...process.env,
   NODE_ENV: 'development',
   DATABASE_URL,
@@ -57,19 +58,19 @@ const serverEnv = (): NodeJS.ProcessEnv => ({
   PUBLIC_WEB_URL: `http://127.0.0.1:${WEB_PORT}`,
 });
 
-function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string) {
+export function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8' });
   fs.writeFileSync(path.join(LOG_DIR, `${label}.log`), `${r.stdout ?? ''}\n${r.stderr ?? ''}`);
   if (r.status !== 0) throw new Error(`${label} failed (exit ${r.status}); see ${LOG_DIR}/${label}.log\n${(r.stderr || r.stdout || '').slice(-2000)}`);
 }
 
-function start(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string): ChildProcess {
+export function start(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string): ChildProcess {
   const out = fs.openSync(path.join(LOG_DIR, `${label}.log`), 'w');
   // Own process group, so teardown stops npx and everything under it.
   return spawn(cmd, args, { cwd, env, stdio: ['ignore', out, out], detached: true });
 }
 
-async function waitFor(url: string, label: string, child: ChildProcess, timeoutMs = 120_000) {
+export async function waitFor(url: string, label: string, child: ChildProcess, timeoutMs = 120_000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     if (child.exitCode !== null) throw new Error(`${label} exited with ${child.exitCode}; see ${LOG_DIR}/${label}.log`);
@@ -84,7 +85,7 @@ async function waitFor(url: string, label: string, child: ChildProcess, timeoutM
   throw new Error(`${label} did not answer ${url} within ${timeoutMs / 1000}s; see ${LOG_DIR}/${label}.log`);
 }
 
-function stop(child: ChildProcess | undefined) {
+export function stop(child: ChildProcess | undefined) {
   if (!child?.pid || child.exitCode !== null) return;
   try {
     process.kill(-child.pid, 'SIGTERM');

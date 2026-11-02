@@ -1906,3 +1906,48 @@ Requests and alerts: answer a time request (FR-36, NFR-15, NFR-16, NFR-21, NFR-2
 - No first or given name in `RequestDTO.answered_by_name` or in the 409 `details`. The web takes the display name's first word; a `given_name`, or a short name in the family profile, would be better.
 - `RequestDTO` has no child name or colour, so the screen joins on `GET /v1/family/today`. That suits OK-124, which needs the time left anyway; OK-135's alerts may want the child's name on the item.
 - The 409's server-localised `message` uses the full display name ("Marc Moreno already answered: +30 min").
+
+# OK-126 (Batch 2, sprint 7): slice 1 exit
+
+The slice-1 end-to-end check in CI (FR-21, FR-29, FR-36, NFR-11, NFR-24; stories §3.2 slice 1 exit row, §8 sprint 7). One journey through the real parts: the parent web app in Chromium, the API **and the worker** on a fresh seeded database (OK-119), and the real Rust agent (`rd-agent`, headless, a throwaway data directory, the Linux file credential store of OK-157). Test and CI only: no product code changed.
+
+**Design**
+- A Playwright spec that shells out to the agent binary (not a script that drives Playwright): the browser steps keep the role and label selectors of the screen specs, the agent steps are plain processes, and one `test.step` per step names the failing one (AC4).
+- Its own config, `tests/e2e/slice1.config.ts` (`pnpm e2e:slice1`): one project (desktop Chromium), one worker, **no retry** (a flaky step must show), logs in `tests/e2e/.out/slice1`. It is not part of `pnpm e2e`: the parent web suite runs three projects in parallel on Maya's one open request and her rules, and this journey writes both.
+- `tests/e2e/slice1/global-setup.ts`: builds the agent (`cargo build -p rd-agent`, a no-op on a warm cache; skipped when `E2E_AGENT_BIN` names a binary), then runs the parent web suite's global setup unchanged (fresh database, seed, API, production web build), then starts the worker and waits for "worker started". `tests/e2e/global-setup.ts` now exports its helpers (`serverEnv`, `run`, `start`, `stop`, `waitFor`, `LOG_DIR`) for that, and its throwaway-database guard also accepts a name containing `slice1`.
+- No fixed sleeps except one: the agent counts **whole minutes** of the foreground app, so step 7 lets the loop run 65 s in all before it stops it. Every other wait is a poll (50–100 ms) with a bound.
+
+**The journey** (`tests/e2e/slice1/slice1-exit.spec.ts`)
+1. `rd-agent login --server <api>` opens a link request; the spec reads the approve page and the code from its output.
+2. Ana signs in and approves on `/connect`, **keyboard only**: the page shows the code the agent printed, Maya in the radio group, the attestation checkbox, Approve → "Maya’s computer is connected."
+3. The agent collects its enrolment code and enrols with its own key: `Connected device`, `rd-agent status --json` says enrolled, `secrets/device_key` is `0600`, the device row has a public key and belongs to Maya. `rd-agent run --simulate --foreground-app com.mojang.minecraft` starts; the spec waits for the signed rules, a heartbeat and a budget.
+4. Ana sets Maya's budget for **today's weekday** (the child's local date on the agent's trusted time; 8 h, or 6 h if it already is 8 h) on the Rules screen and saves ("Saved. Maya’s devices will use the new rules within a minute."). The PUT's `revision` is the saved revision. Within 60 s: the agent's `applied_policy_revision` equals it and its budget for today is the new value; the verified envelope it keeps (`family-rules.json`) is `family-rules.v1`, that revision, this device, with the new day value; and **the heartbeat reports the revision** (`devices.applied_policy_revision`, AC1). Today's weekday rather than Saturday, so the effective budget the agent shows moves and step 6 can check it.
+5. `rd-agent ask --minutes 15 --note "Finishing my build" --json` → `sent`, with its request id.
+6. Ana opens Requests: the card "Maya asks for more time" with “Finishing my build”; +15 min → "You said yes: +15 min". Within 60 s the agent shows `approved`, its signed bonus is +15 and its effective budget grew by exactly 15 (AC2). Maya's language is the seed's fr-CA, so the message is "Ton parent a dit oui : +15 min"; the spec checks `+15 min`. `rd-agent status` prints the "+ 15 min bonus" and "+15 min" lines.
+7. The agent is stopped (SIGINT; it uploads the day on the way out): usage accepted, nothing rejected, dropped or pending. Today's time left for Maya (API) went down, and after a hidden → visible focus refresh the card reads "<new time left> left of <budget + bonus>" (AC3).
+- The timings (each step, and save → applied, save → heartbeat, answer → agent, stop → uploaded, stop → Today) are printed, attached to the report and written to `tests/e2e/.out/slice1/timings.json`, pass or fail. On a failure the agent's `login` and `run` output is attached too.
+
+**CI**
+- New job **"Slice 1 exit (OK-126)"** (`slice1-exit`): Postgres 16 service, pnpm, Node 22, the Rust toolchain with `Swatinem/rust-cache` (key `slice1-exit`), `cargo build -p rd-agent`, Playwright's Chromium (`pnpm exec playwright install --with-deps chromium`, as `web-e2e`), `REMOVAL_PROTECTION_DEFAULT=on`, then `pnpm e2e:slice1`; the `.out/slice1` folder is an artifact. Blocking (no `continue-on-error`).
+- **"Contracts (zod ↔ Rust)"** (`contracts`, OK-118) exists and is blocking (no `continue-on-error`); unchanged.
+- `actionlint` v1.7.7 on `ci.yml`: no findings.
+
+**Runs (local, private database `openkin_slice1`, API 4341, web 3341)**
+
+| Run | Test | Wall (incl. web build) | Enrol after approve | Rule: save → agent | Rule: save → heartbeat | Answer → agent (+15) | Stop → Today |
+|---|---|---|---|---|---|---|---|
+| 1 | 1.1 m | 84 s | 147 ms | 182 ms | 204 ms | 372 ms | 251 ms |
+| 2 | 1.2 m | 87 s | 1944 ms | 88 ms | 116 ms | 384 ms | 232 ms |
+| 3 | 1.1 m | 83 s | 109 ms | 189 ms | 211 ms | 170 ms | 146 ms |
+
+All three green; about 63 s of each run is the agent's whole minute in step 7.
+- **AC4 checked by fault injection:** with step 6 temporarily expecting +30, the run failed after 60 s with `› 6. Ana answers +15 on Requests; …`, `Error: the agent shows the yes and the +15 bonus: not within 60000 ms`, and the timings of steps 1–6. Reverted.
+- Regression: full `pnpm e2e` **394 passed, 26 skipped, 0 failed** (4.9 m); `./scripts/e2e-agent.sh` **E2E Track OK, E2E Family OK** (rules 284 ms, answer 373 ms).
+
+**Red → green**
+- The spec was written against the slice as built (OK-109b, OK-114, OK-124, OK-125, OK-156, OK-157); it is the exit check, not a driver for new code. The first run failed in global setup (the database guard refused `openkin_slice1`), then passed. The fault injection above is the red evidence that each bound and step can fail.
+
+**Gaps**
+- **AC1 and AC5, nightly Windows and macOS runners with the OS keyring path (OK-157):** not built. The job runs on Linux with the file credential store. A nightly `schedule:` matrix on `windows-latest` and `macos-latest` needs Postgres on those runners (no service containers there) and a headless agent mode that uses the keyring without a desktop session; proposed as a follow-up.
+- **Required on `main`:** the owner adds "Slice 1 exit (OK-126)" and "Contracts (zod ↔ Rust)" to branch protection (README §4.4).
+- The journey runs on desktop Chromium only; the screens' phone profiles are covered by their own specs.
