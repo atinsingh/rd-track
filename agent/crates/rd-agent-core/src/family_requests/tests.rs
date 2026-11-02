@@ -558,3 +558,38 @@ fn another_process_asking_between_two_checks_is_still_noticed() {
     desk.run_due(&api, Duration::from_millis(2100), t0());
     assert_eq!(desk.status(Lang::En).last_ask.unwrap().code, "sent");
 }
+
+/// Found by the e2e: a second ask refused as already open, then the answer: the answer shows.
+/// A refusal after the answer shows (it is the newest thing that happened).
+#[test]
+fn the_newest_of_a_refusal_and_the_answer_is_shown() {
+    let (api, _, s) = setup();
+    s.lock().unwrap().items = vec![approved()]; // answered 19:02
+    let mut store = RequestStore::in_memory().unwrap();
+    let at = |m: u32| Utc.with_ymd_and_hms(2026, 11, 2, 19, m, 0).unwrap();
+    store
+        .set_last_ask(&LastAsk {
+            code: "request_open".into(),
+            at: at(1),
+        })
+        .unwrap();
+    let mut desk = RequestDesk::new(store, Duration::ZERO);
+    desk.run_due(&api, Duration::from_secs(1), t0());
+    assert_eq!(
+        desk.status(Lang::En).message.as_deref(),
+        Some("Your parent said yes: +15 min")
+    );
+    let mut store = RequestStore::in_memory().unwrap();
+    store
+        .set_last_ask(&LastAsk {
+            code: "rate_limited".into(),
+            at: at(3),
+        })
+        .unwrap();
+    let mut desk = RequestDesk::new(store, Duration::ZERO);
+    desk.run_due(&api, Duration::from_secs(1), t0());
+    assert_eq!(
+        desk.status(Lang::En).message.as_deref(),
+        Some("You've asked a lot today. Talk to your parent.")
+    );
+}

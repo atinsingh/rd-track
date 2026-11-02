@@ -779,13 +779,17 @@ impl RequestDesk {
 
     /// The status in `lang`.
     pub fn status(&self, lang: Lang) -> RequestsStatus {
-        let latest = self
-            .list
-            .as_ref()
-            .and_then(|l| l.items.first())
-            .map(|i| (i.created_at, answer_status(i, lang)));
-        // What to show: waiting to be sent; else a refusal newer than the newest request; else
-        // the newest request's state; else the last ask.
+        let latest = self.list.as_ref().and_then(|l| l.items.first()).map(|i| {
+            // When it last changed: answered, else asked.
+            let changed = i
+                .answered_at
+                .as_deref()
+                .and_then(crate::ts::parse)
+                .unwrap_or(i.created_at);
+            (changed, answer_status(i, lang))
+        });
+        // What to show: waiting to be sent; else a refusal newer than the newest request's last
+        // change; else the newest request's state; else the last ask.
         let message = if self.pending > 0 {
             Some(lang.messages().ask_offline.to_owned())
         } else {

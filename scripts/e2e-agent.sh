@@ -9,7 +9,10 @@
 #      device key, fetches the signed family rules (every call signed with x-ok-sig), feeds them
 #      through the removal guard, heartbeats, and its long-poll wakes on a rules change. It counts
 #      the (simulated) foreground app and uploads `usage.v1` (OK-117): the API stores the day
-#      with 0 rejected days, items or 400s.
+#      with 0 rejected days, items or 400s. Then ask → answer → +15 min (OK-125): the agent asks
+#      for 15 minutes (`rd-agent ask`), a second ask is refused as already open, the parent
+#      answers +15 through the API, and the sync wake brings the answer ("+15 min from Ana" in
+#      `rd-agent status`) and the signed bonus (the effective budget grows by 15).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export DATABASE_URL="${E2E_DATABASE_URL:-postgres://rd:rd@localhost:5432/openkin_e2e}"
@@ -103,7 +106,7 @@ DEVICE_ID="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.
 # --simulate: the simulated foreground app feeds usage.v1 (OK-117); nothing else is simulated.
 # ≥ 45 s so the day holds at least one whole minute of the app (sent on the way out).
 "$AGENT" run --data-dir "$FDIR" --simulate --foreground-app com.mojang.minecraft \
-  --duration "${E2E_FAMILY_DURATION:-45}" > "$DATA_DIR/family-run.log" 2>&1 &
+  --duration "${E2E_FAMILY_DURATION:-60}" > "$DATA_DIR/family-run.log" 2>&1 &
 RUN_PID=$!
 for _ in $(seq 1 100); do [ -n "$(j "$(fstatus)" last_rules_at)" ] && break; sleep 0.1; done
 REV0="$(j "$(fstatus)" applied_policy_revision)"
@@ -121,6 +124,34 @@ for _ in $(seq 1 100); do REV1="$(j "$(fstatus)" applied_policy_revision)"; [ "$
 T1=$(date +%s%3N)
 APPLY_MS=$((T1 - T0))
 STATUS="$(fstatus)"
+
+# 5. Ask → answer → +15 min (OK-125), while the loop runs.
+BONUS0="$(j "$STATUS" budget.bonus_minutes)"; BUDGET0="$(j "$STATUS" budget.effective_budget)"
+ASK="$("$AGENT" ask --minutes 15 --note "Finishing my build" --json --data-dir "$FDIR")" || ffail "rd-agent ask: $ASK"
+echo "$ASK" > "$DATA_DIR/family-ask.log"
+ASK_ID="$(j "$ASK" request_id)"
+[ "$(j "$ASK" code)" = "sent" ] && [ -n "$ASK_ID" ] || ffail "the ask was not sent: $ASK"
+AGAIN="$("$AGENT" ask --minutes 30 --json --data-dir "$FDIR" || true)" # exit 2: refused
+PLIST="$(curl -sf -b "$COOKIES" "$API/v1/family/requests")" || ffail "GET /v1/family/requests"
+SEEN="$(node -e "const l=JSON.parse(process.argv[1]); const r=l.items.find(i=>i.id===process.argv[2]); console.log(r ? r.status+'/'+r.minutes+'/'+r.note : '')" "$PLIST" "$ASK_ID")"
+T2=$(date +%s%3N)
+curl -sf -b "$COOKIES" -H 'content-type: application/json' -H 'x-rd-csrf: 1' \
+  -d '{"decision":"approve","minutes":15,"note":"Then dinner!"}' \
+  "$API/v1/family/requests/$ASK_ID/answer" > /dev/null || ffail "answer +15"
+for _ in $(seq 1 200); do
+  A="$(fstatus)"
+  [ "$(j "$A" requests.latest.status)" = "approved" ] && [ "$(j "$A" budget.bonus_minutes)" = "$((BONUS0 + 15))" ] && break
+  sleep 0.05
+done
+T3=$(date +%s%3N)
+ANSWER_MS=$((T3 - T2))
+ANSWERED="$(fstatus)"
+STATUS_TXT="$("$AGENT" status --data-dir "$FDIR" 2>&1 || true)"
+BUDGET1="$(j "$ANSWERED" budget.effective_budget)"
+DB_BONUS=$(q "SELECT coalesce(sum(minutes), 0) FROM daily_bonuses WHERE child_id = '$CHILD_ID'")
+REQ_STATUS=$(q "SELECT status FROM time_requests WHERE id = '$ASK_ID'")
+echo "ask: code=$(j "$ASK" code) message=\"$(j "$ASK" message)\" again=$(j "$AGAIN" code) parent_sees=$SEEN answer_in=${ANSWER_MS}ms latest=$(j "$ANSWERED" requests.latest.status) detail=\"$(j "$ANSWERED" requests.latest.detail)\" bonus=$(j "$ANSWERED" budget.bonus_minutes) effective_budget $BUDGET0 -> $BUDGET1 db_bonus=$DB_BONUS db_status=$REQ_STATUS"
+echo "$STATUS_TXT" | grep -E "^(Today|Requests):" || true
 wait $RUN_PID || ffail "rd-agent run (family) exited non-zero"
 "$AGENT" status --data-dir "$FDIR" || true
 FINAL="$(fstatus)" # written after the last usage upload (on the way out)
@@ -161,12 +192,27 @@ echo "usage: seq=$U_SEQ accepted_days=$U_ACC rejected_days=$U_REJ_DAYS rejected_
 [ "$U_CATS" -ge 1 ] || { echo "no category minutes stored"; fail=1; }
 [ "$U_400" -eq 0 ] || { echo "$U_400 usage upload(s) answered 4xx"; fail=1; }
 
+# Ask → answer → +15 min (OK-125).
+[ "$(j "$ASK" message)" = "Asked. Your parent will see it now." ] || { echo "the ask did not say it was sent"; fail=1; }
+[ "$(j "$AGAIN" code)" = "request_open" ] || { echo "a second ask was not refused as already open: $AGAIN"; fail=1; }
+[ "$SEEN" = "open/15/Finishing my build" ] || { echo "the parent did not see the open request as asked ($SEEN)"; fail=1; }
+[ "$(j "$ANSWERED" requests.latest.status)" = "approved" ] || { echo "the agent never showed the answer"; fail=1; }
+[ "$(j "$ANSWERED" requests.message)" = "Your parent said yes: +15 min" ] || { echo "the agent did not say yes: $(j "$ANSWERED" requests.message)"; fail=1; }
+echo "$STATUS_TXT" | grep -q "+15 min from Ana" || { echo "rd-agent status does not show +15 min from Ana"; fail=1; }
+[ "$(j "$ANSWERED" budget.bonus_minutes)" = "$((BONUS0 + 15))" ] || { echo "the signed bonus did not reach the agent"; fail=1; }
+[ -n "$BUDGET0" ] && [ "$BUDGET1" = "$((BUDGET0 + 15))" ] || { echo "the effective budget did not grow by 15 ($BUDGET0 -> $BUDGET1)"; fail=1; }
+[ "$DB_BONUS" -eq 15 ] || { echo "daily_bonuses holds $DB_BONUS, not 15"; fail=1; }
+[ "$REQ_STATUS" = "approved" ] || { echo "the request is $REQ_STATUS"; fail=1; }
+[ "$ANSWER_MS" -le 10000 ] || { echo "the answer took ${ANSWER_MS} ms to reach the agent (> 10 s)"; fail=1; }
+
 [ "$DEV_KEY" -eq 1 ] || { echo "expected the device key and the fingerprint HMAC on the device row"; fail=1; }
 [ "$REV1" -gt "$REV0" ] || { echo "the rules change never reached the agent"; fail=1; }
 [ "$APPLY_MS" -le 5000 ] || { echo "the rules change took ${APPLY_MS} ms (> 5 s)"; fail=1; }
 [ "$GUARD_V" = "ok" ] || { echo "removal guard state missing or incomplete ($GUARD_V)"; fail=1; }
 [ "$(j "$STATUS" stale)" = "false" ] || { echo "the agent is stale"; fail=1; }
-[ "$DEV_REV" = "$REV1" ] || { echo "the heartbeat did not report revision $REV1 (db: $DEV_REV)"; fail=1; }
+REV2="$(j "$FINAL" applied_policy_revision)" # the answer bumped the revision again (OK-123)
+[ "$REV2" -gt "$REV1" ] || { echo "the answer did not bring a new revision ($REV1 -> $REV2)"; fail=1; }
+[ "$DEV_REV" = "$REV2" ] || { echo "the heartbeat did not report revision $REV2 (db: $DEV_REV)"; fail=1; }
 [ "$DEV_PROT" = "$(j "$STATUS" protection)" ] || { echo "heartbeat protection $DEV_PROT != agent $(j "$STATUS" protection)"; fail=1; }
 [ "$UNSIGNED" -eq 0 ] || { echo "$UNSIGNED call(s) were refused 401"; fail=1; }
 [ "$TRACK" -eq 0 ] || { echo "a family device sent Track events"; fail=1; }

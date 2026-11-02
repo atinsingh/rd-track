@@ -91,6 +91,7 @@ rd-agent login [--server https://track.example.com] [--device-name NAME] [--forc
 rd-agent enroll --server https://track.example.com --code ABCDEFGHJK [--device-name NAME] [--force]
 rd-agent run [--simulate] [--project ID] [--task ID] [--seed N] [--duration SECS] [--stdin-control] [--no-auto-start]
 rd-agent status [--json]
+rd-agent ask (--minutes 15|30|60 | --site DOMAIN) [--note TEXT] [--json]   # family device (OK-125)
 ```
 
 * `login` connects by signing in from the browser: it prints the sign-in address and the
