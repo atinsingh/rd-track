@@ -121,8 +121,10 @@ export async function unreadCount(q: Queryable, userId: string): Promise<number>
   return r?.n ?? 0;
 }
 
-export async function markRead(q: Queryable, userId: string, id: string): Promise<void> {
-  await q.query('UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1 AND user_id = $2', [id, userId]);
+/** False when the notification is not the reader's own (another person's, or another family's). */
+export async function markRead(q: Queryable, userId: string, id: string): Promise<boolean> {
+  const r = await q.query('UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1 AND user_id = $2', [id, userId]);
+  return Boolean(r.rowCount);
 }
 
 export async function markAllRead(q: Queryable, userId: string): Promise<number> {

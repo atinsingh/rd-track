@@ -37,6 +37,16 @@ beforeAll(async () => {
   await env.sys.query(`UPDATE users SET timezone = 'America/Toronto' WHERE id = $1`, [parentId]);
 });
 
+/** The family's audit log, newest first (the audit-events route is a business route, OK-102). */
+async function auditOf(action: string) {
+  return (
+    await env.sys.query(
+      `SELECT action, target_user_id, metadata FROM audit_logs WHERE organization_id = $1 AND action = $2 ORDER BY created_at DESC, id DESC`,
+      [familyId, action],
+    )
+  ).rows;
+}
+
 const maya = { display_name: 'Maya', birth_year: 2014, birth_month: 5, region: 'CA-QC', color: 'amber' };
 const leo = { display_name: 'Leo', birth_year: 2017, birth_month: 9, region: 'CA-QC', color: 'teal' };
 
@@ -80,7 +90,8 @@ describe('family signup', () => {
   it('keeps families on the Family plan', async () => {
     const r = await parent.post('/v1/billing/plan', { plan: 'pro', seats: 2 });
     expect(r.status).toBe(403);
-    expect(r.body.error.code).toBe('not_business');
+    // OK-102: billing plans are a business route; a family credential never reaches it.
+    expect(r.body.error.code).toBe('not_available');
   });
 });
 
@@ -94,9 +105,9 @@ describe('children', () => {
     const edited = await parent.req('PATCH', `/v1/family/children/${m.id}`, { region: 'CA', birth_year: 2013 });
     expect(edited.status).toBe(200);
     expect(edited.body).toMatchObject({ age: 13, teen: true, region: 'CA' });
-    // Children are not people in the workforce sense.
-    expect((await parent.get('/v1/admin/users')).body.items.some((u: { id: string }) => u.id === m.id)).toBe(false);
-    const audit = (await parent.get(`/v1/audit-events?action=family.child_updated`)).body.items;
+    // Children are not people in the workforce sense, and the workforce directory isn't for families (OK-102).
+    expect((await parent.get('/v1/admin/users')).body.error.code).toBe('not_available');
+    const audit = await auditOf('family.child_updated');
     expect(audit[0].metadata).toMatchObject({ fields: ['birth_year', 'region'] });
   });
 
@@ -182,7 +193,7 @@ describe('rules', () => {
 
     const bad = await parent.put('/v1/family/rules', { rules: { screenshots: true } });
     expect(bad.status).toBe(400);
-    const audit = (await parent.get('/v1/audit-events?action=family.rules_changed')).body.items;
+    const audit = await auditOf('family.rules_changed');
     expect(audit[0].metadata).toMatchObject({ fields: ['blocked_apps'], scope: 'child' });
     expect(JSON.stringify(audit)).not.toContain('roblox');
   });
@@ -206,7 +217,7 @@ describe('today, transparency and the child’s computer', () => {
 
   it('connects a computer for the child the parent chose', async () => {
     expect(dev.userId).toBe(child.id);
-    const log = (await parent.get(`/v1/audit-events?action=device.link_approved`)).body.items;
+    const log = await auditOf('device.link_approved');
     expect(log[0]).toMatchObject({ target_user_id: child.id });
     expect(log[0].metadata).toMatchObject({ for_child: true });
 
@@ -313,15 +324,17 @@ describe('today, transparency and the child’s computer', () => {
     expect(doc).toMatchObject({ organization_id: familyId, child_id: child.id, device_id: dev.id });
     expect(doc.rules.daily_budget.tue).toBe(90);
     expect(doc.revision).toBe((await parent.get('/v1/family/rules')).body.revision);
-    // And no screenshots or domains in its policy, whatever anyone publishes.
+    // And no Track policy at all: the policy route isn't for families (OK-102; the resolver guard is tested in audiences.test.ts).
     const pol = await deviceReq(env, dev, 'GET', '/v1/device/policy');
-    const settings = JSON.parse(Buffer.from(pol.body.payload_b64, 'base64').toString()).settings;
-    expect(settings.screenshots.enabled).toBe(false);
-    expect(settings.apps.capture_domains).toBe(false);
+    expect(pol.status).toBe(403);
+    expect(pol.body.error.code).toBe('not_available');
 
     business.admin = await login(env.app, 'admin@biz.test');
     const work = await enrollDevice(env, business, 'emp');
-    expect((await deviceReq(env, work, 'GET', '/v1/device/family-rules')).status).toBe(404);
+    // A workforce computer never reaches a family route: refused at the audience gate (OK-102).
+    const workRules = await deviceReq(env, work, 'GET', '/v1/device/family-rules');
+    expect(workRules.status).toBe(403);
+    expect(workRules.body.error.code).toBe('not_family');
   });
 
   it('removes a child for good: computers disconnected, data erased', async () => {
@@ -336,7 +349,7 @@ describe('today, transparency and the child’s computer', () => {
     expect(await q(`SELECT display_name, status FROM users WHERE id = $1`)).toEqual([{ display_name: 'Erased person', status: 'deactivated' }]);
     expect((await parent.get(`/v1/family/children/${child.id}`)).status).toBe(404);
     expect((await deviceReq(env, dev, 'GET', '/v1/device/family-rules')).status).toBe(401);
-    const removed = (await parent.get('/v1/audit-events?action=family.child_removed')).body.items;
+    const removed = await auditOf('family.child_removed');
     expect(removed.filter((e: { target_user_id: string }) => e.target_user_id === child.id)).toHaveLength(1);
   });
 });

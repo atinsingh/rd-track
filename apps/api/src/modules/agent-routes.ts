@@ -20,7 +20,7 @@ import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { deviceOf, userOf } from '../http';
+import { deviceOf, userOf, defaultAudience } from '../http';
 import { AppError, errors } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { assertLicensedForTracking } from './billing/service';
@@ -37,11 +37,12 @@ import { changeSessionState, getSessionForDevice, startSession } from './session
 
 /** Agent-facing endpoints (system design §5.2). Request bodies are never logged. */
 export async function agentRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
 
   app.post(
     '/v1/devices/enroll',
-    { config: { auth: 'public', rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(enrollRequest, req.body);
       const res = await withTx(pool, (tx) => enroll(deps, tx, body, req.id));
@@ -53,30 +54,30 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
   // app collects a one-time enrollment code with its poll secret (see devices/links.ts).
   app.post(
     '/v1/devices/link-requests',
-    { config: { auth: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(linkRequestCreate, req.body);
       return reply.code(201).send(await withTx(pool, (tx) => createLinkRequest(deps, tx, body)));
     },
   );
   const linkId = z.object({ id: z.string().max(64) });
-  app.get('/v1/devices/link-requests/:id', { config: { auth: 'user' } }, async (req) => {
+  app.get('/v1/devices/link-requests/:id', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const { id } = parse(linkId, req.params);
     return withTx(pool, (tx) => viewLinkRequest(deps, tx, userOf(req), id));
   });
-  app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user' } }, async (req) => {
+  app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const a = userOf(req);
     const { id } = parse(linkId, req.params);
     const body = parse(linkApprove, req.body ?? {});
     return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, req.id, body.child_id));
   });
-  app.post('/v1/devices/link-requests/:id/deny', { config: { auth: 'user' } }, async (req) => {
+  app.post('/v1/devices/link-requests/:id/deny', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const { id } = parse(linkId, req.params);
     return withTx(pool, (tx) => denyLinkRequest(deps, tx, userOf(req), id));
   });
   app.post(
     '/v1/devices/link-requests/:id/token',
-    { config: { auth: 'public', rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 120, timeWindow: '1 minute' } } },
     async (req) => {
       const { id } = parse(linkId, req.params);
       const body = parse(linkTokenRequest, req.body);
@@ -84,7 +85,7 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
-  app.post('/v1/device/heartbeat', { config: { auth: 'device' } }, async (req) => {
+  app.post('/v1/device/heartbeat', { config: { auth: 'device', audience: 'shared' } }, async (req) => {
     const body = parse(heartbeatRequest, req.body);
     return withTx(pool, (tx) => heartbeat(deps, tx, deviceOf(req), body));
   });

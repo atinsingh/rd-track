@@ -68,7 +68,7 @@ describe('OK-101a fail-closed tenant scope', () => {
   it('AC1: a request with no user or device auth runs in NO_SCOPE and sees no family rows', async () => {
     const app = await buildApp(env.deps);
     let seen: { scope: string; users: number } | null = null;
-    app.get('/test/no-auth-probe', { config: { auth: 'public' } }, async () => {
+    app.get('/test/no-auth-probe', { config: { auth: 'public', audience: 'public' } }, async () => {
       const r = await env.deps.pool.query(`SELECT count(*)::int AS n FROM users`);
       seen = { scope: currentScope(), users: (r.rows[0] as { n: number }).n };
       return { ok: true };
@@ -124,7 +124,7 @@ describe('OK-101a fail-closed tenant scope', () => {
     expect((await ana.get('/v1/me')).status).toBe(200);
     const app = await buildApp(env.deps);
     let users = -1;
-    app.get('/test/after-ana', { config: { auth: 'public' } }, async () => {
+    app.get('/test/after-ana', { config: { auth: 'public', audience: 'public' } }, async () => {
       users = (await env.deps.pool.query(`SELECT count(*)::int AS n FROM users`)).rows[0].n;
       return {};
     });
@@ -135,7 +135,7 @@ describe('OK-101a fail-closed tenant scope', () => {
 
   it('AC5: a scope violation answers with the error envelope only: no stack, no row content', async () => {
     const app = await buildApp(env.deps);
-    app.get('/test/violation', { config: { auth: 'public' } }, async () => {
+    app.get('/test/violation', { config: { auth: 'public', audience: 'public' } }, async () => {
       // A write with no verified scope: RLS WITH CHECK refuses it.
       await env.deps.pool.query(`INSERT INTO teams (organization_id, name) VALUES ($1, 'Maya secret team')`, [a.orgId]);
       return {};

@@ -80,7 +80,7 @@ export async function makeFamily(deps: Pick<Deps, 'pool' | 'now' | 'config' | 's
         const jurisdiction = c.jurisdiction ?? 'CA';
         await tx.query(
           `INSERT INTO users (id, organization_id, email, display_name, org_role, tracking_enabled, timezone, locale)
-           VALUES ($1, $2, $3, $4, 'child', true, $5, $6)`,
+           VALUES ($1, $2, $3, $4, 'child', false, $5, $6)`,
           [id, orgId, childEmail(id), c.name, c.timezone ?? tz, c.locale ?? null],
         );
         await insertChildProfile(tx, { id, orgId, jurisdiction, birthYear: c.birthYear, birthMonth: c.birthMonth, timezone: c.timezone ?? tz, locale: c.locale ?? null });

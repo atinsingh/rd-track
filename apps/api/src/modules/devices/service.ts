@@ -38,9 +38,10 @@ export async function createEnrollmentCode(
 
 /** Whether a computer may be connected for this person: active, and tracked (which takes a seat). */
 export async function assertCanConnect(q: Queryable, userId: string, self: boolean): Promise<void> {
-  const u = await one<{ status: string; tracking_enabled: boolean }>(q, 'SELECT status, tracking_enabled FROM users WHERE id = $1', [userId]);
+  const u = await one<{ status: string; tracking_enabled: boolean; org_role: string }>(q, 'SELECT status, tracking_enabled, org_role FROM users WHERE id = $1', [userId]);
   if (!u || u.status !== 'active') throw errors.validation('User is deactivated');
-  if (!u.tracking_enabled) {
+  // A child's computer receives family rules; it is never Track-tracked (tracking stays off, OK-102).
+  if (!u.tracking_enabled && u.org_role !== 'child') {
     // Viewer-only users are free seats; tracking (and its seat check) must be turned on first.
     throw errors.validation(
       self

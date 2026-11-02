@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { Config } from '../config';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, AUDIT_ROLES, MONEY_ROLES, requireRole, userOf } from '../http';
+import { ADMIN_ROLES, AUDIT_ROLES, MONEY_ROLES, requireRole, userOf, defaultAudience } from '../http';
 import { toCsv } from '../lib/csv';
 import { parse } from '../lib/validate';
 import { audit, listAudit } from './audit/service';
@@ -51,30 +51,32 @@ export function agentDownloads(
 
 /** Engine slice 4: what each role's home is built from, and the auditor's tools (G16, G20–G24). */
 export async function workspacesRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
+  const shared = { config: { auth: 'user' as const, audience: 'shared' as const } };
 
   app.get('/v1/admin/overview', user, async (req): Promise<AdminOverview> => adminOverview(deps, pool, requireRole(req, ADMIN_ROLES)));
 
   // ───────── support access the tenant approves (G2) ─────────
-  app.get('/v1/admin/support-grants', user, async (req): Promise<{ items: SupportGrantDTO[] }> => ({
+  app.get('/v1/admin/support-grants', shared, async (req): Promise<{ items: SupportGrantDTO[] }> => ({
     items: await listGrants(deps, pool, { orgId: requireRole(req, ADMIN_ROLES).organizationId }),
   }));
-  app.post<{ Params: { id: string } }>('/v1/admin/support-grants/:id/approve', user, async (req) => {
+  app.post<{ Params: { id: string } }>('/v1/admin/support-grants/:id/approve', shared, async (req) => {
     const a = requireRole(req, ADMIN_ROLES);
     return withTx(pool, (tx) => decideGrant(deps, tx, a, parse(z.uuid(), req.params.id), true, req.id));
   });
-  app.post<{ Params: { id: string } }>('/v1/admin/support-grants/:id/deny', user, async (req) => {
+  app.post<{ Params: { id: string } }>('/v1/admin/support-grants/:id/deny', shared, async (req) => {
     const a = requireRole(req, ADMIN_ROLES);
     return withTx(pool, (tx) => decideGrant(deps, tx, a, parse(z.uuid(), req.params.id), false, req.id));
   });
-  app.post<{ Params: { id: string } }>('/v1/admin/support-grants/:id/end', user, async (req) => {
+  app.post<{ Params: { id: string } }>('/v1/admin/support-grants/:id/end', shared, async (req) => {
     const a = requireRole(req, ADMIN_ROLES);
     return withTx(pool, (tx) => endGrant(deps, tx, { actor: a, side: 'tenant' }, parse(z.uuid(), req.params.id), req.id));
   });
 
   // ───────── getting the agent (G10, G12) ─────────
-  app.get('/v1/agent/downloads', user, async (req): Promise<AgentDownloadsResponse> => agentDownloads(deps.config.agentDownloads, await langOfUser(pool, userOf(req).userId), deps.config.browserExtensions));
+  app.get('/v1/agent/downloads', shared, async (req): Promise<AgentDownloadsResponse> => agentDownloads(deps.config.agentDownloads, await langOfUser(pool, userOf(req).userId), deps.config.browserExtensions));
   app.get('/v1/admin/agent-updates', user, async (req) => updateSettings(deps.config.agentDownloads, pool, requireRole(req, ADMIN_ROLES).organizationId));
   app.put('/v1/admin/agent-updates', user, async (req) => {
     const a = requireRole(req, ADMIN_ROLES);

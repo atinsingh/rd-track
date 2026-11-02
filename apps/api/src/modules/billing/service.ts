@@ -122,8 +122,9 @@ export async function assertSeatAvailable(q: Queryable, orgId: string, now: Date
 export async function assertLicensedForTracking(q: Queryable, orgId: string, userId: string, now: Date): Promise<void> {
   const sub = await currentSubscription(q, orgId, now);
   if (licenseState(sub.status) === 'inactive') throw errors.subscriptionInactive();
-  const u = await one<{ tracking_enabled: boolean }>(q, 'SELECT tracking_enabled FROM users WHERE id = $1', [userId]);
-  if (!u?.tracking_enabled) throw errors.seatUnavailable();
+  const u = await one<{ tracking_enabled: boolean; org_role: string }>(q, 'SELECT tracking_enabled, org_role FROM users WHERE id = $1', [userId]);
+  // A child needs no Track seat: their device takes family rules only (OK-102).
+  if (!u?.tracking_enabled && u?.org_role !== 'child') throw errors.seatUnavailable();
 }
 
 export async function subscriptionDTO(q: Queryable, orgId: string, now: Date): Promise<SubscriptionDTO> {

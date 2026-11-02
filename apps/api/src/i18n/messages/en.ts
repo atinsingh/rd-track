@@ -227,6 +227,7 @@ export const en = {
   'family.never.pages': 'The pages you visit or what you search for.',
   'family.routine.bedtime': 'Bedtime',
   'family.never.contacts': 'Your contacts, photos or files.',
+  'error.not_available': 'This isn’t available for families.',
 } as const;
 
 export type ServerMessageKey = keyof typeof en;

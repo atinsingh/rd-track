@@ -18,7 +18,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../../context';
 import { one, withTx } from '../../db/pool';
-import { clearSessionCookie, SESSION_COOKIE, setSessionCookie, userOf } from '../../http';
+import { clearSessionCookie, SESSION_COOKIE, setSessionCookie, userOf, defaultAudience } from '../../http';
 import { parse } from '../../lib/validate';
 import { managedProjectIds, managedTeamIds } from '../authz';
 import { logoUrl } from '../branding/service';
@@ -27,14 +27,15 @@ import * as identity from './identity';
 import * as auth from './service';
 
 export async function authRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'shared');
   const { pool } = deps;
 
   app.post(
     '/v1/auth/login',
-    { config: { auth: 'public', rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(loginRequest, req.body);
-      const { token, response } = await withTx(pool, (tx) => auth.login(deps, tx, body.email, body.password, req.id));
+      const { token, response } = await withTx(pool, (tx) => auth.login(deps, tx, body.email, body.password, req.id, req.cookies[SESSION_COOKIE]));
       setSessionCookie(reply, SESSION_COOKIE, token, deps.config.cookieSecure, deps.config.sessionTtlHours * 3600);
       return response;
     },
@@ -67,7 +68,7 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
   });
 
   // ───────── engine slice 2: links that arrive by email (public, rate limited) ─────────
-  const limited = { config: { auth: 'public' as const, rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } };
+  const limited = { config: { auth: 'public' as const, audience: 'public' as const, rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } };
 
   app.get<{ Params: { token: string } }>('/v1/invites/:token', limited, async (req): Promise<InviteInfo> => withTx(pool, (tx) => identity.inviteInfo(deps, tx, req.params.token)));
   app.post('/v1/invites/accept', limited, async (req, reply) => {

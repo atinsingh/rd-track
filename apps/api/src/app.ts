@@ -4,7 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Deps } from './context';
 import { NO_SCOPE, tenantScope } from './db/tenant-scope';
-import { CLIENT_COOKIE, PLATFORM_COOKIE, SESSION_COOKIE } from './http';
+import { AUDIENCES, CLIENT_COOKIE, PLATFORM_COOKIE, SESSION_COOKIE, defaultAudience, type Audience } from './http';
 import { AppError } from './lib/errors';
 import { adminRoutes } from './modules/admin-routes';
 import { agentRoutes } from './modules/agent-routes';
@@ -17,7 +17,9 @@ import { brandingRoutes } from './modules/branding-routes';
 import { audit } from './modules/audit/service';
 import { withScope } from './db/tenant-scope';
 import { authRoutes } from './modules/auth/routes';
-import { authenticateDevice, authenticateUser } from './modules/auth/service';
+import { authenticateDevice, authenticateUser, type CallerOrg } from './modules/auth/service';
+import { matchLocale } from '@openkin/contracts';
+import { SERVER_DEFAULT_LOCALE, lang } from './i18n';
 import { peopleRoutes } from './modules/people-routes';
 import { authenticatePlatform, platformRoutes } from './modules/platform/routes';
 import { localStorageRoutes } from './storage/local-routes';
@@ -29,12 +31,34 @@ export interface RouteEntry {
   method: string;
   url: string;
   auth: string | undefined;
+  audience: Audience | undefined;
 }
-const routeTables = new WeakMap<FastifyInstance, RouteEntry[]>();
+interface Registered {
+  method: string;
+  url: string;
+  opts: { config?: { auth?: string; audience?: Audience } };
+}
+const routeTables = new WeakMap<FastifyInstance, Registered[]>();
 
 /** Every route the app registered, one entry per method (isolation and audience tests). */
 export function routeTable(app: FastifyInstance): RouteEntry[] {
-  return routeTables.get(app) ?? [];
+  return (routeTables.get(app) ?? []).map((r) => ({ method: r.method, url: r.url, auth: r.opts.config?.auth, audience: r.opts.config?.audience }));
+}
+
+/** The refusal a family credential gets on a route outside its audience (OK-102 AC6). */
+function notAvailable(locale: string | null | undefined, acceptLanguage: string | undefined): AppError {
+  const preferred = [locale, ...(acceptLanguage ?? '').split(',').map((p) => p.split(';')[0]!.trim())].filter((x): x is string => Boolean(x));
+  const l = lang(matchLocale(preferred) ?? SERVER_DEFAULT_LOCALE);
+  return new AppError(403, 'not_available', l.t('error.not_available'), { message_key: 'error.not_available' });
+}
+
+/**
+ * The route-audience gate (ADR-0014, OK-102): a family organization reaches only `family` and
+ * `shared` routes; a business organization never reaches a `family` route.
+ */
+function assertAudience(audience: Audience | undefined, caller: CallerOrg, acceptLanguage: string | undefined): void {
+  if (caller.orgKind === 'family' && audience !== 'family' && audience !== 'shared') throw notAvailable(caller.locale, acceptLanguage);
+  if (caller.orgKind !== 'family' && audience === 'family') throw new AppError(403, 'not_family', 'This is only for families.');
 }
 
 /** From here on, row-level security limits this request to one organization. */
@@ -63,11 +87,16 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
     trustProxy: (_address: string, hop: number) => hop < TRUST_PROXY_HOPS,
   });
 
-  const table: RouteEntry[] = [];
+  const table: Registered[] = [];
   routeTables.set(app, table);
+  // Kept by reference: a plugin's defaultAudience hook fills `config.audience` after this runs.
   app.addHook('onRoute', (r) => {
-    const cfg = (r.config ?? {}) as { auth?: string };
-    for (const method of Array.isArray(r.method) ? r.method : [r.method]) table.push({ method, url: r.url, auth: cfg.auth });
+    for (const method of Array.isArray(r.method) ? r.method : [r.method]) table.push({ method, url: r.url, opts: r as Registered['opts'] });
+  });
+  // Every route declares who it is for; one without an audience stops the API from starting.
+  app.addHook('onReady', async () => {
+    const missing = routeTable(app).filter((r) => !r.audience || !AUDIENCES.includes(r.audience));
+    if (missing.length) throw new Error(missing.map((r) => `${r.method} ${r.url} has no audience (config.audience)`).join('; '));
   });
 
   await app.register(cookie);
@@ -99,7 +128,9 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
       const d = await authenticateDevice(deps.pool, m[1]!);
       if (d === 'revoked') throw new AppError(401, 'device_revoked', 'This device has been revoked');
       if (!d) throw new AppError(401, 'unauthenticated', 'Unknown device credential');
-      req.device = d;
+      assertAudience(cfg.audience, d, req.headers['accept-language']);
+      const { orgKind: _k, locale: _l, ...device } = d;
+      req.device = device;
       narrowScope(d.organizationId);
       return;
     }
@@ -118,12 +149,15 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
     const token = req.cookies[SESSION_COOKIE];
     const u = token ? await authenticateUser(deps, deps.pool, token) : null;
     if (!u) throw new AppError(401, 'unauthenticated', 'Sign in required');
+    // Before CSRF and MFA: a family session never gets past the gate of a route not for families.
+    assertAudience(cfg.audience, u, req.headers['accept-language']);
     // A custom header can't be sent by a cross-site form; SameSite=Strict covers the rest.
     if (!SAFE_METHODS.has(req.method) && req.headers['x-rd-csrf'] !== '1') {
       throw new AppError(403, 'csrf_failed', 'Missing x-rd-csrf header');
     }
     if (!u.mfaVerified && !cfg.allowWithoutMfa) throw new AppError(403, 'mfa_required', 'Multi-factor authentication is required');
-    req.user = u;
+    const { orgKind: _k, locale: _l, ...user } = u;
+    req.user = user;
     narrowScope(u.organizationId);
   });
 
@@ -168,7 +202,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
     reply.code(404).send({ error: { code: 'not_found', message: 'Route not found', request_id: req.id } }),
   );
 
-  app.get('/healthz', { config: { auth: 'public' } }, async () => {
+  app.get('/healthz', { config: { auth: 'public', audience: 'public' } }, async () => {
     await deps.pool.query('SELECT 1');
     return { ok: true };
   });

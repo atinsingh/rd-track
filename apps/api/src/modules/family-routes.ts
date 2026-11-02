@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { deviceOf, userOf } from '../http';
+import { deviceOf, userOf, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import * as f from './family/service';
 
@@ -12,6 +12,7 @@ import * as f from './family/service';
  * Every route is for a family's parents (org_admin): others get 403 `not_family` or forbidden.
  */
 export async function familyRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'family');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const id = (req: FastifyRequest<{ Params: { id: string } }>) => parse(z.object({ id: z.string().max(64) }), req.params).id;

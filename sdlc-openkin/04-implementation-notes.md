@@ -81,3 +81,36 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Deviations:** `rd_link_request` reads `device_link_requests`, which still has no RLS (its RLS and nonce rule are OK-109a). `organizations.purge` and `retention.run` still work across families inside the system scope rather than per family; their per-family rewrite belongs to E3 account closure and OK-148 (retention for family tables).
 
 **Existing tests changed:** none.
+
+---
+
+## OK-102 — Route audiences allow-list, Track residue guard and auth controls
+
+**Tests added (written first)** — `apps/api/test/audiences.test.ts`, snapshot `apps/api/test/snapshots/route-audiences.json`
+- AC1 "a route registered without an audience stops the API from starting, naming the route"; "every registered route declares one of the five audiences".
+- AC2 "route × auth mode × org kind — the committed status table": every `user`/`device` route is called with a family and a business credential (writes without the CSRF header, so an allowed route stops at CSRF and no handler runs); asserts family → `not_available` unless `family`/`shared`, business → `not_family` on `family` routes; the table is a committed file snapshot (`toMatchFileSnapshot`), reviewed when it changes.
+- AC3 "a family device on any Track device route gets 403 not_available and nothing is stored" (event-batches, sessions + pause/resume/stop, screenshots upload-intents/complete, device policy/projects/work-limits/schedule-today/update; 0 rows in `ingest_events`, `work_sessions`, `screenshots`).
+- AC4 "for a family org the resolver never turns on screenshots, domains or window titles, whatever the plan or input" (Pro plan + an org policy turning all three on).
+- AC5 "a new child is created with tracking off"; "a child with tracking off can still have a computer connected for them".
+- AC6 "the 403 carries not_available and a catalogue key, in the caller's language" (EN/FR by `Accept-Language`, and by the parent's own locale).
+- AC7 "the 11th sign-in attempt from one IP within a minute is refused with 429 rate_limited"; "a parent's session cookie is HttpOnly, Secure, SameSite=Lax, and rotated at sign-in"; "a write without x-rd-csrf: 1 is refused with 403".
+
+**Red → green.** Red: 8 failing, 3 passing (the rate limit, the CSRF refusal and connecting a child already held — kept as characterization tests). AC4 was re-checked red for the right reason by removing the guard. After the change 11 existing assertions failed (below). Green: **189 passed (30 files)**.
+
+**Decisions**
+- `http.ts`: `Audience = family | business | shared | platform | public`, `config.audience`. Route modules declare their audience with `defaultAudience(app, …)` for the plugin plus per-route `config.audience` overrides; the root `onRoute` keeps each route's options by reference and an `onReady` hook refuses to start if any route has none (message names method and URL).
+- The gate runs in the auth hook right after authentication and **before** CSRF and MFA: family org on a non-`family`/`shared` route → 403 `not_available` (message from the server catalogue `error.not_available`, EN/FR, `details.message_key`); business org on a `family` route → 403 `not_family`. The auth lookups return `org_kind` and the caller's locale (migration **034** replaces `rd_auth_session`/`rd_auth_device`, same allow-listed names).
+- Shared (family-reachable) routes: `/v1/auth/*` (signed-in parts), `/v1/me` (+ password, email, security, sign-out-others, notifications, notification preferences, data exports, erasure request), `/v1/admin/organization` (+ close/cancel), `/v1/admin/data-exports`, `/v1/admin/support-grants*`, `/v1/billing/subscription`, `/v1/agent/downloads`, `/v1/devices/link-requests/:id*`, `/v1/device/heartbeat` — i.e. what the family web pages and the Rust agent call today. Everything else in Track modules is `business`.
+- `policy.resolveFor` applies `familyGuard` for `organizations.kind = 'family'`.
+- `createChild` inserts `tracking_enabled = false`; connecting a device and enrolling no longer require tracking for `org_role = 'child'` (no Track seat).
+- Session cookie `SameSite=Lax` (was `Strict`), as the story specifies, so emailed links land signed in; CSRF stays enforced by the `x-rd-csrf` header. Sign-in revokes the session cookie the browser presented (rotation).
+- `POST /v1/me/notifications/:id/read` answers 404 for a notification that is not the reader's (it was a silent 200); found by the generated isolation test once shared routes joined it.
+- `test/isolation.test.ts` now selects routes by declared audience (`family` or `shared`) instead of URL prefixes, and covers support grants and notifications too.
+
+**Deviations:** AC3's `/v1/screenshots/:id/view-url` is a `user` route, so a device credential gets 401 there (refused before the gate); it is left out of the device list. MFA and password reset stay E3 (OK-322).
+
+**Existing tests changed (deliberately; each assertion is stronger, none weaker)**
+- `family.test.ts` "keeps families on the Family plan": `/v1/billing/plan` → `not_available` (was `not_business`).
+- `family.test.ts` "adds, lists and edits children…": the parent can no longer list `/v1/admin/users` (asserts 403 `not_available`); audit assertions read `audit_logs` through `env.sys` (helper `auditOf`) because `/v1/audit-events` is a business route — same metadata assertions. Same for "starts from the defaults…", "connects a computer…", "removes a child for good…".
+- `family.test.ts` "gives the child's computer its rules…": the child's device on `/v1/device/policy` → 403 `not_available` (was: policy fetched and checked for screenshots off; the resolver guard is now tested directly); a business device on `/v1/device/family-rules` → 403 `not_family` at the gate (was 404 from the handler).
+- `tenancy.test.ts` (OK-101a): its probe routes declare `audience: 'public'`.

@@ -25,9 +25,6 @@ function fill(url: string): string {
   });
 }
 
-/** E1 parent endpoints (OK-102 replaces this with the route's declared audience). */
-const isFamilyRoute = (url: string) => url.startsWith('/v1/family/') || url.startsWith('/v1/devices/link-requests/');
-
 /** Valid bodies, so a 404 comes from the ownership check and not from validation. */
 const BODIES: Record<string, unknown> = {
   'PATCH /v1/family/children/:id': { display_name: 'Renamed' },
@@ -48,18 +45,32 @@ beforeAll(async () => {
   const approved = await bea.post(`/v1/devices/link-requests/${open.request_id}/approve`, { child_id: b.children[0]!.id });
   expect(approved.status, JSON.stringify(approved.body)).toBe(200);
   ids['link-requests/:id'] = open.request_id;
+  // A support request an operator made to family B, and one of Bea's notifications.
+  const op = await env.sys.query<{ id: string }>(
+    `INSERT INTO platform_admins (email, display_name, password_hash, mfa_enabled) VALUES ('iso-op@vendor.test', 'Op', 'x', false) RETURNING id`,
+  );
+  const grant = await env.sys.query<{ id: string }>(
+    `INSERT INTO support_access_grants (organization_id, platform_admin_id, reason, requested_hours) VALUES ($1, $2, 'help', 4) RETURNING id`,
+    [b.orgId, op.rows[0]!.id],
+  );
+  ids['support-grants/:id'] = grant.rows[0]!.id;
+  const note = await env.sys.query<{ id: string }>(
+    `INSERT INTO notifications (organization_id, user_id, kind, title, body) VALUES ($1, $2, 'test', 'family.title', 'family.body') RETURNING id`,
+    [b.orgId, b.parents[0]!.id],
+  );
+  ids['notifications/:id'] = note.rows[0]!.id;
 });
 afterAll(() => env.close());
 
 describe('OK-101a AC3: cross-family ids answer 404 on every family endpoint', () => {
   it('covers every user-authenticated family or shared route that takes an id', () => {
-    const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && isFamilyRoute(r.url));
+    const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && (r.audience === 'family' || r.audience === 'shared'));
     expect(routes.length).toBeGreaterThanOrEqual(7);
     for (const r of routes) expect(() => fill(r.url)).not.toThrow();
   });
 
   it('answers 404 not_found for each, and changes nothing in the other family', async () => {
-    const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && isFamilyRoute(r.url) && r.method !== 'HEAD');
+    const routes = routeTable(env.app).filter((r) => r.auth === 'user' && /:/.test(r.url) && (r.audience === 'family' || r.audience === 'shared') && r.method !== 'HEAD');
     const failures: string[] = [];
     for (const r of routes) {
       const res = await ana.req(r.method as 'GET', fill(r.url), r.method === 'GET' ? undefined : (BODIES[`${r.method} ${r.url}`] ?? {}));

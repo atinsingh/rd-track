@@ -16,7 +16,7 @@ import { z } from 'zod';
 import type { Deps, PlatformActor } from '../../context';
 import { randomUUID } from 'node:crypto';
 import { enterScope, many, one, withTx, type Queryable } from '../../db/pool';
-import { PLATFORM_COOKIE, clearSessionCookie, platformOf, setSessionCookie } from '../../http';
+import { PLATFORM_COOKIE, clearSessionCookie, platformOf, setSessionCookie, defaultAudience } from '../../http';
 import { decryptSecret, hashPassword, randomToken, sha256Hex, verifyPassword, verifyTotp } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { parse } from '../../lib/validate';
@@ -122,6 +122,7 @@ export async function createOrganization(
 }
 
 export async function platformRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'platform');
   const { pool } = deps;
   const platform = { config: { auth: 'platform' as const } };
   // Track's operator console reads across tenants (health counts, grants). Until E3/E4 rebuild it
@@ -135,7 +136,7 @@ export async function platformRoutes(app: FastifyInstance, deps: Deps) {
 
   app.post(
     '/platform/v1/auth/login',
-    { config: { auth: 'public', rateLimit: { max: 5, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 5, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(loginRequest, req.body);
       const a = await one<{ id: string; password_hash: string; mfa_enabled: boolean }>(

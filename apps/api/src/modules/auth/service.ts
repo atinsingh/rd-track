@@ -27,6 +27,8 @@ export async function login(
   email: string,
   password: string,
   requestId?: string,
+  /** The session cookie this browser already had, ended now: a new one at every sign-in (NFR-8). */
+  previousToken?: string,
 ): Promise<{ token: string; response: LoginResponse }> {
   // Pre-auth: the definer lookup returns only what the password check needs (ADR-0014).
   const user = await one<{ user_id: string; organization_id: string; password_hash: string | null; org_role: OrgRole; status: string; mfa_enabled: boolean }>(
@@ -57,6 +59,7 @@ export async function login(
   await enterScope(q, user.organization_id);
   const needsMfa = mustUseMfa(deps, user.org_role, user.mfa_enabled);
   const token = await createSession(deps, q, user.user_id, user.organization_id, !needsMfa);
+  if (previousToken) await q.query('UPDATE user_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [sha256Hex(previousToken)]);
   await audit(q, {
     organizationId: user.organization_id,
     actor: { kind: 'system' },
@@ -80,7 +83,13 @@ export async function createSession(deps: Deps, q: Queryable, userId: string, or
   return token;
 }
 
-export async function authenticateUser(deps: Deps, q: Queryable, token: string): Promise<UserActor | null> {
+/** Who the caller's organization is, for the route-audience gate (OK-102). */
+export interface CallerOrg {
+  orgKind: 'family' | 'business';
+  locale: string | null;
+}
+
+export async function authenticateUser(deps: Deps, q: Queryable, token: string): Promise<(UserActor & CallerOrg) | null> {
   const r = await one<{
     session_id: string;
     mfa_verified: boolean;
@@ -88,6 +97,8 @@ export async function authenticateUser(deps: Deps, q: Queryable, token: string):
     organization_id: string;
     org_role: OrgRole;
     display_name: string;
+    org_kind: 'family' | 'business';
+    locale: string | null;
   }>(
     q,
     'SELECT * FROM rd_auth_session($1, $2)',
@@ -102,6 +113,8 @@ export async function authenticateUser(deps: Deps, q: Queryable, token: string):
     displayName: r.display_name,
     sessionId: r.session_id,
     mfaVerified: r.mfa_verified,
+    orgKind: r.org_kind,
+    locale: r.locale,
   };
 }
 
@@ -171,15 +184,15 @@ export async function confirmMfaEnrollment(deps: Deps, q: Queryable, actor: User
   return issueRecoveryCodes(deps, q, actor.organizationId, actor.userId);
 }
 
-export async function authenticateDevice(q: Queryable, credential: string): Promise<DeviceActor | 'revoked' | null> {
-  const r = await one<{ device_id: string; user_id: string; organization_id: string; credential_status: string; user_status: string }>(
+export async function authenticateDevice(q: Queryable, credential: string): Promise<(DeviceActor & CallerOrg) | 'revoked' | null> {
+  const r = await one<{ device_id: string; user_id: string; organization_id: string; credential_status: string; user_status: string; org_kind: 'family' | 'business'; locale: string | null }>(
     q,
     'SELECT * FROM rd_auth_device($1)',
     [sha256Hex(credential)],
   );
   if (!r) return null;
   if (r.credential_status !== 'active' || r.user_status !== 'active') return 'revoked';
-  return { kind: 'device', deviceId: r.device_id, userId: r.user_id, organizationId: r.organization_id };
+  return { kind: 'device', deviceId: r.device_id, userId: r.user_id, organizationId: r.organization_id, orgKind: r.org_kind, locale: r.locale };
 }
 
 export async function setPassword(q: Queryable, userId: string, password: string): Promise<void> {

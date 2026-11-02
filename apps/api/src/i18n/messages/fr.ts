@@ -227,4 +227,5 @@ export const fr: Record<ServerMessageKey, string> = {
   'family.never.pages': 'Les pages que tu visites ou ce que tu cherches.',
   'family.routine.bedtime': 'Coucher',
   'family.never.contacts': 'Tes contacts, tes photos ou tes fichiers.',
+  'error.not_available': 'Cette fonction n’est pas offerte aux familles.',
 };

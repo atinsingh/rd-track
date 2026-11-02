@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { verifyStripeSignature } from '../billing/stripe';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, SESSION_COOKIE, requireRole, setSessionCookie } from '../http';
+import { ADMIN_ROLES, SESSION_COOKIE, requireRole, setSessionCookie, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import { audit } from './audit/service';
 import { applyStripeEvent, billingPortalUrl, changePlan, subscriptionDTO } from './billing/service';
@@ -11,8 +11,9 @@ import { completeSignup, requestSignup, startSession } from './signup/service';
 
 /** Signup, plan changes and billing-provider webhooks (commercial model §2–§7). */
 export async function commerceRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
-  const limited = (max: number) => ({ config: { auth: 'public' as const, rateLimit: { max, timeWindow: '1 minute' } } });
+  const limited = (max: number) => ({ config: { auth: 'public' as const, audience: 'public' as const, rateLimit: { max, timeWindow: '1 minute' } } });
 
   app.post('/v1/signup', limited(Math.max(5, deps.config.authRateLimitPerMinute)), async (req, reply) => {
     const body = parse(signupRequest, req.body);
@@ -42,7 +43,8 @@ export async function commerceRoutes(app: FastifyInstance, deps: Deps) {
   });
 
   const user = { config: { auth: 'user' as const } };
-  app.get('/v1/billing/subscription', user, async (req) => subscriptionDTO(pool, requireRole(req, ADMIN_ROLES).organizationId, deps.now()));
+  const shared = { config: { auth: 'user' as const, audience: 'shared' as const } };
+  app.get('/v1/billing/subscription', shared, async (req) => subscriptionDTO(pool, requireRole(req, ADMIN_ROLES).organizationId, deps.now()));
   app.post('/v1/billing/plan', user, async (req) => {
     const body = parse(changePlanRequest, req.body);
     return withTx(pool, (tx) => changePlan(deps, tx, requireRole(req, ADMIN_ROLES), body, req.id));
@@ -52,7 +54,7 @@ export async function commerceRoutes(app: FastifyInstance, deps: Deps) {
   // Stripe needs the exact raw bytes to verify the signature, so this scope parses JSON as text.
   await app.register(async (scope) => {
     scope.addContentTypeParser('application/json', { parseAs: 'string', bodyLimit: 512 * 1024 }, (_req, body, done) => done(null, body));
-    scope.post('/v1/webhooks/billing/stripe', { config: { auth: 'public' } }, async (req) => {
+    scope.post('/v1/webhooks/billing/stripe', { config: { auth: 'public', audience: 'public' } }, async (req) => {
       const header = req.headers['stripe-signature'];
       const event = verifyStripeSignature(
         req.body as string,

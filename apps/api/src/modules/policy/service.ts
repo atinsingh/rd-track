@@ -80,7 +80,22 @@ export async function resolveFor(
 ): Promise<ResolvedPolicy> {
   const plan = await currentPlan(q, orgId, deps.now());
   const scopes = await loadScopes(q, orgId, userId, opts);
-  return resolvePolicy([...scopes, planScope(plan)]);
+  const resolved = resolvePolicy([...scopes, planScope(plan)]);
+  // Track residue guard (OK-102, FR-6): a family never gets screenshots, domains or window
+  // titles, whatever its plan or any stored policy says.
+  const org = await one<{ kind: string }>(q, 'SELECT kind FROM organizations WHERE id = $1', [orgId]);
+  return org?.kind === 'family' ? familyGuard(resolved) : resolved;
+}
+
+export function familyGuard(r: ResolvedPolicy): ResolvedPolicy {
+  return {
+    ...r,
+    settings: {
+      ...r.settings,
+      screenshots: { ...r.settings.screenshots, enabled: false },
+      apps: { ...r.settings.apps, capture_domains: false, capture_window_titles: false },
+    },
+  };
 }
 
 // ───────────── signed delivery to agents (POL-04) ─────────────

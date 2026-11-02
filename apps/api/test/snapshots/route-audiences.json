@@ -1,0 +1,908 @@
+{
+ "DELETE /v1/admin/app-categories/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/branding/logo": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/projects/:id/members/:userId": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/teams/:id/members/:userId": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/webhooks/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/family/children/:id": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/admin/agent-updates": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/app-categories": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/branding": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/data-exports": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/admin/deletion-requests": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/deployment-keys": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/devices": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/erasure-requests": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/organization": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/admin/overview": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/projects": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/support-grants": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/admin/teams": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/users": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/webhooks": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/webhooks/:id/deliveries": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/agent/downloads": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/audit-events": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/audit-events/export": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/audit-events/people": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/billing/subscription": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/corrections/pending": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/device/family-rules": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/device/policy": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/device/projects": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/device/schedule-today": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/device/update": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/device/work-limits": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/devices/link-requests/:id": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/exports": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/exports/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/family/children": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/children/:id": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/children/:id/rules": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/children/:id/today": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/children/:id/transparency": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/rules": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/me": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/me/access-log": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/activity": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/apps": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/corrections": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/data-exports": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/me/devices": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/directory": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/erasure-request": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/me/insights": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/notification-preferences": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/me/notifications": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/me/notifications/unread-count": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/me/policy": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/projects": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/screenshots": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/security": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/me/sessions": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/policies": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/policies/:scope_type/:scope_id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/projects": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/projects/:id/report": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/screenshots/:id/view-url": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/teams": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/teams/:id/insights": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/teams/:id/report": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/users/:id/activity": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/users/:id/apps": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/users/:id/screenshots": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/users/:id/sessions": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/users/:id/visibility": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/projects/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/projects/:id/tasks/:taskId": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/teams/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/users/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/family/children/:id": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "PATCH /v1/me": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/admin/app-categories/presets": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/branding/logo-uploads": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/data-exports": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/admin/deletion-requests/:id/approve": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/deletion-requests/:id/reject": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/deployment-keys": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/deployment-keys/:id/revoke": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/devices/:id/revoke": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/enrollment-codes": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/erasure-requests/:id/approve": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/erasure-requests/:id/decline": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/legal-holds": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/organization/close": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/admin/organization/close/cancel": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/admin/projects": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/projects/:id/members": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/projects/:id/tasks": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/support-grants/:id/approve": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/admin/support-grants/:id/deny": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/admin/support-grants/:id/end": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/admin/teams": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/teams/:id/archive": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/teams/:id/members": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/users": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/users/:id/deactivate": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/users/:id/invite": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/users/:id/mfa/reset": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/users/:id/reactivate": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/users/import": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/webhooks": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/webhooks/:id/test": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/auth/logout": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/auth/mfa/enroll": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/auth/mfa/enroll/confirm": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/auth/mfa/recovery": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/auth/mfa/recovery-codes": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/auth/mfa/verify": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/billing/plan": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/billing/portal": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/corrections/:id/approve": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/corrections/:id/reject": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/device/heartbeat": {
+  "audience": "shared",
+  "auth": "device",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/devices/link-requests/:id/approve": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/devices/link-requests/:id/deny": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/exports": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/family/children": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "POST /v1/ingestion/event-batches": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/data-exports": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/me/deletion-requests": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/email": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/me/enrollment-code": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/erasure-request": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/me/notifications/:id/read": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/me/notifications/read-all": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/me/password": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/me/sessions/sign-out-others": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/me/time-corrections": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/screenshots/complete": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/screenshots/upload-intents": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/sessions": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/sessions/:id/pause": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/sessions/:id/resume": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/sessions/:id/stop": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/agent-updates": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/app-categories": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/branding/locale": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/branding/logo": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/family/children/:id/rules": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "PUT /v1/family/rules": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "PUT /v1/me/notification-preferences": {
+  "audience": "shared",
+  "auth": "user",
+  "family": "allowed",
+  "business": "allowed"
+ },
+ "PUT /v1/policies/:scope_type/:scope_id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ }
+}

@@ -124,7 +124,7 @@ export async function createChild(deps: Deps, q: Queryable, actor: UserActor, in
   const u = await one<{ id: string }>(
     q,
     `INSERT INTO users (organization_id, email, display_name, org_role, tracking_enabled, timezone, locale)
-     VALUES ($1, 'pending-' || gen_random_uuid() || '@family.invalid', $2, 'child', true, $3, $4) RETURNING id`,
+     VALUES ($1, 'pending-' || gen_random_uuid() || '@family.invalid', $2, 'child', false, $3, $4) RETURNING id`,
     [actor.organizationId, input.display_name, parent?.timezone ?? 'UTC', parent?.locale ?? null],
   );
   await q.query('UPDATE users SET email = $2 WHERE id = $1', [u!.id, childEmail(u!.id)]);
