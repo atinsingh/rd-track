@@ -749,6 +749,12 @@
   "family": "allowed",
   "business": "allowed"
  },
+ "POST /v1/device/usage": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "POST /v1/devices/link-requests/:id/approve": {
   "audience": "shared",
   "auth": "user",

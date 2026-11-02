@@ -1,0 +1,249 @@
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { routeTable } from '../src/app';
+import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { TEST_DB, testEnv, type TestEnv } from './helpers';
+
+/**
+ * OK-116a: the ingestion contract `usage.v1` (FR-42, FR-6, FR-70, architecture §5.4). One strict
+ * shape for every client; a snapshot of whole local days per device (replayed = replaced);
+ * nothing Openkin must never collect can be sent at all.
+ */
+
+let env: TestEnv;
+let f: FamilyFixture;
+let maya: EnrolledDevice;
+let owner: pg.Client;
+
+const USAGE_TABLES = ['screen_time_days', 'usage_category_days', 'usage_app_days', 'activity_sites', 'video_views', 'blocked_attempts'];
+
+afterAll(async () => {
+  await owner.end();
+  await env.close();
+});
+beforeAll(async () => {
+  env = await testEnv();
+  owner = new pg.Client({ connectionString: TEST_DB });
+  await owner.connect();
+  // 26 Oct 2026, 09:00 in Toronto.
+  f = await makeFamily(env.deps, {
+    name: 'The Morenos',
+    parents: ['Ana'],
+    consent: 'verified',
+    children: [{ name: 'Maya', birthYear: 2014, birthMonth: 5, jurisdiction: 'CA-QC' }],
+  });
+  maya = await enrollDevice(env.deps, f.children[0]!, undefined, { name: 'Maya’s MacBook', os: 'macos' });
+});
+
+async function post(d: EnrolledDevice, body: unknown) {
+  const r = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${d.credential}` }, payload: body as object });
+  return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+}
+
+/** Rows of a usage table for the child, in a stable order (by date, then the row's key). */
+async function rows(table: string, childId = f.children[0]!.id, date?: string) {
+  const order = { usage_category_days: 'category', usage_app_days: 'app_id', activity_sites: 'domain', video_views: 'title', blocked_attempts: 'kind, target' }[table] ?? 'device_id';
+  return (
+    await env.sys.query(`SELECT * FROM ${table} WHERE child_id = $1 ${date ? 'AND local_date = $2' : ''} ORDER BY local_date, ${order}, device_id`, date ? [childId, date] : [childId])
+  ).rows;
+}
+
+/** Video titles are on in CA for `fn` (CA-QC inherits; LQ-2 keeps them off by default). */
+async function withTitles<T>(fn: () => Promise<T>): Promise<T> {
+  await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = true WHERE code = 'CA'`);
+  try {
+    return await fn();
+  } finally {
+    await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = NULL WHERE code = 'CA'`);
+  }
+}
+
+async function countAll(childId = f.children[0]!.id): Promise<number> {
+  let n = 0;
+  for (const t of USAGE_TABLES) n += (await env.sys.query(`SELECT count(*)::int AS n FROM ${t} WHERE child_id = $1`, [childId])).rows[0].n;
+  return n;
+}
+
+const day = (local_date: string, extra: object = {}) => ({
+  local_date,
+  total_minutes: 155,
+  categories: [
+    { category: 'games', minutes: 70 },
+    { category: 'school', minutes: 40 },
+  ],
+  apps: [
+    { app_id: 'com.mojang.minecraft', name: 'Minecraft', category: 'games', minutes: 70 },
+    { app_id: 'com.google.chrome', name: 'Chrome', minutes: 45 },
+    { app_id: 'org.example.unknown', name: 'Some app', minutes: 5 },
+  ],
+  sites: [
+    { domain: 'roblox.com', category: 'games', minutes: null, visits: 2 },
+    { domain: 'khanacademy.org', minutes: 30, visits: 4 },
+  ],
+  videos: [{ title: 'How to build a redstone door', category: 'video', minutes: 14, started_at: '2026-10-26T12:30:00Z' }],
+  blocked: [{ kind: 'site', target: 'casino.example', count: 2 }],
+  limit_events: [{ rule: 'app_limit', rule_index: 0, revision: 3, at: '2026-10-26T12:40:00Z', app_id: 'com.mojang.minecraft' }],
+  ...extra,
+});
+
+const body = (...days: object[]) => ({ schema: 'usage.v1', sent_at: '2026-10-26T13:00:00Z', days });
+
+describe('OK-116a AC1 a valid body for Maya (detail tier)', () => {
+  it('upserts the day per child, device and date, and answers {accepted_days, stored, server_time}', async () => {
+    const r = await withTitles(() => post(maya, body(day('2026-10-26'))));
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toEqual({
+      accepted_days: 1,
+      rejected_days: [],
+      stored: { categories: 2, apps: 3, sites: 2, videos: 1, blocked: 1 },
+      server_time: '2026-10-26T13:00:00.000Z',
+    });
+    expect(await rows('screen_time_days')).toEqual([expect.objectContaining({ device_id: maya.id, local_date: '2026-10-26', minutes: 155, organization_id: f.orgId })]);
+    expect((await rows('usage_category_days')).map((x) => [x.category, x.minutes])).toEqual([
+      ['games', 70],
+      ['school', 40],
+    ]);
+    expect((await rows('usage_app_days')).map((x) => [x.app_id, x.category, x.minutes])).toEqual([
+      ['com.google.chrome', 'browsing', 45],
+      ['com.mojang.minecraft', 'games', 70],
+      ['org.example.unknown', 'other', 5],
+    ]);
+    expect((await rows('activity_sites')).map((x) => [x.domain, x.category, x.minutes, x.visits])).toEqual([
+      ['khanacademy.org', 'school', 30, 4],
+      ['roblox.com', 'games', null, 2],
+    ]);
+    expect((await rows('video_views')).map((x) => x.title)).toEqual(['How to build a redstone door']);
+    expect((await rows('blocked_attempts')).map((x) => [x.kind, x.target, x.count])).toEqual([['site', 'casino.example', 2]]);
+  });
+});
+
+describe('OK-116a AC2 idempotent snapshot', () => {
+  it('a replay leaves the row counts unchanged and replaces the values', async () => {
+    const before = await countAll();
+    expect((await withTitles(() => post(maya, body(day('2026-10-26'))))).status).toBe(200);
+    expect(await countAll()).toBe(before);
+    const changed = day('2026-10-26', { total_minutes: 170, apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', category: 'games', minutes: 85 }] });
+    expect((await post(maya, body(changed))).status).toBe(200);
+    expect((await rows('screen_time_days'))[0].minutes).toBe(170);
+    expect((await rows('usage_app_days')).map((x) => [x.app_id, x.minutes])).toEqual([['com.mojang.minecraft', 85]]);
+  });
+
+  it('keeps each device’s rows apart (a second device is its own snapshot)', async () => {
+    const second = await enrollDevice(env.deps, f.children[0]!, undefined, { name: 'Maya’s iPad', os: 'macos' });
+    expect((await post(second, body(day('2026-10-26', { total_minutes: 20 })))).status).toBe(200);
+    expect((await rows('screen_time_days')).map((x) => x.minutes).sort()).toEqual([170, 20]);
+  });
+});
+
+describe('OK-116a AC3 never-collected fields', () => {
+  const forbidden: [string, object, string][] = [
+    ['a url at the top', { ...body(day('2026-10-25')), url: 'https://example.com/secret?q=1' }, 'url'],
+    ['content in a day', body(day('2026-10-25', { content: 'hello' })), 'days.0.content'],
+    ['a message in an app', body(day('2026-10-25', { apps: [{ app_id: 'a.b', name: 'A', minutes: 1, message: 'hi there' }] })), 'days.0.apps.0.message'],
+    ['keystrokes in a site', body(day('2026-10-25', { sites: [{ domain: 'a.com', minutes: 1, visits: 1, keystrokes: 412 }] })), 'days.0.sites.0.keystrokes'],
+    ['an unknown key', body(day('2026-10-25', { window_title: 'Bank — Chrome' })), 'days.0.window_title'],
+    ['a domain with a path', body(day('2026-10-25', { sites: [{ domain: 'example.com/private/page', minutes: 1, visits: 1 }] })), 'days.0.sites.0.domain'],
+    ['a domain with a query', body(day('2026-10-25', { sites: [{ domain: 'example.com?q=secret', minutes: 1, visits: 1 }] })), 'days.0.sites.0.domain'],
+    ['a domain with a fragment', body(day('2026-10-25', { sites: [{ domain: 'example.com#frag', minutes: 1, visits: 1 }] })), 'days.0.sites.0.domain'],
+  ];
+  for (const [label, payload, path] of forbidden) {
+    it(`refuses ${label}: 400 forbidden_field, paths only, 0 rows`, async () => {
+      const before = await countAll();
+      const r = await post(maya, payload);
+      expect(r.status).toBe(400);
+      expect(r.body.error.code).toBe('forbidden_field');
+      expect(r.body.error.details.map((d: { path: string }) => d.path)).toContain(path);
+      expect(JSON.stringify(r.body)).not.toMatch(/secret|hello|hi there|412|Bank|private\/page|#frag/);
+      expect(await countAll()).toBe(before);
+    });
+  }
+
+  it('NFR-1: every device endpoint that takes a body refuses the forbidden set (0 acceptances)', async () => {
+    const routes = routeTable(env.app).filter((r) => r.auth === 'device' && r.method === 'POST' && (r.audience === 'family' || r.audience === 'shared'));
+    expect(routes.map((r) => r.url)).toEqual(expect.arrayContaining(['/v1/device/usage', '/v1/device/heartbeat']));
+    const payload = { url: 'https://example.com/a?b', content: 'x', message: 'x', keystrokes: 1, schema: 'usage.v1', sent_at: '2026-10-26T13:00:00Z', days: [] };
+    for (const r of routes) {
+      const before = await countAll();
+      const res = await env.app.inject({ method: 'POST', url: r.url, headers: { authorization: `Device ${maya.credential}` }, payload });
+      expect(res.statusCode, `${r.url} ${res.body}`).toBe(400);
+      if (r.url === '/v1/device/usage') expect(JSON.parse(res.body).error.code).toBe('forbidden_field');
+      expect(await countAll()).toBe(before);
+    }
+  });
+});
+
+describe('OK-116a AC4 date windows', () => {
+  it('rejects a day more than 8 days old, a day after the child’s local today and a start too far ahead; keeps the others', async () => {
+    const r = await post(
+      maya,
+      body(
+        day('2026-10-17', { apps: [], sites: [], videos: [], blocked: [] }), // 9 days before 26 Oct
+        day('2026-10-18', { apps: [], sites: [], videos: [], blocked: [] }), // 8 days: accepted
+        day('2026-10-27', { apps: [], sites: [], videos: [], blocked: [] }), // tomorrow in Toronto
+        day('2026-10-24', { apps: [], sites: [], blocked: [], videos: [{ title: 'x', category: 'video', minutes: 1, started_at: '2026-10-26T13:11:00Z' }] }),
+        day('2026-10-23', { apps: [], sites: [], videos: [], blocked: [] }),
+      ),
+    );
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.accepted_days).toBe(2);
+    expect(r.body.rejected_days).toEqual([
+      { local_date: '2026-10-17', code: 'date_window' },
+      { local_date: '2026-10-27', code: 'date_window' },
+      { local_date: '2026-10-24', code: 'date_window' },
+    ]);
+    const dates = (await rows('screen_time_days')).map((x) => x.local_date);
+    expect(dates).toContain('2026-10-18');
+    expect(dates).toContain('2026-10-23');
+    expect(dates).not.toContain('2026-10-17');
+    expect(dates).not.toContain('2026-10-27');
+    expect(dates).not.toContain('2026-10-24');
+  });
+
+  it('answers 400 when every day is out of the window', async () => {
+    const r = await post(maya, body(day('2026-09-01')));
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe('date_window');
+  });
+
+  it('tolerates 10 minutes across the child’s midnight', async () => {
+    const t = env.clock.t;
+    env.clock.t = new Date('2026-10-27T03:55:00Z').getTime(); // 23:55 on 26 Oct in Toronto
+    try {
+      const r = await post(maya, body(day('2026-10-27', { apps: [], sites: [], videos: [], blocked: [] })));
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.accepted_days).toBe(1);
+    } finally {
+      env.clock.t = t;
+    }
+  });
+});
+
+describe('OK-116a AC5 categories', () => {
+  it('fills a missing category from category_map, else other (tested in AC1: Chrome → browsing, an unknown app → other)', async () => {
+    const r = await post(maya, body(day('2026-10-22', { apps: [{ app_id: 'com.roblox.client', name: 'Roblox', minutes: 10 }], sites: [{ domain: 'unknown-site.example', minutes: 3, visits: 1 }], videos: [], blocked: [] })));
+    expect(r.status).toBe(200);
+    expect((await rows('usage_app_days', f.children[0]!.id, '2026-10-22')).map((x) => x.category)).toEqual(['games']);
+    expect((await rows('activity_sites', f.children[0]!.id, '2026-10-22')).map((x) => x.category)).toEqual(['other']);
+  });
+});
+
+describe('OK-116a AC6 FR-70 totals only (the iOS shape)', () => {
+  it('accepts total_minutes, categories and threshold events with no apps or sites, stored as totals', async () => {
+    const r = await post(maya, body({ local_date: '2026-10-21', total_minutes: 95, categories: [{ category: 'social', minutes: 60 }], threshold_events: [{ event: 'budget_75', at: '2026-10-21T20:00:00Z' }] }));
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.stored).toEqual({ categories: 1, apps: 0, sites: 0, videos: 0, blocked: 0 });
+    expect((await rows('screen_time_days', f.children[0]!.id, '2026-10-21'))[0].minutes).toBe(95);
+    expect(await rows('usage_app_days', f.children[0]!.id, '2026-10-21')).toEqual([]);
+  });
+});
+
+describe('OK-116a AC7 consent', () => {
+  it('refuses a family without verified consent: 403 consent_required, nothing stored', async () => {
+    const g = await makeFamily(env.deps, { children: [{ name: 'Kim', birthYear: 2015, birthMonth: 2 }] });
+    const d = await enrollDevice(env.deps, g.children[0]!);
+    const r = await post(d, body(day('2026-10-26')));
+    expect(r.status).toBe(403);
+    expect(r.body.error.code).toBe('consent_required');
+    expect(await countAll(g.children[0]!.id)).toBe(0);
+  });
+});

@@ -435,3 +435,28 @@ web 33, Rust `rd-agent-core` 170.
 **Deviations / for Batch 2:** the revision rule (equal ⇒ identical bytes) means a device that re-fetches the **same** revision gets new bytes (new `issued_at`) and refuses them; it keeps the old document, which is right for a replay but means it cannot refresh `not_after` without a revision change. OK-115b/OK-156 must decide: the server returns the stored bytes for a `(device, revision)` while they are valid, or a periodic revision bump before `not_after`. Wiring the store into the agent's runtime (sync loop, heartbeat) is OK-115b.
 
 **Existing tests changed:** none.
+
+---
+
+## OK-116a — Ingestion contract `usage.v1`: shape, idempotency, date windows
+
+**Tests added (written first)** — `apps/api/test/usage-ingest.test.ts`
+- AC1 "upserts the day per child, device and date, and answers {accepted_days, stored, server_time}" (Maya, detail tier, a device from `enrollDevice`; titles turned on for `CA` so `video_views` is written; row-by-row DB assertions on all six tables).
+- AC2 "a replay leaves the row counts unchanged and replaces the values"; "keeps each device's rows apart".
+- AC3 eight cases → 400 `forbidden_field`, paths only, 0 rows: `url` at the top, `content` in a day, `message` in an app, `keystrokes` in a site, an unknown key (`window_title`), a domain with a path, a query, a fragment. **NFR-1:** "every device endpoint that takes a body refuses the forbidden set" — generated from the route table (device POST routes of the family/shared audiences: `usage`, `heartbeat`): 400, nothing stored.
+- AC4 "rejects a day more than 8 days old, a day after the child's local today and a start too far ahead; keeps the others"; "answers 400 when every day is out of the window"; "tolerates 10 minutes across the child's midnight".
+- AC5 missing category from `category_map` (`com.roblox.client` → games), else `other`.
+- AC6 FR-70 "accepts total_minutes, categories and threshold events with no apps or sites, stored as totals".
+- AC7 no verified consent → 403 `consent_required`, 0 rows.
+
+**Red → green.** Red: 18 of 18 failing (no route). After the code: 6 failures, all in my tests (row order, the titles flag reset between tests, and a regex that matched the word "fragment" in the error message). Green: **309 passed (44 files)** after the reviewed snapshot update.
+
+**Decisions**
+- Contracts (`family-device.ts`): `usageV1` / `usageDayV1` (strict per level; `categories`, optional `apps`, `sites`, `videos`, `blocked` (target optional), `limit_events`, and both `threshold_events` (the story's name) and `ios_thresholds` (the architecture's)); `REGISTRABLE_DOMAIN`; `NEVER_COLLECTED_KEYS`; `UsageResponse`. A body may list each `local_date` once.
+- `src/modules/usage`: `parseUsage` turns any unknown key and any domain containing `/ ? #` into `forbidden_field` (other schema failures stay `validation_failed`); `ingestUsage` runs in one transaction: date window per day in the child's timezone (≤ 8 days back; ≤ local today, judged at now + 10 min; a video `started_at` > now + 10 min rejects its day), category fill from `category_map` (device platform, then `any`), then per day **delete this device's rows for the date and insert** (replace semantics), each row under a savepoint (`recordTriggerViolation` on a guard raise). Videos are kept only when `jurisdiction_rules.youtube_titles` resolves true for the child (off everywhere by default).
+- Response: `{accepted_days, rejected_days: [{local_date, code: 'date_window'}], stored: {categories, apps, sites, videos, blocked}, server_time}`; if every day is out of the window, 400 `date_window`.
+- Route `POST /v1/device/usage` (audience `family`, `vpc`).
+
+**Deviations:** "400 for the day, others accepted" is answered as 200 with `rejected_days` when at least one day is accepted (an HTTP status cannot be per day). `limit_events` are validated but not stored (alerts are OK-133). The per-credential limit (usage 1/min) is not built (shared limiter, see OK-113). The JSON Schema export for OK-118 is not done here.
+
+**Existing tests changed:** snapshot `route-audiences.json` gains `POST /v1/device/usage`.

@@ -7,6 +7,7 @@ import { deviceOf, userOf, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import * as f from './family/service';
 import { closeChangeBus, deviceSync } from './family/sync';
+import { ingestUsage, parseUsage } from './usage';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -61,4 +62,10 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     return r ? r : reply.code(304).send();
   });
   app.addHook('onClose', async () => closeChangeBus(deps));
+
+  // Usage from the child's device (OK-116a): `usage.v1`, a snapshot of whole local days.
+  app.post('/v1/device/usage', { config: { auth: 'device', vpc: true } }, async (req) => {
+    const body = parseUsage(req.body);
+    return withTx(pool, (tx) => ingestUsage(deps, tx, deviceOf(req), body));
+  });
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { WEEKDAYS, familyRulesSchema, type Weekday } from './family';
+import { PRODUCT_CATEGORIES } from './visibility';
 
 /**
  * Device contracts of family mode (architecture §5.3–§5.4). Every device request and every
@@ -65,3 +66,56 @@ export const deviceSyncQuery = z.object({
   revision: z.coerce.number().int().min(0),
   inbox: z.string().max(100).optional(),
 });
+
+// ───────────────────────── usage.v1 (OK-116a, architecture §5.4) ─────────────────────────
+
+/** Never collected (FR-6, NFR-1): a body naming any of these is refused with `forbidden_field`. */
+export const NEVER_COLLECTED_KEYS = ['url', 'content', 'message', 'keystrokes'] as const;
+
+const category = z.enum(PRODUCT_CATEGORIES);
+const minutes = z.int().min(0).max(1440);
+/** A registrable domain: never a URL, path, query or fragment. */
+export const REGISTRABLE_DOMAIN = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+export const usageDayV1 = z.strictObject({
+  local_date: localDate,
+  /** Screen time that day on this device, protected time excluded. */
+  total_minutes: minutes,
+  categories: z.array(z.strictObject({ category, minutes })).max(8).default([]),
+  /** Detail tier only: dropped for a teen before any SQL. */
+  apps: z.array(z.strictObject({ app_id: z.string().min(1).max(200), name: z.string().min(1).max(200), category: category.optional(), minutes })).max(500).optional(),
+  sites: z.array(z.strictObject({ domain: z.string().max(253).regex(REGISTRABLE_DOMAIN), category: category.optional(), minutes: minutes.nullable().default(null), visits: z.int().min(0).max(100_000) })).max(1000).optional(),
+  /** Detail tier, and only where titles are on for the child's jurisdiction (LQ-2). */
+  videos: z.array(z.strictObject({ title: z.string().min(1).max(200), category: category.optional(), minutes, started_at: iso })).max(200).optional(),
+  /** A teen's device sends no target: `{kind, count}`. */
+  blocked: z.array(z.strictObject({ kind: z.enum(['site', 'app']), target: z.string().min(1).max(253).optional(), count: z.int().min(0).max(100_000) })).max(500).optional(),
+  /** Limit events (alerts are OK-133); a teen's may not name an app or a domain. */
+  limit_events: z
+    .array(z.strictObject({ rule: z.string().max(40), rule_index: z.int().min(0).max(1000).optional(), revision: z.int().min(0), at: iso, app_id: z.string().max(200).optional(), domain: z.string().max(253).regex(REGISTRABLE_DOMAIN).optional() }))
+    .max(200)
+    .optional(),
+  /** FR-70: iOS DeviceActivity threshold events (totals-only clients). */
+  threshold_events: z.array(z.strictObject({ event: z.string().max(40), at: iso })).max(50).optional(),
+  ios_thresholds: z.array(z.strictObject({ event: z.string().max(40), at: iso })).max(50).optional(),
+});
+export type UsageDayV1 = z.infer<typeof usageDayV1>;
+
+export const usageV1 = z.strictObject({
+  schema: z.literal('usage.v1'),
+  sent_at: iso,
+  days: z
+    .array(usageDayV1)
+    .min(1)
+    .max(9)
+    .refine((days) => new Set(days.map((d) => d.local_date)).size === days.length, 'each local_date at most once'),
+});
+export type UsageV1 = z.infer<typeof usageV1>;
+
+export interface UsageResponse {
+  accepted_days: number;
+  /** Days refused whole (out of the date window); the others were stored. */
+  rejected_days: { local_date: string; code: 'date_window' }[];
+  /** Rows stored, by kind (never what was dropped). */
+  stored: { categories: number; apps: number; sites: number; videos: number; blocked: number };
+  server_time: string;
+}
