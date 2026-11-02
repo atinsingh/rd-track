@@ -18,7 +18,7 @@ import * as f from './family/service';
 import * as removal from './family/removal';
 import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
-import { answerRequest, createDeviceRequest, listFamilyRequests, parseDeviceRequest } from './requests';
+import { answerRequest, createDeviceRequest, deviceRequest, deviceRequests, etagOf, listFamilyRequests, parseDeviceRequest } from './requests';
 import { takeDeviceToken } from './devices/limits';
 import { dbNow } from './family/clock';
 
@@ -132,6 +132,18 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     const device = deviceOf(req);
     return reply.code(201).send(await withTx(pool, (tx) => createDeviceRequest(deps, tx, device, body)));
   });
+  // The device's read of its own child's requests (OK-160): the parents' builder (FR-45), with
+  // an ETag so the tray's poll after a sync wake is a 304 when nothing changed.
+  app.get('/v1/device/requests', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
+    const list = await withTx(pool, (tx) => deviceRequests(deps, tx, deviceOf(req)));
+    const etag = etagOf(list);
+    reply.header('etag', etag).header('cache-control', 'private, no-cache');
+    if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+    return list;
+  });
+  app.get<{ Params: { id: string } }>('/v1/device/requests/:id', { config: { auth: 'device', vpc: true } }, async (req) =>
+    withTx(pool, (tx) => deviceRequest(deps, tx, deviceOf(req), id(req))),
+  );
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
   app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {

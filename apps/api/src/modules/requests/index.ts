@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   DEVICE_REQUEST_V1_MINOR,
   NEVER_COLLECTED_KEYS,
@@ -307,6 +308,64 @@ export async function listFamilyRequests(deps: Deps, q: Queryable, actor: UserAc
     [actor.organizationId, now.toISOString(), ...(f.child ? [f.child] : [])],
   );
   return { items: rows.map((r) => shapeRequest(r, now)) };
+}
+
+// ───────────── the device's read (OK-160) ─────────────
+
+/**
+ * The first time the device reads an answer, `answer_to_device_seconds` is observed (OK-123
+ * AC7, NFR-11): once per answer, across reads and API tasks (one conditional UPDATE).
+ */
+async function markDelivered(q: Queryable, device: DeviceActor, ids: string[], now: Date): Promise<void> {
+  if (!ids.length) return;
+  const seen = await many<{ answered_at: string }>(
+    q,
+    `UPDATE time_requests SET answer_delivered_at = $4
+     WHERE organization_id = $1 AND child_id = $2 AND id = ANY($3::uuid[]) AND answered_at IS NOT NULL AND answer_delivered_at IS NULL
+     RETURNING answered_at`,
+    [device.organizationId, device.userId, ids, now.toISOString()],
+  );
+  for (const s of seen) metrics.observe('answer_to_device_seconds', Math.max(0, (now.getTime() - new Date(s.answered_at).getTime()) / 1000));
+}
+
+/**
+ * `GET /v1/device/requests` (OK-160; FR-34, FR-36, FR-45; architecture §5.3): the device's child's
+ * requests that are open, or were answered or expired during the child's local today, newest
+ * first, each built by `visibility.shapeRequest` — the parents' builder, so the child sees what
+ * the parents see. The child comes from the credential; nothing in the call names one.
+ */
+export async function deviceRequests(deps: Deps, q: Queryable, device: DeviceActor): Promise<RequestList> {
+  const now = await dbNow(deps, q);
+  const tz = (await one<{ tz: string }>(q, `SELECT coalesce(timezone, 'UTC') AS tz FROM users WHERE id = $1 AND organization_id = $2`, [device.userId, device.organizationId]))?.tz;
+  if (!tz) throw errors.notFound('Requests');
+  const today = localDateOf(now, tz);
+  const rows = await many<RequestRow>(
+    q,
+    `${REQUEST_SELECT}
+     WHERE t.organization_id = $1 AND t.child_id = $2 AND (
+       (t.status IN ('open', 'talking') AND t.expires_at > $3)
+       OR (t.answered_at IS NOT NULL AND (t.answered_at AT TIME ZONE $4)::date = $5::date)
+       OR (t.status IN ('expired', 'open', 'talking') AND t.expires_at <= $3 AND (t.expires_at AT TIME ZONE $4)::date = $5::date))
+     ORDER BY t.created_at DESC, t.id DESC LIMIT ${LIST_MAX}`,
+    [device.organizationId, device.userId, now.toISOString(), tz, today],
+  );
+  await markDelivered(q, device, rows.map((r) => r.id), now);
+  return { items: rows.map((r) => shapeRequest(r, now)) };
+}
+
+/** `GET /v1/device/requests/:id`: one of the device's child's requests; any other id is 404 (OK-160 AC2). */
+export async function deviceRequest(deps: Deps, q: Queryable, device: DeviceActor, id: string): Promise<RequestDTO> {
+  if (!UUID.test(id)) throw errors.notFound('Request');
+  const now = await dbNow(deps, q);
+  const row = await one<RequestRow>(q, `${REQUEST_SELECT} WHERE t.id = $1 AND t.organization_id = $2 AND t.child_id = $3`, [id, device.organizationId, device.userId]);
+  if (!row) throw errors.notFound('Request');
+  await markDelivered(q, device, [row.id], now);
+  return shapeRequest(row, now);
+}
+
+/** A strong ETag of a response body (OK-160 AC4): the tray sends it back as `If-None-Match`. */
+export function etagOf(body: unknown): string {
+  return `"${createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 27)}"`;
 }
 
 /**

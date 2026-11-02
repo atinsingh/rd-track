@@ -185,6 +185,18 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/device/requests": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/device/requests/:id": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/device/schedule-today": {
   "audience": "business",
   "auth": "device",
