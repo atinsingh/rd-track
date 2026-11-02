@@ -1,0 +1,31 @@
+# ADR-0004: Verifiable parental consent via a Stripe card transaction, with a signed-form fallback and pluggable methods
+
+- **Status:** proposed
+- **Date:** 2026-11-02
+- **Deciders:** Product owner (privacy officer by default), counsel (LQ-1), engineering lead
+
+## Context
+COPPA (2025 rule) requires verifiable parental consent before collecting a child's personal information; Law 25 requires parental consent for under-14s; the PRD makes VPC gate the first real child data for every family (FR-79, NFR-17, NFR-18c). R1 is a paid founding-family beta (FR-50), so a card payment already happens. Counsel's answers (LQ-1: methods, refundable charges, text plus, record retention; LQ-5: Stripe transfer) arrive after Phase 2, so the design must support both outcomes. The guardian tick box is an abuse safeguard, not consent (FR-10).
+
+## Decision drivers
+- An FTC-recognised method with low friction (G-1: ≤ 10 min to connect).
+- No card data at Openkin; billing isolated from child data (LQ-5).
+- Legal outcomes as configuration (NFR-25).
+- A gate enforced server-side on every device path.
+
+## Options considered
+1. **Card used in a monetary transaction (the founding-family payment) via Stripe; signed consent form fallback reviewed by an operator; optional "text plus" if counsel allows.** Pros: recognised method; zero extra step for paying families; form covers comped families. Cons: depends on Stripe availability; form review needs operators (≤ 1 business day).
+2. **Government ID check through a third-party vendor.** Pros: strong. Cons: a new processor with sensitive data, outside Canada in most cases; high friction; disproportionate.
+3. **Knowledge-based or video-call verification.** Pros: recognised. Cons: costly, slow, poor UX.
+4. **Email plus (consent by email with a delayed confirmation).** Pros: cheap. Cons: allowed only for internal use with no disclosure and weaker; likely insufficient for a monitoring product.
+
+## Decision
+Option 1. A `consent` module with `consent_records` (method, status, parent, payment intent id or form object key, reviewer, notice version, timestamps; never card data). `assertConsent(org)` is called by link approval and every `/v1/device/*` route → 403 `consent_required`. Methods are plug-ins listed in `config_flags.vpc_methods` per region and plan: `card` (Stripe Checkout webhook writes `verified`), `signed_form` (S3 upload → `/platform` review), `text_plus` (disabled until LQ-1 says yes), `seeded` (non-production only). Stripe metadata carries `organization_id` only.
+
+## Consequences
+- Positive: one flow for every region; counsel's answer flips configuration, not schema; the seeded record lets E1 build the gate and the "Confirm you're the parent" state before E3.
+- Negative: a family that won't pay or sign cannot connect a device (intended, E9); operator workload for forms.
+- Follow-ups: E3 builds checkout, webhook mapping and the review queue; retention of consent records (account + 3 y) confirmed by counsel; a later free plan needs a small refundable charge (LQ-1).
+
+## Links
+FR-3, FR-10, FR-50, FR-79, NFR-17, NFR-18c, LQ-1, LQ-3, LQ-5; architecture §6.1, §4.3.
