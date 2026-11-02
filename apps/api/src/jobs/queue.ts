@@ -24,6 +24,7 @@ export type JobKind =
   | 'data_export.generate'
   | 'organizations.purge'
   | 'audit.purge'
+  | 'family.teen_switch'
   | 'person.erase';
 
 export interface Job {

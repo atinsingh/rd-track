@@ -46,12 +46,15 @@ export class Pool implements Queryable {
     return this.system;
   }
 
-  /** A client in a transaction pinned to the current scope; the caller commits or rolls back. */
-  async begin(): Promise<pg.PoolClient> {
+  /**
+   * A client in a transaction pinned to the current scope; the caller commits or rolls back.
+   * `repeatable read` gives the whole unit of work one snapshot (CR1-2: the signed payload).
+   */
+  async begin(isolation?: Isolation): Promise<pg.PoolClient> {
     const scope = currentScope();
     const client = await this.pick(scope).connect();
     try {
-      await client.query(`BEGIN; ${scopeSql(client, scope)}`);
+      await client.query(`BEGIN${isolation === 'repeatable read' ? ' ISOLATION LEVEL REPEATABLE READ' : ''}; ${scopeSql(client, scope)}`);
     } catch (err) {
       client.release(err as Error);
       throw err;
@@ -84,9 +87,11 @@ export function createPool(opts: PoolOptions | string): Pool {
   return new Pool(typeof opts === 'string' ? { app: opts } : opts);
 }
 
+export type Isolation = 'read committed' | 'repeatable read';
+
 /** Run `fn` in a transaction; commits on success, rolls back on throw. */
-export async function withTx<T>(pool: Pool, fn: (tx: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.begin();
+export async function withTx<T>(pool: Pool, fn: (tx: pg.PoolClient) => Promise<T>, opts: { isolation?: Isolation } = {}): Promise<T> {
+  const client = await pool.begin(opts.isolation);
   try {
     const result = await fn(client);
     await client.query('COMMIT');

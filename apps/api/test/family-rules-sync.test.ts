@@ -205,7 +205,8 @@ describe('OK-113 AC5/AC6 refusals', () => {
 describe('OK-113 AC7 the CI-signed fixture for the Rust verifier', () => {
   it('is a payload this server signs with the CI key set, committed for rd-agent-core', async () => {
     const { envelope, payload } = await fetchRules();
-    if (process.env.UPDATE_FIXTURES === '1' || !existsSync(FIXTURE)) {
+    // CR1-12: written only on request, so a deleted fixture fails here as well as in Rust.
+    if (process.env.UPDATE_FIXTURES === '1') {
       const fixture = {
         note: 'Signed by the API test signer with the CI key set (apps/api/test/family-rules-sync.test.ts). Regenerate with UPDATE_FIXTURES=1.',
         now: env.clock.iso(),
@@ -215,6 +216,7 @@ describe('OK-113 AC7 the CI-signed fixture for the Rust verifier', () => {
       };
       writeFileSync(FIXTURE, `${JSON.stringify(fixture, null, 2)}\n`);
     }
+    expect(existsSync(FIXTURE), `${FIXTURE} is missing: regenerate with UPDATE_FIXTURES=1`).toBe(true);
     const committed = JSON.parse(readFileSync(FIXTURE, 'utf8'));
     expect(committed.key_set).toEqual(CI_KEY_SET);
     expect(verifiesWith(committed.envelope, CI_KEY_SET.keys[0]!.public_key)).toBe(true);

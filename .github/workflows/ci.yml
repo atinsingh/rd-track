@@ -93,6 +93,10 @@ jobs:
           workspaces: agent
           key: batch1-exit
       - run: pnpm install --frozen-lockfile
+      # CR1-15: the type-level tests (family-email-types, visibility-types, today-types) only
+      # protect anything when tsc runs over test/.
+      - name: Typecheck (API, including the type-level tests)
+        run: pnpm --filter @openkin/api typecheck
       # Steps 1–7 against a real Postgres; step 1 writes the envelope the device fetched.
       # The every-family-email privacy file (OK-107/OK-159, incl. the deletion certificate) runs with it.
       - name: Exit test (API) and the every-family-email privacy test

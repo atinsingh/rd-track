@@ -4,7 +4,8 @@
 //! `{payload_b64, signature_b64, key_id}` from `GET /v1/device/family-rules`. This module
 //! verifies it against the **pinned key set** (current and next key, REC-4), checks the
 //! payload's `type`, `schema`, `device_id` and `not_after`, enforces the revision floor
-//! (lower is refused; equal only with identical bytes), and keeps the last good document
+//! (ordered by `(revision, issued_at)`: lower is refused, the same revision re-issued later is
+//! a refresh), bounds `not_after`, and keeps the last good document
 //! when anything is wrong. Nothing is parsed before the signature checks out.
 //!
 //! Unlike Track's [`crate::policy::PolicyDocument`], this document has no `user_id`,
@@ -26,6 +27,9 @@ pub const FAMILY_RULES_TYPE: &str = "family-rules";
 pub const FAMILY_RULES_SCHEMA: &str = "family-rules.v1";
 /// The payload `type` of a key rotation message.
 pub const KEY_ROTATION_TYPE: &str = "key-rotation";
+/// The longest a document may be valid (`not_after - issued_at`), and how long a retired key's
+/// documents are trusted after `retired_at` (ADR-0008, R2-6; CR1-3).
+pub const MAX_VALIDITY_DAYS: i64 = 8;
 
 /// Why a document (or a rotation) was refused. The last good document stays in force.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -71,9 +75,15 @@ pub enum FamilyRulesError {
         /// The received revision.
         received: i64,
     },
-    /// Same revision as the floor, but not the same bytes.
+    /// Same revision and `issued_at` as the floor, but not the same bytes.
     #[error("revision {0} replayed with different content")]
     ReplayMismatch(i64),
+    /// Same revision as the floor, issued before the document the floor records.
+    #[error("revision {0} issued before the one in force")]
+    OlderIssue(i64),
+    /// `not_after - issued_at` exceeds [`MAX_VALIDITY_DAYS`].
+    #[error("document validity exceeds the allowed maximum")]
+    ValidityTooLong,
     /// The revision floor could not be stored.
     #[error("could not store the revision floor: {0}")]
     Floor(String),
@@ -310,30 +320,45 @@ pub struct FamilyRulesDocument {
     pub bonus: Bonus,
 }
 
+/// The floor: the newest document accepted, as `(revision, issued_at)` plus the SHA-256 of its
+/// payload bytes. Documents are ordered by `(revision, issued_at)` (CR1-4, CR2-2, counsel F1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Floor {
+    /// The family's policy revision.
+    pub revision: i64,
+    /// When that document was signed.
+    #[serde(with = "crate::ts")]
+    pub issued_at: DateTime<Utc>,
+    /// Hex SHA-256 of the payload bytes (an equal pair must be the same document).
+    pub digest: String,
+}
+
 /// Where the revision floor lives: a store a standard child account cannot write (the
 /// service's own data directory). The floor only ever goes up.
 pub trait RevisionFloorStore: Send {
-    /// The stored floor, if any.
-    fn load(&self) -> Option<i64>;
+    /// The stored floor, `None` if there is none yet. An error (a file that exists but can't
+    /// be read or parsed) makes [`FamilyRulesStore::apply`] fail closed.
+    fn load(&self) -> Result<Option<Floor>, String>;
     /// Stores a new floor.
-    fn store(&mut self, revision: i64) -> Result<(), String>;
+    fn store(&mut self, floor: &Floor) -> Result<(), String>;
 }
 
 /// In-memory floor (tests).
 #[derive(Debug, Default, Clone)]
-pub struct MemoryFloor(pub Option<i64>);
+pub struct MemoryFloor(pub Option<Floor>);
 
 impl RevisionFloorStore for MemoryFloor {
-    fn load(&self) -> Option<i64> {
-        self.0
+    fn load(&self) -> Result<Option<Floor>, String> {
+        Ok(self.0.clone())
     }
-    fn store(&mut self, revision: i64) -> Result<(), String> {
-        self.0 = Some(revision);
+    fn store(&mut self, floor: &Floor) -> Result<(), String> {
+        self.0 = Some(floor.clone());
         Ok(())
     }
 }
 
-/// A floor kept in one small file in the service's data directory, replaced atomically.
+/// A floor kept in one small JSON file in the service's data directory, replaced atomically
+/// (write, `fsync`, rename, `fsync` the directory).
 #[derive(Debug, Clone)]
 pub struct FileFloor {
     path: PathBuf,
@@ -347,18 +372,39 @@ impl FileFloor {
 }
 
 impl RevisionFloorStore for FileFloor {
-    fn load(&self) -> Option<i64> {
-        std::fs::read_to_string(&self.path)
-            .ok()?
-            .trim()
-            .parse()
-            .ok()
+    fn load(&self) -> Result<Option<Floor>, String> {
+        match std::fs::read(&self.path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|e| format!("unreadable floor: {e}")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
     }
-    fn store(&mut self, revision: i64) -> Result<(), String> {
+    fn store(&mut self, floor: &Floor) -> Result<(), String> {
+        use std::io::Write;
         let tmp = self.path.with_extension("tmp");
-        std::fs::write(&tmp, revision.to_string()).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
+        let bytes = serde_json::to_vec(floor).map_err(|e| e.to_string())?;
+        let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(&bytes).map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
+        if let Some(dir) = self.path.parent() {
+            // Best effort: not every platform can open a directory to sync it.
+            if let Ok(d) = std::fs::File::open(dir) {
+                let _ = d.sync_all();
+            }
+        }
+        Ok(())
     }
+}
+
+fn digest(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 impl PinnedSigningKey {
@@ -436,11 +482,17 @@ pub fn verify_family_rules(
     if doc.device_id != device_id {
         return Err(FamilyRulesError::WrongDevice);
     }
+    let window = chrono::TimeDelta::days(MAX_VALIDITY_DAYS);
+    if doc.not_after - doc.issued_at > window {
+        return Err(FamilyRulesError::ValidityTooLong);
+    }
     if now > doc.not_after {
         return Err(FamilyRulesError::Expired);
     }
     if key.status == KeyStatus::Retired
-        && key.retired_at.is_none_or(|retired| doc.issued_at > retired)
+        && key
+            .retired_at
+            .is_none_or(|retired| doc.issued_at > retired || now > retired + window)
     {
         return Err(FamilyRulesError::RetiredKey);
     }
@@ -499,52 +551,57 @@ impl FamilyRulesStore {
         }
     }
 
-    /// Verifies an envelope and, if it is newer than the floor, makes it the document in force
-    /// and raises the floor. An equal revision is accepted only with identical bytes.
+    /// Verifies an envelope and, if it is not older than the floor, makes it the document in
+    /// force and raises the floor. Documents are ordered by `(revision, issued_at)`: a lower
+    /// revision is a rollback; the same revision with a later `issued_at` is a refresh (a new
+    /// `not_after`, or inputs that changed without a revision bump); the same pair must be the
+    /// same bytes (a replay of the document in force, or a re-fetch after a lost cache).
     pub fn apply(
         &mut self,
         env: &SignedEnvelope,
         now: DateTime<Utc>,
     ) -> Result<&FamilyRulesDocument, FamilyRulesError> {
         let (doc, bytes) = verify_family_rules(&self.keys, &self.device_id, env, now)?;
-        let floor = self.revision_floor();
-        if doc.revision < floor {
-            return Err(FamilyRulesError::Rollback {
-                floor,
-                received: doc.revision,
-            });
-        }
-        if doc.revision == floor && floor > 0 {
-            let same = self
-                .current
-                .as_ref()
-                .and_then(|(_, held)| decode_b64(&held.payload_b64))
-                .is_some_and(|held| held == bytes);
-            if !same {
-                return Err(FamilyRulesError::ReplayMismatch(doc.revision));
+        let floor = self.floor.load().map_err(FamilyRulesError::Floor)?;
+        let next = Floor {
+            revision: doc.revision,
+            issued_at: doc.issued_at,
+            digest: digest(&bytes),
+        };
+        match &floor {
+            Some(f) if doc.revision < f.revision => {
+                return Err(FamilyRulesError::Rollback {
+                    floor: f.revision,
+                    received: doc.revision,
+                })
             }
-        } else {
-            self.floor
-                .store(doc.revision)
-                .map_err(FamilyRulesError::Floor)?;
+            Some(f) if doc.revision == f.revision && doc.issued_at < f.issued_at => {
+                return Err(FamilyRulesError::OlderIssue(doc.revision))
+            }
+            Some(f) if doc.revision == f.revision && doc.issued_at == f.issued_at => {
+                if f.digest != next.digest {
+                    return Err(FamilyRulesError::ReplayMismatch(doc.revision));
+                }
+            }
+            _ => self.floor.store(&next).map_err(FamilyRulesError::Floor)?,
         }
         self.current = Some((doc, env.clone()));
         Ok(self.current.as_ref().map(|(d, _)| d).expect("just stored"))
     }
 
     /// Restores the envelope the service cached on disk at startup. It must still verify for
-    /// this device and carry exactly the floor's revision; past `not_after` it is kept anyway
-    /// (the device is then stale: it keeps the last restrictions, ADR-0008).
+    /// this device and be exactly the floor's document (same digest); past `not_after` it is
+    /// kept anyway (the device is then stale: it keeps the last restrictions, ADR-0008).
     pub fn restore(
         &mut self,
         env: &SignedEnvelope,
     ) -> Result<&FamilyRulesDocument, FamilyRulesError> {
-        let (doc, _) =
+        let (doc, bytes) =
             verify_family_rules(&self.keys, &self.device_id, env, DateTime::<Utc>::MIN_UTC)?;
-        let floor = self.revision_floor();
-        if doc.revision != floor {
+        let floor = self.floor.load().map_err(FamilyRulesError::Floor)?;
+        if floor.as_ref().is_none_or(|f| f.digest != digest(&bytes)) {
             return Err(FamilyRulesError::Rollback {
-                floor,
+                floor: floor.map_or(0, |f| f.revision),
                 received: doc.revision,
             });
         }
@@ -577,6 +634,12 @@ impl FamilyRulesStore {
             return Err(FamilyRulesError::UnknownKey(r.current));
         }
         if let Some(n) = &r.next {
+            // A next key that is already pinned would replace (and drop) a key in the set.
+            if self.keys.find(&n.key_id).is_some() || n.key_id == r.current {
+                return Err(FamilyRulesError::Invalid(
+                    "next key is already pinned".into(),
+                ));
+            }
             let candidate = PinnedSigningKey {
                 key_id: n.key_id.clone(),
                 public_key: n.public_key.clone(),
@@ -595,7 +658,6 @@ impl FamilyRulesStore {
             }
         }
         if let Some(n) = r.next {
-            self.keys.keys.retain(|k| k.key_id != n.key_id);
             self.keys.keys.push(PinnedSigningKey {
                 key_id: n.key_id,
                 public_key: n.public_key,
@@ -623,7 +685,7 @@ impl FamilyRulesStore {
 
     /// The revision floor (reported in the heartbeat as `revision_floor`).
     pub fn revision_floor(&self) -> i64 {
-        self.floor.load().unwrap_or(0)
+        self.floor.load().ok().flatten().map_or(0, |f| f.revision)
     }
 
     /// The revision in force, for the next heartbeat's `applied_policy_revision`.
@@ -928,17 +990,166 @@ mod tests {
     }
 
     #[test]
-    fn accepts_an_equal_revision_only_with_identical_bytes() {
+    fn accepts_an_identical_replay_of_the_document_in_force() {
         let mut s = store();
         let env = signed(42, at(2, 12));
         s.apply(&env, at(2, 13)).unwrap();
         assert!(s.apply(&env, at(2, 14)).is_ok());
-        // Same revision, re-signed with other content: refused.
-        let other = signed(42, at(2, 15));
+    }
+
+    // ── CR1-4 / CR2-2 / counsel F1: documents are ordered by (revision, issued_at) ──
+    #[test]
+    fn accepts_the_same_revision_with_a_later_issued_at_and_extends_not_after() {
+        let mut s = store();
+        s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        let refreshed = signed(42, at(3, 12));
+        assert_eq!(s.apply(&refreshed, at(3, 13)).unwrap().issued_at, at(3, 12));
+        assert_eq!(s.current_envelope().unwrap(), &refreshed);
+        // Fresh until 11 Nov 12:00, not 10 Nov.
+        assert!(!s.is_stale(at(10, 20)));
+        assert_eq!(s.revision_floor(), 42);
+    }
+
+    #[test]
+    fn refuses_the_same_revision_with_an_older_issued_at() {
+        let mut s = store();
+        s.apply(&signed(42, at(3, 12)), at(3, 13)).unwrap();
         assert_eq!(
-            s.apply(&other, at(2, 16)).unwrap_err(),
+            s.apply(&signed(42, at(2, 12)), at(3, 14)).unwrap_err(),
+            FamilyRulesError::OlderIssue(42)
+        );
+        assert_eq!(s.current().unwrap().issued_at, at(3, 12));
+    }
+
+    #[test]
+    fn refuses_other_bytes_with_the_same_revision_and_issued_at() {
+        let mut s = store();
+        s.apply(&signed(42, at(2, 12)), at(2, 13)).unwrap();
+        let mut p = payload(42, at(2, 12));
+        p["rules"]["allow_requests"] = json!(false);
+        assert_eq!(
+            s.apply(&sign_with(&key(1), "k1", &p), at(2, 14))
+                .unwrap_err(),
             FamilyRulesError::ReplayMismatch(42)
         );
+    }
+
+    #[test]
+    fn a_quiet_family_stays_fresh_across_nine_days_of_refreshes() {
+        let mut s = store();
+        for day in 2..=11 {
+            s.apply(&signed(42, at(day, 12)), at(day, 13)).unwrap();
+            assert!(!s.is_stale(at(day, 13)), "day {day}");
+        }
+        assert!(!s.is_stale(at(12, 12)));
+    }
+
+    #[test]
+    fn recovers_from_a_lost_cache_by_fetching() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("revision-floor");
+        let first = signed(42, at(2, 12));
+        let mut s = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
+        s.apply(&first, at(2, 13)).unwrap();
+        // The cache file is gone; the floor survives. The same document fetched again (same
+        // digest) or a fresh one at the floor's revision restores the rules.
+        let mut again = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
+        assert!(again.current().is_none());
+        assert_eq!(again.apply(&first, at(2, 14)).unwrap().revision, 42);
+        let mut third = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
+        assert_eq!(
+            third
+                .apply(&signed(42, at(2, 15)), at(2, 16))
+                .unwrap()
+                .revision,
+            42
+        );
+        // …but never an older one.
+        let mut fourth = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
+        assert_eq!(
+            fourth.apply(&first, at(2, 17)).unwrap_err(),
+            FamilyRulesError::OlderIssue(42)
+        );
+    }
+
+    #[test]
+    fn a_floor_file_that_cannot_be_read_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("revision-floor");
+        std::fs::write(&path, "not a floor").unwrap();
+        let mut s = FamilyRulesStore::new(key_set(), DEVICE, Box::new(FileFloor::new(&path)));
+        assert!(matches!(
+            s.apply(&signed(1, at(2, 12)), at(2, 13)),
+            Err(FamilyRulesError::Floor(_))
+        ));
+        assert!(s.current().is_none());
+    }
+
+    // ── CR1-3: not_after is bounded; a retired key has a window ──
+    #[test]
+    fn rejects_a_document_valid_for_longer_than_eight_days() {
+        let mut s = store();
+        let mut p = payload(42, at(2, 12));
+        p["not_after"] = json!("2099-01-01T00:00:00.000Z");
+        assert_eq!(
+            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+                .unwrap_err(),
+            FamilyRulesError::ValidityTooLong
+        );
+        p["not_after"] = json!(crate::ts::format(
+            &(at(2, 12) + chrono::TimeDelta::days(8) + chrono::TimeDelta::seconds(1))
+        ));
+        assert_eq!(
+            s.apply(&sign_with(&key(1), "k1", &p), at(2, 13))
+                .unwrap_err(),
+            FamilyRulesError::ValidityTooLong
+        );
+        // Exactly eight days (what the server issues) is accepted.
+        assert!(s.apply(&signed(42, at(2, 12)), at(2, 13)).is_ok());
+    }
+
+    #[test]
+    fn a_retired_key_is_trusted_only_inside_its_window() {
+        let mut ks = key_set();
+        ks.keys[0].status = KeyStatus::Retired;
+        ks.keys[0].retired_at = Some(at(3, 0));
+        ks.keys[1].status = KeyStatus::Current;
+        // Issued before retirement: accepted while now <= retired_at + 8 days.
+        let mut s = store_with(ks.clone());
+        assert!(s.apply(&signed(41, at(2, 23)), at(3, 1)).is_ok());
+        // A document issued after retirement, or presented after the window: refused.
+        let mut s = store_with(ks.clone());
+        assert_eq!(
+            s.apply(&signed(41, at(3, 1)), at(3, 2)).unwrap_err(),
+            FamilyRulesError::RetiredKey
+        );
+        // A compromised retired key back-dating a document with a far not_after: refused, so
+        // nothing it signed outlives retired_at + 8 days.
+        let mut s = store_with(ks);
+        let mut p = payload(41, at(2, 23));
+        p["not_after"] = json!("2099-01-01T00:00:00.000Z");
+        assert_eq!(
+            s.apply(&sign_with(&key(1), "k1", &p), at(20, 0))
+                .unwrap_err(),
+            FamilyRulesError::ValidityTooLong
+        );
+        assert_eq!(
+            s.apply(&signed(41, at(2, 23)), at(11, 1)).unwrap_err(),
+            FamilyRulesError::Expired
+        );
+    }
+
+    #[test]
+    fn refuses_a_rotation_whose_next_key_is_already_pinned() {
+        let mut s = store();
+        // `next` naming the current key would drop it from the set.
+        assert!(s
+            .rotate(&rotation("k2", Some(("k1", 1)), at(3, 9)), at(3, 9))
+            .is_err());
+        assert!(s
+            .rotate(&rotation("k2", Some(("k2", 2)), at(3, 9)), at(3, 9))
+            .is_err());
+        assert_eq!(s.key_set(), &key_set());
     }
 
     #[test]

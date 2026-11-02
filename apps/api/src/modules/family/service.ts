@@ -32,7 +32,8 @@ import {
 } from '@openkin/contracts';
 import type { z } from 'zod';
 import type { DeviceActor, Deps, UserActor } from '../../context';
-import { many, one, type Queryable } from '../../db/pool';
+import { many, one, withTx, type Queryable } from '../../db/pool';
+import { bumpRevision } from './revision';
 import { childEmail } from '../../email/sender';
 import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang, type ServerMessageKey } from '../../i18n';
 import { signEd25519 } from '../../lib/crypto';
@@ -155,6 +156,7 @@ export async function createChild(deps: Deps, q: Queryable, actor: UserActor, in
     requestId,
     metadata: { region: input.region },
   });
+  await bumpRevision(q, actor.organizationId, 'child');
   return getChild(deps, q, actor, u!.id);
 }
 
@@ -181,6 +183,8 @@ export async function updateChild(
   ]);
   const fields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
   await audit(q, { organizationId: actor.organizationId, actor, action: 'family.child_updated', targetType: 'user', targetId: id, targetUserId: id, requestId, metadata: { fields } });
+  // The payload carries the tier, timezone and language: the child's devices re-fetch (F1).
+  await bumpRevision(q, actor.organizationId, 'child');
   return getChild(deps, q, actor, id);
 }
 
@@ -205,6 +209,7 @@ export async function removeChild(deps: Deps, q: Queryable, actor: UserActor, id
   await q.query('DELETE FROM family_rules WHERE child_user_id = $1', [id]);
   await q.query('DELETE FROM child_profiles WHERE user_id = $1', [id]);
   await audit(q, { organizationId: actor.organizationId, actor, action: 'family.child_removed', targetType: 'user', targetId: id, targetUserId: id, requestId });
+  await bumpRevision(q, actor.organizationId, 'child');
   return { removed: true };
 }
 
@@ -306,11 +311,6 @@ async function assertNoConflict(q: Queryable, orgId: string, childId: string | n
   for (const [family, child] of pairs) if (ruleConflict(resolveFamilyRules(family, child).rules)) throw ruleConflictError();
 }
 
-/** Tells every held `sync` of this family that the signed rules changed (delivered at commit). */
-export async function notifyRulesChanged(q: Queryable, orgId: string, revision: number): Promise<void> {
-  await q.query(`SELECT pg_notify('rules_changed', $1)`, [`${orgId}:${revision}`]);
-}
-
 /**
  * Replaces the family's or a child's document if it is still at `version` (else 409
  * `stale_revision`, nothing changed), bumps the family's policy revision and wakes its devices.
@@ -347,12 +347,7 @@ export async function putRules(
           [actor.organizationId, childId, JSON.stringify(document), now, actor.userId, version],
         );
   if (written.rowCount !== 1) throw staleRevision();
-  const revision = (await one<{ policy_revision: number }>(
-    q,
-    'UPDATE organizations SET policy_revision = policy_revision + 1 WHERE id = $1 RETURNING policy_revision',
-    [actor.organizationId],
-  ))!.policy_revision;
-  await notifyRulesChanged(q, actor.organizationId, revision);
+  await bumpRevision(q, actor.organizationId, 'rules');
   // Which fields changed, never their values (domains and apps say a lot about a child).
   const changed = FAMILY_RULE_FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(document[f]));
   await audit(q, {
@@ -568,8 +563,16 @@ export const RULES_VALID_MS = 8 * 86_400_000;
  * The signed `family-rules.v1` document for a child's device (OK-113): the resolved rules
  * with grants, the protected list of the child's jurisdiction chain, the tier, the adults'
  * names (never an email) and the budget facts. Same Ed25519 envelope as the device policy.
+ * Read in one REPEATABLE READ transaction (CR1-2), so the rules, grants, tier, protected list
+ * and revision come from one snapshot: a save committed meanwhile can't pair revision N+1 with
+ * revision N's rules. `issued_at` is now on every fetch: the device accepts the same revision
+ * with a later `issued_at` as a refresh (CR1-4).
  */
-export async function signedRulesForDevice(deps: Deps, q: Queryable, device: DeviceActor): Promise<FamilyRulesResponse> {
+export async function signedRulesForDevice(deps: Deps, device: DeviceActor): Promise<FamilyRulesResponse> {
+  return withTx(deps.pool, (q) => signedRules(deps, q, device), { isolation: 'repeatable read' });
+}
+
+async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promise<FamilyRulesResponse> {
   const child = await one<{ locale: string | null }>(
     q,
     `SELECT u.locale FROM users u JOIN organizations o ON o.id = u.organization_id
