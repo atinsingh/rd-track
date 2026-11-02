@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ChildCardDTO, TodayDTO } from '@openkin/contracts';
-import { RequestsWaitingList } from './RequestsWaiting';
 import { TodayError, TodayView } from './TodayView';
 
 /**
@@ -183,18 +182,5 @@ describe('the error state (AC7)', () => {
     expect(out).toMatch(/role="alert"/);
     expect(text(out)).toContain('That didn’t work. Try again in a moment.');
     expect(out).toMatch(/<button[^>]*>Retry<\/button>/);
-  });
-});
-
-describe('Requests and alerts until OK-124 builds it: what is waiting, read-only', () => {
-  it('lists each open request, marks the one Answer opened, and says answering comes soon', () => {
-    const out = html(<RequestsWaitingList today={TODAY} selected="r1" />);
-    expect(text(out)).toContain('Maya asks for 15 more minutes');
-    expect(out).toMatch(/aria-current="true"/);
-    expect(text(out)).toContain('You’ll be able to answer here soon.');
-  });
-  it('says so when nothing is waiting', () => {
-    const out = html(<RequestsWaitingList today={{ ...TODAY, children: [sam] }} selected={null} />);
-    expect(text(out)).toContain('Nothing is waiting for you.');
   });
 });

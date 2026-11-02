@@ -31,26 +31,8 @@ test.describe('A child’s day (OK-131, slice 2b)', () => {
   });
 });
 
-test.describe('Requests and alerts (OK-124, OK-135)', () => {
-  test.fixme('answer Maya’s time request with +15 min', async ({ page }) => {
-    // OK-124 AC1–AC2 (needs seed v2 OK-147 or a device request from OK-122): the card reads
-    // "Maya asks for more time" with +15/+30/+60 min and Not now; +15 → "You said yes: +15 min"
-    // and the Today banner disappears. AC6: the buttons are a group "Answer Maya's request".
-    await signIn(page, SEED.ana);
-    await page.getByRole('button', { name: 'Answer' }).click();
-    const group = page.getByRole('group', { name: 'Answer Maya’s request' });
-    await group.getByRole('button', { name: '+15 min' }).click();
-    await expect(page.getByText('You said yes: +15 min')).toBeVisible();
-  });
-
-  test.fixme('Leo’s unblock request: Allow adds it to the always-allowed list', async ({ page }) => {
-    // OK-135 AC1: "Leo asks to unblock scratch.mit.edu" → Allow → "You allowed it. It is on the always-allowed list now."
-    await signIn(page, SEED.ana);
-    await expect(page.getByText('Leo asks to unblock scratch.mit.edu')).toBeVisible();
-    await page.getByRole('button', { name: 'Allow' }).click();
-    await expect(page.getByRole('alert')).toContainText('You allowed it. It is on the always-allowed list now.');
-  });
-});
+// OK-124's Requests journeys (answer +15, two parents, expiry, Allow on an unblock) are in requests.spec.ts;
+// OK-135 adds the alerts list there.
 
 test.describe('Activity (OK-137, OK-138, slice 2d)', () => {
   test.fixme('under-13: Maya’s activity has Websites | Apps and social tabs', async ({ page }) => {

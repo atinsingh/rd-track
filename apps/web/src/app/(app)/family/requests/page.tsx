@@ -1,34 +1,29 @@
 'use client';
 
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { RequestsWaitingList } from '@/components/family/RequestsWaiting';
-import { TodayError } from '@/components/family/TodayView';
-import { Loading } from '@/components/ui/DataState';
-import { PageHeader } from '@/components/ui/Layout';
-import { rd } from '@/lib/api';
+import { RequestsScreen } from '@/components/family/RequestsScreen';
+import s from '@/components/family/requests.module.css';
+import { LargeTitleHeader } from '@/components/hig/LargeTitle';
 import { useT } from '@/lib/i18n';
-import { formatTodayDate } from '@/lib/today';
-import { useApi } from '@/lib/useApi';
 
 /**
- * Requests and alerts, where Today's Answer goes (`?request=<id>`). OK-124 builds the screen that
- * answers (next sprint); until then this page shows what is waiting, read-only, from Today's own
- * DTO, so the banner's link never lands on a missing page.
+ * Requests and alerts (OK-124; FR-36; board Requests.dc.html), where Today's Answer goes
+ * (`?request=<id>`): answer a child's request with an optional note. OK-135 adds the alerts.
  */
 export default function RequestsPage() {
   const t = useT();
   const selected = useSearchParams().get('request');
-  const today = useApi('family:today', (signal) => rd.family.todayAll(signal));
   return (
     <>
-      <PageHeader eyebrow={today.data ? formatTodayDate(today.data.date) : t('fam.nav.group')} title={t('fam.requests.title')} />
-      {today.data ? (
-        <RequestsWaitingList today={today.data} selected={selected} />
-      ) : today.error ? (
-        <TodayError onRetry={today.reload} />
-      ) : (
-        <Loading />
-      )}
+      <Link href="/family" className={s.back} aria-label={t('fam.requests.backLabel')}>
+        <svg width="13" height="21" viewBox="0 0 13 21" aria-hidden="true">
+          <path d="M11 2 2.5 10.5 11 19" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {t('fam.requests.back')}
+      </Link>
+      <LargeTitleHeader title={t('fam.requests.title')} />
+      <RequestsScreen selected={selected} />
     </>
   );
 }
