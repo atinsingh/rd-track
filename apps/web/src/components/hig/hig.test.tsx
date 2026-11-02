@@ -80,8 +80,8 @@ describe('TabBar', () => {
   const items = [
     { href: '/family', label: 'Today', icon: 'today' as const, current: true },
     { href: '/family/rules', label: 'Rules', icon: 'rules' as const },
-    { href: '/family/connect', label: 'Connect', icon: 'connect' as const },
-    { href: '/me/settings', label: 'Account', icon: 'account' as const },
+    { href: '/family/places', label: 'Places', icon: 'places' as const },
+    { href: '/family/members', label: 'Family', icon: 'family' as const },
   ];
 
   it('is a navigation landmark with a name, holding one link per tab', () => {

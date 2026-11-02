@@ -898,6 +898,93 @@ Fixes for the five "fix now" items of `04-code-counsel-v1.2.md` (CC-1 – CC-5),
 
 ---
 
+# OK-149 (Batch 2, sprint 4)
+
+PWA shell, navigation and offline Today (NFR-14, NFR-21, NFR-15, NFR-16, NFR-5, ADR-0002, architecture §3.2 C1). Strict TDD: the tests below were written first, committed red (`04aced8`), then made green (`12a860e` wip, `990677a`). The HIG sidebar, tab bar and tokens came with OK-162; this story adds only what each AC still lacked. Built in a worktree branch and merged with `sdlc/parent-web` at `7e34339` (FLAKE-1, DEF-UAT-2G-03) before the green run.
+
+**Tests added (written first)**
+- `apps/web/src/sw/sw.test.ts` (AC4, AC5, NFR-5): runs `public/sw.js` in a `vm` sandbox with an in-memory Cache API. Covered:
+  - it claims clients and drops old `openkin-*` caches;
+  - Today is network first and stored with `x-openkin-saved-at`;
+  - offline, it answers from the cache with `x-openkin-offline: 1`, and fails like the network when nothing is cached;
+  - a 401 forgets the cached Today, and a 500 is never stored;
+  - Today with a query string is not cached;
+  - it never touches another API path, a write or another origin;
+  - `clear` empties every Openkin cache (other caches are kept);
+  - a POST to logout or login clears the caches;
+  - a Today still in flight at a clear is dropped;
+  - `cache-shell` stores only `/family` and the static files (including the ones its HTML names);
+  - static files are served cache first, and the network copy isn't stored;
+  - offline, `/family` comes from the cache and other family pages get a 302 to it; `/login` and `/platform` are left alone; offline with no shell, the navigation fails.
+- `apps/web/src/lib/offline.test.ts`: cache names shared with `sw.js`; `readCachedToday` (and null for missing, unstamped or malformed entries); `offlineAsOf` "16:05" in Toronto and Paris; `asChildToday` (a teen has no apps, FR-5); `isOfflineError`; the remembered language and zone (validated); `clearOfflineData` (asks the worker, deletes `openkin-*` caches, forgets the context, works with no worker or a silent one); `shellUrls` (never the API or another origin).
+- `apps/web/src/components/shell/offline.test.tsx`:
+  - `OfflineNotice` (AC4): the EN copy, no double full stop with en-CA "p.m.", the plain variant, FR from the catalogue with the fr-CA time "16 h 05";
+  - `OfflineToday`: the h1 family name under the notice, one region per child, the teen badge and no app names, the four tabs with Today current, no enabled button or form;
+  - Places "Coming soon" (AC2, EN and FR);
+  - the Family tab's links (AC1).
+- `apps/web/src/app/manifest.test.ts` (AC3): name, `start_url`/`id` `/family`, `scope` `/`, `standalone`, HIG colours, 192/512 PNG plus maskable 512 (the real pixel sizes are read from IHDR), apple-touch-icon 180 and `appleWebApp`.
+- `apps/web/src/lib/misc.test.ts`: the sidebar's first group and `familyTabs()` are Today · Rules · Places · Family; Connect and Add a child select Family; the merged DEF-UAT-2G-03 test (Protection selects Rules) is kept.
+- `tests/e2e/specs/pwa.spec.ts`, 12 tests in desktop Chromium, iPhone 14 and Pixel 7:
+  - **manifest:** linked on `/login` and `/family`, served as `application/manifest+json`, icons served as PNG; `Page.getAppManifest` (CDP) returns no errors; apple-touch-icon and title present;
+  - **worker:** `/sw.js` controls the app;
+  - **navigation:** the four tabs (phones) and sidebar rows (desktop); Places "Coming soon"; Family lists the children and Connect, which selects Family; the header shows the family name and the notification slot;
+  - **no horizontal scroll** at 360, 390, 768, 1023, 1024, 1280 and 1440 px on Today, Places and Family;
+  - **offline Today:** `context.setOffline(true)` then reload shows the cached Today, the banner ("You're offline. Showing Today as of …" and "Connect to the internet to change rules."), the three child regions, Sam's teen badge and none of his seeded detail, no enabled control, and **axe with 0 serious/critical**; back online, the live Today returns;
+  - **another family page** opened offline lands on the cached Today;
+  - **Rules:** with an edit pending, going offline disables Save with the reason; back online, Save is enabled again;
+  - **cache:** only `/v1/family/today` is cached from the API; **after sign-out, `caches.keys()` is `{}`** and the remembered context is gone, and offline shows no family data;
+  - **NFR-5:** every request (the page, the worker, the manifest, offline) goes to the app's own origin;
+  - **axe** on Places and Family.
+- `tests/e2e/specs/hig.spec.ts`: the tab names are now Today | Rules | Places | Family.
+
+**Red → green.**
+- **Red** (`04aced8`): web unit **4 suites failed to import** (`./offline`, `./manifest`, the pages) and **4 nav tests failed**; 157 passed.
+- **E2E red:** `pwa` + `hig` gave **36 failed, 15 passed, 6 skipped**: all 12 `pwa` tests on desktop and 11 on each phone (no manifest, no worker, old tabs), plus `hig`'s tab test on both phones. The four new unit files were moved aside for that build, because `next build` typechecks them.
+- **Green:**
+  - web unit **213 passed (17 files)**; it was 169 after the merge;
+  - `pnpm typecheck` (api, web, contracts), `pnpm lint` and `next build` green;
+  - first `pwa` + `hig` run: 42 passed and 9 failed. The cause was a real copy bug: in en-CA the banner read "as of 1:58 p.m..". A unit test was added red, then fixed, and the e2e pattern now accepts "p.m.";
+  - **full `pnpm e2e`: 105 passed, 45 skipped (`test.fixme` Batch 2 journeys), 0 failed**;
+  - `pwa` + `auth` `--repeat-each 5`: **245 passed, 0 failed**. This includes the FLAKE-1 sign-out test with the cache clear in front of it.
+
+**Decisions**
+- **Service worker** (`public/sw.js`, a plain script, served `no-cache`):
+  - it handles only same-origin GETs; Today is network first;
+  - the shell is written only when the page asks (`cache-shell`), after Today has shown online for a family parent, so a signed-out visitor caches nothing;
+  - no runtime caching of static files;
+  - cache writes and clears are serialised, with a generation counter;
+  - it is registered on every page in production builds only.
+- **Offline view:** when `/v1/me` fails with a network error, the `(app)` layout renders `OfflineApp`, which reads the cached Today in the page through the Cache API, in the remembered language and zone (`openkin.offline.context`, removed at sign-out). It retries on `online`. If nothing is cached, it shows "Today isn't saved on this device."
+- **Writes offline (AC4):** the shell wraps the page in an always-rendered `<fieldset disabled={!online}>`, so every write (save rules, protection, answers when OK-124 lands) is disabled without remounting the page or losing edits, and the banner gives the reason. The "as of" time comes from the cached copy, and it is shown on Today only.
+- **Navigation (AC1):**
+  - the sidebar's first group and the tab bar are Today · Rules · Places (`/family/places`) · Family (`/family/members`), as on the boards;
+  - "Connect a computer", "Removal protection", "Add a child" and "Your account" move to the Family tab;
+  - `SECTION_OF` (from the merged `sectionPath`) maps Connect and Add a child to Family, and keeps Protection → Rules.
+- **Icons:** rendered from `brand/openkin-mark.svg` with Chromium (192, 512, maskable 512 at 80 %, apple-touch 180 full-bleed).
+
+**Merge with `sdlc/parent-web` (7e34339)**
+- Conflicts only in `apps/web/src/lib/nav.ts` and `misc.test.ts`. The resolution keeps both changes: the lead's `sectionPath`/`SECTION_OF` with my two entries added, and my `UNDER_FAMILY` dropped. Protection now selects **Rules** (the lead's DEF-UAT-2G-03), not Family as my first version had it.
+- `api.ts`: **not edited by this story.** `AppShell.signOut` now runs `clearOfflineData()` and then the lead's `signOutAndLeave()`, so the FLAKE-1 flag is untouched.
+
+**Deviations and notes**
+- **Add to Home Screen prompt:** not built. It isn't in OK-149's ACs (ADR-0002 ties it to web push, FR-40). The apple-touch-icon and the `apple-mobile-web-app` meta are in.
+- **"Lighthouse installable" (AC3):** checked with the manifest unit test plus Chromium's own manifest parse (`Page.getAppManifest`, no errors). `Page.getInstallabilityErrors` was not used: it returned `[]` even for a page without a manifest, so it proves nothing here. A Lighthouse CI run belongs with OK-153.
+- **FR render tests:** server markup always renders in the server's language (`useT` hydrates safely). The FR checks therefore use the catalogue and the fr-CA formatter; the parity check is the compiler.
+- **API down (a 5xx rather than no network)** still shows the error state, not the stale Today (architecture §11's "PWA shows stale Today"). That is left for OK-121.
+- **OK-162 test fixtures changed:** `hig.test.tsx` (TabBar items) and `hig.spec.ts` (tab names). The `connect` and `account` glyphs were replaced with `places` and `family`. `statusBarStyle` was dropped from `appleWebApp`, because the OK-162 "no status bar" grep matches it.
+- **BUG-1 and BUG-3** stay fixed: the catch-all route is unchanged, and the offline shell uses the same brand link name.
+
+**Files changed**
+- Web, new:
+  - `public/sw.js`, `public/icons/{icon-192,icon-512,maskable-512,apple-touch-icon}.png`;
+  - `src/app/manifest.ts`, `src/app/(app)/family/{places,members}/page.tsx`;
+  - `src/components/ServiceWorker.tsx`, `src/components/shell/{OfflineApp,OfflineNotice,OfflineToday}.tsx`;
+  - `src/lib/offline.ts`.
+- Web, changed:
+  - `src/app/layout.tsx`, `src/app/(app)/layout.tsx`, `src/components/shell/{AppShell.tsx,shell.module.css}`, `src/components/hig/TabBar.tsx`, `src/lib/nav.ts`, `src/lib/messages/{en,fr}.ts`, `next.config.ts`;
+  - tests: `sw.test.ts`, `offline.test.ts`, `offline.test.tsx`, `manifest.test.ts`, `misc.test.ts`, `hig.test.tsx`.
+- E2E: new `tests/e2e/specs/pwa.spec.ts`; `hig.spec.ts`.
+
 # OK-155 (Batch 2, sprint 4)
 
 Write path for public (unauthenticated) routes (NFR-6, FR-18, FR-38, FR-79; ADR-0014 amendment; recheck RC-1). Branch `worktree-agent-a8d947e8257142ae1` (from `sdlc/parent-web`; `7e34339`, the removal-protection fix pass, merged in first as a fast-forward). Private test database `openkin_test_s4srv`.

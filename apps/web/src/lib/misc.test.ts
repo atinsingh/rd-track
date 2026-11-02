@@ -33,7 +33,9 @@ describe('family navigation', () => {
     expect(groups.map((g) => g.key)).toEqual(['family', 'children', 'settings']);
     const access = accessFor(me);
     const hrefs = groups.flatMap((g) => g.items.filter((i) => can(access, i.capability)).map((i) => i.href));
-    expect(hrefs).toEqual(['/family', '/family/rules', '/family/connect', '/family/children/c1', '/me/settings', '/admin/data', '/admin/support']);
+    // OK-149 AC1: the sidebar's first group is the tab bar's four destinations.
+    expect(hrefs).toEqual(['/family', '/family/rules', '/family/places', '/family/members', '/family/children/c1', '/me/settings', '/admin/data', '/admin/support']);
+    expect(groups[0]!.items.map((i) => i.label)).toEqual(['Today', 'Rules', 'Places', 'Family']);
     expect(groupOf(groups, '/family/rules')).toBe('family');
     expect(activeHref(groups, '/family/children/c1')).toBe('/family/children/c1');
     expect(homesFor(access).map((h) => h.href)).toEqual(['/family']);
@@ -46,16 +48,16 @@ describe('family navigation', () => {
   });
 });
 
-describe('the family tab bar (OK-162 AC3, AC7: narrow screens)', () => {
-  it('has four tabs: Today, Rules, Connect and the account, each a page of the sidebar too', () => {
+describe('the family tab bar (OK-149 AC1, OK-162 AC7: narrow screens)', () => {
+  it('has the boards\u2019 four tabs: Today, Rules, Places and Family, each a page of the sidebar too', () => {
     const tabs = familyTabs('/family');
     expect(tabs.map((t) => [t.href, t.icon])).toEqual([
       ['/family', 'today'],
       ['/family/rules', 'rules'],
-      ['/family/connect', 'connect'],
-      ['/me/settings', 'account'],
+      ['/family/places', 'places'],
+      ['/family/members', 'family'],
     ]);
-    expect(tabs.map((t) => t.label)).toEqual(['Today', 'Rules', 'Connect', 'Account']);
+    expect(tabs.map((t) => t.label)).toEqual(['Today', 'Rules', 'Places', 'Family']);
     const sidebar = familyNav([]).flatMap((g) => g.items.map((i) => i.href));
     for (const t of tabs) expect(sidebar).toContain(t.href);
   });
@@ -63,9 +65,20 @@ describe('the family tab bar (OK-162 AC3, AC7: narrow screens)', () => {
     const current = (p: string) => familyTabs(p).filter((t) => t.current).map((t) => t.href);
     expect(current('/family')).toEqual(['/family']);
     expect(current('/family/rules')).toEqual(['/family/rules']);
+    expect(current('/family/places')).toEqual(['/family/places']);
+    expect(current('/family/members')).toEqual(['/family/members']);
     expect(current('/family/children/c1')).toEqual(['/family']);
-    expect(current('/me/settings')).toEqual(['/me/settings']);
     expect(current('/admin/data')).toEqual([]);
+  });
+  it('puts the pages the Family tab opens under Family, in the tab bar and the sidebar', () => {
+    const current = (p: string) => familyTabs(p).filter((t) => t.current).map((t) => t.href);
+    const groups = familyNav([{ id: 'c1', display_name: 'Maya' }]);
+    for (const p of ['/family/connect', '/family/children/new']) {
+      expect(current(p), p).toEqual(['/family/members']);
+      expect(activeHref(groups, p), p).toBe('/family/members');
+    }
+    // A child's own page is still that child's row in the sidebar.
+    expect(activeHref(groups, '/family/children/c1')).toBe('/family/children/c1');
   });
   it('DEF-UAT-2G-03: Removal protection belongs to Rules (its row lives there), in the tab bar and the sidebar', () => {
     const current = (p: string) => familyTabs(p).filter((t) => t.current).map((t) => t.href);

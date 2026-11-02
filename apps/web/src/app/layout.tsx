@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { DocumentLang } from '@/components/DocumentLang';
+import { ServiceWorker } from '@/components/ServiceWorker';
 import '@/styles/globals.css';
 
 // No web fonts (OK-162, NFR-5): the system stack in tokens.css names Inter only as an installed
@@ -9,7 +10,9 @@ import '@/styles/globals.css';
 export const metadata: Metadata = {
   title: { default: 'Openkin', template: '%s · Openkin' },
   description: 'Transparent work sessions and computer activity. You see everything your manager sees.',
-  icons: { icon: '/brand/openkin-mark.svg' },
+  // The lamp mark (OK-149 AC3); iPhone parents get a full-bleed PNG for the home screen.
+  icons: { icon: '/brand/openkin-mark.svg', apple: '/icons/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Openkin' },
   robots: { index: false, follow: false },
 };
 
@@ -33,6 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <body>
         <DocumentLang />
+        <ServiceWorker />
         {children}
       </body>
     </html>

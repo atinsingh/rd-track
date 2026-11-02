@@ -6,7 +6,8 @@ import { SEED, openNav, signIn } from '../helpers';
  * 260px sidebar (source list); narrower, the tab bar. No fake status bar or home indicator, and
  * no web font fetched from Google (NFR-5).
  */
-const TABS = ['Today', 'Rules', 'Connect', 'Account'];
+// OK-149 AC1: the boards' four destinations (OK-162 shipped Today, Rules, Connect, Account).
+const TABS = ['Today', 'Rules', 'Places', 'Family'];
 
 test.describe('HIG shell', () => {
   test('wide screens get the 260px sidebar and no tab bar; narrow screens get the tab bar', async ({ page }) => {

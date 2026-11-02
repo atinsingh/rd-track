@@ -81,6 +81,26 @@
   letter-spacing: 0;
   color: var(--label-secondary);
 }
+/* The family's name at the top of the sidebar (design-system.md §1 Layout; OK-149 AC7): Headline. */
+.familyName {
+  margin: 0 16px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+/* Offline, every control in the page is disabled (OK-149 AC4); the box itself is invisible. */
+.offlineGuard {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
 .view {
   display: flex;
   align-items: center;

@@ -128,10 +128,12 @@ export function familyNav(children: readonly Pick<ChildDTO, 'id' | 'display_name
     {
       key: 'family',
       label: t('fam.nav.group'),
+      // The tab bar's four destinations (OK-149 AC1); Connect and Protection open from Family.
       items: [
         { href: '/family', label: t('fam.nav.today'), capability: 'me', keywords: 'home children screen time' },
         { href: '/family/rules', label: t('fam.nav.rules'), capability: 'me', keywords: 'limits routines bedtime apps web filter pause' },
-        { href: '/family/connect', label: t('fam.nav.connect'), capability: 'me', keywords: 'install app computer device add' },
+        { href: '/family/places', label: t('fam.nav.places'), capability: 'me', keywords: 'location map where' },
+        { href: '/family/members', label: t('fam.nav.family'), capability: 'me', keywords: 'children add child connect computer device install protection removal' },
       ],
     },
   ];
@@ -153,7 +155,7 @@ export function familyNav(children: readonly Pick<ChildDTO, 'id' | 'display_name
   return groups;
 }
 
-export type TabIcon = 'today' | 'rules' | 'connect' | 'account';
+export type TabIcon = 'today' | 'rules' | 'places' | 'family';
 export interface TabItem {
   href: string;
   label: string;
@@ -162,16 +164,16 @@ export interface TabItem {
 }
 
 /**
- * The tab bar below 1024px (OK-162, design-system.md §2): the family's day, the rules,
- * connecting a computer and the parent's account. Every tab is also a sidebar page; the rest
- * of the sidebar (each child, data, support) stays in the menu.
+ * The tab bar below 1024px (OK-149 AC1, as on the boards): Today · Rules · Places · Family.
+ * Every tab is also a sidebar page; the rest of the sidebar (each child, settings, data,
+ * support) stays in the menu.
  */
 export function familyTabs(pathname: string): TabItem[] {
   const tabs: Omit<TabItem, 'current'>[] = [
     { href: '/family', label: t('fam.tab.today'), icon: 'today' },
     { href: '/family/rules', label: t('fam.tab.rules'), icon: 'rules' },
-    { href: '/family/connect', label: t('fam.tab.connect'), icon: 'connect' },
-    { href: '/me/settings', label: t('fam.tab.account'), icon: 'account' },
+    { href: '/family/places', label: t('fam.tab.places'), icon: 'places' },
+    { href: '/family/members', label: t('fam.tab.family'), icon: 'family' },
   ];
   const current = activeHref([{ key: 'family', label: '', items: tabs.map((i) => ({ ...i, capability: 'me' as const })) }], pathname);
   return tabs.map((i) => ({ ...i, current: i.href === current }));
@@ -196,10 +198,15 @@ export function groupOf(groups: NavGroup[], href: string | null): NavGroupKey | 
 }
 
 /**
- * Pages that belong to a section whose path doesn't prefix theirs (DEF-UAT-2G-03): Removal
+ * Pages that belong to a section whose path doesn't prefix theirs. DEF-UAT-2G-03: Removal
  * protection opens from the Rules page's "Protection" row, so Rules is selected, not Today.
+ * OK-149 AC1: connecting a computer and adding a child open from the Family tab.
  */
-const SECTION_OF: Readonly<Record<string, string>> = { '/family/protection': '/family/rules' };
+const SECTION_OF: Readonly<Record<string, string>> = {
+  '/family/protection': '/family/rules',
+  '/family/connect': '/family/members',
+  '/family/children/new': '/family/members',
+};
 
 /** The path that decides the selected row: the page's section when it has one. */
 export function sectionPath(pathname: string): string {
@@ -209,11 +216,11 @@ export function sectionPath(pathname: string): string {
 
 /** Longest nav href that prefixes the path, so /team/123 highlights "Team". */
 export function activeHref(groups: NavGroup[], pathname: string): string | null {
-  pathname = sectionPath(pathname);
+  const path = sectionPath(pathname);
   let best: string | null = null;
   for (const g of groups)
     for (const i of g.items) {
-      const match = pathname === i.href || pathname.startsWith(`${i.href}/`);
+      const match = path === i.href || path.startsWith(`${i.href}/`);
       if (match && (!best || i.href.length > best.length)) best = i.href;
     }
   return best;
