@@ -498,7 +498,7 @@ fn ac1_offline_the_cached_document_is_enforced_until_not_after_then_kept_as_stal
 // ── AC2 ──────────────────────────────────────────────────────────────────────────────────
 
 #[test]
-fn ac2_heartbeats_carry_heartbeat_v1_and_fall_back_on_an_older_server() {
+fn ac2_heartbeats_carry_heartbeat_v1_every_60_s() {
     let mut h = harness();
     h.pass();
     let hb = h.heartbeats();
@@ -518,17 +518,48 @@ fn ac2_heartbeats_carry_heartbeat_v1_and_fall_back_on_an_older_server() {
     assert_eq!(h.heartbeats().len(), 1);
     h.run_for(Duration::from_secs(1), Duration::from_secs(1));
     assert_eq!(h.heartbeats().len(), 2);
+}
 
-    // A server from before OK-156 refuses the new shape: the legacy shape is sent instead.
-    h.server().legacy_heartbeat_only = true;
+/// D4 (CR1b-3, CR2b-4): a 400 never switches a family device to the old Track shape (a family
+/// route accepts only `heartbeat.v1`): it is logged, and the next heartbeat is `heartbeat.v1`.
+#[test]
+fn d4_a_400_on_a_heartbeat_never_changes_the_shape_of_the_next() {
+    let mut h = harness();
+    h.pass();
+    h.server().legacy_heartbeat_only = true; // every heartbeat.v1 now gets 400 validation_failed
+    h.run_for(Duration::from_secs(180), Duration::from_secs(60));
+    assert!(!h.agent.status().last_heartbeat_ok);
+    assert_eq!(h.agent.status().last_error.as_deref(), Some("validation_failed"));
+    h.server().legacy_heartbeat_only = false;
     h.run_for(Duration::from_secs(60), Duration::from_secs(60));
     let hb = h.heartbeats();
-    let legacy = hb.last().unwrap();
-    assert!(legacy.get("schema").is_none());
-    assert_eq!(legacy["applied_policy_revision"], 41);
-    assert_eq!(legacy["agent_version"], crate::AGENT_VERSION);
-    assert_eq!(legacy["protection"], json!({"state": "on"}));
+    assert_eq!(hb.len(), 5, "one a minute, no second try in another shape");
+    assert!(
+        hb.iter().all(|b| b["schema"] == "heartbeat.v1"),
+        "{hb:?}"
+    );
     assert!(h.agent.status().last_heartbeat_ok);
+}
+
+/// D4 (CR1b-3): a clock set decades away reports a skew clamped to ±365 days, a value the
+/// contract takes (it caps `clock_skew_s` at ±1e9 s, about 32 years).
+#[test]
+fn d4_the_reported_clock_skew_is_clamped_to_365_days() {
+    use crate::contract::Validate;
+    let mut h = harness();
+    h.pass();
+    for (years, want) in [(40, 365 * 86_400), (-40, -365 * 86_400)] {
+        h.clock.jump_wall(chrono::TimeDelta::days(365 * years));
+        h.run_for(Duration::from_secs(60), Duration::from_secs(60));
+        let hb = h.heartbeats();
+        let b = hb.last().unwrap();
+        assert_eq!(b["schema"], "heartbeat.v1");
+        assert_eq!(b["clock_skew_s"], want, "{years} years");
+        let typed: FamilyHeartbeat = serde_json::from_value(b.clone()).unwrap();
+        typed.validate().unwrap();
+        assert!(h.agent.status().last_heartbeat_ok);
+        h.clock.jump_wall(chrono::TimeDelta::days(-365 * years));
+    }
 }
 
 // ── AC3 ──────────────────────────────────────────────────────────────────────────────────
