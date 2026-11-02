@@ -1341,7 +1341,7 @@ impl ApiClient {
     }
 
     /// `POST /v1/device/heartbeat` with any body shape (family mode sends `heartbeat.v1`, or the
-    /// legacy shape to a server from before OK-156).
+    /// Track shape).
     pub fn post_heartbeat<T: Serialize>(&self, body: &T) -> Result<HeartbeatResponse, ApiError> {
         self.call(
             Method::Post,

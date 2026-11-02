@@ -7,8 +7,8 @@
 //! time → latch → protection state — before caching it. It also:
 //!
 //! * heartbeats every 60 s with `heartbeat.v1` (`applied_policy_revision`, `revision_floor`,
-//!   `extension_state`, `account_type`, `clock_skew_s`, `protection`), falling back to the
-//!   legacy shape when a server from before OK-156 refuses it;
+//!   `extension_state`, `account_type`, `clock_skew_s` clamped to ±365 days, `protection`), and
+//!   only that shape: a 400 is logged and never switches the device to another (D4);
 //! * re-fetches at least every 24 h (± 30 min jitter), at the child's local midnight (in
 //!   `child.timezone`, on trusted time), and after a heartbeat or long-poll above the applied
 //!   revision; a lost cache is recovered by fetching at start-up (AC5);
@@ -50,6 +50,8 @@ use crate::removal_guard::RemovalGuard;
 
 /// Wall clock and trusted time may disagree by this much before the heartbeat reports it.
 pub const CLOCK_SKEW_REPORT_S: i64 = 300;
+/// The reported `clock_skew_s` is clamped to ± this (365 days; D4).
+pub const CLOCK_SKEW_CLAMP_S: i64 = 365 * 86_400;
 
 /// Timers of the loop.
 #[derive(Debug, Clone)]
@@ -222,7 +224,6 @@ pub struct FamilyAgent {
     sync_failures: u32,
     fetch_failures: u32,
     child_day: Option<NaiveDate>,
-    legacy_heartbeat: bool,
     /// The next heartbeat reports a state change (a newly applied revision).
     state_change: bool,
     disconnected: bool,
@@ -286,7 +287,6 @@ impl FamilyAgent {
             sync_failures: 0,
             fetch_failures: 0,
             child_day: None,
-            legacy_heartbeat: false,
             state_change: false,
             disconnected: false,
             online: true,
@@ -734,46 +734,30 @@ impl FamilyAgent {
             going_offline: false,
             resolver_errors: None,
             protection: Some(protection),
-            clock_skew_s: self.clock_skew_s().map(|s| s as f64),
+            // Clamped to ±365 days (D4, CR1b-3): a clock set decades away still sends a value
+            // the contract takes (±1e9 s), so the heartbeat is never refused for it.
+            clock_skew_s: self
+                .clock_skew_s()
+                .map(|s| s.clamp(-CLOCK_SKEW_CLAMP_S, CLOCK_SKEW_CLAMP_S) as f64),
         }
     }
 
-    /// The shape a server from before OK-156 accepts.
-    fn legacy_body(&self, v1: &FamilyHeartbeat) -> serde_json::Value {
-        serde_json::json!({
-            "agent_version": crate::AGENT_VERSION,
-            "client_time": crate::ts::format(&crate::ts::to_millis(self.clock.wall())),
-            "permissions": {
-                "input_monitoring": "not_required",
-                "screen_recording": "not_required",
-                "accessibility": "not_required",
-            },
-            "outbox_depth": 0,
-            "applied_policy_revision": v1.applied_policy_revision.unwrap_or(0),
-            "protection": v1.protection,
-        })
-    }
-
+    /// Sends `heartbeat.v1`, always: a family route takes no other shape, so a 400 is logged and
+    /// the next heartbeat is `heartbeat.v1` again (D4; CR1b-3, CR2b-4). The `trigger` is what
+    /// happened; the server decides the rate bucket.
     fn heartbeat(&mut self) {
         let body = self.heartbeat_body();
         // Reported (or tried): the next one is a regular interval heartbeat.
         self.state_change = false;
-        let mut r = if self.legacy_heartbeat {
-            self.api.post_heartbeat(&self.legacy_body(&body))
-        } else {
-            self.api.post_heartbeat(&body)
-        };
-        if !self.legacy_heartbeat
-            && matches!(&r, Err(ApiError::Http { status: 400, code }) if code.as_deref() == Some("validation_failed"))
-        {
-            log::info!("the server does not take heartbeat.v1 yet; using the earlier shape");
-            self.legacy_heartbeat = true;
-            r = self.api.post_heartbeat(&self.legacy_body(&body));
-        }
-        match r {
+        match self.api.post_heartbeat(&body) {
             Ok(resp) => self.on_heartbeat(resp),
             Err(ApiError::DeviceRevoked) => self.on_revoked(),
             Err(e) => {
+                if matches!(e, ApiError::Http { status: 400, .. }) {
+                    log::warn!(
+                        "the server refused a heartbeat.v1 ({e}); the next one is sent as usual"
+                    );
+                }
                 self.last_heartbeat_ok = false;
                 self.note_error(&e);
             }

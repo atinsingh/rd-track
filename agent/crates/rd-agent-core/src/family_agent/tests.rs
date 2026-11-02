@@ -95,8 +95,8 @@ struct Server {
     sync_error: Option<(u16, &'static str)>,
     sync_revision: Option<i64>,
     heartbeat: Option<(u16, Value)>,
-    /// Refuse `heartbeat.v1` with 400 (a server from before OK-156).
-    legacy_heartbeat_only: bool,
+    /// Refuse every heartbeat with 400 `validation_failed` (D4).
+    refuse_heartbeats: bool,
     offline: bool,
     revoked: bool,
     fetches: Vec<DateTime<Utc>>,
@@ -208,8 +208,7 @@ fn answer(
             };
         }
         if req.url.contains("/v1/device/heartbeat") {
-            let body: Value = serde_json::from_slice(req.body.as_deref().unwrap_or(b"{}")).unwrap();
-            if s.legacy_heartbeat_only && body.get("schema").is_some() {
+            if s.refuse_heartbeats {
                 return respond(400, json!({"error": {"code": "validation_failed"}}));
             }
             if let Some((status, b)) = s.heartbeat.clone() {
@@ -343,7 +342,7 @@ fn harness() -> H {
         sync_error: None,
         sync_revision: None,
         heartbeat: None,
-        legacy_heartbeat_only: false,
+        refuse_heartbeats: false,
         offline: false,
         revoked: false,
         fetches: vec![],
@@ -526,18 +525,18 @@ fn ac2_heartbeats_carry_heartbeat_v1_every_60_s() {
 fn d4_a_400_on_a_heartbeat_never_changes_the_shape_of_the_next() {
     let mut h = harness();
     h.pass();
-    h.server().legacy_heartbeat_only = true; // every heartbeat.v1 now gets 400 validation_failed
+    h.server().refuse_heartbeats = true; // every heartbeat.v1 now gets 400 validation_failed
     h.run_for(Duration::from_secs(180), Duration::from_secs(60));
     assert!(!h.agent.status().last_heartbeat_ok);
-    assert_eq!(h.agent.status().last_error.as_deref(), Some("validation_failed"));
-    h.server().legacy_heartbeat_only = false;
+    assert_eq!(
+        h.agent.status().last_error.as_deref(),
+        Some("validation_failed")
+    );
+    h.server().refuse_heartbeats = false;
     h.run_for(Duration::from_secs(60), Duration::from_secs(60));
     let hb = h.heartbeats();
     assert_eq!(hb.len(), 5, "one a minute, no second try in another shape");
-    assert!(
-        hb.iter().all(|b| b["schema"] == "heartbeat.v1"),
-        "{hb:?}"
-    );
+    assert!(hb.iter().all(|b| b["schema"] == "heartbeat.v1"), "{hb:?}");
     assert!(h.agent.status().last_heartbeat_ok);
 }
 
