@@ -127,6 +127,31 @@ export function teenAge(region: FamilyRegion): number {
   return region === 'CA-QC' ? 14 : 13;
 }
 
+/**
+ * Where a child lives, as an ISO 3166-1 country or 3166-2 subdivision code (`CA`, `CA-QC`),
+ * plus `EU` and `ZZ` (the defaults) as fallbacks. The server's `jurisdiction_rules` table holds
+ * the teen age and flags per code, with a fallback chain (`CA-QC → CA`, `FR → EU → ZZ`).
+ */
+export const JURISDICTION_CODE = /^[A-Z]{2}(-[A-Z0-9]{1,3})?$/;
+
+/** The legacy `region` field (API v1) as a jurisdiction: `OTHER` means the defaults, `ZZ`. */
+export function regionToJurisdiction(region: FamilyRegion): string {
+  return region === 'OTHER' ? 'ZZ' : region;
+}
+
+/** A jurisdiction as the legacy `region` field: the codes it had, else `OTHER`. */
+export function jurisdictionToRegion(code: string): FamilyRegion {
+  return (FAMILY_REGIONS as readonly string[]).includes(code) && code !== 'OTHER' ? (code as FamilyRegion) : 'OTHER';
+}
+
+/** The calendar day (YYYY-MM-DD) that `at` falls on in `tz`: where the tier boundary is compared. */
+export function localDateOf(at: Date, tz: string): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at).map((x) => [x.type, x.value]),
+  );
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
 /** Whole years from the first of the birth month (the day is never asked for). */
 export function ageOn(birthYear: number, birthMonth: number, on: Date): number {
   const y = on.getUTCFullYear() - birthYear;
@@ -178,9 +203,14 @@ export interface ChildDTO {
   birth_year: number;
   birth_month: number;
   region: FamilyRegion;
+  /** ISO 3166-1/-2 code (OK-104); `region` is kept for API v1 clients. */
+  jurisdiction: string;
   color: (typeof CHILD_COLORS)[number];
   age: number;
+  /** In the category (teen) tier today, from `category_tier_from` in the child's timezone. */
   teen: boolean;
+  /** YYYY-MM-DD: the first day of the teen month, the one tier boundary (ADR-0006). */
+  category_tier_from: string;
   /** YYYY-MM-DD: the profile ends then. */
   adult_on: string;
   devices: number;

@@ -143,3 +143,33 @@ file drops and re-migrates the schema. CI should run the same suite against a Po
 **Existing tests changed (deliberately)**
 - `engine.test.ts` "every table with an organization_id forces row-level security": `data_access_log` added to the named exceptions — it is a global table `rd_app` cannot access at all (stronger than RLS; the lint asserts its grants).
 - `tenancy.test.ts` (OK-101a AC1): global tables are excluded from "every family table" (they hold no family rows; `rd_app` gets "permission denied" on `data_access_log`).
+
+---
+
+## OK-104 — Family schema baseline: ISO jurisdictions, tier boundary, child CHECKs
+
+**Tests added (written first)**
+- `packages/contracts/test/jurisdiction.test.ts`: "accepts ISO 3166-1 and 3166-2 codes, upper case only"; "maps the legacy region field to and from jurisdictions"; `localDateOf` "turns the month at local midnight, not UTC midnight", "turns December into January at local midnight", "holds across a daylight-saving month" (March and November in Toronto).
+- `apps/api/test/family-schema.test.ts`:
+  - AC1 "jurisdiction_rules is seeded with teen ages and fallback chains"; "child_profiles.jurisdiction has the ISO format CHECK and a foreign key to jurisdiction_rules".
+  - AC6 "a jurisdiction like ca-qc is rejected by the format CHECK, and QC (not a listed code) by the foreign key".
+  - AC2 "an unlisted country falls back to the ZZ defaults; FR goes FR → EU → ZZ; CA-QC overrides CA" (pure resolver; also an unlisted subdivision → its country).
+  - AC3 "born 2014-05, Québec → 2028-05-01; elsewhere in Canada → 2027-05-01"; "month boundaries — December → January, and a daylight-saving month"; "it follows an edit of the birth month or the jurisdiction"; "ChildDTO.teen turns at local midnight of the boundary, from the stored date" (23:59 / 00:00 Toronto).
+  - AC4 "a child can never hold a password or be Track-tracked (database CHECK)"; "the migration turns tracking off (and drops any password) for children that existed before it" (builds a scratch database at the pre-036 schema with `migrate(…, {before: '036'})`, inserts an old tracked child with a password, then migrates).
+  - AC5 "children have their own locale and timezone, and a family's data region is ca by default".
+
+**Red → green.** Red: contracts 5 failing (helpers missing); API file failed to import (11 tests). Green: contracts **55**, API **209 passed (32 files)** after one deliberate test update.
+
+**Decisions**
+- Migration **036**: global `jurisdiction_rules` (`code`, `parent_code`, `teen_age`, `vpc_methods`, `youtube_titles`, `teen_ack_blocking`; NULL inherits; `ZZ` must define everything), seeded `ZZ, EU, CA, CA-QC, US, GB, FR, DE`; `rd_app` SELECT only (the OK-103 lint now checks it). `child_profiles.region` → `jurisdiction` (format CHECK + FK), `OTHER` → `ZZ`.
+- **`category_tier_from` is maintained by a database trigger** on insert and on any edit of `birth_year`, `birth_month` or `jurisdiction` (`make_date(birth_year + jurisdiction_teen_age(jurisdiction), birth_month, 1)`), so every write path (API, seed, fixtures, later `profile.apply_pending`) keeps the one boundary in step. OK-142a's pending downgrade must hold the old value through that path.
+- `ChildDTO.teen` now reads `category_tier_from` compared with `localDateOf(now, child's timezone)` (contracts helper); `ChildDTO` gains `jurisdiction` and `category_tier_from` (additive). The API's `region` field stays for v1 clients and maps to/from `jurisdiction` until OK-140 adds `jurisdiction` to `childCreate`.
+- Users CHECK `users_child_no_login_no_tracking`; the migration clears tracking and any password for existing children (as `rd_system`, see migrations README). `organizations.data_region` default `ca`.
+- `migrate()` gained `opts.before` for migration tests.
+- `src/modules/family/jurisdiction.ts`: `resolveJurisdiction(rows, code)` (pure) and `jurisdictionRules(q, code)`.
+
+**Deviations:** AC6 says `QC` is rejected "by the CHECK": the story's own regex (`^[A-Z]{2}(-…)?$`) accepts `QC`, so it is rejected by the FK to `jurisdiction_rules` instead (tested); `ca-qc` is rejected by the CHECK. Children's locale/timezone already existed on `users`; `createChild` still copies the parent's until OK-140 takes `language` and `timezone`. The expand/contract CI job (previous image against the new schema) is not built here: `child_profiles.region` is dropped in the same migration, which is safe only because there are no real families yet (as the story notes).
+
+**Existing tests changed (deliberately)**
+- `family.test.ts` "never lets a child sign in…": setting a child's password is now refused by the database (asserted), instead of being set and then refused at sign-in; the sign-in refusal is still asserted.
+- `test/fixtures/index.ts`: children are inserted with `jurisdiction`; fixture locales use the app's locale codes.

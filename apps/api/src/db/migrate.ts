@@ -5,8 +5,11 @@ import pg from 'pg';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Applies `migrations/NNN_*.sql` in order, each in its own transaction, once. */
-export async function migrate(databaseUrl: string, log: (m: string) => void = console.log): Promise<void> {
+/**
+ * Applies `migrations/NNN_*.sql` in order, each in its own transaction, once. `before` stops at
+ * the first file whose name sorts at or after it (migration tests build an older schema).
+ */
+export async function migrate(databaseUrl: string, log: (m: string) => void = console.log, opts: { before?: string } = {}): Promise<void> {
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
@@ -17,6 +20,7 @@ export async function migrate(databaseUrl: string, log: (m: string) => void = co
     const dir = join(here, 'migrations');
     const files = readdirSync(dir).filter((f) => /^\d+_.+\.sql$/.test(f)).sort();
     for (const file of files) {
+      if (opts.before && file >= opts.before) break;
       if (applied.has(file)) continue;
       const sql = readFileSync(join(dir, file), 'utf8');
       await client.query('BEGIN');

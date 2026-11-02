@@ -19,7 +19,7 @@ export interface ChildSpec {
   /** ISO 3166-1/-2 code, e.g. `CA`, `CA-QC`. */
   jurisdiction?: string;
   timezone?: string;
-  locale?: 'en' | 'fr' | null;
+  locale?: 'en-CA' | 'fr-CA' | 'en-US' | null;
 }
 
 export interface FamilySpec {
@@ -103,13 +103,12 @@ async function insertChildProfile(
   tx: { query(text: string, values?: unknown[]): Promise<unknown> },
   c: { id: string; orgId: string; jurisdiction: string; birthYear: number; birthMonth: number; timezone: string; locale: string | null },
 ) {
-  const region = ['CA', 'CA-QC', 'US', 'GB', 'EU'].includes(c.jurisdiction) ? c.jurisdiction : 'OTHER';
-  await tx.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, region) VALUES ($1, $2, $3, $4, $5)`, [
+  await tx.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction) VALUES ($1, $2, $3, $4, $5)`, [
     c.id,
     c.orgId,
     c.birthYear,
     c.birthMonth,
-    region,
+    c.jurisdiction,
   ]);
 }
 

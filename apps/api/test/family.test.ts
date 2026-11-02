@@ -145,8 +145,11 @@ describe('children', () => {
     const c = await addChild({ ...leo, display_name: 'Nina' });
     const row = (await env.sys.query('SELECT email, password_hash FROM users WHERE id = $1', [c.id])).rows[0];
     expect(row).toEqual({ email: `child-${c.id}@family.invalid`, password_hash: null });
-    // Even with a password somehow set, signing in is refused.
-    await env.sys.query('UPDATE users SET password_hash = $2 WHERE id = $1', [c.id, await hashPassword(PASSWORD)]);
+    // A password can't even be set for a child: the database refuses it (OK-104, ADR-0013)…
+    await expect(env.sys.query('UPDATE users SET password_hash = $2 WHERE id = $1', [c.id, await hashPassword(PASSWORD)])).rejects.toThrow(
+      /users_child_no_login_no_tracking/,
+    );
+    // …and signing in as a child is refused.
     const res = await env.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: row.email, password: PASSWORD } });
     expect(res.statusCode).toBe(401);
     const before = env.email.sent.length;

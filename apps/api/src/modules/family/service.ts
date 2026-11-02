@@ -9,11 +9,12 @@ import {
   matchLocale,
   partialFamilyRulesSchema,
   resolveFamilyRules,
-  teenAge,
+  jurisdictionToRegion,
+  localDateOf,
+  regionToJurisdiction,
   type ChildDTO,
   type ChildTodayDTO,
   type ChildTransparencyDTO,
-  type FamilyRegion,
   type FamilyRules,
   type FamilyRulesDTO,
   type FamilyRulesResponse,
@@ -59,7 +60,8 @@ interface ChildRow {
   display_name: string;
   birth_year: number;
   birth_month: number;
-  region: FamilyRegion;
+  jurisdiction: string;
+  category_tier_from: string;
   color: ChildDTO['color'];
   timezone: string;
   created_at: string;
@@ -67,7 +69,7 @@ interface ChildRow {
 }
 
 const CHILD_SELECT = `
-  SELECT u.id, u.display_name, u.timezone, c.birth_year, c.birth_month, c.region, c.color, c.created_at,
+  SELECT u.id, u.display_name, u.timezone, c.birth_year, c.birth_month, c.jurisdiction, c.category_tier_from::text AS category_tier_from, c.color, c.created_at,
          (SELECT count(*)::int FROM devices d WHERE d.user_id = u.id AND d.credential_status = 'active') AS devices
   FROM users u JOIN child_profiles c ON c.user_id = u.id
   WHERE u.organization_id = $1 AND u.org_role = 'child' AND u.status = 'active'`;
@@ -79,10 +81,13 @@ function toDTO(r: ChildRow, now: Date): ChildDTO {
     display_name: r.display_name,
     birth_year: r.birth_year,
     birth_month: r.birth_month,
-    region: r.region,
+    region: jurisdictionToRegion(r.jurisdiction),
+    jurisdiction: r.jurisdiction,
     color: r.color,
     age,
-    teen: age >= teenAge(r.region),
+    // The one tier boundary (OK-104): the stored date, compared in the child's own timezone.
+    teen: localDateOf(now, r.timezone || 'UTC') >= r.category_tier_from,
+    category_tier_from: r.category_tier_from,
     adult_on: adultOn(r.birth_year, r.birth_month),
     devices: r.devices,
     created_at: new Date(r.created_at).toISOString(),
@@ -129,8 +134,8 @@ export async function createChild(deps: Deps, q: Queryable, actor: UserActor, in
   );
   await q.query('UPDATE users SET email = $2 WHERE id = $1', [u!.id, childEmail(u!.id)]);
   await q.query(
-    `INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, region, color, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [u!.id, actor.organizationId, input.birth_year, input.birth_month, input.region, input.color, deps.now().toISOString()],
+    `INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction, color, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [u!.id, actor.organizationId, input.birth_year, input.birth_month, regionToJurisdiction(input.region), input.color, deps.now().toISOString()],
   );
   await audit(q, {
     organizationId: actor.organizationId,
@@ -159,11 +164,11 @@ export async function updateChild(
   const month = patch.birth_month ?? cur.birth_month;
   assertMinor(year, month, deps.now());
   if (patch.display_name !== undefined) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, patch.display_name]);
-  await q.query('UPDATE child_profiles SET birth_year = $2, birth_month = $3, region = $4, color = $5 WHERE user_id = $1', [
+  await q.query('UPDATE child_profiles SET birth_year = $2, birth_month = $3, jurisdiction = $4, color = $5 WHERE user_id = $1', [
     id,
     year,
     month,
-    patch.region ?? cur.region,
+    patch.region ? regionToJurisdiction(patch.region) : cur.jurisdiction,
     patch.color ?? cur.color,
   ]);
   const fields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);

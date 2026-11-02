@@ -206,13 +206,13 @@ async function seedFamily(deps: Deps) {
       const u = await one<{ id: string }>(
         q,
         `INSERT INTO users (organization_id, email, display_name, org_role, tracking_enabled, timezone)
-         VALUES ($1, 'pending-' || gen_random_uuid() || '@family.invalid', $2, 'child', true, $3) RETURNING id`,
+         VALUES ($1, 'pending-' || gen_random_uuid() || '@family.invalid', $2, 'child', false, $3) RETURNING id`,
         [orgId, k.name, tz],
       );
       const id = u!.id;
       ids[k.name] = id;
       await q.query('UPDATE users SET email = $2 WHERE id = $1', [id, childEmail(id)]);
-      await q.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, region, color) VALUES ($1, $2, $3, $4, 'CA-QC', $5)`, [
+      await q.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction, color) VALUES ($1, $2, $3, $4, 'CA-QC', $5)`, [
         id,
         orgId,
         k.year,
