@@ -11,9 +11,12 @@ if (process.env.MIGRATE_ON_START === 'true') await migrate(config.databaseUrl);
 
 // rd_app for every request; rd_system only behind withSystemScope (registered reasons).
 const pool = createPool({ app: config.databaseUrl, system: config.systemDatabaseUrl });
+// rd_platform for the operator realm (CR2-7).
+const platformPool = createPool({ app: config.platformDatabaseUrl, system: config.systemDatabaseUrl });
 const app = await buildApp(
   {
     pool,
+    platformPool,
     config,
     store: createObjectStore(config),
     // Every email to a family member must be a familyEmail() (OK-159).
@@ -27,6 +30,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, async () => {
     await app.close();
     await pool.end();
+    await platformPool.end();
     process.exit(0);
   });
 }

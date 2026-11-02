@@ -60,7 +60,8 @@ const ORG_TABLES: { table: string; drop?: string[] }[] = [
   { table: 'policies' },
   { table: 'policy_versions' },
   { table: 'app_categories' },
-  { table: 'devices', drop: ['credential_hash'] },
+  // CR2-17: every secret hash of a device (and any added later must join this list).
+  { table: 'devices', drop: ['credential_hash', 'uninstall_nonce_hash'] },
   { table: 'legal_holds' },
   { table: 'deletion_requests' },
   { table: 'support_access_grants' },

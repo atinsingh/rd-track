@@ -11,7 +11,7 @@ const headers: Record<string, Record<string, string>> = {};
 
 async function operator(email: string) {
   const secret = newTotpSecret();
-  await createPlatformAdmin(env.deps.pool, email, email.split('@')[0]!, 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
+  await createPlatformAdmin(env.deps.platformPool!, email, email.split('@')[0]!, 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
   const res = await env.app.inject({ method: 'POST', url: '/platform/v1/auth/login', payload: { email, password: 'operator-password-1' } });
   const raw = res.headers['set-cookie'];
   const h = { cookie: (Array.isArray(raw) ? raw[0]! : raw!).split(';')[0]!, 'x-rd-csrf': '1' };

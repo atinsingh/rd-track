@@ -84,9 +84,11 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
   // The API's pool: rd_app for every request, plus the rd_system connection that only
   // withSystemScope can reach (registered reasons, never inside a family request).
   const pool = createPool({ app: TEST_APP_DB, system: TEST_SYSTEM_DB });
+  // The operator realm's pool, as in production (CR2-7).
+  const platformPool = createPool({ app: TEST_PLATFORM_DB, system: TEST_SYSTEM_DB });
   // As in production: every email to a family member must be a familyEmail() (OK-159).
   // `env.email` records what was actually delivered.
-  const deps: Deps = { pool, config, store, email: guardFamilyEmail(email, pool), now: clock.now };
+  const deps: Deps = { pool, platformPool, config, store, email: guardFamilyEmail(email, pool), now: clock.now };
   const app = await buildApp(deps, { logger: Boolean(process.env.DEBUG_API) });
   return {
     app,
@@ -99,6 +101,7 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
     async close() {
       await app.close();
       await deps.pool.end();
+      await platformPool.end();
     },
   };
 }

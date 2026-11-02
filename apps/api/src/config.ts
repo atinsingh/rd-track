@@ -12,6 +12,11 @@ export interface Config {
    * (ADR-0014, OK-101b). Dev and test default to DATABASE_URL.
    */
   systemDatabaseUrl: string;
+  /**
+   * The `rd_platform` connection for the operator realm (`audience: 'platform'`, CR2-7,
+   * ADR-0014 §8.1). Required in production; dev and test default to DATABASE_URL.
+   */
+  platformDatabaseUrl: string;
   /** 32-byte key (base64) for encrypting TOTP secrets at rest. */
   appEncryptionKey: Buffer;
   /** Ed25519 key that signs policies delivered to agents. */
@@ -91,7 +96,9 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     port: Number(process.env.PORT ?? 4000),
     host: process.env.HOST ?? '0.0.0.0',
     databaseUrl: required('DATABASE_URL', env === 'production' ? undefined : 'postgres://rd:rd@localhost:5432/openkin'),
-    systemDatabaseUrl: process.env.SYSTEM_DATABASE_URL ?? required('DATABASE_URL', env === 'production' ? undefined : 'postgres://rd:rd@localhost:5432/openkin'),
+    // CR2-6: no silent fallback to DATABASE_URL (rd_app) in production.
+    systemDatabaseUrl: env === 'production' ? required('SYSTEM_DATABASE_URL') : (process.env.SYSTEM_DATABASE_URL ?? required('DATABASE_URL', 'postgres://rd:rd@localhost:5432/openkin')),
+    platformDatabaseUrl: env === 'production' ? required('PLATFORM_DATABASE_URL') : (process.env.PLATFORM_DATABASE_URL ?? required('DATABASE_URL', 'postgres://rd:rd@localhost:5432/openkin')),
     appEncryptionKey,
     policySigningKey: signingKey(env),
     mfaRequiredForAdmins: (process.env.MFA_REQUIRED_FOR_ADMINS ?? 'true') !== 'false',

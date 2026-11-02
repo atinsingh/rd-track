@@ -19,7 +19,7 @@ async function platformLogin(email: string, password: string) {
 describe('platform operators', () => {
   it('provision tenants on a Pro trial after MFA, without access to tenant data', async () => {
     const secret = newTotpSecret();
-    await createPlatformAdmin(env.deps.pool, 'ops@vendor.test', 'Ops', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
+    await createPlatformAdmin(env.deps.platformPool!, 'ops@vendor.test', 'Ops', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
     const cookie = await platformLogin('ops@vendor.test', 'operator-password-1');
     const h = { cookie, 'x-rd-csrf': '1' };
 

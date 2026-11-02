@@ -147,7 +147,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
 
     if (mode === 'platform') {
       const token = req.cookies[PLATFORM_COOKIE];
-      const p = token ? await authenticatePlatform(deps, deps.pool, token) : null;
+      const p = token ? await authenticatePlatform(deps, deps.platformPool ?? deps.pool, token) : null;
       if (!p) throw new AppError(401, 'unauthenticated', 'Sign in required');
       if (!SAFE_METHODS.has(req.method) && req.headers['x-rd-csrf'] !== '1') {
         throw new AppError(403, 'csrf_failed', 'Missing x-rd-csrf header');

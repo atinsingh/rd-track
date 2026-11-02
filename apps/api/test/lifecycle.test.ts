@@ -46,6 +46,8 @@ describe('organization export', () => {
     expect(users.split('\r\n')[0]).not.toMatch(/password_hash|mfa_secret/);
     expect(users).toContain('emp@lx.test');
     expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toContain('credential_hash');
+    // CR2-17: no secret hash of a device leaves in an export.
+    expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toMatch(/uninstall_nonce_hash|_hash/);
     expect(files.get('work_sessions.csv')!.toString().split('\r\n')).toHaveLength(3); // header, one session, trailing newline
     expect(files.get('README.txt')!.toString()).toContain('Not included: computer activity, app names and screenshots');
     const note = (await org.admin.get('/v1/me/notifications')).body.items.find((n: { kind: string }) => n.kind === 'data_export_ready');
@@ -108,7 +110,7 @@ describe('closing an organization', () => {
     expect(mail[0]!.subject).toBe('Certificate of deletion — ld Inc');
 
     const secret = newTotpSecret();
-    await createPlatformAdmin(env.deps.pool, 'cert@vendor.test', 'Cert', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
+    await createPlatformAdmin(env.deps.platformPool!, 'cert@vendor.test', 'Cert', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
     const login = await env.app.inject({ method: 'POST', url: '/platform/v1/auth/login', payload: { email: 'cert@vendor.test', password: 'operator-password-1' } });
     const raw = login.headers['set-cookie'];
     const h = { cookie: (Array.isArray(raw) ? raw[0]! : raw!).split(';')[0]!, 'x-rd-csrf': '1' };

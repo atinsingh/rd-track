@@ -7,6 +7,8 @@ import type { ObjectStore } from './storage/object-store';
 /** Everything a module needs; built once in `app.ts` / `worker.ts`. */
 export interface Deps {
   pool: Pool;
+  /** The operator realm's pool (`rd_platform`, plus the system connection); `pool` when absent (CR2-7). */
+  platformPool?: Pool;
   config: Config;
   store: ObjectStore;
   email: EmailSender;

@@ -121,8 +121,10 @@ export async function createOrganization(
   return { organization_id: o!.id, admin_user_id: u!.id };
 }
 
-export async function platformRoutes(app: FastifyInstance, deps: Deps) {
+export async function platformRoutes(app: FastifyInstance, base: Deps) {
   defaultAudience(app, 'platform');
+  // CR2-7: every operator route runs on the rd_platform pool (ADR-0014 §8.1).
+  const deps: Deps = { ...base, pool: base.platformPool ?? base.pool };
   const { pool } = deps;
   const platform = { config: { auth: 'platform' as const } };
   // Track's operator console reads across tenants (health counts, grants). Until E3/E4 rebuild it
@@ -261,7 +263,7 @@ export async function platformRoutes(app: FastifyInstance, deps: Deps) {
         `UPDATE subscriptions SET plan = COALESCE($2, plan), seats = COALESCE($3, seats), status = COALESCE($4, status),
            price_per_seat_cents = CASE WHEN $5::boolean THEN $6 ELSE price_per_seat_cents END,
            grace_ends_at = CASE WHEN $4 IN ('active', 'trialing') THEN NULL ELSE grace_ends_at END, updated_at = now()
-         WHERE organization_id = $1 RETURNING *`,
+         WHERE organization_id = $1 AND organization_id IN (SELECT id FROM organizations WHERE kind <> 'family') RETURNING *`,
         [
           req.params.id,
           body.plan ?? null,
@@ -295,7 +297,9 @@ async function tenants(deps: Pick<Deps, 'now'>, q: Queryable, onlyId?: string): 
        COALESCE((SELECT json_agg(json_build_object('status', g.status, 'expires_at', g.expires_at))
                  FROM support_access_grants g WHERE g.organization_id = o.id AND g.status IN ('pending', 'approved')), '[]') AS grants
      FROM organizations o JOIN subscriptions s ON s.organization_id = o.id
-     WHERE ($1::uuid IS NULL OR o.id = $1)
+     -- CR2-6: the legacy cross-tenant console never lists or opens a family (support for a
+     -- family goes through withGrantScope only).
+     WHERE o.kind <> 'family' AND ($1::uuid IS NULL OR o.id = $1)
      ORDER BY o.created_at DESC`,
     [onlyId ?? null],
   );
