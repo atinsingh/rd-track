@@ -45,6 +45,15 @@ These are product rules, not options (plan §3):
 - **Then:** Android (Google Play only) and iOS (Apple's Screen Time framework, which needs the
   Family Controls distribution entitlement; file the request early).
 
+## SDLC run (Epic 1: the parent web app)
+
+The product's PRD, architecture and ADRs, the stories, the code reviews, the test plan, the UAT and the traceability matrix are in [`sdlc-openkin/`](sdlc-openkin/README.md). Start with [sdlc-openkin/README.md](sdlc-openkin/README.md). It has:
+- what each phase produced;
+- what Batch 1 built (the server-side safety rules, rules to the device, usage in, Today out);
+- how to run every test suite and the Batch 1 exit test;
+- the open owner decisions, legal sign-offs and ops blockers;
+- the Batch 2 plan.
+
 ## Repository
 
 | Path | What |
