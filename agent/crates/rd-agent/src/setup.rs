@@ -22,6 +22,14 @@ use crate::{credentials, http, machine_id};
 
 /// The credential store: the OS keychain when built with feature `keychain` (unless
 /// `RD_AGENT_CREDENTIAL_STORE=file`), otherwise `0600` files under the data directory.
+///
+/// KNOWN LIMITATION (CR2b-6, owners OK-220 and OK-221): both stores belong to the account the
+/// agent runs as. On a child's **standard** account that is the child: the device key, the
+/// device credential and the removal secret sit in the child's own data directory (or the
+/// child's own keychain), so the child can copy them, and "device-key binding (a copied token
+/// alone fails)" does not hold on desktop yet. The fix is the desktop service and daemon,
+/// which keep them in a service-only store (DPAPI LocalMachine, the System keychain, a
+/// root-owned `0600` file). The family loop says so in its log at start-up.
 pub fn credential_store(paths: &Paths) -> Arc<dyn CredentialStore> {
     #[cfg(feature = "keychain")]
     if std::env::var("RD_AGENT_CREDENTIAL_STORE").as_deref() != Ok("file") {

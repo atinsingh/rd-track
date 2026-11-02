@@ -33,6 +33,10 @@ use rd_agent_core::removal_guard::{FileGuardState, RemovalGuard};
 use crate::config::Paths;
 use crate::{http, machine_id::MachineIdSource, machine_id::SystemSource, setup};
 
+/// Logged when the family loop opens (CR2b-6): a known limitation until the desktop service
+/// and daemon (OK-220, OK-221) keep the secrets in a service-only store.
+pub const KEY_STORE_LIMITATION: &str = "known limitation (CR2b-6): the device key and credential are stored in this account's own data directory or keychain; on a standard account the child can copy them, so device-key binding is not effective on desktop until the service-only store (OK-220, OK-221)";
+
 /// How [`run`] runs.
 #[derive(Debug, Clone)]
 pub struct FamilyRun {
@@ -97,6 +101,8 @@ pub fn open_with(
         .signing_keys
         .clone()
         .ok_or("this device is not a family device")?;
+    // CR2b-6: see `setup::credential_store`. Removed by OK-220/OK-221 (service-only store).
+    log::warn!("{KEY_STORE_LIMITATION}");
     let signer = setup::load_signer(paths, creds)?
         .ok_or("the device key is missing; connect this computer again")?;
     let secret = creds

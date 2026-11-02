@@ -6,6 +6,10 @@
 //!   outbox.db       encrypted outbox + policy cache (SQLite, WAL)
 //!   secrets/        file credential store (dev): device_credential, outbox_key
 //! ```
+//!
+//! The data directory is the running account's. On a child's standard account the child owns
+//! it, and so can copy the device key and credential: a known limitation (CR2b-6) until the
+//! service-only store of OK-220/OK-221; see `setup::credential_store`.
 
 use std::fs;
 use std::io::Write;
