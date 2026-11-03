@@ -23,6 +23,8 @@ import { ingestUsage, parseUsage } from './usage';
 import { answerRequest, createDeviceRequest, deviceRequest, deviceRequests, etagOf, listFamilyRequests, parseDeviceRequest } from './requests';
 import { spendDeviceToken } from './devices/limits';
 import { acknowledgeLifecycle } from './family/lifecycle-ack';
+import { metrics } from '../lib/metrics';
+import { deviceRequestResult } from '../lib/ops-metrics';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -141,11 +143,17 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   // the target are never logged (no route logs a body) and never reach a notification.
   // CR2b-5: 10 asks a minute per device, refused ones included (the token is spent first).
   const limits = deps.config.deviceRateLimits;
+  // CCb-11 (OK-151): every refused ask is counted by its result (`created`/`replayed` inside).
   app.post('/v1/device/requests', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
     const device = deviceOf(req);
-    await spendDeviceToken(deps, device, 'requests', limits.requestsPerMinute);
-    const body = parseDeviceRequest(req.body);
-    return reply.code(201).send(await withTx(pool, (tx) => createDeviceRequest(deps, tx, device, body)));
+    try {
+      await spendDeviceToken(deps, device, 'requests', limits.requestsPerMinute);
+      const body = parseDeviceRequest(req.body);
+      return reply.code(201).send(await withTx(pool, (tx) => createDeviceRequest(deps, tx, device, body)));
+    } catch (e) {
+      metrics.inc('device_requests_total', { result: deviceRequestResult((e as { code?: string }).code) });
+      throw e;
+    }
   });
   // The device's read of its own child's requests (OK-160): the parents' builder (FR-45), with
   // an ETag so the tray's poll after a sync wake is a 304 when nothing changed.

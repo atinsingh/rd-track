@@ -5,6 +5,8 @@ import { migrate } from './db/migrate';
 import { guardFamilyEmail } from './email/family-guard';
 import { createEmailSender } from './email/sender';
 import { createObjectStore } from './storage/factory';
+import { flushEmf } from './lib/metrics';
+import { METRICS_NAMESPACE } from './lib/ops-metrics';
 
 const config = loadConfig();
 if (process.env.MIGRATE_ON_START === 'true') await migrate(config.databaseUrl);
@@ -41,4 +43,6 @@ app.log.info(
   { removal_protection_default: config.removalProtectionDefault, source: process.env.REMOVAL_PROTECTION_DEFAULT ? 'env' : 'code_default' },
   'removal protection default for new devices',
 );
+// OK-151: the metrics, as CloudWatch embedded metric format lines on stdout, every minute.
+setInterval(() => flushEmf((line) => process.stdout.write(line), { namespace: METRICS_NAMESPACE, at: new Date() }), 60_000).unref();
 await app.listen({ port: config.port, host: config.host });

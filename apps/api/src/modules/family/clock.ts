@@ -35,6 +35,8 @@ export type SigningRoute = 'family_rules' | 'removal_approval' | 'removal_code' 
 export async function signingNow(deps: Pick<Deps, 'dbNow' | 'now'>, q: Queryable, route: SigningRoute): Promise<Date> {
   const db = await dbNow(deps, q);
   const skew = deps.now().getTime() - db.getTime();
+  // CCb-11 (OK-151): this task's clock against the database's (alarm above 30 s).
+  metrics.gauge('app_db_clock_skew_seconds', Math.abs(skew) / 1000);
   if (Math.abs(skew) > MAX_SIGNER_CLOCK_SKEW_MS) {
     metrics.inc('signer_clock_skew_total', { route });
     console.error(JSON.stringify({ level: 'error', msg: 'signer clock skew: refusing to sign', route, skew_ms: skew, max_ms: MAX_SIGNER_CLOCK_SKEW_MS }));

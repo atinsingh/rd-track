@@ -27,6 +27,7 @@ export type JobKind =
   | 'family.teen_switch'
   | 'requests.expire'
   | 'family.timezone_change'
+  | 'ops.gauges'
   | 'person.erase';
 
 export interface Job {

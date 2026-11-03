@@ -2,6 +2,7 @@ import type { Deps } from '../context';
 import { runTeenSwitch } from '../modules/family/revision';
 import { runRequestExpiry } from '../modules/requests';
 import { runTimezoneChanges } from '../modules/family/timezone';
+import { runOpsGauges } from '../lib/ops-metrics';
 import { withTx } from '../db/pool';
 import { withScope, withSystemScope } from '../db/tenant-scope';
 import { certificateEmail, familyEmail } from '../email/templates';
@@ -109,6 +110,9 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
     case 'family.timezone_change':
       await runTimezoneChanges(deps);
       return;
+    case 'ops.gauges':
+      await runOpsGauges(deps);
+      return;
     case 'rules.run':
       await runTimesheetRules(deps);
       await runDeviceHealth(deps);
@@ -172,6 +176,8 @@ export async function scheduleRecurring(deps: Deps): Promise<void> {
     ['requests.expire', 60_000],
     // CCb-7 (OK-140): a child's new time zone applies within 5 minutes of the old zone's midnight.
     ['family.timezone_change', 5 * 60_000],
+    // OK-151: the fleet gauges behind the E1 alarms (devices behind, push reach).
+    ['ops.gauges', 5 * 60_000],
   ];
   await withSystemScope('jobs.schedule', async () => {
     for (const [kind, everyMs] of schedule) {

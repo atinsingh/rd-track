@@ -16,7 +16,10 @@ export class AppError extends Error {
  * refusal itself and can sign its retry. (`code` repeats `error` for clients that read the code
  * from the standard envelope's place.)
  */
-export class DeviceSignatureError extends AppError {}
+export class DeviceSignatureError extends AppError {
+  /** Why a signature was refused, for `device_auth_refused_total{code}` (OK-151); never sent. */
+  reason?: 'time_skew' | 'bad_signature';
+}
 
 export const errors = {
   validation: (message: string, details?: unknown) => new AppError(400, 'validation_failed', message, details),

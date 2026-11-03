@@ -64,6 +64,19 @@ variable "db_cpu_percent" {
   default     = 80
 }
 
+# OK-151: the application metrics (EMF) and their runbooks (app-metrics.tf).
+variable "app_metrics_namespace" {
+  description = "CloudWatch namespace of the API's and worker's embedded-format metrics (apps/api/src/lib/ops-metrics.ts METRICS_NAMESPACE)."
+  type        = string
+  default     = "Openkin/API"
+}
+
+variable "runbook_base_url" {
+  description = "Where the runbooks named in each alarm live (the repository's docs/runbooks, or its published copy)."
+  type        = string
+  default     = "docs/runbooks"
+}
+
 variable "db_free_storage_bytes" {
   description = "Alarm when RDS free storage drops below this many bytes."
   type        = number

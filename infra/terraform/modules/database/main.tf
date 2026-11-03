@@ -48,6 +48,30 @@ resource "aws_db_parameter_group" "this" {
     value = tostring(var.log_min_duration_statement_ms)
   }
 
+  # OK-151 (NFR-23): statements are logged as text with $n placeholders only. No bind parameter
+  # is ever written (on success or on error), no statement is logged by type, and errors carry
+  # no DETAIL/HINT/CONTEXT, which would repeat a duplicate key's or a failed check's values (a
+  # child's site, a note). Kept equal to apps/api/src/db/log-settings.ts (tested).
+  parameter {
+    name  = "log_statement"
+    value = "none"
+  }
+
+  parameter {
+    name  = "log_parameter_max_length"
+    value = "0"
+  }
+
+  parameter {
+    name  = "log_parameter_max_length_on_error"
+    value = "0"
+  }
+
+  parameter {
+    name  = "log_error_verbosity"
+    value = "terse"
+  }
+
   lifecycle {
     create_before_destroy = true
   }
