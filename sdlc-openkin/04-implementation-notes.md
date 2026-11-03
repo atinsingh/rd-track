@@ -2989,3 +2989,37 @@ A teen who never acknowledges a downgrade (FR-4, E14; PRD Q-18 assumption A-1, r
 **Deviations**
 - The parents' DTO carries the key, not the sentence: the web words it (it already shows "waiting" from `effective_at`, OK-158); the web lane can switch to the key.
 - The assumption itself (A-1) is unchanged and still pending the owner (Q-18); a different answer changes `deliverDowngradeNotice` / `runApplyPending` and these tests only.
+
+# OK-153 (Batch 2b, wave D)
+
+Performance budget with 10k families (NFR-10, NFR-11; code counsel Batch 2 CCb-12, which closes CR2b-14). Same branch and database; the perf runs used their own database (`openkin_perf_2bds`, dropped afterwards).
+
+**Tests added (written first)**
+- `apps/api/test/perf-write-load.test.ts` (7, in the normal suite): `device_rate_buckets` and `device_leases` are `UNLOGGED` with `fillfactor=50`; `takeDeviceToken` is one statement per take, still 429 when empty and refilling at the rate; an unchanged heartbeat within 5 minutes doesn't rewrite `last_seen_at`, a state change does at once, and after 5 minutes it does; the parents still see the device online between writes; three plan tests (`EXPLAIN` with sequential scans priced out): each folded usage subquery (`FOLDED_SQL`: screen time, categories, apps) reaches its table's index with `child_id` in the index condition.
+- `apps/api/test/perf-budget.test.ts` (3, **opt-in**: skipped unless `PERF_FAMILIES` is set) with the generator `apps/api/test/perf/generate-families.ts`: AC1 reads p95 ≤ 300 ms (Today, a child's day, activity 7 d, rules; 40 sampled families' parents × 3 rounds, 8 in flight, one warm-up each); AC3 50 runs of rule save → device sync wake → signed fetch → heartbeat at that revision (p95 ≤ 60 s) and device ask → the parent's bell shows it (p95 ≤ 10 s); CCb-12 write load (`PERF_AGENTS` = 400 generated devices × 3 simulated minutes: heartbeat, usage upload, a held sync; 16 in flight; p95 ≤ 300 ms for heartbeat and usage).
+- Red: `perf-write-load.test.ts` failed to load (no `FOLDED_SQL`, no `LAST_SEEN_WRITE_MS`); the opt-in harness passed at 30 families once the generator worked (it measures, it builds nothing).
+- Green: API 995 + 3 skipped (the opt-in harness) + 2 todo (97 files).
+
+**What was built**
+- Generator (test code, not in the API bundle; refuses `NODE_ENV=production`): set-based SQL on the owner connection in batches of 500 families: organizations, subscriptions, two parents (one shared password hash), 2.2 children (birth years 2011–2019, a third teens), consent verified, two devices per child (callable: a credential per device and one shared test Ed25519 key, `PERF_DEVICE_KEY`), 30 days of screen time and three categories per device-day, three apps and two sites per device-day for under-13s only (the detail guard stays on). Ids are md5-derived v4 UUIDs (`pg_temp.perf_uuid`), so the harness and k6 find them.
+- Migration **112_hot_tables_unlogged.sql**: `device_rate_buckets` and `device_leases` `SET UNLOGGED, SET (fillfactor = 50)`.
+- `devices/limits.takeDeviceToken`: one `INSERT … ON CONFLICT DO UPDATE … WHERE <refilled> >= 1 RETURNING`; no row → 429.
+- `devices/heartbeat`: `LAST_SEEN_WRITE_MS` (5 min); the device row is rewritten only on a state change (D4's), a new agent version, floor, skew or going-offline, or when `last_seen_at` is 5 minutes old. The rest of the heartbeat (receipts, propagation, delivery, alerts) runs every time.
+- `visibility.FOLDED_SQL` exported for the plan test.
+- Staging: `infra/perf/k6/family-reads.js` (constant arrival rate, thresholds p95 ≤ 300 ms per route), `infra/perf/lighthouse/lighthouserc.cjs` (Moto G-class, Slow 4G, 5 runs; LCP ≤ 2.5 s, TBT ≤ 200 ms as the lab proxy for INP), `infra/perf/README.md`. CI job `perf-1k` (push to `main`): `PERF_FAMILIES=1000` on the harness.
+
+**Numbers (this machine: one Postgres 16, the API in-process via `app.inject`; ms)**
+
+| Families | Generated | Today p50/p95 | Day p50/p95 | Activity p50/p95 | Rules p50/p95 | Heartbeat p95 | Usage p95 | Save → applied p95 | Ask → bell p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| 30 | 2 s | 55 / 143 | 45 / 60 | 43 / 64 | 32 / 48 | 84 | 121 | 80 | 41 |
+| 1,000 (2,200 children, 4,400 devices, 0.97 M usage rows, 238 MB) | 57 s | 50 / 103 | 37 / 69 | 35 / 54 | 32 / 50 | 66 | 105 | 72 | 43 |
+| 3,000 (6,600 children, 13,200 devices, 2.9 M usage rows, 699 MB) | 185 s | 48 / 99 | 41 / 69 | 40 / 57 | 38 / 51 | 78 | 123 | 67 | 40 |
+
+All within budget (300 ms; 60 s; 10 s) with a wide margin, and flat from 1k to 3k families (every read is an index range per child; the plan test pins it). A held sync (200 ms hold here) answered in 234 / 269 ms p50/p95.
+
+**Deviations**
+- **10k families was not run on this machine**: it has 2.8 GB of free disk and 10k families is about 2.4 GB plus WAL. The generator scales linearly (≈ 1 min per 1k families, 240 MB per 1k), the latencies did not move from 1k to 3k, and AC1's measurement of record is the k6 run in staging (architecture §7.1), as the story says. Run: `PERF_FAMILIES=10000 … vitest run test/perf-budget.test.ts`.
+- AC2 (Lighthouse) and the staging k6 runs are configured, not run here (no staging, no Lighthouse in this environment); lab Lighthouse cannot measure INP, so TBT is asserted and INP p75 is the RUM check.
+- AC3 here is the server path with a simulated device (in-process); the real agent's end of it is the slice-1 harness (`pnpm e2e:slice1`), green at the end of this wave. The device write-load driver is Node, not k6: device calls are Ed25519-signed (OK-111) and k6 has no Ed25519.
+- CCb-12's midnight refetch jitter (agent, amends OK-115a AC5) is not done here: it changes the agent's schedule and its AC; left for the E2 agent work (OK-204/OK-207 sweep) with the amendment.

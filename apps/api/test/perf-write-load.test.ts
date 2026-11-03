@@ -46,10 +46,10 @@ describe('CCb-12 the hot tables', () => {
         await takeDeviceToken(counted, device, 'usage', 2, t0);
         expect(statements).toBe(2);
         // Empty: a third in the same instant is 429, and stores nothing.
-        await expect(takeDeviceToken(counted, device, 'usage', 2, t0)).rejects.toMatchObject({ statusCode: 429 });
+        await expect(takeDeviceToken(counted, device, 'usage', 2, t0)).rejects.toMatchObject({ code: 'rate_limited' });
         // Half a minute refills one token (2 a minute).
         await takeDeviceToken(counted, device, 'usage', 2, new Date(t0.getTime() + 30_000));
-        await expect(takeDeviceToken(counted, device, 'usage', 2, new Date(t0.getTime() + 30_000))).rejects.toMatchObject({ statusCode: 429 });
+        await expect(takeDeviceToken(counted, device, 'usage', 2, new Date(t0.getTime() + 30_000))).rejects.toMatchObject({ code: 'rate_limited' });
         const b = (await tx.query(`SELECT tokens FROM device_rate_buckets WHERE device_id = $1 AND bucket = 'usage'`, [laptop.id])).rows[0];
         expect(Number(b.tokens)).toBeCloseTo(0, 6);
         await tx.query(`DELETE FROM device_rate_buckets WHERE device_id = $1`, [laptop.id]);

@@ -152,6 +152,12 @@ const FOLDED_APPS = `SELECT t.child_id, t.local_date, t.app_id, max(t.app_name) 
   GROUP BY t.child_id, t.local_date, t.app_id, ${COMPUTER}`;
 
 /**
+ * The three folded subqueries, for the plan test that pins CR2b-14's pushdown (OK-153, CCb-12):
+ * every read filters them by child and date, and Postgres pushes both into the scan.
+ */
+export const FOLDED_SQL = { screen_time: FOLDED_SCREEN_TIME, categories: FOLDED_CATEGORIES, apps: FOLDED_APPS } as const;
+
+/**
  * CCb-6 (OK-139): today's screen time on the child's **other** computers, folded as Today folds it
  * (one total per computer, a reinstall's rows by max), with the newest upload it counts. The
  * device's own computer (its fingerprint, or itself) is left out. Counts only: every tier.
