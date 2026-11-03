@@ -171,6 +171,26 @@ fn ac1_an_unblock_request_names_the_site_only() {
 }
 
 #[test]
+fn ok163b_a_removal_request_carries_the_note_only() {
+    let (api, t, _) = setup();
+    let mut store = RequestStore::in_memory().unwrap();
+    let body = crate::family_requests::removal(Some("  For the exam software "));
+    crate::contract::Validate::validate(&body).unwrap();
+    ask(&api, &mut store, &body, Some(true), t0());
+    assert_eq!(
+        without_id(&posts(&t)[0]),
+        json!({"schema": "device-request.v1", "minor": 1, "kind": "removal", "note": "For the exam software"})
+    );
+    // Minutes or a target on a removal request are refused by the contract (never sent).
+    let mut bad = crate::family_requests::removal(None);
+    bad.minutes = Some(15);
+    assert!(crate::contract::Validate::validate(&bad).is_err());
+    let mut bad = crate::family_requests::removal(None);
+    bad.target = Some("example.com".into());
+    assert!(crate::contract::Validate::validate(&bad).is_err());
+}
+
+#[test]
 fn a_request_the_contract_refuses_is_never_sent() {
     let (api, t, _) = setup();
     let mut store = RequestStore::in_memory().unwrap();

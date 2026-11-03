@@ -23,7 +23,7 @@ const paths = (issues: { path: PropertyKey[]; keys?: string[] }[]) =>
 describe('OK-133 AC1 alert kinds and their data schemas, per tier', () => {
   it('lists the kinds R1 clients produce', () => {
     expect([...ALERT_KINDS].sort()).toEqual(
-      ['request_outcome', 'limit_reached', 'device_silent', 'device_back', 'extension_off', 'unsupported_browser', 'admin_account', 'clock_changed', 'age_notice', 'device_reenrolled'].sort(),
+      ['request_outcome', 'limit_reached', 'device_silent', 'device_back', 'extension_off', 'unsupported_browser', 'admin_account', 'clock_changed', 'age_notice', 'device_reenrolled', 'removal_attempt'].sort(),
     );
     for (const k of ALERT_KINDS) {
       expect(ALERT_DATA[k].detail, k).toBeDefined();

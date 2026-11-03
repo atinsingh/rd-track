@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use rd_agent_core::api::{
-    Acknowledgement, AcknowledgementResponse, DeviceRequestCreated, DeviceRequestKind,
+    Acknowledgement, AcknowledgementResponse, DeviceEventsRequest, DeviceEventsResponse,
+    DeviceRequestCreated, DeviceRequestKind,
     DeviceRequestList, DeviceRequestV1, FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat,
     HeartbeatResponse, LifecycleAck, LifecycleAckResponse, LinkRequestCreate, LinkRequestCreated,
     Os, RequestDecision, RequestItem,
@@ -255,6 +256,33 @@ enum AlertKindT {
     ClockChanged,
     AgeNotice,
     DeviceReenrolled,
+    /// OK-163b: FR-38 case (d), counted on the open alert within 24 h.
+    RemovalAttempt,
+}
+
+/// A stored removal attempt kind (OK-163b): the device's kinds, and `other` for one this server
+/// didn't know (CC-6). Detail tier only: a teen's alert names no app or setting.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum AttemptKindT {
+    Uninstall,
+    StopService,
+    Extension,
+    Permission,
+    Vpn,
+    DeviceAdmin,
+    AdminUninstall,
+    Other,
+}
+
+/// What came before a silence (OK-163b AC3, CC-8): an approval or a shown parent code.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum SilenceAfterT {
+    RemovalApproval,
+    RemovalCode,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -343,6 +371,16 @@ enum AlertItemT {
         #[serde(default)]
         age: Option<u32>,
         #[serde(default)]
+        count: Option<u32>,
+        #[serde(default)]
+        last_at: Option<String>,
+        #[serde(default)]
+        admin_removal: Option<bool>,
+        #[serde(default)]
+        after: Option<SilenceAfterT>,
+        #[serde(default)]
+        informational: Option<bool>,
+        #[serde(default)]
         app: Option<String>,
         #[serde(default)]
         domain: Option<String>,
@@ -352,6 +390,8 @@ enum AlertItemT {
         minutes: Option<u32>,
         #[serde(default)]
         state: Option<ExtensionOffStateT>,
+        #[serde(default)]
+        attempt: Option<AttemptKindT>,
     },
     Category {
         id: uuid::Uuid,
@@ -384,6 +424,16 @@ enum AlertItemT {
         notice: Option<String>,
         #[serde(default)]
         age: Option<u32>,
+        #[serde(default)]
+        count: Option<u32>,
+        #[serde(default)]
+        last_at: Option<String>,
+        #[serde(default)]
+        admin_removal: Option<bool>,
+        #[serde(default)]
+        after: Option<SilenceAfterT>,
+        #[serde(default)]
+        informational: Option<bool>,
     },
 }
 
@@ -399,18 +449,35 @@ struct AlertListT {
 impl Validate for AlertListT {
     fn validate(&self) -> Result<(), ContractError> {
         for (i, item) in self.items.iter().enumerate() {
-            let (created, closed) = match item {
+            let (created, closed, count, last) = match item {
                 AlertItemT::Detail {
                     created_at,
                     closed_at,
+                    count,
+                    last_at,
                     ..
-                } => (created_at, closed_at),
+                } => (created_at, closed_at, count, last_at),
                 AlertItemT::Category {
                     created_at,
                     closed_at,
+                    count,
+                    last_at,
                     ..
-                } => (created_at, closed_at),
+                } => (created_at, closed_at, count, last_at),
             };
+            // OK-163b: an attempt alert counts at least one attempt.
+            check(
+                count.is_none_or(|n| n >= 1),
+                format!("items.{i}.count"),
+                "at least 1",
+            )?;
+            if let Some(l) = last {
+                check(
+                    is_iso_datetime(l),
+                    format!("items.{i}.last_at"),
+                    "an RFC 3339 time",
+                )?;
+            }
             check(
                 is_iso_datetime(created),
                 format!("items.{i}.created_at"),
@@ -1118,6 +1185,7 @@ fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "enroll.family" => strict::<FamilyEnrollBody>(body),
         "lifecycle-ack.v1" => strict::<LifecycleAck>(body),
         "acknowledgement.v1" => strict::<Acknowledgement>(body),
+        "device-events.v1" => strict::<DeviceEventsRequest>(body),
         // A server answer the agent reads (OK-160): unknown fields ignored, then validated.
         "device-request-list.v1" => strict::<DeviceRequestList>(body),
         "alert-list.v1" => strict::<AlertListT>(body),
@@ -1146,6 +1214,7 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "enroll.family.response" => lenient::<FamilyEnrollResponse>(body),
         "lifecycle-ack.v1.response" => lenient::<LifecycleAckResponse>(body),
         "acknowledgement.v1.response" => lenient::<AcknowledgementResponse>(body),
+        "device-events.v1.response" => lenient::<DeviceEventsResponse>(body),
         _ => return None,
     })
 }
@@ -1166,6 +1235,7 @@ fn round_trip(rust: &str, body: &Value) {
         "enroll.family" => rt::<FamilyEnrollRequest>(body),
         "lifecycle-ack.v1" => rt::<LifecycleAck>(body),
         "acknowledgement.v1" => rt::<Acknowledgement>(body),
+        "device-events.v1" => rt::<DeviceEventsRequest>(body),
         _ => {}
     }
 }

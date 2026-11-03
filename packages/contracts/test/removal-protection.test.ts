@@ -159,7 +159,9 @@ describe('OK-163a route schemas', () => {
     expect(REMOVAL_ATTEMPT_KINDS).toEqual(['uninstall', 'stop_service', 'extension', 'permission', 'vpn', 'device_admin', 'admin_uninstall']);
     const ok = { events: [{ type: 'removal_attempt', kind: 'uninstall', at: '2026-11-02T12:00:00Z' }] };
     expect(deviceEventsRequest.parse(ok).events).toHaveLength(1);
-    expect(() => deviceEventsRequest.parse({ events: [{ type: 'removal_attempt', kind: 'factory_reset', at: '2026-11-02T12:00:00Z' }] })).toThrow();
+    // CC-6 (OK-163b): a kind a newer client reports is accepted (stored as `other`); a non-code is not.
+    expect(deviceEventsRequest.parse({ events: [{ type: 'removal_attempt', kind: 'factory_reset', at: '2026-11-02T12:00:00Z' }] }).events).toHaveLength(1);
+    expect(() => deviceEventsRequest.parse({ events: [{ type: 'removal_attempt', kind: 'Factory Reset', at: '2026-11-02T12:00:00Z' }] })).toThrow();
     expect(() => deviceEventsRequest.parse({ events: [{ type: 'removal_attempt', kind: 'vpn', at: '2026-11-02T12:00:00Z', app: 'com.vpn' }] })).toThrow();
     expect(() => deviceEventsRequest.parse({ events: [] })).toThrow();
   });

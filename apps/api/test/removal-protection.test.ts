@@ -478,17 +478,18 @@ describe('OK-163a AC10 device events: removal_attempt', () => {
     const at = env.clock.iso(-60_000);
     const r = await post(d, { events: [{ type: 'removal_attempt', kind: 'uninstall', at }, { type: 'removal_attempt', kind: 'admin_uninstall', at }] });
     expect(r.statusCode, r.body).toBe(200);
-    expect(JSON.parse(r.body)).toEqual({ accepted: 2 });
+    // CC-6 (OK-163b): a result per event.
+    expect(JSON.parse(r.body)).toEqual({ accepted: 2, results: [{ result: 'accepted' }, { result: 'accepted' }] });
     const rows = (await env.sys.query(`SELECT organization_id, kind, at FROM device_removal_events WHERE device_id = $1 ORDER BY kind`, [d.id])).rows;
     expect(rows.map((x: { kind: string }) => x.kind)).toEqual(['admin_uninstall', 'uninstall']);
     expect(rows[0].organization_id).toBe(f.orgId);
     expect(new Date(rows[0].at).toISOString()).toBe(at);
   });
 
-  it('refuses an unknown kind, an extra field and a time out of the window, storing nothing', async () => {
+  it('refuses an extra field and a time out of the window, storing nothing (an unknown kind is stored as other since CC-6, OK-163b)', async () => {
     const d = await freshDevice();
     for (const e of [
-      { type: 'removal_attempt', kind: 'factory_reset', at: env.clock.iso() },
+      { type: 'removal_attempt', kind: 'Factory Reset', at: env.clock.iso() },
       { type: 'removal_attempt', kind: 'vpn', at: env.clock.iso(), app: 'com.vpn' },
     ]) {
       expect((await post(d, { events: [e] })).statusCode, JSON.stringify(e)).toBe(400);
