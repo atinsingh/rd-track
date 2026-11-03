@@ -24,26 +24,23 @@ export function rateLimited(route: string): AppError {
   return new AppError(429, 'rate_limited', 'Too many requests from this device. Try again in a minute.');
 }
 
+/**
+ * Takes one token in **one** statement (OK-153, code counsel Batch 2 CCb-12): a new bucket starts
+ * full less this call; an existing one refills by the time since it was last taken from (never
+ * above `perMinute`) and gives one if it then holds at least one. The upsert's row lock
+ * serialises concurrent takes; no row back means empty: 429.
+ */
 export async function takeDeviceToken(q: Queryable, device: DeviceActor, bucket: DeviceBucket, perMinute: number, now: Date): Promise<void> {
-  await q.query(
-    `INSERT INTO device_rate_buckets (organization_id, device_id, bucket, tokens, updated_at) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (device_id, bucket) DO NOTHING`,
+  const refilled = `least($4::float8, b.tokens + greatest(0, extract(epoch FROM ($5::timestamptz - b.updated_at)) / 60) * $4::float8)`;
+  const taken = await one<{ tokens: number }>(
+    q,
+    `INSERT INTO device_rate_buckets AS b (organization_id, device_id, bucket, tokens, updated_at) VALUES ($1, $2, $3, $4::float8 - 1, $5)
+     ON CONFLICT (device_id, bucket) DO UPDATE SET tokens = ${refilled} - 1, updated_at = greatest($5::timestamptz, b.updated_at)
+     WHERE ${refilled} >= 1
+     RETURNING tokens`,
     [device.organizationId, device.deviceId, bucket, perMinute, now.toISOString()],
   );
-  const b = (await one<{ tokens: number; updated_at: string }>(
-    q,
-    'SELECT tokens, updated_at FROM device_rate_buckets WHERE device_id = $1 AND bucket = $2 FOR UPDATE',
-    [device.deviceId, bucket],
-  ))!;
-  const elapsedMs = Math.max(0, now.getTime() - Date.parse(b.updated_at));
-  const tokens = Math.min(perMinute, b.tokens + (elapsedMs / 60_000) * perMinute);
-  if (tokens < 1) throw rateLimited(bucket);
-  await q.query('UPDATE device_rate_buckets SET tokens = $3, updated_at = $4 WHERE device_id = $1 AND bucket = $2', [
-    device.deviceId,
-    bucket,
-    tokens - 1,
-    new Date(Math.max(now.getTime(), Date.parse(b.updated_at))).toISOString(),
-  ]);
+  if (!taken) throw rateLimited(bucket);
 }
 
 /** Takes a token in its own committed transaction, before the call's work (CR2b-5). */

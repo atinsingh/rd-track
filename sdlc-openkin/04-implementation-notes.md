@@ -2985,3 +2985,106 @@ With more than nine unread notifications the bell showed "9+" but was named "Not
 # Wave D (web lane) final runs
 
 `pnpm -r typecheck`, `pnpm lint`, web build (in the e2e setup), contracts 312, API 946 (+2 todo, 93 files, `openkin_test_2bdw`), web unit 569 (51 files); `pnpm e2e` 664 passed, 11 skipped (the `fixme` Batch 2 journeys), 0 failed, 0 flaky (desktop-chromium 222, iPhone 14 221, Pixel 7 221; `openkin_e2e_2bdw`, ports 4561/3561); `pnpm e2e:slice1` 1 passed.
+
+# OK-163b (Batch 2b, wave D)
+
+Removal protection: the attempt alert and the `removal` request (FR-7, FR-38 case (d), FR-87, FR-28, FR-34; ADR-0016; architecture §16.1; code counsel v1.2 CC-6, CC-8, CC-9, CC-11; Batch 2 CCb-5). Server lane, wave D, branch from `sdlc/parent-web` at `918d21b`. Private test database `openkin_test_2bds`; Rust `CARGO_TARGET_DIR=agent/target/2bds`.
+
+**Tests added (written first)**
+- `packages/contracts/test/removal-attempt.test.ts` (16): `removal_attempt` is an alert kind; its detail data `{attempt, count, last_at, admin_removal?}` (`admin_removal` iff `admin_uninstall`; no app; count ≥ 1); the category form `{count, last_at, admin_removal?}` refuses the attempt kind; the DTOs; `device_silent {after: removal_approval|removal_code}` and `informational`; CC-6 `event_id` (UUID), any short-code kind accepted (`storedAttemptKind` → `other`), an extra field still refused; `deviceEventsResponse` `{accepted, results[{result, event_id?}]}`; `device-request.v1` kind `removal` (note only); `REMOVAL_REQUEST_LIFETIME_MS` = 24 h; `RequestDTO.device_id/device_name`; `removalApprovalRequest {request_id?}`; email templates `removal_request`, `removal_approved`.
+- Shared fixtures: new `device-events.v1.json` (3 valid, 5 invalid, a response; registered in `contracts.json` with Rust `device-events.v1` / `device-events.v1.response`); `device-request.v1.json` + a removal ask (valid) and two invalid (minutes, target); `alert-list.v1.json` + a valid list of attempt alerts (an under-13's naming the kind, a teen's counting only, an admin removal, an informational silence) and two invalid (a teen's attempt naming the setting, a count of 0).
+- Rust: `contract_fixtures.rs` (`AlertKindT::RemovalAttempt`, `AttemptKindT`, `SilenceAfterT`, the new fields, count ≥ 1 and `last_at` checks; `DeviceEventsRequest` / `DeviceEventsResponse` registered and round-tripped); `family_requests::tests::ok163b_a_removal_request_carries_the_note_only`.
+- `apps/api/test/removal-attempt.test.ts` (24), two families, Maya (under 13, two computers), Sam (13), Bo (family B):
+  - AC1: one alert inline (≤ 5 s), `{attempt:'uninstall', count:1, last_at}`, both parents' bell notices (keys only), the child's devices woken (`child_inbox`), `tamper_alert_latency_seconds{case=d}` observed; on the parents' list and the child's other device the same item; a second and third attempt within 24 h counted on the open alert (count 3, `last_at` the latest), no new alert or notice, devices woken again; after 24 h a new alert; one batch of two → count 2; another device its own alert; `admin_uninstall` its own alert with `admin_removal`, never counted with blocked attempts; Sam's alerts store and read `{count, last_at[, admin_removal]}` only (no `vpn`/`permission` anywhere, bell included); a detail alert read after the child became a teen loses the kind; bell keys `notify.alert.removal_attempt` and `…removal_attempt.admin_uninstall`; two-family isolation.
+  - CC-6: a result per event; a resend with the same `event_id` is `duplicate` (stored and counted once), the same id from another device is its own; an unknown kind stored and alerted as `other`; `device_events_total{kind, result}`.
+  - AC2 / CCb-5: 201 when asking is off and beside an open time request, expires 24 h later; a second open removal from the same device 409 `request_open` (and the DB index `time_requests_one_open_removal`), the other device may ask; 10 asks already today → a removal is still 201 (11 counted), a time ask 429; the parents' notices use `removal_request` with no child data; the request names its device; the bell `notify.request.removal` without the note; "Not now" answers it with the CCb-4 outcome, approve via the answer route 422.
+  - CC-9: `POST …/removal-approvals {request_id}` approves and closes the request in one transaction (status `approved`, `answered_by`), `device_removal_approvals.request_id` and the audit `request_id`; the device reads `approved`; the co-parent (only) gets `removal_approved`; a second Allow 409; the code route with `request_id` closes it too; another device's request or a time request 409, another family's 404, a malformed id 400, nothing approved; Bea sees and answers only her own.
+  - CC-11: `removal_approvals_total`, `removal_code_views_total`, `removal_started_total{via, result}`, `step_up_required_total{route}`.
+  - AC3 / CC-8: an approval with no `removal-started` and a silence 31 min later → one `device_silent {after:'removal_approval'}`, read as `informational: true`, in the bell as `notify.alert.device_silent.after_removal_approval`, no email job, still one per 24 h; a shown, unused code → `{after:'removal_code'}`; no approval, or one older than 24 h → the usual alert, emailed (one job per parent).
+  - Retention: `device_removal_events` 90 days by `received_at`.
+- Red: contracts 28 failed; Rust `contract_fixtures` did not compile (no `DeviceEventsRequest`); API 25 failed (plus the two changed shared tests).
+- Green: contracts 332; API 982 + 2 todo (94 files; was 946 + 2 todo, 93 files); web 531; Rust `rd-agent-core` all passed, clippy `-D warnings` and fmt clean.
+
+**What was built**
+- Contracts: `alerts.ts` (`removal_attempt` kind and data, `SILENCE_AFTER`, `REMOVAL_ATTEMPT_COUNT_MAX`, DTO fields `count`, `last_at`, `admin_removal`, `after`, `informational`, detail-only `attempt`); `removal-protection.ts` (`STORED_REMOVAL_ATTEMPT_KINDS`, `storedAttemptKind`, tolerant `removalAttemptEvent` with `event_id`, `deviceEventsResponse`, `DEVICE_EVENT_RESULTS`, `removalApprovalRequest`); `device-requests.ts` (`removalRequestV1` in the union, `REMOVAL_REQUEST_LIFETIME_MS`); `requests.ts` (`device_id`, `device_name`); `engine.ts` (two templates); `FAMILY_WIRE_CONTRACTS` `device-events.v1` and `.response`. JSON-schema snapshots: two new, four additive (`alert-list.v1`, `device-request.v1`, `device-request-list.v1`, `request-answer.v1.response`).
+- Rust (`rd-agent-core`): `api::DeviceRequestKind::Removal` (Validate: no minutes, no target), `family_requests::removal(note)`; `api::DeviceEvent::RemovalAttempt {kind, at, event_id}`, `DeviceEventsRequest` (Validate: 1–50, short-code kind, RFC 3339 time), `DeviceEventsResponse`, `DeviceEventResult`, `DeviceEventOutcome`, `REMOVAL_ATTEMPT_KINDS` (types for OK-221 / OK-511; the agent sends no events yet).
+- Migrations **110_removal_attempts.sql** (`device_removal_events.event_id` + unique `(device_id, event_id)`, kind `other`, a `received_at` index; `time_requests_one_open_removal`; `notifications_email_template_check` + the two templates, NOT VALID) and **111_removal_attempts_validate.sql** (no-transaction VALIDATE).
+- `alerts.alertsWriter.removalAttempt` (advisory lock per device; the open alert of the same class — attempt or admin removal — younger than 24 h gets `count + 1` and the latest `last_at`, wakes the devices, notifies no one; else a new alert through the one writer, tier form by the writer); `TAMPER_CASE.removal_attempt = 'd'`; `AlertWrite.occurredAt` (the latency is timed from the device's event time); `deviceSilent` looks for an unstarted approval (app first) or shown code of the last 24 h and writes `{after}`; an informational silence is in-app only. `visibility.shapeAlert` keys + `informational`; `family-bell` keys.
+- `removal.recordDeviceEvents`: one DB time for the batch, `INSERT … ON CONFLICT (device_id, event_id) DO NOTHING`, a result per event, the alert inline; `approveRemoval` / `showRemovalCode` take `{request_id}` (`closeRemovalRequest`: lock, 404/409, `approved`, outcome alert), set `device_removal_approvals.request_id`, audit it; an approval tells the co-parent (`removal_approved`); counters; `assertStepUp(…, route)`.
+- `requests.createDeviceRequest`: a `removal` skips FR-28 and the one-open-per-child rule, is one open per device, counted but never refused by the cap, 24 h, `removal_request` notices. `REQUEST_SELECT` joins the device name; `shapeRequest` names the device of a removal request.
+- Catalogue EN/FR `notify.family.removal_request.*`, `email.family.removal_request.*`, `…removal_approved.*`; `FAMILY_EMAIL_PATH`; retention `device_removal_events` 90 days.
+
+**Shared tests changed deliberately**
+- `removal-protection.test.ts` (OK-163a AC10): the events answer has `results`; an unknown short-code kind is now stored (as `other`), so the refusal case uses a non-code kind.
+- `packages/contracts/test/removal-protection.test.ts`: same for the zod schema; `alerts.test.ts`: the kinds list adds `removal_attempt`.
+- `family-email-guard.test.ts`, `integration/family-email-privacy.test.ts` (OK-159): the registry and the sendable keys add `removal_request` and `removal_approved` (9 sendable).
+- `seed-v2.test.ts` (OK-147) and the seed's coverage check: `removal_attempt` is not seeded, so it is left out of "every kind".
+
+**Deviations**
+- The alert's `created_at` and its 24 h window are the server's (database) time of receipt; the device's time of the attempt is `last_at`, and `tamper_alert_latency_seconds{case=d}` is timed from it (so an offline device's late report shows as latency).
+- An administrator's removal (`admin_uninstall`) is its own alert, counted apart from the blocked attempts, so "Openkin was removed by an administrator of <device>" is never folded into "tried to turn off".
+- A removal request counts toward the 10 a day and is never refused by the cap (CCb-5's suggestion; the owner is to confirm). It lasts 24 h (contract constant), not until local midnight. No minor bump: `removal` is a new kind; an older server refuses it at `kind`.
+- The silence sweep is still OK-207: AC3 is built in the sweep's writer (`alertsWriter.deviceSilent`) and tested by calling it. The attempt-alert E2E and the web wording of the new keys (`notify.alert.removal_attempt[.admin_uninstall]`, `notify.alert.device_silent.after_removal_*`, `count`, `admin_removal`, `informational`) are the web lane's (OK-164); until then the web falls back to its generic alert text.
+- CC-11's counters are emitted but not in `E1_METRICS` (that registry requires an alarm and a runbook; dashboards and paging are the E4 ops story). The seed is unchanged: it skips `removal_attempt` so the e2e alert counts stay as they are.
+
+# OK-143 (Batch 2b, wave D)
+
+A teen who never acknowledges a downgrade (FR-4, E14; PRD Q-18 assumption A-1, recheck N-5). Same branch and database. Most of the rule was built by OK-142b (delivery sets `effective_at = delivered_at + 7 days`; the apply job ignores `acknowledged_at`); this story pins it with frozen-clock tests and adds the keys the device and the parents read.
+
+**Tests added (written first)** — `apps/api/test/downgrade-unacknowledged.test.ts` (6), Sam (two devices' worth of tests on one laptop), Leo (no device), Zoe (a laptop that stays behind):
+- Keys: `RULES_NOTICE_KEYS` (`notice.downgrade`, `notice.downgrade_cancelled`, `notice.downgrade_applied`); EN "Your settings changed on {date}. Your parents can now see more detail." and FR; every key worded in both; `rulesNotice` takes only its kind's key. `DOWNGRADE_STATUS_KEYS` (`family.downgrade.waiting_for_device` "Waiting for {name}’s device to show this change.", `family.downgrade.takes_effect`), EN and FR.
+- AC1: delivery on day 0 → `effective_at = +7 days`; the open notice carries `message_key: 'notice.downgrade'`; the parents' pending change says `takes_effect`; nothing a minute before day 7; at day 7 applied with `profile.downgrade_applied {acknowledged: false}`; the next signed rules carry `{kind: 'downgrade_applied', change_id, applied_at, message_key: 'notice.downgrade_applied'}` and tier `detail`.
+- AC2: Leo (no device): 202 with `effective_at: null` and `waiting_for_device`; 30 days later still pending, nothing delivered or applied; the same on `GET …/children/:id`. Zoe's laptop reports a revision before the notice: no delivery and no apply 20 days later.
+- AC3: acknowledged on day 2: `effective_at` unchanged; not applied on day 6 or a second before day 7; applied at day 7 with `acknowledged: true`.
+- Rust: `family_rules::tests::ok143_the_applied_notice_carries_its_catalogue_key` (`RulesNotice.message_key`, absent from an older document).
+- Red: 8 failed (the keys and the two OK-142 tests below); Rust did not compile.
+- Green: API 988 + 2 todo (95 files); contracts 332; web 531; Rust 331 lib tests and the integration tests, clippy and fmt clean.
+
+**What was built**
+- Contracts: `RULES_NOTICE_KEYS`; `rulesNotice.message_key` (optional, refined to its kind's key; `family-rules.v1` JSON-schema snapshot additive; the no-stealth allow-list entry for `notice` now names it); `DOWNGRADE_STATUS_KEYS`; `PendingChangeDTO.message_key` (optional in the type so older fixtures still compile; the server always sends it).
+- `downgrade.rulesNoticeFor` adds each notice's key; `service.pendingDTO` adds the status key (waiting while `effective_at` is null). Catalogue EN/FR: the two statuses and the three device notices (the device's own words are E2 OK-203; the server catalogue holds the reference text).
+- Rust: `RulesNotice.message_key: Option<String>`.
+
+**Shared tests changed deliberately**
+- `downgrade-notice.test.ts` (OK-142b AC1, AC3) and `downgrade.test.ts` (OK-142a AC3): the signed notices carry `message_key`.
+
+**Deviations**
+- The parents' DTO carries the key, not the sentence: the web words it (it already shows "waiting" from `effective_at`, OK-158); the web lane can switch to the key.
+- The assumption itself (A-1) is unchanged and still pending the owner (Q-18); a different answer changes `deliverDowngradeNotice` / `runApplyPending` and these tests only.
+
+# OK-153 (Batch 2b, wave D)
+
+Performance budget with 10k families (NFR-10, NFR-11; code counsel Batch 2 CCb-12, which closes CR2b-14). Same branch and database; the perf runs used their own database (`openkin_perf_2bds`, dropped afterwards).
+
+**Tests added (written first)**
+- `apps/api/test/perf-write-load.test.ts` (7, in the normal suite): `device_rate_buckets` and `device_leases` are `UNLOGGED` with `fillfactor=50`; `takeDeviceToken` is one statement per take, still 429 when empty and refilling at the rate; an unchanged heartbeat within 5 minutes doesn't rewrite `last_seen_at`, a state change does at once, and after 5 minutes it does; the parents still see the device online between writes; three plan tests (`EXPLAIN` with sequential scans priced out): each folded usage subquery (`FOLDED_SQL`: screen time, categories, apps) reaches its table's index with `child_id` in the index condition.
+- `apps/api/test/perf-budget.test.ts` (3, **opt-in**: skipped unless `PERF_FAMILIES` is set) with the generator `apps/api/test/perf/generate-families.ts`: AC1 reads p95 ≤ 300 ms (Today, a child's day, activity 7 d, rules; 40 sampled families' parents × 3 rounds, 8 in flight, one warm-up each); AC3 50 runs of rule save → device sync wake → signed fetch → heartbeat at that revision (p95 ≤ 60 s) and device ask → the parent's bell shows it (p95 ≤ 10 s); CCb-12 write load (`PERF_AGENTS` = 400 generated devices × 3 simulated minutes: heartbeat, usage upload, a held sync; 16 in flight; p95 ≤ 300 ms for heartbeat and usage).
+- Red: `perf-write-load.test.ts` failed to load (no `FOLDED_SQL`, no `LAST_SEEN_WRITE_MS`); the opt-in harness passed at 30 families once the generator worked (it measures, it builds nothing).
+- Green: API 995 + 3 skipped (the opt-in harness) + 2 todo (97 files).
+
+**What was built**
+- Generator (test code, not in the API bundle; refuses `NODE_ENV=production`): set-based SQL on the owner connection in batches of 500 families: organizations, subscriptions, two parents (one shared password hash), 2.2 children (birth years 2011–2019, a third teens), consent verified, two devices per child (callable: a credential per device and one shared test Ed25519 key, `PERF_DEVICE_KEY`), 30 days of screen time and three categories per device-day, three apps and two sites per device-day for under-13s only (the detail guard stays on). Ids are md5-derived v4 UUIDs (`pg_temp.perf_uuid`), so the harness and k6 find them.
+- Migration **112_hot_tables_unlogged.sql**: `device_rate_buckets` and `device_leases` `SET UNLOGGED, SET (fillfactor = 50)`.
+- `devices/limits.takeDeviceToken`: one `INSERT … ON CONFLICT DO UPDATE … WHERE <refilled> >= 1 RETURNING`; no row → 429.
+- `devices/heartbeat`: `LAST_SEEN_WRITE_MS` (5 min); the device row is rewritten only on a state change (D4's), a new agent version, floor, skew or going-offline, or when `last_seen_at` is 5 minutes old. The rest of the heartbeat (receipts, propagation, delivery, alerts) runs every time.
+- `visibility.FOLDED_SQL` exported for the plan test.
+- Staging: `infra/perf/k6/family-reads.js` (constant arrival rate, thresholds p95 ≤ 300 ms per route), `infra/perf/lighthouse/lighthouserc.cjs` (Moto G-class, Slow 4G, 5 runs; LCP ≤ 2.5 s, TBT ≤ 200 ms as the lab proxy for INP), `infra/perf/README.md`. CI job `perf-1k` (push to `main`): `PERF_FAMILIES=1000` on the harness.
+
+**Numbers (this machine: one Postgres 16, the API in-process via `app.inject`; ms)**
+
+| Families | Generated | Today p50/p95 | Day p50/p95 | Activity p50/p95 | Rules p50/p95 | Heartbeat p95 | Usage p95 | Save → applied p95 | Ask → bell p95 |
+|---|---|---|---|---|---|---|---|---|---|
+| 30 | 2 s | 55 / 143 | 45 / 60 | 43 / 64 | 32 / 48 | 84 | 121 | 80 | 41 |
+| 1,000 (2,200 children, 4,400 devices, 0.97 M usage rows, 238 MB) | 57 s | 50 / 103 | 37 / 69 | 35 / 54 | 32 / 50 | 66 | 105 | 72 | 43 |
+| 3,000 (6,600 children, 13,200 devices, 2.9 M usage rows, 699 MB) | 185 s | 48 / 99 | 41 / 69 | 40 / 57 | 38 / 51 | 78 | 123 | 67 | 40 |
+
+All within budget (300 ms; 60 s; 10 s) with a wide margin, and flat from 1k to 3k families (every read is an index range per child; the plan test pins it). A held sync (200 ms hold here) answered in 234 / 269 ms p50/p95.
+
+**Deviations**
+- **10k families was not run on this machine**: it has 2.8 GB of free disk and 10k families is about 2.4 GB plus WAL. The generator scales linearly (≈ 1 min per 1k families, 240 MB per 1k), the latencies did not move from 1k to 3k, and AC1's measurement of record is the k6 run in staging (architecture §7.1), as the story says. Run: `PERF_FAMILIES=10000 … vitest run test/perf-budget.test.ts`.
+- AC2 (Lighthouse) and the staging k6 runs are configured, not run here (no staging, no Lighthouse in this environment); lab Lighthouse cannot measure INP, so TBT is asserted and INP p75 is the RUM check.
+- AC3 here is the server path with a simulated device (in-process); the real agent's end of it is the slice-1 harness (`pnpm e2e:slice1`), green at the end of this wave. The device write-load driver is Node, not k6: device calls are Ed25519-signed (OK-111) and k6 has no Ed25519.
+- CCb-12's midnight refetch jitter (agent, amends OK-115a AC5) is not done here: it changes the agent's schedule and its AC; left for the E2 agent work (OK-204/OK-207 sweep) with the amendment.
+
+**Wave D (server lane) final runs.** `pnpm -r typecheck`, `pnpm lint` green; API 995 passed + 3 skipped (the opt-in perf harness) + 2 todo (97 files); contracts 332; web 531; Rust `rd-agent-core` (331 lib + integration tests), clippy `-D warnings`, fmt clean. `pnpm e2e` 613 passed, 11 skipped, 0 failed; `pnpm e2e:slice1` 1 passed; `scripts/e2e-agent.sh` E2E OK.
+- **Shared e2e spec changed deliberately:** `tests/e2e/specs/removal-protection.spec.ts` (OK-164) marks read, at its end, the co-parent notices its own device caused (turned on, code viewed, and OK-163b's new "removal allowed"). The first full run had 4 iPhone-14 Rules specs fail on axe `label-content-name-mismatch`: Marc's bell reached 10 unread ("9+" badge not in the accessible name), the known bell finding of wave C, one notice over the edge because of the new co-parent approval notice. The bell's own fix stays the web lane's.

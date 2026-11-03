@@ -59,6 +59,13 @@ function stateChanged(before: Stored, input: HeartbeatV1, extension: ExtensionSt
   );
 }
 
+/**
+ * OK-153 (code counsel Batch 2 CCb-12): an unchanged heartbeat rewrites the device's row at most
+ * this often. Online is a heartbeat within 10 minutes (OK-145 AC3) and silence 30 (FR-38 (a)), so
+ * `last_seen_at` up to 5 minutes old changes neither; a state change is written at once.
+ */
+export const LAST_SEEN_WRITE_MS = 5 * 60_000;
+
 /** The desktop platforms whose `on` needs `FAMILY_PROTECTION_MIN_VERSIONS` (CCb-1). */
 const DESKTOP = new Set(['windows', 'macos', 'linux']);
 
@@ -77,9 +84,11 @@ export function storedProtection(os: string, clientVersion: string, reported: He
 export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceActor, heartbeat: HeartbeatV1): Promise<HeartbeatV1Response> {
   // Server time: the database clock (CC-1), the same clock that stamps the rules save.
   const now = await dbNow(deps, q);
-  const before = (await one<Stored & { os: string }>(
+  const before = (await one<Stored & { os: string; last_seen_at: Date | null; agent_version: string; revision_floor: number | null; going_offline_at: Date | null; clock_skew_s: number | null }>(
     q,
-    'SELECT os, extension_state, applied_policy_revision, protection_state, protection_reason, account_type FROM devices WHERE id = $1 FOR UPDATE',
+    `SELECT os, extension_state, applied_policy_revision, protection_state, protection_reason, account_type,
+            last_seen_at, agent_version, revision_floor, going_offline_at, clock_skew_s
+     FROM devices WHERE id = $1 FOR UPDATE`,
     [device.deviceId],
   ))!;
   // CCb-1: the report as stored, also what the D4 state-change comparison sees.
@@ -90,12 +99,24 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
   // decides what a state change is (the applied revision, protection, extension state or account
   // type differs from the last stored heartbeat), whatever `trigger` says.
   const limits = deps.config.deviceRateLimits;
-  if (stateChanged(before, input, extension)) await takeDeviceToken(q, device, 'heartbeat_state_change', limits.stateChangeHeartbeatsPerMinute, now);
+  const changed = stateChanged(before, input, extension);
+  if (changed) await takeDeviceToken(q, device, 'heartbeat_state_change', limits.stateChangeHeartbeatsPerMinute, now);
   else await takeDeviceToken(q, device, 'heartbeat', limits.heartbeatPerMinute, now);
   const skewS = Math.max(-CLOCK_SKEW_STORED_MAX_S, Math.min(CLOCK_SKEW_STORED_MAX_S, input.clock_skew_s ?? 0));
   // CCb-11 (OK-151): the fleet's clock skew distribution (the size only; 0 when none reported).
   metrics.observe('clock_skew_seconds', Math.abs(skewS));
-  await q.query(
+  // CCb-12: the row is rewritten when anything it holds would change, or every 5 minutes.
+  const storedSkew = input.clock_skew_s === undefined ? null : Math.round(skewS);
+  const rewrite =
+    changed ||
+    input.going_offline ||
+    before.going_offline_at !== null ||
+    before.agent_version !== input.client_version ||
+    (before.revision_floor ?? null) !== (input.revision_floor ?? null) ||
+    (before.clock_skew_s ?? null) !== storedSkew ||
+    !before.last_seen_at ||
+    now.getTime() - new Date(before.last_seen_at).getTime() >= LAST_SEEN_WRITE_MS;
+  if (rewrite) await q.query(
     `UPDATE devices SET last_seen_at = $2, agent_version = $3, applied_policy_revision = $4, revision_floor = $5,
        account_type = $6, extension_state = $7, going_offline_at = CASE WHEN $8::boolean THEN $2::timestamptz END,
        protection_state = CASE WHEN $9::text IS NULL THEN protection_state ELSE $9::text END,

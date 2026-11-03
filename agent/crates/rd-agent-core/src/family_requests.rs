@@ -77,6 +77,20 @@ pub fn unblock_site(target: &str, note: Option<&str>) -> DeviceRequestV1 {
     }
 }
 
+/// "Ask a parent" to remove Openkin (OK-163b, FR-87), with an optional note.
+pub fn removal(note: Option<&str>) -> DeviceRequestV1 {
+    DeviceRequestV1 {
+        schema: "device-request.v1".into(),
+        minor: None,
+        kind: DeviceRequestKind::Removal,
+        minutes: None,
+        target: None,
+        note: clean_note(note),
+        client_request_id: None,
+        local_date: None,
+    }
+}
+
 /// How an ask ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AskOutcome {

@@ -388,6 +388,10 @@ pub struct RulesNotice {
     /// `downgrade_applied`: when it applied (RFC 3339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_at: Option<String>,
+    /// OK-143: the catalogue key the device words (`notice.downgrade_applied`: "Your settings
+    /// changed on <date>…"); absent from an older server's document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_key: Option<String>,
 }
 
 impl FamilyRulesDocument {
@@ -956,6 +960,7 @@ mod tests {
                 change_id: "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b".into(),
                 version: None,
                 applied_at: None,
+                message_key: None,
             })
         );
         let old: FamilyRulesDocument = serde_json::from_value(payload(42, at(2, 12))).unwrap();
@@ -983,6 +988,21 @@ mod tests {
         let n = doc.notice.expect("notice");
         assert_eq!(n.kind, "downgrade_applied");
         assert_eq!(n.applied_at.as_deref(), Some("2026-11-10T20:00:00.000Z"));
+    }
+
+    // ── OK-143: the notice names its catalogue key ("Your settings changed on <date>…") ──
+    #[test]
+    fn ok143_the_applied_notice_carries_its_catalogue_key() {
+        let mut p = payload(42, at(2, 14));
+        p["notice"] = json!({ "kind": "downgrade_applied", "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "applied_at": "2026-11-10T20:00:00.000Z", "message_key": "notice.downgrade_applied" });
+        let doc: FamilyRulesDocument = serde_json::from_value(p).unwrap();
+        let n = doc.notice.expect("notice");
+        assert_eq!(n.message_key.as_deref(), Some("notice.downgrade_applied"));
+        // An older server's notice has none: the device words the kind itself.
+        let mut p = payload(43, at(2, 14));
+        p["notice"] = json!({ "kind": "downgrade_cancelled", "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b" });
+        let doc: FamilyRulesDocument = serde_json::from_value(p).unwrap();
+        assert_eq!(doc.notice.expect("notice").message_key, None);
     }
 
     // ── OK-128: the web categories (minor 1) ──

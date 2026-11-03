@@ -206,12 +206,50 @@ export type RemovalStartedRequest = z.infer<typeof removalStartedRequest>;
 export const REMOVAL_ATTEMPT_KINDS = ['uninstall', 'stop_service', 'extension', 'permission', 'vpn', 'device_admin', 'admin_uninstall'] as const;
 export type RemovalAttemptKind = (typeof REMOVAL_ATTEMPT_KINDS)[number];
 
-/** A blocked or detected removal attempt: its kind and time only (the PIA: no app, no setting). */
-export const removalAttemptEvent = z.strictObject({ type: z.literal('removal_attempt'), kind: z.enum(REMOVAL_ATTEMPT_KINDS), at: iso });
+/** The kinds the server stores (OK-163b, code counsel v1.2 CC-6): a kind it doesn't know is `other`. */
+export const STORED_REMOVAL_ATTEMPT_KINDS = [...REMOVAL_ATTEMPT_KINDS, 'other'] as const;
+export type StoredRemovalAttemptKind = (typeof STORED_REMOVAL_ATTEMPT_KINDS)[number];
+
+/** A reported kind as stored: one of §16.1's, or `other` (a newer client's kind never loses the batch). */
+export function storedAttemptKind(kind: string): StoredRemovalAttemptKind {
+  return (REMOVAL_ATTEMPT_KINDS as readonly string[]).includes(kind) ? (kind as RemovalAttemptKind) : 'other';
+}
+
+/**
+ * A blocked or detected removal attempt: its kind and time only (the PIA: no app, no setting).
+ * CC-6 (OK-163b): `kind` is any short code, so a kind a newer client adds is accepted and stored as
+ * `other` instead of refusing the batch (and losing every case (d) alert in it); `event_id` is a
+ * UUID the device makes once per event and keeps on every retry, so a resend is a `duplicate`.
+ */
+export const removalAttemptEvent = z.strictObject({
+  type: z.literal('removal_attempt'),
+  kind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  at: iso,
+  event_id: z.uuid().optional(),
+});
 
 /** `POST /v1/device/events`: device events other than usage (OK-163a: `removal_attempt`). */
 export const deviceEventsRequest = z.strictObject({ events: z.array(z.discriminatedUnion('type', [removalAttemptEvent])).min(1).max(50) });
 export type DeviceEventsRequest = z.infer<typeof deviceEventsRequest>;
+
+/** What became of each event (CC-6): stored (and alerted), or a resend of one already stored. */
+export const DEVICE_EVENT_RESULTS = ['accepted', 'duplicate'] as const;
+export type DeviceEventResult = (typeof DEVICE_EVENT_RESULTS)[number];
+
+/** The answer: how many were stored, and a result per event, in the order sent. */
+export const deviceEventsResponse = z.strictObject({
+  accepted: z.int().min(0),
+  results: z.array(z.strictObject({ result: z.enum(DEVICE_EVENT_RESULTS), event_id: z.uuid().optional() })),
+});
+export type DeviceEventsResponse = z.infer<typeof deviceEventsResponse>;
+
+/**
+ * The body of `POST …/removal-approvals` and `POST …/removal-code` (code counsel v1.2 CC-9; OK-163b
+ * AC2): optionally the child's open `removal` request from this device, closed (approved) in the
+ * same transaction. Both routes still work with no body.
+ */
+export const removalApprovalRequest = z.strictObject({ request_id: z.uuid().optional() });
+export type RemovalApprovalRequest = z.infer<typeof removalApprovalRequest>;
 
 // ───────────── the release table (device side; the shared vectors) ─────────────
 

@@ -8,7 +8,10 @@ import {
   type DeviceProtectionReport,
   STEP_UP_MAX_AGE_MS,
   type DeviceEventsRequest,
+  type DeviceEventsResponse,
   type FamilyDevicesResponse,
+  type RemovalApprovalRequest,
+  storedAttemptKind,
   type RemovalApprovalResponse,
   type RemovalCodeResponse,
   type RemovalProtectionResponse,
@@ -20,6 +23,8 @@ import { withScope } from '../../db/tenant-scope';
 import { forEachOrganization } from '../../jobs/system-jobs';
 import { decryptSecret, encryptSecret, removalCode, removalCounter } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
+import { metrics } from '../../lib/metrics';
+import { alertsWriter } from '../alerts';
 import { audit, type AuditEntry } from '../audit/service';
 import { consentStatus } from '../consent';
 import { readerLang } from './service';
@@ -97,10 +102,14 @@ function openSecret(deps: Pick<Deps, 'config'>, sealed: Buffer): Buffer {
 
 // ───────────── the parent's side ─────────────
 
+/** The routes that need step-up, as `step_up_required_total{route}` names them (CC-11; no ids). */
+export type StepUpRoute = 'removal_approval' | 'removal_code' | 'removal_protection';
+
 /** 403 `step_up_required` unless this session authenticated within the last 5 minutes (RC14-2). */
-export function assertStepUp(deps: Pick<Deps, 'now'>, actor: UserActor): void {
+export function assertStepUp(deps: Pick<Deps, 'now'>, actor: UserActor, route?: StepUpRoute): void {
   const at = actor.authenticatedAt;
   if (actor.token || !at || deps.now().getTime() - at.getTime() > STEP_UP_MAX_AGE_MS) {
+    if (route) metrics.inc('step_up_required_total', { route });
     throw new AppError(403, 'step_up_required', 'Sign in again to do this.', { message_key: 'error.step_up_required' });
   }
 }
@@ -146,7 +155,7 @@ async function tellCoParents(
   q: Queryable,
   actor: UserActor,
   deviceId: string,
-  n: { kind: string; template: 'removal_protection_changed' | 'removal_code_viewed'; variant?: 'on' | 'off' },
+  n: { kind: string; template: 'removal_protection_changed' | 'removal_code_viewed' | 'removal_approved'; variant?: 'on' | 'off' },
 ): Promise<void> {
   const others = await many<{ id: string }>(
     q,
@@ -241,19 +250,40 @@ export async function listFamilyDevices(deps: Pick<Deps, 'now' | 'dbNow'>, q: Qu
  * on this device only. Its next signed rules carry `removal_allowed_until`; the revision bump
  * wakes its held sync.
  */
-export async function approveRemoval(deps: Deps, q: Queryable, actor: UserActor, deviceId: string, requestId?: string): Promise<RemovalApprovalResponse> {
+export async function approveRemoval(
+  deps: Deps,
+  q: Queryable,
+  actor: UserActor,
+  deviceId: string,
+  requestId?: string,
+  body: RemovalApprovalRequest = {},
+): Promise<RemovalApprovalResponse> {
   const d = await familyDevice(q, actor, deviceId);
-  assertStepUp(deps, actor);
+  assertStepUp(deps, actor, 'removal_approval');
   assertNotEnded(d);
   // CC-1: the approval's time is the database's, as the signed rules' `issued_at` is.
   const now = await signingNow(deps, q, 'removal_approval');
+  // CC-9: "Review, then Allow" closes the child's `removal` request in this transaction.
+  const request = body.request_id ? await closeRemovalRequest(deps, q, actor, d, body.request_id, now) : null;
   const expires = new Date(now.getTime() + REMOVAL_WINDOW_MS);
   await q.query(
-    `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via) VALUES ($1, $2, $3, $4, $5, 'app')`,
-    [actor.organizationId, d.id, actor.userId, now.toISOString(), expires.toISOString()],
+    `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, request_id) VALUES ($1, $2, $3, $4, $5, 'app', $6)`,
+    [actor.organizationId, d.id, actor.userId, now.toISOString(), expires.toISOString(), request],
   );
-  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.removal_approved', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId, metadata: { expires_at: expires.toISOString() } });
+  await audit(q, {
+    organizationId: actor.organizationId,
+    actor,
+    action: 'family.removal_approved',
+    targetType: 'device',
+    targetId: d.id,
+    targetUserId: d.user_id,
+    requestId,
+    metadata: { expires_at: expires.toISOString(), ...(request ? { request_id: request } : {}) },
+  });
+  // CC-9: an approval is the stronger action; the co-parent is told, as for a code view.
+  await tellCoParents(q, actor, d.id, { kind: 'removal_approved', template: 'removal_approved' });
   await bumpRevision(q, actor.organizationId, 'removal');
+  metrics.inc('removal_approvals_total');
   return { device_id: d.id, approved_at: now.toISOString(), expires_at: expires.toISOString() };
 }
 
@@ -263,14 +293,23 @@ export async function approveRemoval(deps: Deps, q: Queryable, actor: UserActor,
  * with the actor (never the code) and the co-parent is told. A shown step is recorded as a
  * `via: 'code'` approval, which `removal-started` accepts once (RC14-7).
  */
-export async function showRemovalCode(deps: Deps, q: Queryable, actor: UserActor, deviceId: string, requestId?: string): Promise<RemovalCodeResponse> {
+export async function showRemovalCode(
+  deps: Deps,
+  q: Queryable,
+  actor: UserActor,
+  deviceId: string,
+  requestId?: string,
+  body: RemovalApprovalRequest = {},
+): Promise<RemovalCodeResponse> {
   const d = await familyDevice(q, actor, deviceId);
-  assertStepUp(deps, actor);
+  assertStepUp(deps, actor, 'removal_code');
   assertNotEnded(d);
   // iOS has no code entry (ADR-0016 rev 1); `devices.os` admits no iOS device yet (E8).
   if (!d.removal_secret_enc) throw errors.conflict('no_removal_code', 'This device has no parent code.');
   const secret = openSecret(deps, d.removal_secret_enc);
   const now = await signingNow(deps, q, 'removal_code');
+  // CC-9: showing the code for the child's request answers it too, atomically.
+  const request = body.request_id ? await closeRemovalRequest(deps, q, actor, d, body.request_id, now) : null;
   const counter = removalCounter(now);
   const end = (counter + 1) * STEP_MS;
   const shown = [counter];
@@ -284,13 +323,23 @@ export async function showRemovalCode(deps: Deps, q: Queryable, actor: UserActor
     // The device accepts the code during its step and up to 120 s into the next (CC-4), then
     // starts the uninstall within one window of that.
     await q.query(
-      `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, counter)
-       VALUES ($1, $2, $3, $4, $5, 'code', $6) ON CONFLICT (device_id, counter) WHERE via = 'code' DO NOTHING`,
-      [actor.organizationId, d.id, actor.userId, now.toISOString(), new Date((c + 1) * STEP_MS + EDGE_MS + REMOVAL_WINDOW_MS).toISOString(), c],
+      `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, counter, request_id)
+       VALUES ($1, $2, $3, $4, $5, 'code', $6, $7) ON CONFLICT (device_id, counter) WHERE via = 'code' DO NOTHING`,
+      [actor.organizationId, d.id, actor.userId, now.toISOString(), new Date((c + 1) * STEP_MS + EDGE_MS + REMOVAL_WINDOW_MS).toISOString(), c, request],
     );
   }
-  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.removal_code_viewed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId, metadata: { counters: shown } });
+  await audit(q, {
+    organizationId: actor.organizationId,
+    actor,
+    action: 'family.removal_code_viewed',
+    targetType: 'device',
+    targetId: d.id,
+    targetUserId: d.user_id,
+    requestId,
+    metadata: { counters: shown, ...(request ? { request_id: request } : {}) },
+  });
   await tellCoParents(q, actor, d.id, { kind: 'removal_code_viewed', template: 'removal_code_viewed' });
+  metrics.inc('removal_code_views_total');
   return out;
 }
 
@@ -309,7 +358,7 @@ export async function setRemovalProtection(
   acceptLanguage?: string,
 ): Promise<RemovalProtectionResponse> {
   const d = await familyDevice(q, actor, deviceId);
-  assertStepUp(deps, actor);
+  assertStepUp(deps, actor, 'removal_protection');
   assertNotEnded(d);
   if (state === 'on' && ['revoked', 'rejected'].includes(await consentStatus(q, actor.organizationId))) {
     // DEF-UAT-2G-02: in the parent's language, and about consent, not about connecting a device.
@@ -376,6 +425,7 @@ export async function removalStarted(deps: Deps, q: Queryable, device: DeviceAct
       requestId,
       metadata: body.via === 'code' ? { via: 'code', counter: body.counter } : { via: 'approval' },
     });
+    metrics.inc('removal_started_total', { via: body.via, result: 'denied' });
     throw errors.conflict('no_removal_approval', 'No parent approval is open for this device.');
   }
   await q.query('UPDATE device_removal_approvals SET started_at = $2 WHERE id = $1', [approval.id, now]);
@@ -388,6 +438,7 @@ export async function removalStarted(deps: Deps, q: Queryable, device: DeviceAct
   );
   await audit(q, { organizationId: device.organizationId, actor: device, action: 'device.removal_started', targetType: 'device', targetId: device.deviceId, targetUserId: device.userId, requestId, metadata: { via: body.via } });
   await bumpRevision(q, device.organizationId, 'lifecycle');
+  metrics.inc('removal_started_total', { via: body.via, result: 'ended' });
   return { state: 'ended', reason: 'removed_with_approval' };
 }
 
@@ -434,20 +485,61 @@ export async function endFamilyDevices(
 }
 
 /**
- * `POST /v1/device/events`: `removal_attempt {kind, at}` is stored as is (kind and time only).
- * The parent alert (FR-38 case (d)) is OK-163b.
+ * `POST /v1/device/events` (OK-163a AC10, OK-163b; FR-38 case (d); code counsel v1.2 CC-6): each
+ * `removal_attempt {kind, at, event_id?}` is stored (kind and time only; a kind this server
+ * doesn't know as `other`) and turned into the parent alert inline, in this transaction
+ * (`alertsWriter.removalAttempt`: a new alert, or counted on the device's open one within 24 h).
+ * A resend of a stored `event_id` is a `duplicate`: nothing is stored, counted or notified again.
+ * The answer has a result per event, in order.
  */
-export async function recordDeviceEvents(deps: Deps, q: Queryable, device: DeviceActor, body: DeviceEventsRequest): Promise<{ accepted: number }> {
+export async function recordDeviceEvents(deps: Deps, q: Queryable, device: DeviceActor, body: DeviceEventsRequest): Promise<DeviceEventsResponse> {
   const now = deps.now().getTime();
   const bad = body.events.flatMap((e, i) => {
     const t = Date.parse(e.at);
     return t > now + EVENT_FUTURE_MS || t < now - EVENT_PAST_MS ? [{ path: `events.${i}.at`, message: 'out of the accepted window' }] : [];
   });
   if (bad.length) throw new AppError(422, 'event_time_out_of_range', 'An event time is out of the accepted window (7 days old to 5 minutes ahead).', bad);
+  // The alert's time is the server's (the database clock); the event's own time is `last_at`.
+  const at = await dbNow(deps, q);
+  const results: DeviceEventsResponse['results'] = [];
+  let accepted = 0;
   for (const e of body.events) {
-    await q.query(`INSERT INTO device_removal_events (organization_id, device_id, kind, at) VALUES ($1, $2, $3, $4)`, [device.organizationId, device.deviceId, e.kind, e.at]);
+    const kind = storedAttemptKind(e.kind);
+    const stored = await one<{ id: string }>(
+      q,
+      `INSERT INTO device_removal_events (organization_id, device_id, kind, at, event_id, received_at) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (device_id, event_id) WHERE event_id IS NOT NULL DO NOTHING RETURNING id`,
+      [device.organizationId, device.deviceId, kind, e.at, e.event_id ?? null, at.toISOString()],
+    );
+    const result = stored ? 'accepted' : 'duplicate';
+    metrics.inc('device_events_total', { kind: e.type, result });
+    results.push({ result, ...(e.event_id ? { event_id: e.event_id } : {}) });
+    if (!stored) continue;
+    accepted++;
+    await alertsWriter.removalAttempt(deps, q, { organizationId: device.organizationId, childId: device.userId, deviceId: device.deviceId, at, kind, occurredAt: new Date(e.at) });
   }
-  return { accepted: body.events.length };
+  return { accepted, results };
+}
+
+/**
+ * The child's open `removal` request from this device, answered by the approval or the code view
+ * (CC-9): approved by the actor, now, with its outcome (CCb-4). Another family's request is 404;
+ * one of another device, another kind, or no longer open is 409 (nothing is approved then).
+ */
+async function closeRemovalRequest(deps: Deps, q: Queryable, actor: UserActor, d: DeviceRow, requestId: string, now: Date): Promise<string> {
+  const r = await one<{ id: string; kind: string; device_id: string | null; status: string; expires_at: Date }>(
+    q,
+    `SELECT id, kind, device_id, status, expires_at FROM time_requests WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
+    [requestId, actor.organizationId],
+  );
+  if (!r) throw errors.notFound('Request');
+  const open = (r.status === 'open' || r.status === 'talking') && new Date(r.expires_at).getTime() > now.getTime();
+  if (r.kind !== 'removal' || r.device_id !== d.id || !open) {
+    throw errors.conflict('request_not_open', 'This is not an open removal request from this device.');
+  }
+  await q.query(`UPDATE time_requests SET status = 'approved', answered_by = $2, answered_at = $3 WHERE id = $1`, [r.id, actor.userId, now.toISOString()]);
+  await alertsWriter.requestOutcome(deps, q, { organizationId: actor.organizationId, childId: d.user_id, requestId: r.id, requestKind: 'removal', decision: 'approve', by: actor.userId, at: now });
+  return r.id;
 }
 
 // ───────────── release states issued by the operator side ─────────────

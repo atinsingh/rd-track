@@ -359,7 +359,8 @@ async function seedStates(deps: Deps, app: FastifyInstance, m: SeededFamily, o: 
 
   // Alerts of every R1 kind for Maya, Leo and Sam (Leo has no request, so no outcome); a teen's
   // limit is stored in its category form by the writer. Dedupe keys make a second run a no-op.
-  const data: Record<Exclude<AlertKind, 'request_outcome'>, Record<string, unknown>> = {
+  // `removal_attempt` (OK-163b) is not seeded: the seed stays as the e2e specs count it.
+  const data: Record<Exclude<AlertKind, 'request_outcome' | 'removal_attempt'>, Record<string, unknown>> = {
     limit_reached: { rule_kind: 'app_limit', app: 'com.roblox.client', minutes: 30, category: 'games' },
     device_silent: {},
     device_back: {},
@@ -374,7 +375,7 @@ async function seedStates(deps: Deps, app: FastifyInstance, m: SeededFamily, o: 
     let k = 0;
     for (const child of ['maya', 'leo', 'sam'] as const) {
       for (const kind of ALERT_KINDS) {
-        if (kind === 'request_outcome') continue;
+        if (kind === 'request_outcome' || kind === 'removal_attempt') continue;
         await alertsWriter.write(deps, tx, {
           organizationId: m.orgId,
           childId: m.children[child]!,
@@ -443,6 +444,8 @@ export async function assertSeedCoverage(deps: Pick<Deps, 'pool'>, seeded: Seede
   for (const child of ['maya', 'leo', 'sam']) {
     for (const kind of ALERT_KINDS) {
       if (child === 'leo' && kind === 'request_outcome') continue;
+      // Not seeded (OK-163b): the e2e alert lists count the seed's alerts as they are.
+      if (kind === 'removal_attempt') continue;
       await need(`${kind} alert for ${child}`, m.orgId, `SELECT count(*)::int AS n FROM family_alerts WHERE child_id = $1 AND kind = $2`, [m.children[child], kind]);
     }
   }

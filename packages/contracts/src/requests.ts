@@ -79,6 +79,9 @@ export const requestDTO = z.object({
   /** The answering parent's display name ("Your parent said yes" is the device's wording). */
   answered_by_name: z.string().optional(),
   answered_at: instant.optional(),
+  /** OK-163b: a `removal` request names the device it came from ("Review" opens Allow removal for it). */
+  device_id: z.uuid().optional(),
+  device_name: z.string().optional(),
 });
 export type RequestDTO = z.infer<typeof requestDTO>;
 

@@ -44,6 +44,7 @@ import {
   activityQuery,
   type ActivityDTO,
   DOWNGRADE_PENDING_KEY,
+  DOWNGRADE_STATUS_KEYS,
   PENDING_CHANGE_FIELDS,
   type ChildPendingResponse,
   type PendingChangeDTO,
@@ -150,7 +151,14 @@ function toDTO(r: ChildRow, now: Date): ChildDTO {
 
 const iso = (v: string | null) => (v === null ? null : new Date(v).toISOString());
 function pendingDTO(p: { id: string; fields: PendingChangeField[]; requested_at: string; effective_at: string | null }): PendingChangeDTO {
-  return { id: p.id, fields: [...p.fields].sort((a, b) => PENDING_CHANGE_FIELDS.indexOf(a) - PENDING_CHANGE_FIELDS.indexOf(b)), requested_at: iso(p.requested_at)!, effective_at: iso(p.effective_at) };
+  return {
+    id: p.id,
+    fields: [...p.fields].sort((a, b) => PENDING_CHANGE_FIELDS.indexOf(a) - PENDING_CHANGE_FIELDS.indexOf(b)),
+    requested_at: iso(p.requested_at)!,
+    effective_at: iso(p.effective_at),
+    // OK-143 (E14): never shown on a device yet → it waits (and never applies until it is).
+    message_key: p.effective_at === null ? DOWNGRADE_STATUS_KEYS.waiting : DOWNGRADE_STATUS_KEYS.scheduled,
+  };
 }
 
 async function childRow(q: Queryable, orgId: string, id: string): Promise<ChildRow> {

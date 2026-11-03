@@ -42,7 +42,9 @@ describe('OK-147 AC1 the states, through the real endpoints', () => {
     const m = seeded.morenos;
     for (const child of ['maya', 'leo', 'sam']) {
       const kinds = (await q(`SELECT DISTINCT kind FROM family_alerts WHERE child_id = $1`, [m.children[child]])).map((r) => r.kind).sort();
-      const expected = child === 'leo' ? ALERT_KINDS.filter((k) => k !== 'request_outcome') : ALERT_KINDS;
+      // OK-163b: `removal_attempt` (a Batch 2b kind) is not seeded; the e2e alert lists count the seed as it was.
+      const r1 = ALERT_KINDS.filter((k) => k !== 'removal_attempt');
+      const expected = child === 'leo' ? r1.filter((k) => k !== 'request_outcome') : r1;
       expect(kinds, child).toEqual([...expected].sort());
     }
     const samLimit = await q(`SELECT data, tier_at_write FROM family_alerts WHERE child_id = $1 AND kind = 'limit_reached'`, [m.children.sam]);

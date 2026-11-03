@@ -4,7 +4,7 @@
     {
       "contract": "family-rules.v1",
       "path": "notice",
-      "reason": "OK-142a (FR-4): a notice the device must SHOW the child (a downgrading profile change was withdrawn; OK-142b adds the downgrade itself). It adds a notice and has no value that turns off, delays or quietens any other notice, the tray line or the first-run screens: `kind` is an enum of notices to show and `change_id` an id."
+      "reason": "OK-142a (FR-4): a notice the device must SHOW the child (a downgrading profile change was withdrawn; OK-142b adds the downgrade itself). It adds a notice and has no value that turns off, delays or quietens any other notice, the tray line or the first-run screens: `kind` is an enum of notices to show, `change_id` an id and `message_key` (OK-143) the catalogue key of the sentence to show for that kind."
     }
   ]
 }

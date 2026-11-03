@@ -66,6 +66,9 @@ export const FAMILY_EMAIL_TEMPLATES = {
   // Removal protection (OK-163a; v1.2 review CR1v-4, CR2v-10): the co-parent's notices.
   removal_protection_changed: { sendable: true, notification: true },
   removal_code_viewed: { sendable: true, notification: true },
+  // OK-163b (CCb-5, CC-9): a child asked to remove Openkin; a parent allowed a removal (to the co-parent).
+  removal_request: { sendable: true, notification: true },
+  removal_approved: { sendable: true, notification: true },
   deletion_certificate: { sendable: true, notification: false },
   verify_email: { sendable: false, notification: false },
   password_reset: { sendable: false, notification: false },
@@ -77,7 +80,15 @@ export const FAMILY_EMAIL_TEMPLATES = {
 } as const;
 export type FamilyEmailTemplate = keyof typeof FAMILY_EMAIL_TEMPLATES;
 export const FAMILY_EMAIL_TEMPLATE_KEYS = Object.keys(FAMILY_EMAIL_TEMPLATES) as FamilyEmailTemplate[];
-export type FamilyNotificationTemplate = 'new_request' | 'needs_attention' | 'account_security' | 'consent_status' | 'removal_protection_changed' | 'removal_code_viewed';
+export type FamilyNotificationTemplate =
+  | 'new_request'
+  | 'needs_attention'
+  | 'account_security'
+  | 'consent_status'
+  | 'removal_protection_changed'
+  | 'removal_code_viewed'
+  | 'removal_request'
+  | 'removal_approved';
 /** The templates a family notification may carry (OK-107). */
 export const FAMILY_NOTIFICATION_TEMPLATES: readonly FamilyNotificationTemplate[] = [
   'new_request',
@@ -86,6 +97,8 @@ export const FAMILY_NOTIFICATION_TEMPLATES: readonly FamilyNotificationTemplate[
   'consent_status',
   'removal_protection_changed',
   'removal_code_viewed',
+  'removal_request',
+  'removal_approved',
 ];
 
 /** Defaults when a person hasn't chosen: everything in-app; email for what needs action or is about you. */

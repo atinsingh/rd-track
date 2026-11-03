@@ -44,6 +44,37 @@ jobs:
       - run: pnpm --filter @openkin/web test
       - run: pnpm --filter @openkin/web build
 
+  # OK-153 (NFR-10): the performance budget at 1k families on every merge to `main` (p95 ≤ 300 ms
+  # for Today, a child's day, activity and rules; the agents' writes; 50 propagation runs), so a
+  # regression shows before the 10k staging run (k6, Lighthouse: infra/perf/).
+  perf-1k:
+    name: Performance budget (1k families)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rd
+          POSTGRES_PASSWORD: rd
+          POSTGRES_DB: openkin_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rd" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://rd:rd@localhost:5432/openkin_test
+      REMOVAL_PROTECTION_DEFAULT: "on"
+      PERF_FAMILIES: "1000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @openkin/api exec vitest run test/perf-budget.test.ts --silent=false
+
   agent:
     name: Desktop agent (Rust)
     runs-on: ubuntu-24.04

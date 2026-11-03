@@ -127,6 +127,13 @@ test.describe('Removal protection (OK-164)', () => {
     await expect(sheet).toBeHidden();
     await expect(page.locator('[data-parent-code]')).toHaveCount(0);
     expect(await page.content()).not.toContain(code.slice(0, 4) + ' ' + code.slice(4));
+
+    // The co-parent's notices this test caused (turned on, a code viewed, and since OK-163b CC-9
+    // a removal allowed) are read, so another project's bell isn't changed by this one.
+    await sql(
+      `UPDATE notifications SET read_at = now() WHERE read_at IS NULL AND ref_type = 'device' AND ref_id IN (SELECT id FROM devices WHERE name = $1)`,
+      [device],
+    );
   });
 
   test('Rules › Removal protection shows the summary and opens the screen', async ({ page }, info) => {
