@@ -2969,3 +2969,19 @@ Board checklists and screenshots for every E1 board (NFR-22; shared DoD 6). Web 
 - Still open on the boards (annotated, not drawn): the macOS "managed" notice on Protection (O-7.11), the step-up prompt on AllowRemoval (O-7.12; the bottom confirm button is drawn), the computer CantRemove sheet (O-7.13).
 - Recorded, not changed: the Protection footer ("we tell you." vs the board's "we tell you and Maya or Leo."); the AddChild and ConnectDevices boards' "she" (Openkin stores no gender); Rules' Pause section and save bar, not on the board; Connect lists computers first.
 - CantRemove is annotated but has no checklist or screenshot: it is a child device board (E2).
+
+# Bell a11y: more than nine unread (Batch 2b, wave D)
+
+With more than nine unread notifications the bell showed "9+" but was named "Notifications, 12 unread": axe `label-content-name-mismatch` (serious; WCAG 2.5.3 Label in Name) in `apps/web/src/components/shell/NotificationBell.tsx`. The seed leaves one unread to stay clear of it; the tests make the state themselves. Web lane, wave D; no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/notifications.test.ts` (+1): `bellLabel` for 9, 10 and 42 ("Notifications, 9 unread", "Notifications, 9+ unread"), French ("Notifications, 9+ non lues", "Notifications, 3 non lues"), and every label contains its badge.
+- E2E `tests/e2e/specs/bell.spec.ts` (+2 per project, EN and FR): under the requests lock, twelve unread rows for Marc written as `notify()` writes them (one Sam category alert as the reference); the button named "Notifications, 9+ unread" / "…9+ non lues", its text "9+", axe 0 serious; the panel's description is the exact count ("12 unread" / "12 non lues"). Marc's bell, so the specs running axe as Ana meanwhile never see the state.
+
+**Red → green.** Red (commit `Bell a11y red`): unit 1 failed; e2e 6 of 6 (no button named with 9+). Green: unit 18/18 (notifications, shell); `bell` 18/18; full suite below.
+
+**What was built.** `bellLabel(unread, tr = t)` names the bell with the badge's own words ("9+" past nine); the exact count stays in the panel's description. The translator argument lets the unit test check French.
+
+# Wave D (web lane) final runs
+
+`pnpm -r typecheck`, `pnpm lint`, web build (in the e2e setup), contracts 312, API 946 (+2 todo, 93 files, `openkin_test_2bdw`), web unit 569 (51 files); `pnpm e2e` 664 passed, 11 skipped (the `fixme` Batch 2 journeys), 0 failed, 0 flaky (desktop-chromium 222, iPhone 14 221, Pixel 7 221; `openkin_e2e_2bdw`, ports 4561/3561); `pnpm e2e:slice1` 1 passed.
