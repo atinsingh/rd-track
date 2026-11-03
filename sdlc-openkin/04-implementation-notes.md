@@ -1989,3 +1989,10 @@ The server, web and contract findings of `04-code-review1-batch2.md` (CR1b) and 
 **Docs:** both review files end with a Resolution table. `03-stories.md` v1.2.6: new backlog story **OK-126b** (E2/E4 hardening), OK-126 AC1 and AC5 point to it; OK-111 notes the D1 refusal and the desktop key deviation. Architecture v1.2.6: §5.3 (D1–D4, the limits, the link fixes), §8.2 S3 (the desktop deviation and the ±300 s window), §16.1 (the device-key deviation, owners OK-220 and OK-221).
 
 **Deferred or accepted** (story in the review files' tables): CR1b-2 → OK-126b; CR1b-11 → OK-153; CR1b-12 → OK-206; CR1b-13 → OK-139; CR1b-14 → OK-110b; CR1b-15 → OK-147; CR1b-16 accepted (process); CR1b-17 → owner (OK-109a AC5); CR2b-6 recorded deviation (OK-220, OK-221); CR2b-7 accepted (OK-407); CR2b-11 → OK-110b; CR2b-12 → OK-134; CR2b-13 → OK-135; CR2b-14 → OK-153; CR2b-15 → OK-148; CR2b-16 → OK-151; CR2b-17 → OK-110b, OK-407. Agent halves (CR1b-3, CR1b-5, CR1b-6, CR1b-10, CR2b-1, CR2b-4): the Rust batch.
+
+**Runs (private databases `openkin_fix_b2srv`; e2e `openkin_e2e_fixb2`, API 4351, web 3351)**
+- API: **71 files, 740 passed, 2 todo** (was 69 files, 700 + 2 todo), the Batch 1 exit test and the migration lint included. Contracts **214 passed** (21 files; was 197). Web **375 passed** (28 files; was 368). `cargo test -p rd-agent-core --test contract_fixtures` 7/7.
+- `pnpm typecheck`, `pnpm lint`, the API and web builds: clean.
+- `pnpm e2e`: **394 passed, 26 skipped, 0 failed** (5.2 m).
+- `pnpm e2e:slice1` with the agent built from this tree, before the Rust batch's D1–D4 changes: **1 passed** (1.4 m; rule save → agent 243 ms, answer → agent 276 ms). The new fields are optional and additive, so an agent that sends none of them still passes.
+- The agent was built in a private target directory: two worktrees sharing `agent/target` share its incremental cache, and a build there compiled the other tree's `setup.rs`. Use `CARGO_INCREMENTAL=0` or a separate target when two trees build at once.
