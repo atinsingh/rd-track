@@ -254,6 +254,7 @@ messages! {
     ask_invalid: "Ask for 15, 30 or 60 minutes, with a short note if you like." => "Demande 15, 30 ou 60 minutes, avec une courte note si tu veux.",
     ask_consent: "Your parent needs to finish setting up Openkin first." => "Ton parent doit d’abord finir de configurer Openkin.",
     ask_failed: "That didn't work. Nothing was sent. Try again in a moment." => "Ça n’a pas fonctionné. Rien n’a été envoyé. Réessaie dans un instant.",
+    ask_stale: "That request was from yesterday, so it wasn't sent." => "Cette demande datait d’hier, alors elle n’a pas été envoyée.",
     answer_yes_time: "Your parent said yes: +{minutes} min" => "Ton parent a dit oui : +{minutes} min",
     answer_yes_site: "Your parent said yes: {site} is allowed now." => "Ton parent a dit oui : {site} est permis maintenant.",
     answer_from: "+{minutes} min from {name}" => "+{minutes} min de {name}",

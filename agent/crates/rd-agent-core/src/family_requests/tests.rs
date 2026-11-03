@@ -113,6 +113,17 @@ fn posts(t: &FakeTransport) -> Vec<Value> {
         .collect()
 }
 
+/// The body without its `client_request_id` (D2), which must be a UUID.
+fn without_id(body: &Value) -> Value {
+    let mut b = body.clone();
+    let id = b
+        .as_object_mut()
+        .and_then(|o| o.remove("client_request_id"))
+        .expect("a client_request_id");
+    uuid::Uuid::parse_str(id.as_str().unwrap()).unwrap();
+    b
+}
+
 #[test]
 fn ac1_asking_posts_device_request_v1_and_says_asked() {
     let (api, t, _) = setup();
@@ -132,7 +143,7 @@ fn ac1_asking_posts_device_request_v1_and_says_asked() {
     let p = posts(&t);
     assert_eq!(p.len(), 1);
     assert_eq!(
-        p[0],
+        without_id(&p[0]),
         json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "Finishing my build"})
     );
     // The body is one the contract takes.
@@ -154,7 +165,7 @@ fn ac1_an_unblock_request_names_the_site_only() {
         t0(),
     );
     assert_eq!(
-        posts(&t)[0],
+        without_id(&posts(&t)[0]),
         json!({"schema": "device-request.v1", "kind": "unblock_site", "target": "scratch.mit.edu"})
     );
 }
@@ -270,7 +281,7 @@ fn ac3_offline_the_request_is_kept_on_disk_and_sent_when_back_online() {
     let store = RequestStore::open(&path).unwrap();
     assert_eq!(store.pending_count().unwrap(), 1);
     let mut desk = RequestDesk::new(store, Duration::ZERO);
-    let r = desk.run_due(&api, Duration::from_secs(1), t0());
+    let r = desk.run_due(&api, Duration::from_secs(1), t0(), None);
     assert_eq!(r.reached, Some(false));
     assert_eq!(desk.status(Lang::En).pending, 1);
     assert_eq!(
@@ -279,7 +290,7 @@ fn ac3_offline_the_request_is_kept_on_disk_and_sent_when_back_online() {
     );
     s.lock().unwrap().offline = false;
     desk.reconnected(Duration::from_secs(2));
-    let r = desk.run_due(&api, Duration::from_secs(2), t0());
+    let r = desk.run_due(&api, Duration::from_secs(2), t0(), None);
     assert_eq!(r.reached, Some(true));
     let p = posts(&t);
     assert_eq!(p.last().unwrap()["minutes"], 30);
@@ -298,7 +309,7 @@ fn ac3_the_queue_backs_off_while_the_server_is_away() {
     let mut mono = Duration::ZERO;
     for _ in 0..600 {
         mono += Duration::from_secs(1);
-        desk.run_due(&api, mono, t0());
+        desk.run_due(&api, mono, t0(), None);
     }
     // Ten minutes offline: a handful of tries, not one a second (posts and reads together).
     let n = t.requests().len();
@@ -335,7 +346,7 @@ fn ac3_a_queued_request_the_server_refuses_on_reconnect_is_dropped_with_its_word
     let mut store = RequestStore::in_memory().unwrap();
     store.enqueue(&more_time(15, None), t0()).unwrap();
     let mut desk = RequestDesk::new(store, Duration::ZERO);
-    desk.run_due(&api, Duration::from_secs(1), t0());
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
     let st = desk.status(Lang::En);
     assert_eq!(st.pending, 0);
     assert_eq!(st.last_ask.unwrap().code, "request_open");
@@ -350,7 +361,7 @@ fn ac2_the_answer_is_read_with_the_etag_and_a_304_keeps_it() {
         s.etag = "\"abc\"".into();
     }
     let mut desk = RequestDesk::new(RequestStore::in_memory().unwrap(), Duration::ZERO);
-    desk.run_due(&api, Duration::from_secs(1), t0());
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
     let st = desk.status(Lang::En);
     let latest = st.latest.clone().unwrap();
     assert_eq!(latest.status, RequestStatus::Approved);
@@ -360,7 +371,7 @@ fn ac2_the_answer_is_read_with_the_etag_and_a_304_keeps_it() {
 
     // A sync wake: the read sends the ETag back; the 304 keeps what was shown.
     desk.wake();
-    desk.run_due(&api, Duration::from_secs(2), t0());
+    desk.run_due(&api, Duration::from_secs(2), t0(), None);
     let gets: Vec<_> = t
         .requests()
         .into_iter()
@@ -380,9 +391,9 @@ fn ac2_the_answer_is_read_with_the_etag_and_a_304_keeps_it() {
     );
 
     // Without a wake, nothing is read again before the minute is up.
-    desk.run_due(&api, Duration::from_secs(30), t0());
+    desk.run_due(&api, Duration::from_secs(30), t0(), None);
     assert_eq!(t.requests_to("/v1/device/requests").len(), 2);
-    desk.run_due(&api, Duration::from_secs(63), t0());
+    desk.run_due(&api, Duration::from_secs(63), t0(), None);
     assert_eq!(t.requests_to("/v1/device/requests").len(), 3);
 }
 
@@ -397,14 +408,14 @@ fn ac2_the_list_survives_a_restart_with_its_etag() {
         s.etag = "\"abc\"".into();
     }
     let mut desk = RequestDesk::new(RequestStore::open(&path).unwrap(), Duration::ZERO);
-    desk.run_due(&api, Duration::from_secs(1), t0());
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
     drop(desk);
     let mut desk = RequestDesk::new(RequestStore::open(&path).unwrap(), Duration::ZERO);
     assert_eq!(
         desk.status(Lang::En).latest.unwrap().status,
         RequestStatus::Approved
     );
-    desk.run_due(&api, Duration::from_secs(1), t0());
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
     let last = t.requests().pop().unwrap();
     assert!(last
         .headers
@@ -449,12 +460,12 @@ fn another_process_asking_is_noticed_and_the_answers_are_read() {
     let path = dir.path().join("requests.sqlite");
     let (api, t, _) = setup();
     let mut desk = RequestDesk::new(RequestStore::open(&path).unwrap(), Duration::ZERO);
-    desk.run_due(&api, Duration::from_secs(1), t0());
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
     assert_eq!(t.requests_to("/v1/device/requests").len(), 1);
     // `rd-agent ask` in another process.
     let mut other = RequestStore::open(&path).unwrap();
     ask(&api, &mut other, &more_time(15, None), Some(true), t0());
-    desk.run_due(&api, Duration::from_secs(3), t0());
+    desk.run_due(&api, Duration::from_secs(3), t0(), None);
     assert_eq!(desk.status(Lang::En).last_ask.unwrap().code, "sent");
     let gets = t
         .requests()
@@ -551,11 +562,11 @@ fn another_process_asking_between_two_checks_is_still_noticed() {
     let path = dir.path().join("requests.sqlite");
     let (api, _, _) = setup();
     let mut desk = RequestDesk::new(RequestStore::open(&path).unwrap(), Duration::ZERO);
-    desk.run_due(&api, Duration::from_millis(1000), t0());
+    desk.run_due(&api, Duration::from_millis(1000), t0(), None);
     let mut other = RequestStore::open(&path).unwrap();
     ask(&api, &mut other, &more_time(15, None), Some(true), t0());
-    desk.run_due(&api, Duration::from_millis(1100), t0());
-    desk.run_due(&api, Duration::from_millis(2100), t0());
+    desk.run_due(&api, Duration::from_millis(1100), t0(), None);
+    desk.run_due(&api, Duration::from_millis(2100), t0(), None);
     assert_eq!(desk.status(Lang::En).last_ask.unwrap().code, "sent");
 }
 
@@ -574,7 +585,7 @@ fn the_newest_of_a_refusal_and_the_answer_is_shown() {
         })
         .unwrap();
     let mut desk = RequestDesk::new(store, Duration::ZERO);
-    desk.run_due(&api, Duration::from_secs(1), t0());
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
     assert_eq!(
         desk.status(Lang::En).message.as_deref(),
         Some("Your parent said yes: +15 min")
@@ -587,9 +598,150 @@ fn the_newest_of_a_refusal_and_the_answer_is_shown() {
         })
         .unwrap();
     let mut desk = RequestDesk::new(store, Duration::ZERO);
-    desk.run_due(&api, Duration::from_secs(1), t0());
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
     assert_eq!(
         desk.status(Lang::En).message.as_deref(),
         Some("You've asked a lot today. Talk to your parent.")
     );
+}
+
+// ── D2 (CR1b-6): one client_request_id per request, reused by every resend ───────────────
+
+#[test]
+fn d2_every_request_carries_its_own_client_request_id_and_resends_reuse_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("requests.sqlite");
+    let (api, t, s) = setup();
+    // Sent at once: a fresh id each time.
+    let mut store = RequestStore::open(&path).unwrap();
+    ask(
+        &api,
+        &mut store,
+        &unblock_site("a.example", None),
+        Some(true),
+        t0(),
+    );
+    ask(
+        &api,
+        &mut store,
+        &unblock_site("b.example", None),
+        Some(true),
+        t0(),
+    );
+    let p = posts(&t);
+    let id = |v: &Value| uuid::Uuid::parse_str(v["client_request_id"].as_str().unwrap()).unwrap();
+    assert_ne!(id(&p[0]), id(&p[1]));
+
+    // The server stored it but its 201 was lost (a timeout): queued with the same id, kept
+    // across a restart, refused once more by a 503, then sent: one id throughout.
+    s.lock().unwrap().offline = true;
+    let out = ask(
+        &api,
+        &mut store,
+        &unblock_site("c.example", None),
+        Some(true),
+        t0(),
+    );
+    assert_eq!(out, AskOutcome::Queued);
+    drop(store);
+    let mut desk = RequestDesk::new(RequestStore::open(&path).unwrap(), Duration::ZERO);
+    {
+        let mut s = s.lock().unwrap();
+        s.offline = false;
+        s.post_answers
+            .push((503, json!({"error": {"code": "unavailable"}})));
+    }
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
+    assert_eq!(desk.status(Lang::En).pending, 1);
+    desk.reconnected(Duration::from_secs(2));
+    desk.run_due(&api, Duration::from_secs(2), t0(), None);
+    assert_eq!(desk.status(Lang::En).pending, 0);
+    let p = posts(&t);
+    assert_eq!(
+        p.len(),
+        5,
+        "two sent, then the lost one, the 503 and the 201"
+    );
+    let c = id(&p[2]);
+    assert!(p[2..].iter().all(|b| id(b) == c), "{p:?}");
+    assert_ne!(c, id(&p[1]));
+    let body: DeviceRequestV1 = serde_json::from_value(p[4].clone()).unwrap();
+    crate::contract::Validate::validate(&body).unwrap();
+}
+
+// ── D3 (CR1b-6): a time request from an earlier day is not sent ──────────────────────────
+
+fn time_request_on(date: &str) -> DeviceRequestV1 {
+    DeviceRequestV1 {
+        local_date: Some(date.into()),
+        ..more_time(15, None)
+    }
+}
+
+#[test]
+fn d3_a_queued_time_request_from_yesterday_is_dropped_and_the_child_is_told() {
+    let (api, t, _) = setup();
+    let today = NaiveDate::from_ymd_opt(2026, 11, 2);
+    let mut store = RequestStore::in_memory().unwrap();
+    store.enqueue(&time_request_on("2026-11-01"), t0()).unwrap();
+    let mut desk = RequestDesk::new(store, Duration::ZERO);
+    desk.run_due(&api, Duration::from_secs(1), t0(), today);
+    assert!(posts(&t).is_empty(), "never sent");
+    let st = desk.status(Lang::En);
+    assert_eq!(st.pending, 0);
+    assert_eq!(st.last_ask.unwrap().code, "request_stale");
+    assert_eq!(
+        st.message.as_deref(),
+        Some("That request was from yesterday, so it wasn't sent.")
+    );
+    assert_ne!(
+        AskOutcome::Stale.message(Lang::Fr),
+        AskOutcome::Stale.message(Lang::En)
+    );
+
+    // Today's goes, with its date; a site request has none and is never judged by date.
+    let mut store = RequestStore::in_memory().unwrap();
+    store.enqueue(&time_request_on("2026-11-02"), t0()).unwrap();
+    store
+        .enqueue(
+            &unblock_site("scratch.mit.edu", None),
+            t0() - chrono::TimeDelta::days(2),
+        )
+        .unwrap();
+    let mut desk = RequestDesk::new(store, Duration::ZERO);
+    desk.run_due(&api, Duration::from_secs(1), t0(), today);
+    let p = posts(&t);
+    assert_eq!(p.len(), 2);
+    assert_eq!(p[0]["local_date"], "2026-11-02");
+    assert!(p[1].get("local_date").is_none());
+}
+
+#[test]
+fn d3_the_servers_422_request_stale_is_treated_the_same() {
+    let (api, _, s) = setup();
+    s.lock()
+        .unwrap()
+        .post_answers
+        .push((422, json!({"error": {"code": "request_stale"}})));
+    let mut store = RequestStore::in_memory().unwrap();
+    store.enqueue(&time_request_on("2026-11-02"), t0()).unwrap();
+    let mut desk = RequestDesk::new(store, Duration::ZERO);
+    // The agent can't tell (no child date yet): the server can.
+    desk.run_due(&api, Duration::from_secs(1), t0(), None);
+    let st = desk.status(Lang::En);
+    assert_eq!(st.pending, 0);
+    assert_eq!(st.last_ask.unwrap().code, "request_stale");
+    assert_eq!(
+        st.message.as_deref(),
+        Some("That request was from yesterday, so it wasn't sent.")
+    );
+}
+
+#[test]
+fn d3_the_local_date_must_be_a_date() {
+    use crate::contract::Validate;
+    assert!(time_request_on("2026-11-02").validate().is_ok());
+    for bad in ["2026-11-2", "02/11/2026", "2026-13-01", "2026-11-02T00:00"] {
+        assert!(time_request_on(bad).validate().is_err(), "{bad}");
+    }
 }

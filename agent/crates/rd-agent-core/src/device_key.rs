@@ -8,8 +8,9 @@
 //!   stays in the OS-protected credential store ([`crate::platform::secret_names::DEVICE_KEY`]).
 //! * [`DeviceSigner`]: signs every `/v1/device/*` call with `x-ok-sig: t=<unix s>,s=<base64>` over
 //!   [`signature_base`] (method, path with query, SHA-256 of the raw body, time). The time is the
-//!   wall clock corrected by the offset to the server's clock seen in the last response, so a
-//!   child who moves the computer's clock does not make every call fail the server's ±300 s check.
+//!   wall clock corrected by the offset to the server's clock ([`ServerClock`]: learned from every
+//!   response's `Date` and from `server_time`, and persisted), so a child who moves the
+//!   computer's clock does not make every call fail the server's ±300 s check.
 
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -115,21 +116,125 @@ impl DeviceKey {
     }
 }
 
+/// A change of the offset smaller than this is jitter (an HTTP `Date` has whole seconds) and is
+/// not written to disk.
+const OFFSET_SAVE_STEP_S: i64 = 2;
+
+/// The offset from this computer's wall clock to the server's (server minus wall, in seconds),
+/// for request signatures only (CR2b-1, contract decision D1).
+///
+/// It is learned from **every** response: the HTTP `Date` header (the link and enrolment
+/// responses and a 401 included) and the `server_time` of a heartbeat or of a signature
+/// refusal. It is persisted (`server-clock.json` in the data directory), so a computer whose
+/// clock is hours off signs correctly from its first call after a restart. It never moves
+/// trusted time: an unverified response can only correct the time a request is signed with.
+#[derive(Debug)]
+pub struct ServerClock {
+    offset_s: AtomicI64,
+    saved_s: AtomicI64,
+    path: Option<std::path::PathBuf>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedOffset {
+    v: u32,
+    offset_s: i64,
+}
+
+impl ServerClock {
+    /// An offset kept in memory only, starting at 0.
+    pub fn in_memory() -> Self {
+        Self {
+            offset_s: AtomicI64::new(0),
+            saved_s: AtomicI64::new(0),
+            path: None,
+        }
+    }
+
+    /// The offset persisted at `path` (0 when the file is missing or unreadable); changes are
+    /// written back there.
+    pub fn open(path: impl Into<std::path::PathBuf>) -> Self {
+        let path = path.into();
+        let offset = std::fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<SavedOffset>(&b).ok())
+            .map_or(0, |s| s.offset_s);
+        Self {
+            offset_s: AtomicI64::new(offset),
+            saved_s: AtomicI64::new(offset),
+            path: Some(path),
+        }
+    }
+
+    /// Server minus wall, in seconds.
+    pub fn offset_s(&self) -> i64 {
+        self.offset_s.load(Ordering::Relaxed)
+    }
+
+    /// Records the server's clock `server` seen at wall clock `wall`.
+    pub fn observe(
+        &self,
+        server: chrono::DateTime<chrono::Utc>,
+        wall: chrono::DateTime<chrono::Utc>,
+    ) {
+        let offset = (server - wall).num_seconds();
+        self.offset_s.store(offset, Ordering::Relaxed);
+        let Some(path) = &self.path else {
+            return;
+        };
+        if (offset - self.saved_s.load(Ordering::Relaxed)).abs() < OFFSET_SAVE_STEP_S {
+            return;
+        }
+        let body = serde_json::to_vec(&SavedOffset {
+            v: 1,
+            offset_s: offset,
+        })
+        .unwrap_or_default();
+        match crate::family_rules::write_atomic(path, &body) {
+            Ok(()) => self.saved_s.store(offset, Ordering::Relaxed),
+            Err(e) => log::warn!("could not keep the server clock offset: {e}"),
+        }
+    }
+
+    /// Records an HTTP `Date` header (`Mon, 02 Nov 2026 12:00:00 GMT`) seen at `wall`; `false`
+    /// when it does not parse.
+    pub fn observe_http_date(&self, date: &str, wall: chrono::DateTime<chrono::Utc>) -> bool {
+        match chrono::DateTime::parse_from_rfc2822(date.trim()) {
+            Ok(d) => {
+                self.observe(d.with_timezone(&chrono::Utc), wall);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+}
+
 /// Signs device requests with the device key, on the wall clock corrected by the offset to the
-/// server's clock learned from responses.
+/// server's clock ([`ServerClock`]).
 #[derive(Debug)]
 pub struct DeviceSigner {
     key: DeviceKey,
-    offset_s: AtomicI64,
+    clock: std::sync::Arc<ServerClock>,
 }
 
 impl DeviceSigner {
-    /// A signer for `key` with no known offset.
+    /// A signer for `key` with no known offset (kept in memory).
     pub fn new(key: DeviceKey) -> Self {
         Self {
             key,
-            offset_s: AtomicI64::new(0),
+            clock: std::sync::Arc::new(ServerClock::in_memory()),
         }
+    }
+
+    /// Uses (and updates) `clock`, typically the persisted one of the data directory.
+    pub fn with_server_clock(mut self, clock: std::sync::Arc<ServerClock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// The offset it signs with.
+    pub fn server_clock(&self) -> &std::sync::Arc<ServerClock> {
+        &self.clock
     }
 
     /// Records the server's clock from a response (`server_time`) against the wall clock now.
@@ -139,13 +244,12 @@ impl DeviceSigner {
         server: chrono::DateTime<chrono::Utc>,
         wall: chrono::DateTime<chrono::Utc>,
     ) {
-        self.offset_s
-            .store((server - wall).num_seconds(), Ordering::Relaxed);
+        self.clock.observe(server, wall);
     }
 
     /// The offset applied (server minus wall), in seconds.
     pub fn offset_s(&self) -> i64 {
-        self.offset_s.load(Ordering::Relaxed)
+        self.clock.offset_s()
     }
 
     /// The `x-ok-sig` value for a request sent at wall clock `wall`.

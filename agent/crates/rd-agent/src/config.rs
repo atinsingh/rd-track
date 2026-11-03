@@ -6,6 +6,10 @@
 //!   outbox.db       encrypted outbox + policy cache (SQLite, WAL)
 //!   secrets/        file credential store (dev): device_credential, outbox_key
 //! ```
+//!
+//! The data directory is the running account's. On a child's standard account the child owns
+//! it, and so can copy the device key and credential: a known limitation (CR2b-6) until the
+//! service-only store of OK-220/OK-221; see `setup::credential_store`.
 
 use std::fs;
 use std::io::Write;
@@ -86,6 +90,11 @@ impl Paths {
     /// Family mode: requests waiting to be sent, the last ask and the last answers (OK-125).
     pub fn requests_store(&self) -> PathBuf {
         self.root.join("requests.sqlite")
+    }
+    /// The offset from this computer's clock to the server's, for request signatures only
+    /// (D1, CR2b-1): learned from every response, kept across restarts.
+    pub fn server_clock(&self) -> PathBuf {
+        self.root.join("server-clock.json")
     }
     /// Family mode: what the sync loop last reported, for `rd-agent status`.
     pub fn family_status(&self) -> PathBuf {

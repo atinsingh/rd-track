@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rd_agent_core::api::{AccountType, ApiClient, DeviceRequestV1};
+use rd_agent_core::api::{AccountType, ApiClient, DeviceRequestKind, DeviceRequestV1};
 use rd_agent_core::clock::{Clock, SystemClock};
 use rd_agent_core::family_agent::{
     FamilyAgent, FamilyAgentConfig, FamilyAgentDeps, FileEnvelopeCache,
@@ -32,6 +32,10 @@ use rd_agent_core::removal_guard::{FileGuardState, RemovalGuard};
 
 use crate::config::Paths;
 use crate::{http, machine_id::MachineIdSource, machine_id::SystemSource, setup};
+
+/// Logged when the family loop opens (CR2b-6): a known limitation until the desktop service
+/// and daemon (OK-220, OK-221) keep the secrets in a service-only store.
+pub const KEY_STORE_LIMITATION: &str = "known limitation (CR2b-6): the device key and credential are stored in this account's own data directory or keychain; on a standard account the child can copy them, so device-key binding is not effective on desktop until the service-only store (OK-220, OK-221)";
 
 /// How [`run`] runs.
 #[derive(Debug, Clone)]
@@ -97,7 +101,9 @@ pub fn open_with(
         .signing_keys
         .clone()
         .ok_or("this device is not a family device")?;
-    let signer = setup::load_signer(creds)?
+    // CR2b-6: see `setup::credential_store`. Removed by OK-220/OK-221 (service-only store).
+    log::warn!("{KEY_STORE_LIMITATION}");
+    let signer = setup::load_signer(paths, creds)?
         .ok_or("the device key is missing; connect this computer again")?;
     let secret = creds
         .get(secret_names::REMOVAL_SECRET)
@@ -115,8 +121,11 @@ pub fn open_with(
         clock.monotonic(),
     )
     .map_err(|e| e.to_string())?;
+    // D1: the signer dates requests on `clock` corrected by the server's clock as last learned
+    // (`server-clock.json`, kept across restarts; see `setup::load_signer`).
     let api = ApiClient::new(&identity.server_url, transport)
         .with_credential(credential)
+        .with_clock(clock.clone())
         .with_signer(Arc::new(signer));
     // OK-117: an unreadable usage store disables usage, never the rules.
     let usage = match UsageStore::open(&paths.usage_store()) {
@@ -308,7 +317,7 @@ pub fn ask_with(
     if !identity.is_family() {
         return Err("this device is not a family device".into());
     }
-    let signer = setup::load_signer(creds)?
+    let signer = setup::load_signer(paths, creds)?
         .ok_or("the device key is missing; connect this computer again")?;
     let api = ApiClient::new(&identity.server_url, transport)
         .with_credential(credential)
@@ -320,10 +329,31 @@ pub fn ask_with(
         .and_then(|s| s["lang"].as_str())
         .map_or(Lang::En, Lang::from_tag);
     let allowed = last.as_ref().and_then(|s| s["requests_allowed"].as_bool());
-    let out =
-        rd_agent_core::family_requests::ask(&api, &mut store, req, allowed, chrono::Utc::now());
+    // The running loop's trusted time and the child's date (CR1b-10, D3), when its status is
+    // fresh; else the wall clock and no date (the server judges the day).
+    let age = std::fs::metadata(paths.family_status())
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .filter(|a| *a <= STATUS_FRESH);
+    let fresh = last.as_ref().filter(|_| age.is_some());
+    let now = fresh
+        .and_then(|s| s["trusted_now"].as_str())
+        .and_then(rd_agent_core::ts::parse)
+        .and_then(|t| Some(t + chrono::TimeDelta::from_std(age?).ok()?))
+        .unwrap_or_else(chrono::Utc::now);
+    let mut req = req.clone();
+    if req.kind == DeviceRequestKind::MoreTime && req.local_date.is_none() {
+        req.local_date = fresh
+            .and_then(|s| s["child_local_date"].as_str())
+            .map(str::to_owned);
+    }
+    let out = rd_agent_core::family_requests::ask(&api, &mut store, &req, allowed, now);
     Ok((out, lang))
 }
+
+/// A one-off `rd-agent ask` trusts the loop's status written at most this long ago.
+const STATUS_FRESH: Duration = Duration::from_secs(60);
 
 /// What the loop last reported (`family-status.json`), if it ran.
 pub fn load_status(paths: &Paths) -> Option<serde_json::Value> {

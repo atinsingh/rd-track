@@ -57,6 +57,8 @@ pub fn more_time(minutes: u32, note: Option<&str>) -> DeviceRequestV1 {
         minutes: Some(minutes),
         target: None,
         note: clean_note(note),
+        client_request_id: None,
+        local_date: None,
     }
 }
 
@@ -69,6 +71,8 @@ pub fn unblock_site(target: &str, note: Option<&str>) -> DeviceRequestV1 {
         minutes: None,
         target: Some(target.trim().to_owned()),
         note: clean_note(note),
+        client_request_id: None,
+        local_date: None,
     }
 }
 
@@ -91,6 +95,8 @@ pub enum AskOutcome {
     ConsentRequired,
     /// 400, or refused before sending (minutes not 15, 30 or 60; a note over 140 characters).
     Invalid,
+    /// A `more_time` from an earlier day of the child's (D3): not sent, or 422 `request_stale`.
+    Stale,
     /// 401 `device_revoked`.
     Revoked,
     /// Anything else (a code, never a body); not retried.
@@ -109,6 +115,7 @@ impl AskOutcome {
             AskOutcome::ProtectedTarget => "protected_resource",
             AskOutcome::ConsentRequired => "consent_required",
             AskOutcome::Invalid => "validation",
+            AskOutcome::Stale => "request_stale",
             AskOutcome::Revoked => "device_revoked",
             AskOutcome::Failed(code) => code,
         }
@@ -126,6 +133,7 @@ impl AskOutcome {
             AskOutcome::ProtectedTarget => m.ask_protected,
             AskOutcome::ConsentRequired => m.ask_consent,
             AskOutcome::Invalid => m.ask_invalid,
+            AskOutcome::Stale => m.ask_stale,
             AskOutcome::Revoked => m.family_disconnected,
             AskOutcome::Failed(_) => m.ask_failed,
         }
@@ -143,6 +151,7 @@ impl AskOutcome {
             "protected_resource" => m.ask_protected,
             "consent_required" => m.ask_consent,
             "validation" => m.ask_invalid,
+            "request_stale" => m.ask_stale,
             "device_revoked" => m.family_disconnected,
             _ => m.ask_failed,
         }
@@ -156,6 +165,9 @@ impl AskOutcome {
             ApiError::Http { status, .. } if *status >= 500 || *status == 408 => return None,
             ApiError::DeviceRevoked => AskOutcome::Revoked,
             ApiError::Http { status: 429, .. } => AskOutcome::RateLimited,
+            ApiError::Http { status: 422, code } if code.as_deref() == Some("request_stale") => {
+                AskOutcome::Stale
+            }
             ApiError::Http { status: 422, .. } => AskOutcome::ProtectedTarget,
             ApiError::Http { status: 400, .. } => AskOutcome::Invalid,
             ApiError::Http { status, code } => match (status, code.as_deref()) {
@@ -420,6 +432,11 @@ fn ask_inner(
     if req.kind == DeviceRequestKind::MoreTime && store.time_request_queued().unwrap_or(false) {
         return AskOutcome::AlreadyOpen;
     }
+    // D2: the id is made before the first try and queued with the request, so a resend after a
+    // lost 201 is the same request to the server.
+    let mut req = req.clone();
+    req.client_request_id.get_or_insert_with(uuid::Uuid::new_v4);
+    let req = &req;
     match api.create_device_request(req) {
         Ok(created) => AskOutcome::Sent(created),
         Err(e) => AskOutcome::from_error(&e).unwrap_or_else(|| match store.enqueue(req, now) {
@@ -684,8 +701,14 @@ impl RequestDesk {
     }
 
     /// Due work: notice another process's ask, drop old requests, send the queue, read the
-    /// answers.
-    pub fn run_due(&mut self, api: &ApiClient, mono: Duration, now: DateTime<Utc>) -> DeskReport {
+    /// answers. `now` is trusted time when known; `today` is the child's local date on it.
+    pub fn run_due(
+        &mut self,
+        api: &ApiClient,
+        mono: Duration,
+        now: DateTime<Utc>,
+        today: Option<NaiveDate>,
+    ) -> DeskReport {
         let mut report = DeskReport::default();
         if mono >= self.next_change_check {
             self.next_change_check = mono + CHANGE_CHECK_INTERVAL;
@@ -698,7 +721,7 @@ impl RequestDesk {
             }
         }
         if self.pending > 0 && mono >= self.next_flush {
-            self.flush(api, mono, now, &mut report);
+            self.flush(api, mono, now, today, &mut report);
         }
         if !report.revoked && (self.fetch_due || mono >= self.next_poll) {
             let r = self.fetch(api, mono);
@@ -712,6 +735,7 @@ impl RequestDesk {
         api: &ApiClient,
         mono: Duration,
         now: DateTime<Utc>,
+        today: Option<NaiveDate>,
         report: &mut DeskReport,
     ) {
         match self.store.prune(now) {
@@ -721,6 +745,16 @@ impl RequestDesk {
         }
         let queued = self.store.queued().unwrap_or_default();
         for q in queued {
+            // D3: more time asked on an earlier day of the child's is not sent (an approval
+            // would credit today); the child is told why.
+            let earlier_day = q.request.kind == DeviceRequestKind::MoreTime
+                && matches!((q.request.asked_on(), today), (Some(asked), Some(t)) if asked < t);
+            if earlier_day {
+                log::info!("dropped a time request from an earlier day");
+                let _ = self.store.remove(q.id);
+                record(&mut self.store, &AskOutcome::Stale, now);
+                continue;
+            }
             match api.create_device_request(&q.request) {
                 Ok(created) => {
                     report.saw(&Ok(()));

@@ -95,8 +95,8 @@ struct Server {
     sync_error: Option<(u16, &'static str)>,
     sync_revision: Option<i64>,
     heartbeat: Option<(u16, Value)>,
-    /// Refuse `heartbeat.v1` with 400 (a server from before OK-156).
-    legacy_heartbeat_only: bool,
+    /// Refuse every heartbeat with 400 `validation_failed` (D4).
+    refuse_heartbeats: bool,
     offline: bool,
     revoked: bool,
     fetches: Vec<DateTime<Utc>>,
@@ -112,6 +112,26 @@ struct Server {
     requests: Vec<Value>,
     /// The next long-poll answers `{inbox: true}` (an answer, OK-123).
     sync_inbox: bool,
+    /// The server's clock minus this computer's wall clock (D1).
+    server_ahead: chrono::TimeDelta,
+    /// Refuse a signature dated more than 300 s off the server's clock with 401 and
+    /// `server_time` (D1); how many were refused.
+    check_sig_time: bool,
+    refused: usize,
+    /// Every answer carries an HTTP `Date` (as Node's does).
+    date_header: bool,
+    /// The bodies of `POST /v1/device/requests`.
+    request_posts: Vec<Value>,
+}
+
+/// The `t=` of a request's `x-ok-sig`.
+fn sig_t(req: &crate::platform::HttpRequest) -> Option<i64> {
+    let h = req
+        .headers
+        .iter()
+        .find(|(k, _)| k == "x-ok-sig")
+        .map(|(_, v)| v.clone())?;
+    h.split_once(",s=")?.0.strip_prefix("t=")?.parse().ok()
 }
 
 fn respond(
@@ -128,13 +148,42 @@ fn respond(
 fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
     t.set_handler(move |req| {
         let mut s = s.lock().unwrap();
+        let now = s.clock.wall() + s.server_ahead;
+        let mut r = answer(&mut s, req, now);
+        if s.date_header {
+            if let Some(Ok(resp)) = r.as_mut() {
+                resp.headers.push((
+                    "date".into(),
+                    now.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+                ));
+            }
+        }
+        r
+    });
+}
+
+fn answer(
+    s: &mut Server,
+    req: &crate::platform::HttpRequest,
+    now: DateTime<Utc>,
+) -> Option<Result<HttpResponse, crate::platform::TransportError>> {
+    {
         if s.offline {
-            return Some(Err(crate::platform::TransportError("connection refused".into())));
+            return Some(Err(crate::platform::TransportError(
+                "connection refused".into(),
+            )));
+        }
+        if s.check_sig_time && sig_t(req).is_none_or(|t| (t - now.timestamp()).abs() > 300) {
+            s.refused += 1;
+            return respond(
+                401,
+                json!({"error": {"code": "unauthenticated", "message": "Request signature missing or invalid"},
+                       "server_time": crate::ts::format(&now)}),
+            );
         }
         if s.revoked {
             return respond(401, json!({"error": {"code": "device_revoked"}}));
         }
-        let now = s.clock.wall();
         if req.url.contains("/v1/device/family-rules") {
             s.fetches.push(now);
             let mut p = payload_for(s.revision, now, s.protection, s.tier);
@@ -151,15 +200,15 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
             }
             return match s.sync_revision.take() {
                 Some(r) => respond(200, json!({"policy_revision": r, "inbox": false})),
-                None => Some(Ok(HttpResponse { headers: Vec::new(),
+                None => Some(Ok(HttpResponse {
+                    headers: Vec::new(),
                     status: 304,
                     body: vec![],
                 })),
             };
         }
         if req.url.contains("/v1/device/heartbeat") {
-            let body: Value = serde_json::from_slice(req.body.as_deref().unwrap_or(b"{}")).unwrap();
-            if s.legacy_heartbeat_only && body.get("schema").is_some() {
+            if s.refuse_heartbeats {
                 return respond(400, json!({"error": {"code": "validation_failed"}}));
             }
             if let Some((status, b)) = s.heartbeat.clone() {
@@ -184,6 +233,9 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
         }
         if req.url.ends_with("/v1/device/requests") {
             if req.method == crate::platform::Method::Post {
+                let body: Value =
+                    serde_json::from_slice(req.body.as_deref().unwrap_or(b"{}")).unwrap();
+                s.request_posts.push(body);
                 return respond(
                     201,
                     json!({"id": "11111111-2222-4333-8444-555555555555", "kind": "more_time",
@@ -194,7 +246,7 @@ fn serve(t: &FakeTransport, s: Arc<Mutex<Server>>) {
             return respond(200, json!({"items": s.requests}));
         }
         respond(404, json!({"error": {"code": "not_found"}}))
-    });
+    }
 }
 
 /// A guard state store the test can look into after the guard took it.
@@ -221,6 +273,8 @@ struct H {
     cache: MemoryEnvelopeCache,
     floor: Arc<Mutex<MemoryFloor>>,
     guard_state: SharedGuardState,
+    /// The signature clock, kept across restarts (it is persisted, D1).
+    server_clock: Arc<crate::device_key::ServerClock>,
 }
 
 /// A floor the test keeps across agent restarts.
@@ -241,6 +295,7 @@ fn agent_with(
     cache: &MemoryEnvelopeCache,
     floor: &Arc<Mutex<MemoryFloor>>,
     guard_state: &SharedGuardState,
+    server_clock: &Arc<crate::device_key::ServerClock>,
 ) -> FamilyAgent {
     let rules = FamilyRulesStore::new(key_set(), DEVICE, Box::new(SharedFloor(floor.clone())));
     let guard = RemovalGuard::open(
@@ -252,9 +307,11 @@ fn agent_with(
     .unwrap();
     let api = ApiClient::new("http://server.test", t.clone())
         .with_credential("cred")
-        .with_signer(Arc::new(DeviceSigner::new(
-            DeviceKey::from_seed(&[3; 32]).unwrap(),
-        )));
+        .with_clock(Arc::new(clock.clone()))
+        .with_signer(Arc::new(
+            DeviceSigner::new(DeviceKey::from_seed(&[3; 32]).unwrap())
+                .with_server_clock(server_clock.clone()),
+        ));
     FamilyAgent::new(
         FamilyAgentConfig::default(),
         FamilyAgentDeps {
@@ -285,7 +342,7 @@ fn harness() -> H {
         sync_error: None,
         sync_revision: None,
         heartbeat: None,
-        legacy_heartbeat_only: false,
+        refuse_heartbeats: false,
         offline: false,
         revoked: false,
         fetches: vec![],
@@ -295,12 +352,18 @@ fn harness() -> H {
         allow_requests: true,
         requests: vec![],
         sync_inbox: false,
+        server_ahead: chrono::TimeDelta::zero(),
+        check_sig_time: false,
+        refused: 0,
+        date_header: false,
+        request_posts: vec![],
     }));
     serve(&t, server.clone());
     let cache = MemoryEnvelopeCache::default();
     let floor = Arc::new(Mutex::new(MemoryFloor::default()));
     let guard_state = SharedGuardState::default();
-    let agent = agent_with(&clock, &t, &cache, &floor, &guard_state);
+    let server_clock = Arc::new(crate::device_key::ServerClock::in_memory());
+    let agent = agent_with(&clock, &t, &cache, &floor, &guard_state, &server_clock);
     H {
         agent,
         clock,
@@ -309,6 +372,7 @@ fn harness() -> H {
         cache,
         floor,
         guard_state,
+        server_clock,
     }
 }
 
@@ -337,6 +401,7 @@ impl H {
             &self.cache,
             &self.floor,
             &self.guard_state,
+            &self.server_clock,
         );
     }
     fn usage(&self) -> Vec<Value> {
@@ -432,7 +497,7 @@ fn ac1_offline_the_cached_document_is_enforced_until_not_after_then_kept_as_stal
 // ── AC2 ──────────────────────────────────────────────────────────────────────────────────
 
 #[test]
-fn ac2_heartbeats_carry_heartbeat_v1_and_fall_back_on_an_older_server() {
+fn ac2_heartbeats_carry_heartbeat_v1_every_60_s() {
     let mut h = harness();
     h.pass();
     let hb = h.heartbeats();
@@ -452,17 +517,48 @@ fn ac2_heartbeats_carry_heartbeat_v1_and_fall_back_on_an_older_server() {
     assert_eq!(h.heartbeats().len(), 1);
     h.run_for(Duration::from_secs(1), Duration::from_secs(1));
     assert_eq!(h.heartbeats().len(), 2);
+}
 
-    // A server from before OK-156 refuses the new shape: the legacy shape is sent instead.
-    h.server().legacy_heartbeat_only = true;
+/// D4 (CR1b-3, CR2b-4): a 400 never switches a family device to the old Track shape (a family
+/// route accepts only `heartbeat.v1`): it is logged, and the next heartbeat is `heartbeat.v1`.
+#[test]
+fn d4_a_400_on_a_heartbeat_never_changes_the_shape_of_the_next() {
+    let mut h = harness();
+    h.pass();
+    h.server().refuse_heartbeats = true; // every heartbeat.v1 now gets 400 validation_failed
+    h.run_for(Duration::from_secs(180), Duration::from_secs(60));
+    assert!(!h.agent.status().last_heartbeat_ok);
+    assert_eq!(
+        h.agent.status().last_error.as_deref(),
+        Some("validation_failed")
+    );
+    h.server().refuse_heartbeats = false;
     h.run_for(Duration::from_secs(60), Duration::from_secs(60));
     let hb = h.heartbeats();
-    let legacy = hb.last().unwrap();
-    assert!(legacy.get("schema").is_none());
-    assert_eq!(legacy["applied_policy_revision"], 41);
-    assert_eq!(legacy["agent_version"], crate::AGENT_VERSION);
-    assert_eq!(legacy["protection"], json!({"state": "on"}));
+    assert_eq!(hb.len(), 5, "one a minute, no second try in another shape");
+    assert!(hb.iter().all(|b| b["schema"] == "heartbeat.v1"), "{hb:?}");
     assert!(h.agent.status().last_heartbeat_ok);
+}
+
+/// D4 (CR1b-3): a clock set decades away reports a skew clamped to ±365 days, a value the
+/// contract takes (it caps `clock_skew_s` at ±1e9 s, about 32 years).
+#[test]
+fn d4_the_reported_clock_skew_is_clamped_to_365_days() {
+    use crate::contract::Validate;
+    let mut h = harness();
+    h.pass();
+    for (years, want) in [(40, 365 * 86_400), (-40, -365 * 86_400)] {
+        h.clock.jump_wall(chrono::TimeDelta::days(365 * years));
+        h.run_for(Duration::from_secs(60), Duration::from_secs(60));
+        let hb = h.heartbeats();
+        let b = hb.last().unwrap();
+        assert_eq!(b["schema"], "heartbeat.v1");
+        assert_eq!(b["clock_skew_s"], want, "{years} years");
+        let typed: FamilyHeartbeat = serde_json::from_value(b.clone()).unwrap();
+        typed.validate().unwrap();
+        assert!(h.agent.status().last_heartbeat_ok);
+        h.clock.jump_wall(chrono::TimeDelta::days(-365 * years));
+    }
 }
 
 // ── AC3 ──────────────────────────────────────────────────────────────────────────────────
@@ -1039,4 +1135,155 @@ fn ok125_ac4_the_signed_allow_requests_off_never_asks_the_server() {
         .iter()
         .all(|r| r.method != crate::platform::Method::Post
             || !r.url.ends_with("/v1/device/requests")));
+}
+
+// ── D1 (CR2b-1): a computer whose clock is far off still signs ───────────────────────────
+
+#[test]
+fn d1_a_cold_start_with_the_wall_clock_2_hours_off_recovers_after_one_refusal_and_never_locks_out()
+{
+    let mut h = harness();
+    {
+        let mut s = h.server();
+        s.server_ahead = chrono::TimeDelta::hours(2);
+        s.check_sig_time = true;
+    }
+    // Cold: nothing learned yet. The first signed call is refused with `server_time`, signed
+    // again once with the server's clock, and everything after it goes through.
+    h.pass();
+    assert_eq!(
+        h.server().refused,
+        1,
+        "only the first signed call is refused"
+    );
+    assert_eq!(h.agent.applied_revision(), 41);
+    assert!(h.agent.status().last_heartbeat_ok);
+    assert_eq!(h.server_clock.offset_s(), 7200);
+
+    // An hour of running: a rule change, heartbeats, usage, an ask; nothing more refused.
+    {
+        let mut s = h.server();
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.run_for(Duration::from_secs(3600), Duration::from_secs(60));
+    assert_eq!(h.agent.applied_revision(), 42);
+    let out = h.agent.ask(crate::family_requests::more_time(15, None));
+    assert!(
+        matches!(out, crate::family_requests::AskOutcome::Sent(_)),
+        "{out:?}"
+    );
+    assert_eq!(h.server().refused, 1);
+
+    // A restart keeps the offset: its first call is signed right.
+    h.restart();
+    h.pass();
+    assert_eq!(h.server().refused, 1);
+    assert!(h.agent.status().last_heartbeat_ok);
+
+    // The child moves the clock back three days while it runs: one refusal, then fine again.
+    h.clock.jump_wall(chrono::TimeDelta::days(-3));
+    h.server().server_ahead += chrono::TimeDelta::days(3);
+    h.run_for(Duration::from_secs(300), Duration::from_secs(60));
+    assert_eq!(h.server().refused, 2);
+    assert!(h.agent.status().last_heartbeat_ok);
+    assert!(h.agent.status().connected);
+}
+
+// ── D3, CR1b-5, CR1b-10: the offline queue as the loop runs it ───────────────────────────
+
+impl H {
+    fn request_posts(&self) -> usize {
+        self.t
+            .requests()
+            .iter()
+            .filter(|r| {
+                r.method == crate::platform::Method::Post && r.url.ends_with("/v1/device/requests")
+            })
+            .count()
+    }
+}
+
+#[test]
+fn d3_a_time_request_carries_the_childs_local_date_and_one_from_yesterday_is_not_sent() {
+    let mut h = harness();
+    h.pass();
+    // 07:00 in Toronto on 2 November: asked online, dated the child's today.
+    let out = h.agent.ask(crate::family_requests::more_time(15, None));
+    assert!(
+        matches!(out, crate::family_requests::AskOutcome::Sent(_)),
+        "{out:?}"
+    );
+    assert_eq!(h.server().request_posts[0]["local_date"], "2026-11-02");
+    assert!(h.server().request_posts[0]["client_request_id"].is_string());
+    let out = h.agent.ask(crate::family_requests::unblock_site(
+        "scratch.mit.edu",
+        None,
+    ));
+    assert!(matches!(out, crate::family_requests::AskOutcome::Sent(_)));
+    assert!(h.server().request_posts[1].get("local_date").is_none());
+
+    // Offline at 23:30 Toronto: queued. Back online after the child's midnight: not sent.
+    h.clock.advance(Duration::from_secs(16 * 3600 + 30 * 60));
+    h.server().offline = true;
+    let out = h.agent.ask(crate::family_requests::more_time(30, None));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    h.run_for(Duration::from_secs(3600), Duration::from_secs(60));
+    h.server().offline = false;
+    h.run_for(Duration::from_secs(120), Duration::from_secs(60));
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 3)
+    );
+    let st = h.agent.status().requests.unwrap();
+    assert_eq!(st.pending, 0);
+    assert_eq!(
+        h.server().request_posts.len(),
+        2,
+        "yesterday's was never sent"
+    );
+    assert_eq!(st.last_ask.unwrap().code, "request_stale");
+    assert_eq!(
+        st.message.as_deref(),
+        Some(Lang::Fr.messages().ask_stale),
+        "in the child's language"
+    );
+}
+
+/// CR1b-5: the 7-day drop (FR-56) as the loop runs it: a queued request is gone after 7 days
+/// and 1 s with the server away, and nothing was posted for it.
+#[test]
+fn cr1b5_the_loop_drops_a_request_queued_more_than_7_days_ago_without_sending_it() {
+    let mut h = harness();
+    h.pass();
+    h.server().offline = true;
+    let out = h.agent.ask(crate::family_requests::unblock_site(
+        "scratch.mit.edu",
+        None,
+    ));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    assert_eq!(h.agent.status().requests.unwrap().pending, 1);
+    let posts = h.request_posts();
+    h.clock.advance(Duration::from_secs(7 * 86_400 + 1));
+    h.pass();
+    assert_eq!(h.agent.status().requests.unwrap().pending, 0);
+    assert_eq!(h.request_posts(), posts, "nothing was posted");
+}
+
+/// CR1b-10: the queue ages on trusted time: the wall clock set back a month doesn't keep a
+/// request past 7 days.
+#[test]
+fn cr1b10_the_queue_ages_on_trusted_time_not_the_wall_clock() {
+    let mut h = harness();
+    h.pass();
+    h.server().offline = true;
+    let out = h.agent.ask(crate::family_requests::unblock_site(
+        "scratch.mit.edu",
+        None,
+    ));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    h.clock.jump_wall(chrono::TimeDelta::days(-30));
+    h.clock.advance(Duration::from_secs(7 * 86_400 + 1));
+    h.pass();
+    assert_eq!(h.agent.status().requests.unwrap().pending, 0);
 }
