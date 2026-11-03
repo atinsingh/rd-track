@@ -45,7 +45,8 @@ describe('the editor (AC3, AC5, AC6)', () => {
   it('has a day picker: a group of toggle buttons with aria-pressed and full day names', () => {
     expect(open).toMatch(/role="group"[^>]*aria-label="Days for Bedtime"|aria-label="Days for Bedtime"[^>]*role="group"/);
     expect((open.match(/aria-pressed="true"/g) ?? []).length).toBe(7);
-    expect(open).toContain('aria-label="Monday"');
+    // Named by the full day in its content, shown short (no aria-label: FR "lun." isn't in "lundi").
+    expect(open).toMatch(/aria-pressed="true"[^>]*><span aria-hidden="true">Mon<\/span><span class="visually-hidden">Monday<\/span>/);
   });
 
   it('says calls always work (Q-16)', () => {

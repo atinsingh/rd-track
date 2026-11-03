@@ -123,6 +123,7 @@ test.describe('Rules: the school row (OK-127 AC2)', () => {
     const p = RULES_BY_PROJECT[info.project.name as Project];
     await signIn(page, p.email);
     const panel = await openChildTab(page, p.child);
+    await expect(routine(panel, 'Bedtime')).toBeVisible();
     let school = routine(panel, 'School');
     if ((await school.count()) === 0) {
       // The Lees have no school routine: add one on Ada's tab (not saved).

@@ -1,35 +1,34 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ROUTINE_KINDS, WEEKDAYS, type FamilyRules, type PartialFamilyRules, type Routine, type RoutineKind } from '@openkin/contracts';
+import { ROUTINE_KINDS, WEEKDAYS, type FamilyRules, type PartialFamilyRules, type RoutineKind } from '@openkin/contracts';
 import { Button } from '@/components/ui/Button';
-import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/Field';
+import { Checkbox, SelectField, TextField } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/Layout';
 import { cx } from '@/lib/cx';
 import {
-  crossesMidnight,
   effective,
   inherit,
   isoDay,
   minutesLabel,
   override,
-  parseList,
   pauseForAnHour,
   pauseUntilMorning,
   pausedNow,
-  routineId,
   sets,
   type RuleField,
 } from '@/lib/family';
 import { t, useT } from '@/lib/i18n';
 import { budgetDays, resetBudgetDay, setBudgetDay } from '@/lib/rules';
-import { formatDateTime, formatTime, weekdayLong, weekdayShort } from '@/lib/time';
+import { formatDateTime, weekdayLong, weekdayShort } from '@/lib/time';
 import { DailyBudget, type DayLabel } from './DailyBudget';
+import { RoutineRule } from './Routines';
 import { AppsRule, WebsitesRule } from './WebRules';
+import rr from './ruleRows.module.css';
+import { addRoutine, routineProblem } from '@/lib/routines';
+import { useLocale } from '@/lib/locale';
 import { appIdFor, appName } from '@/lib/webRules';
 
-/** "07:00" as the locale writes a time of day ("7:00 AM" in English). */
-const clockTime = (hhmm: string) => formatTime(`2026-01-05T${hhmm}:00Z`, 'UTC');
 import s from './family.module.css';
 
 /** Minutes a parent can pick for an app. */
@@ -66,6 +65,7 @@ type OpenRule = 'apps' | 'web' | `routine:${string}` | null;
 
 export function RulesEditor({ doc, base, onChange, mode, childName, tz, disabled, protectedDomains = [], afterWeb }: RulesEditorProps) {
   const tr = useT();
+  const locale = useLocale();
   const [editing, setEditing] = useState(false);
   // One rule's editor open at a time (board: a row opens its detail).
   const [open, setOpen] = useState<OpenRule>(null);
@@ -92,9 +92,35 @@ export function RulesEditor({ doc, base, onChange, mode, childName, tz, disabled
         disabled={disabled}
       />
 
-      <RuleSection ctx={ctx} field="routines" title={t('fam.rules.routines')} intro={t('fam.rules.routinesIntro')}>
-        <Routines routines={value('routines')} onChange={(r) => set('routines', r)} />
-      </RuleSection>
+      {/* OK-127: one row per routine (board: "Bedtime", "School"), then a new one. */}
+      {value('routines').map((r) => (
+        <RoutineRule
+          key={r.id}
+          t={tr}
+          locale={locale}
+          routine={r}
+          doc={doc}
+          base={base}
+          mode={mode}
+          childName={childName}
+          // A routine that can't be saved stays open, so its error is in view.
+          open={open === `routine:${r.id}` || routineProblem(r) !== null}
+          onToggle={() => toggle(`routine:${r.id}`)}
+          onChange={onChange}
+          disabled={disabled}
+        />
+      ))}
+      {value('routines').length < 10 ? (
+        <NewRoutine
+          disabled={disabled}
+          onAdd={(kind) => {
+            const next = addRoutine(doc, base, kind, t(`fam.routine.${kind}`));
+            onChange(next);
+            const added = (next.routines ?? base.routines).at(-1);
+            if (added) setOpen(`routine:${added.id}`);
+          }}
+        />
+      ) : null}
 
       <AppsRule
         t={tr}
@@ -205,95 +231,22 @@ function RuleSection({ field, title, intro, children, ctx }: { field: RuleField;
   );
 }
 
-/** A list typed one per line; kept as typed until it changes, so commas and blank lines don't jump. */
-function ListField({ label, hint, items, onChange }: { label: string; hint?: string; items: string[]; onChange: (v: string[]) => void }) {
-  const [text, setText] = useState(items.join('\n'));
-  const parsed = parseList(text);
-  // The list changed from outside (a preset, "use the family rule"): show it.
-  const shown = parsed.join('\n') === items.join('\n') ? text : items.join('\n');
-  return (
-    <TextArea
-      label={label}
-      hint={hint}
-      rows={3}
-      spellCheck={false}
-      value={shown}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(parseList(e.target.value));
-      }}
-    />
-  );
-}
-
-function Routines({ routines, onChange }: { routines: Routine[]; onChange: (r: Routine[]) => void }) {
+/** "New routine [kind]  Add routine": a routine with that kind's usual times, opened for editing. */
+function NewRoutine({ onAdd, disabled }: { onAdd: (kind: RoutineKind) => void; disabled?: boolean }) {
   const t = useT();
   const [kind, setKind] = useState<RoutineKind>('school');
-  const kindName = (k: RoutineKind) => t(`fam.routine.${k}`);
-  const update = (i: number, patch: Partial<Routine>) => onChange(routines.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const add = () => {
-    const defaults: Record<RoutineKind, Pick<Routine, 'start' | 'end' | 'days'>> = {
-      bedtime: { start: '21:00', end: '07:00', days: [...WEEKDAYS] },
-      school: { start: '08:30', end: '15:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] },
-      homework: { start: '16:00', end: '17:30', days: ['mon', 'tue', 'wed', 'thu'] },
-      custom: { start: '12:00', end: '13:00', days: [...WEEKDAYS] },
-    };
-    onChange([...routines, { id: routineId(kind, routines.map((r) => r.id)), kind, name: kindName(kind), allow_apps: [], ...defaults[kind] }]);
-  };
   return (
-    <div className={s.routines}>
-      {routines.length === 0 ? <p className="small secondary">{t('fam.rules.noRoutines')}</p> : null}
-      {routines.map((r, i) => (
-        <div key={r.id} className={s.routine}>
-          <div className={s.routineRow}>
-            <TextField label={t('fam.rules.routineName')} value={r.name} maxLength={60} onChange={(e) => update(i, { name: e.target.value })} />
-            <TextField label={t('fam.rules.from')} type="time" value={r.start} onChange={(e) => update(i, { start: e.target.value })} />
-            <TextField label={t('fam.rules.to')} type="time" value={r.end} onChange={(e) => update(i, { end: e.target.value })} />
-          </div>
-          <fieldset className={s.dayChips}>
-            <legend className="small secondary">{t('fam.rules.on')}</legend>
-            {WEEKDAYS.map((d) => {
-              const on = r.days.includes(d);
-              return (
-                <label key={d} className={cx(s.chip, on && s.chipOn)}>
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    // A routine needs at least one day.
-                    disabled={on && r.days.length === 1}
-                    onChange={() => update(i, { days: on ? r.days.filter((x) => x !== d) : WEEKDAYS.filter((x) => x === d || r.days.includes(x)) })}
-                  />
-                  {weekdayShort(isoDay(d))}
-                </label>
-              );
-            })}
-          </fieldset>
-          {crossesMidnight(r) ? <p className="small secondary">{t('fam.rules.overnight', { end: clockTime(r.end) })}</p> : null}
-          <ListField
-            label={t('fam.rules.routineAllow')}
-            hint={t('fam.rules.routineAllowHint')}
-            items={r.allow_apps}
-            onChange={(v) => update(i, { allow_apps: v })}
-          />
-          <div>
-            <Button size="sm" variant="quiet" onClick={() => onChange(routines.filter((_, j) => j !== i))}>
-              {t('fam.rules.removeRoutine', { name: r.name })}
-            </Button>
-          </div>
-        </div>
-      ))}
-      {routines.length < 10 ? (
-        <div className={s.addRow}>
-          <SelectField label={t('fam.rules.newRoutine')} value={kind} onChange={(e) => setKind(e.target.value as RoutineKind)}>
-            {ROUTINE_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {kindName(k)}
-              </option>
-            ))}
-          </SelectField>
-          <Button onClick={add}>{t('fam.rules.addRoutine')}</Button>
-        </div>
-      ) : null}
+    <div className={rr.addRoutine}>
+      <SelectField label={t('fam.rules.newRoutine')} value={kind} disabled={disabled} onChange={(e) => setKind(e.target.value as RoutineKind)}>
+        {ROUTINE_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {t(`fam.routine.${k}`)}
+          </option>
+        ))}
+      </SelectField>
+      <Button disabled={disabled} onClick={() => onAdd(kind)}>
+        {t('fam.rules.addRoutine')}
+      </Button>
     </div>
   );
 }

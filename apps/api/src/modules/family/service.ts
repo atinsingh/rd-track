@@ -486,6 +486,17 @@ export function routineAt(routines: readonly Routine[], date: string, weekday: W
   return null;
 }
 
+/**
+ * The routine in force at the instant `at` in the child's profile zone `tz` (F7), and the instant
+ * it ends (OK-127). Across a DST change the end is the local end time on that day's clock, so a
+ * bedtime to 07:00 ends at 07:00 EDT on the spring-forward morning and 07:00 EST after fall-back.
+ */
+export function routineNow(routines: readonly Routine[], at: Date, tz: string): { routine: Routine; until: string } | null {
+  const local = localParts(at, tz);
+  const r = routineAt(routines, local.date, local.weekday, local.minutes);
+  return r ? { routine: r.routine, until: instantOf(r.endDate, r.endMinutes, tz).toISOString() } : null;
+}
+
 interface TodayHead {
   kind: string;
   name: string;

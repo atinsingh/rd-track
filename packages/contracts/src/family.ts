@@ -47,21 +47,26 @@ const appId = normalized(normalizeAppId, 'an app id such as com.example.app', 22
 const hostname = normalized(normalizeDomain, 'a domain such as example.com', 300);
 
 export const ROUTINE_KINDS = ['bedtime', 'school', 'homework', 'custom'] as const;
+/** OK-127 AC3: the refusal of a routine whose end equals its start (the screen says it in the reader's language). */
+export const ROUTINE_SAME_TIMES = 'The routine needs an end time different from its start.';
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];
 
 /**
  * A routine: on these days between `start` and `end` (crossing midnight when end ≤ start),
  * only `allow_apps` may be used (and calls, which no rule ever blocks).
  */
-export const routineSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
-  kind: z.enum(ROUTINE_KINDS),
-  name: z.string().trim().min(1).max(60),
-  days: z.array(z.enum(WEEKDAYS)).min(1).max(7),
-  start: hhmm,
-  end: hhmm,
-  allow_apps: z.array(appId).max(50).default([]),
-});
+export const routineSchema = z
+  .strictObject({
+    id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+    kind: z.enum(ROUTINE_KINDS),
+    name: z.string().trim().min(1).max(60),
+    days: z.array(z.enum(WEEKDAYS)).min(1).max(7),
+    start: hhmm,
+    end: hhmm,
+    allow_apps: z.array(appId).max(50).default([]),
+  })
+  // OK-127 AC3: a routine of no length (or of a whole day) is a mistake, never a rule.
+  .refine((r) => r.start !== r.end, { path: ['end'], message: ROUTINE_SAME_TIMES });
 export type Routine = z.infer<typeof routineSchema>;
 
 const dailyBudgetShape = Object.fromEntries(WEEKDAYS.map((d) => [d, budget])) as Record<Weekday, typeof budget>;

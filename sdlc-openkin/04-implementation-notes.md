@@ -2138,3 +2138,25 @@ Rules: web rules and always-allowed apps (FR-25, FR-26, FR-77, NFR-15, NFR-16, N
 - Grant removal revokes the row (keeps the request's history) and bumps the revision with reason `rules`.
 - The e2e specs that save rules hold one advisory lock (`tests/e2e/rules.ts`, `holdRules`); OK-114's writing tests in `rules.spec.ts` take it too, so the three projects never 409 each other. axe runs with the page scrolled to its end (`seriousViolationsAtEnd`): mid-page the sticky Save bar overlays a row's 44 px controls and axe counts them as obscured.
 - Offline: every new control is inside the shell's disabled fieldset (OK-149); `pwa.spec` stays green.
+
+# OK-127 (Batch 2b, wave A)
+
+Rules: bedtime and school routines (FR-23, Q-16, NFR-15, NFR-16, NFR-21; board `Rules.dc.html` "Bedtime — Every day, 8:30 pm – 7:00 am", "School — Mon – Fri, 8:30 am – 3:00 pm · Khan Academy allowed").
+
+**Tests added (written first)**
+- Contracts: `packages/contracts/test/routines.test.ts` (2): 20:30–07:00 accepted; an end equal to the start refused at `routines.0.end` with `ROUTINE_SAME_TIMES`.
+- API: `apps/api/test/routines.test.ts` (8): `routineAt` at 20:29, 20:30, 06:59 and 07:00, a school day's edges, a night that starts on an unlisted day; `routineNow` on both DST days in `America/Toronto` (8 Mar 2026: on at 06:59 EDT, over at 07:00 EDT, ending 11:00Z; 1 Nov 2026: on through both 01:30s, over at 07:00 EST, ending 12:00Z, and that evening's night); 400 for an equal end (nothing saved); a child's own bedtime resolved.
+- Web unit: `apps/web/src/lib/routines.test.ts` (9) and `apps/web/src/components/family/routines.test.tsx` (8): the rows in EN ("Every day, 8:30 pm – 7:00 am" under en-US and en-CA) and FR (the fr-CA formatter's "20 h 30"), the days ("Every day", "Mon – Fri", lists), the same-time problem, a child's routine that differs, Reset (back to the family's, or the field dropped), a child-only routine, the day toggles; the row and its editor (native `type="time"` inputs, the day group with `aria-pressed`, the calls line, the allowed-apps list, the inline error with `aria-describedby`, French).
+- E2E: `tests/e2e/specs/rules-routines.spec.ts` (4 per project): the bedtime row; the same-time error, with Save sending nothing and focusing the field; a child's own bedtime (21:30, school nights) with "<child> differs", saved and reloaded, axe, Reset; keyboard only (Space on a day toggle, focus ring, 44 px on phones); the School row (the Lees add one, unsaved); French against the fr-CA formatter's output.
+
+**Red → green.** Red: contracts 1 of 2; API 3 of 8 (`routineNow` missing, the equal end saved with 200); the web unit files failed on missing modules; e2e 4 of 4 failed on desktop. Green: contracts 227/227; web unit 418/418; `rules-routines` 12/12 with `quality-gate` and `pwa` (235 passed, 2 skipped); `rules`, `rules-web`, `rules-protected` green.
+
+**Contract changes.** `routineSchema` gains a refinement (end ≠ start) and `ROUTINE_SAME_TIMES` is exported. A refinement isn't expressible in JSON Schema, so the snapshots are unchanged; the signed shape is unchanged (no Rust change). `family-rules.v1` already carried routines (OK-112/OK-113).
+
+**Decisions and deviations**
+- The Routines section became one row per routine (the board's rows), each with Edit; the old "Uses the family rule / Set for Maya" switch is gone for routines. On a child's tab, editing a routine makes the routines the child's; a routine differs when it isn't equal to the family's routine of the same id; Reset puts the family's back, and the field is dropped once nothing differs.
+- An equal start and end used to mean a 24-hour routine (`end ≤ start` crossed midnight). It is now refused (API 400, inline on the screen, never sent).
+- English times are written as the board does ("8:30 pm"): the locale's day period, lower case without dots (en-CA's "p.m." too). French uses the fr-CA formatter as is.
+- Day toggles are named by their content (a visually hidden full day name, the short name shown `aria-hidden`), not by `aria-label`: axe's label-in-name check failed in French ("lun." is not part of "lundi"). The unit test was adjusted to that.
+- A routine that can't be saved stays open, so its error is in view; Save focuses the field instead of sending.
+- `routineNow(routines, at, tz)` is exported from the family service for the tests; Today keeps its own (identical) path.
