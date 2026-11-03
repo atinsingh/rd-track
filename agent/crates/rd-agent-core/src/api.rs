@@ -1224,12 +1224,13 @@ impl ApiClient {
             headers,
             body,
         };
+        // The offset this request is signed with (its answer's `Date` may change it).
+        let used = signer.map(|s| s.offset_s());
         let mut resp = self.send_signed(&req, signer)?;
         let mut code = error_code(&resp.body);
         // D1: a signature refused because this computer's clock is off is signed again, once,
         // with the server's clock the refusal taught (its `server_time`, or its `Date`).
-        if let Some(signer) = signer {
-            let used = signer.offset_s();
+        if let (Some(signer), Some(used)) = (signer, used) {
             if resp.status == 401 && code.as_deref() != Some("device_revoked") {
                 if let Some(server) = server_time_of(&resp.body) {
                     signer.observe_server_time(server, self.wall_now());
@@ -2281,6 +2282,31 @@ mod tests {
             ApiError::DeviceRevoked
         );
         assert_eq!(t.requests().len(), 6);
+    }
+
+    #[test]
+    fn d1_a_refusal_that_carries_only_a_date_is_signed_again_too() {
+        use crate::device_key::{DeviceKey, DeviceSigner};
+        let (clock, server) = skewed();
+        let t = FakeTransport::new();
+        let api = ApiClient::new("http://s.test", t.clone())
+            .with_credential("c")
+            .with_clock(Arc::new(clock))
+            .with_signer(Arc::new(DeviceSigner::new(DeviceKey::generate())));
+        // A server from before D1: `{error}` only, but every answer has a `Date`.
+        t.push_with_headers(
+            401,
+            serde_json::to_vec(&json!({"error": {"code": "unauthenticated"}})).unwrap(),
+            &[("date", &http_date(server))],
+        );
+        t.push(
+            200,
+            json!({"server_time": crate::ts::format(&server), "policy_revision": 1}),
+        );
+        assert!(api.post_heartbeat(&json!({})).is_ok());
+        let reqs = t.requests();
+        assert_eq!(reqs.len(), 2);
+        assert_eq!(sig_t(&reqs[1]), server.timestamp());
     }
 
     #[test]
