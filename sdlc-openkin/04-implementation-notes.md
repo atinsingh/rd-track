@@ -2809,7 +2809,7 @@ Seed data v2: every state for every screen (FR-48, FR-77, FR-82, FR-81, FR-5). A
 - `today.test.ts` (OK-120/OK-121): the suite expires the seeded open request first, and its own expiries touch open requests only (the seeded answered ones keep their CHECKed status).
 - `tests/e2e/slice1/slice1-exit.spec.ts` (OK-126): step 5 ends Maya's open request (the seed's, OK-147) before the agent asks, as `tests/e2e/requests.ts` `openRequest` does (one open request per child, FR-34).
 
-**E2E**: full `pnpm e2e` 519 passed, 23 skipped, 1 failed: `rules.spec.ts` "a stale save" timed out at 30 s under the full parallel run (it passed on its own, 8 s, against the same seed); the baseline before this wave had one similar load failure (`pwa.spec.ts` offline Today).
+**E2E** (final, after the wave): `pnpm e2e` 520 passed, 23 skipped, 0 failed; `pnpm e2e:slice1` 1 passed; `scripts/e2e-agent.sh` E2E OK. An earlier full run had `rules.spec.ts` "a stale save" time out at 30 s under load (it passed alone and in the final run), as the pre-wave baseline had one load failure (`pwa.spec.ts` offline Today).
 
 # OK-152 (Batch 2b, wave C)
 
