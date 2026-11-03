@@ -20,6 +20,7 @@ let fam: FamilyFixture;
 let ana: Client;
 let maya: string;
 let leo: string;
+let sam: string;
 let addr = 20;
 
 beforeAll(async () => {
@@ -31,9 +32,11 @@ beforeAll(async () => {
     children: [
       { name: 'Maya', birthYear: 2014, birthMonth: 5 },
       { name: 'Leo', birthYear: 2016, birthMonth: 1 },
+      // A teen (category tier), for the category fold of CR1b-7.
+      { name: 'Sam', birthYear: 2011, birthMonth: 3 },
     ],
   });
-  [maya, leo] = fam.children.map((c) => c.id) as [string, string];
+  [maya, leo, sam] = fam.children.map((c) => c.id) as [string, string, string];
   ana = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
 });
 afterAll(() => env.close());
@@ -42,7 +45,7 @@ const fp = (c: string) => c.repeat(64);
 
 /** The real flow, from the app's request to its enrolment (with a device key, OK-111). */
 async function connect(childId: string, fingerprint: string, name = 'Maya’s laptop') {
-  const d = await connectChildDevice(env, fam, childId, { fingerprint, name });
+  const d = await connectChildDevice(env, fam, childId, { fingerprint, name, remoteAddress: `127.0.0.${addr++}` });
   return { device_id: d.id, device_credential: d.credential, device: d };
 }
 
@@ -173,6 +176,52 @@ describe('OK-110a AC2 a reinstall in the same family, for the same child, folds 
       withTx(env.deps.pool, async (tx) => (await shapeDay(tx, await childForTier(tx, maya), day, env.clock.now())).total_minutes),
     );
     expect(total - before).toBe(30);
+  });
+});
+
+describe('CR1b-7 the reinstall fold covers app and category minutes, not only the total', () => {
+  const day = () => localDateOf(env.clock.now(), 'America/Toronto');
+  const app = (child: string, device: string, m: number) =>
+    env.sys.query(
+      `INSERT INTO usage_app_days (organization_id, child_id, device_id, local_date, app_id, app_name, category, minutes) VALUES ($1, $2, $3, $4, 'net.minecraft.fold', 'Minecraft', 'games', $5)`,
+      [fam.orgId, child, device, day(), m],
+    );
+  const category = (child: string, device: string, m: number) =>
+    env.sys.query(`INSERT INTO usage_category_days (organization_id, child_id, device_id, local_date, category, minutes) VALUES ($1, $2, $3, $4, 'creativity', $5)`, [
+      fam.orgId,
+      child,
+      device,
+      day(),
+      m,
+    ]);
+  const card = async (child: string) => (await ana.get('/v1/family/today')).body.children.find((c: { child_id: string }) => c.child_id === child);
+
+  it('Maya (detail tier): Today’s top apps and the day’s apps and categories count a reinstalled computer once (max), not twice', async () => {
+    const first = await connect(maya, fp('a'), 'Maya’s tablet');
+    await app(maya, first.device_id, 70);
+    await category(maya, first.device_id, 70);
+    const second = await connect(maya, fp('a'), 'Maya’s tablet');
+    await app(maya, second.device_id, 40);
+    await category(maya, second.device_id, 40);
+    expect((await card(maya)).top_apps.find((x: { app_id: string }) => x.app_id === 'net.minecraft.fold')?.minutes).toBe(70);
+    const shaped = await withScope(fam.orgId, () => withTx(env.deps.pool, async (tx) => shapeDay(tx, await childForTier(tx, maya), day(), env.clock.now())));
+    expect(shaped.tier === 'detail' && shaped.apps.find((x) => x.app_id === 'net.minecraft.fold')?.minutes).toBe(70);
+    expect(shaped.categories.find((c) => c.category === 'creativity')?.minutes).toBe(70);
+  });
+
+  it('Sam (category tier): Today’s categories count a reinstalled computer once', async () => {
+    const first = await connect(sam, fp('b'), 'Sam’s laptop');
+    await category(sam, first.device_id, 50);
+    const second = await connect(sam, fp('b'), 'Sam’s laptop');
+    await category(sam, second.device_id, 20);
+    expect((await card(sam)).categories.find((c: { category: string }) => c.category === 'creativity')?.minutes).toBe(50);
+  });
+
+  it('two different computers of one child still add up', async () => {
+    const one = await connect(sam, fp('c'), 'Sam’s desktop');
+    await category(sam, one.device_id, 5);
+    // fp('b') is still active for Sam, with 20 creativity minutes since its reinstall above: 50 (folded) + 5.
+    expect((await card(sam)).categories.find((c: { category: string }) => c.category === 'creativity')?.minutes).toBe(55);
   });
 });
 

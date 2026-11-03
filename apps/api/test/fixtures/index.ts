@@ -197,10 +197,10 @@ export async function linkChild(
   env: AppEnv,
   fam: FamilyFixture,
   childId: string,
-  opts: { stopBefore?: 'approve' | 'token'; name?: string; os?: string; parent?: number; fingerprint?: string } = {},
+  opts: { stopBefore?: 'approve' | 'token'; name?: string; os?: string; parent?: number; fingerprint?: string; remoteAddress?: string } = {},
 ): Promise<LinkedRequest> {
   const inject = async (method: 'GET' | 'POST', url: string, payload?: unknown, headers: Record<string, string> = {}) => {
-    const r = await env.app.inject({ method, url, payload: payload as object | undefined, headers });
+    const r = await env.app.inject({ method, url, payload: payload as object | undefined, headers, ...(opts.remoteAddress ? { remoteAddress: opts.remoteAddress } : {}) });
     return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
   };
   const open = await inject('POST', '/v1/devices/link-requests', { device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos', ...(opts.fingerprint ? { install_fingerprint: opts.fingerprint } : {}) });
@@ -292,13 +292,15 @@ export async function connectChildDevice(
   env: AppEnv & { clock: { t: number } },
   fam: FamilyFixture,
   childId: string,
-  opts: { name?: string; os?: 'windows' | 'macos' | 'linux'; fingerprint?: string } = {},
+  /** `remoteAddress`: the app's address, for a test that links more computers than the per-address limit allows a minute. */
+  opts: { name?: string; os?: 'windows' | 'macos' | 'linux'; fingerprint?: string; remoteAddress?: string } = {},
 ): Promise<EnrolledDevice> {
   const link = await linkChild(env, fam, childId, opts);
   const deviceKey = generateKeyPairSync('ed25519');
   const res = await env.app.inject({
     method: 'POST',
     url: '/v1/devices/enroll',
+    ...(opts.remoteAddress ? { remoteAddress: opts.remoteAddress } : {}),
     payload: { code: link.enrollmentCode, os: opts.os ?? 'macos', os_version: '15.6', device_public_key: devicePublicKeyB64(deviceKey.publicKey), device_name: opts.name ?? 'Test laptop', agent_version: '0.3.0' },
   });
   if (res.statusCode !== 201) throw new Error(`enrol: ${res.statusCode} ${res.body}`);
