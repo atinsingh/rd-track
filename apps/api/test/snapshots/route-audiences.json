@@ -35,6 +35,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "DELETE /v1/family/children/:id/grants/:grantId": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/admin/agent-updates": {
   "audience": "business",
   "auth": "user",

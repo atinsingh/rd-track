@@ -65,15 +65,34 @@ export const routineSchema = z.strictObject({
 export type Routine = z.infer<typeof routineSchema>;
 
 const dailyBudgetShape = Object.fromEntries(WEEKDAYS.map((d) => [d, budget])) as Record<Weekday, typeof budget>;
+/** Sites a parent can list as blocked, and as always allowed (FR-26). */
+export const MAX_DOMAINS = 500;
 const webShape = {
-  /** Adult, gambling, malware and phishing sites (a family DNS resolver's categories). */
+  /** Adult sites (the family DNS resolver's category, ADR-0005). */
   block_adult: z.boolean(),
   /** Forces SafeSearch and YouTube Restricted Mode. */
   safe_search: z.boolean(),
-  blocked_domains: z.array(hostname).max(500),
+  blocked_domains: z.array(hostname).max(MAX_DOMAINS),
   /** Always allowed, even when a category would block them (school sites). */
-  allowed_domains: z.array(hostname).max(500),
+  allowed_domains: z.array(hostname).max(MAX_DOMAINS),
+  // OK-128 (FR-26, ADR-0005 R1-13): each category on its own; `family-rules.v1` minor 1.
+  /** Malware sites (the family resolver). */
+  block_malware: z.boolean(),
+  /** Phishing sites (the family resolver). */
+  block_phishing: z.boolean(),
+  /** Gambling sites (Openkin's signed `gambling` list: the resolver has no such category). */
+  block_gambling: z.boolean(),
 };
+/** The categories added in minor 1: a document written before them reads as "blocked". */
+const WEB_CATEGORY_DEFAULTS = { block_malware: z.boolean().default(true), block_phishing: z.boolean().default(true), block_gambling: z.boolean().default(true) };
+/** The web categories a parent toggles, and where each is enforced (the rules facts name the source). */
+export const WEB_CATEGORIES = [
+  { key: 'block_adult', source: 'resolver' },
+  { key: 'block_malware', source: 'resolver' },
+  { key: 'block_phishing', source: 'resolver' },
+  { key: 'block_gambling', source: 'openkin_list' },
+] as const;
+export type WebCategoryKey = (typeof WEB_CATEGORIES)[number]['key'];
 
 export const familyRulesSchema = z.strictObject({
   /** Screen time a day across all devices. */
@@ -85,7 +104,7 @@ export const familyRulesSchema = z.strictObject({
   always_allowed_apps: z.array(appId).max(200),
   /** Minutes a day per app, within the daily budget. */
   app_limits: z.array(z.strictObject({ app: appId, minutes: z.int().min(0).max(1440) })).max(100),
-  web: z.strictObject(webShape),
+  web: z.strictObject({ ...webShape, ...WEB_CATEGORY_DEFAULTS }),
   /** Everything but calls is paused until then. */
   pause_until: z.iso.datetime({ offset: true }).nullable(),
   /** The child may ask for more time from their device. */
@@ -111,7 +130,7 @@ export const FAMILY_RULE_DEFAULTS: FamilyRules = {
   blocked_apps: [],
   always_allowed_apps: [],
   app_limits: [],
-  web: { block_adult: true, safe_search: true, blocked_domains: [], allowed_domains: [] },
+  web: { block_adult: true, safe_search: true, blocked_domains: [], allowed_domains: [], block_malware: true, block_phishing: true, block_gambling: true },
   pause_until: null,
   allow_requests: true,
 };

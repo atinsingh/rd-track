@@ -323,6 +323,18 @@
                 "type": "string",
                 "maxLength": 300
               }
+            },
+            "block_malware": {
+              "default": true,
+              "type": "boolean"
+            },
+            "block_phishing": {
+              "default": true,
+              "type": "boolean"
+            },
+            "block_gambling": {
+              "default": true,
+              "type": "boolean"
             }
           },
           "required": [

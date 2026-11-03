@@ -9,6 +9,7 @@ import type {
   RequestDTO,
   RequestList,
   FamilyRulesDTO,
+  ProtectedResourceDTO,
   FamilyDevicesResponse,
   RemovalApprovalResponse,
   RemovalCodeResponse,
@@ -544,6 +545,10 @@ export const rd = {
     removeChild: (id: string) => ok(del(`/v1/family/children/${enc(id)}`)),
     rules: (signal?: AbortSignal) => get<FamilyRulesDTO>('/v1/family/rules', { signal }),
     setRules: (rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>('/v1/family/rules', { rules, version }),
+    /** Help lines and health sites that stay open (FR-77): the Websites editor refuses them inline (OK-128). */
+    protectedResources: (signal?: AbortSignal) => get<{ items: ProtectedResourceDTO[] }>('/v1/family/protected-resources', { signal }),
+    /** Removes a grant from an approved request (OK-128 AC6): 204. */
+    removeGrant: (childId: string, grantId: string) => ok(del(`/v1/family/children/${enc(childId)}/grants/${enc(grantId)}`)),
     childRules: (id: string, signal?: AbortSignal) => get<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { signal }),
     setChildRules: (id: string, rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { rules, version }),
     /** Every child's Today card in one call (OK-120); the screen moves to it in OK-121. */

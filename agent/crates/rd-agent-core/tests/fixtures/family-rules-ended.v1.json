@@ -1,7 +1,7 @@
 {
   "note": "A lifecycle-only ended (child removed), signed by the API test signer with the CI key set (apps/api/test/family-rules-sync.test.ts). Regenerate with UPDATE_FIXTURES=1.",
   "now": "2026-10-26T13:00:00.000Z",
-  "device_id": "5fda4e9d-e426-4acb-99a0-9786541944ad",
+  "device_id": "18470142-2092-4e9d-bf39-0ba38e2bc5ca",
   "key_set": {
     "keys": [
       {
@@ -17,8 +17,8 @@
     ]
   },
   "envelope": {
-    "payload_b64": "eyJ0eXBlIjoiZmFtaWx5LXJ1bGVzIiwic2NoZW1hIjoiZmFtaWx5LXJ1bGVzLnYxIiwibWlub3IiOjAsImRldmljZV9pZCI6IjVmZGE0ZTlkLWU0MjYtNGFjYi05OWEwLTk3ODY1NDE5NDRhZCIsInJldmlzaW9uIjoyLCJpc3N1ZWRfYXQiOiIyMDI2LTEwLTI2VDEzOjAwOjAwLjAwMFoiLCJub3RfYWZ0ZXIiOiIyMDI2LTExLTAzVDEzOjAwOjAwLjAwMFoiLCJzZXJ2ZXJfdGltZSI6IjIwMjYtMTAtMjZUMTM6MDA6MDAuMDAwWiIsImxpZmVjeWNsZSI6eyJzdGF0ZSI6ImVuZGVkIiwicmVhc29uIjoiY2hpbGRfcmVtb3ZlZCJ9LCJyZW1vdmFsX3Byb3RlY3Rpb24iOiJvZmYiLCJyZW1vdmFsX3NlY3JldF92ZXJzaW9uIjoxLCJwcm90ZWN0aW9uX3VudGlsIjoiMjAzMi0wNS0wMSJ9",
-    "signature_b64": "cJr/OHcdQRjobRmuEfoFUiFbAjmPSe1sumUtMBieJlJWh+PTUgvnojDINUlfEKTRSw8mopmcz2MsU0sSrbe7Cw==",
+    "payload_b64": "eyJ0eXBlIjoiZmFtaWx5LXJ1bGVzIiwic2NoZW1hIjoiZmFtaWx5LXJ1bGVzLnYxIiwibWlub3IiOjEsImRldmljZV9pZCI6IjE4NDcwMTQyLTIwOTItNGU5ZC1iZjM5LTBiYTM4ZTJiYzVjYSIsInJldmlzaW9uIjoyLCJpc3N1ZWRfYXQiOiIyMDI2LTEwLTI2VDEzOjAwOjAwLjAwMFoiLCJub3RfYWZ0ZXIiOiIyMDI2LTExLTAzVDEzOjAwOjAwLjAwMFoiLCJzZXJ2ZXJfdGltZSI6IjIwMjYtMTAtMjZUMTM6MDA6MDAuMDAwWiIsImxpZmVjeWNsZSI6eyJzdGF0ZSI6ImVuZGVkIiwicmVhc29uIjoiY2hpbGRfcmVtb3ZlZCJ9LCJyZW1vdmFsX3Byb3RlY3Rpb24iOiJvZmYiLCJyZW1vdmFsX3NlY3JldF92ZXJzaW9uIjoxLCJwcm90ZWN0aW9uX3VudGlsIjoiMjAzMi0wNS0wMSJ9",
+    "signature_b64": "yUMnSVAh/MyibUehrp4XdgYDzKEqElTeZ+eiEPElJoyQ8N0k2/uzWYXF4szLvFBBQC8hiOSoucNIAzvAFF36Dw==",
     "key_id": "ci-1"
   }
 }

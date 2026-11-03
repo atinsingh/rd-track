@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FAMILY_RULE_DEFAULTS, type FamilyRules, type FamilyRulesDTO, type PartialFamilyRules } from '@openkin/contracts';
 import { Button } from '@/components/ui/Button';
 import { ActionError } from '@/components/ui/DataState';
@@ -41,6 +41,8 @@ export function RulesForm({
   save,
   onSaved,
   onReload,
+  protectedDomains,
+  afterWeb,
 }: {
   dto: FamilyRulesDTO;
   base?: FamilyRules;
@@ -50,6 +52,10 @@ export function RulesForm({
   onSaved?: (dto: FamilyRulesDTO) => void;
   /** Loads the latest document again (after a stale save); the page reloads without it. */
   onReload?: () => void;
+  /** Help lines the Websites editor refuses inline (FR-77). */
+  protectedDomains?: readonly string[];
+  /** A child's grants, after Websites (OK-128 AC6). */
+  afterWeb?: ReactNode;
 }) {
   const t = useT();
   const { timezone } = useMe();
@@ -79,6 +85,8 @@ export function RulesForm({
         childName={childName}
         tz={timezone}
         disabled={action.busy}
+        protectedDomains={protectedDomains}
+        afterWeb={afterWeb}
         onChange={(d) => {
           setDoc(d);
           setJustSaved(false);

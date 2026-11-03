@@ -380,6 +380,36 @@ export async function putRules(
   return rulesDTO(q, actor.organizationId, childId, await readerLang(q, actor.userId, acceptLanguage));
 }
 
+/**
+ * Removes a child's grant from an approved request (OK-128 AC6): the grant stops applying (it is
+ * revoked, not deleted, so the request keeps its history), the family's revision moves so devices
+ * drop it, and the audit row names the grant and its kind, never the site or app (NFR-1).
+ * An unknown, already removed, other child's or other family's grant is 404.
+ */
+export async function removeGrant(deps: Deps, q: Queryable, actor: UserActor, childId: string, grantId: string, requestId?: string): Promise<void> {
+  await assertFamily(q, actor);
+  await childRow(q, actor.organizationId, childId);
+  if (!/^[0-9a-f-]{36}$/i.test(grantId)) throw errors.notFound('Grant');
+  const row = await one<{ id: string; kind: string }>(
+    q,
+    `UPDATE rule_grants SET revoked_at = clock_timestamp()
+     WHERE id = $3 AND organization_id = $1 AND child_id = $2 AND revoked_at IS NULL RETURNING id, kind`,
+    [actor.organizationId, childId, grantId],
+  );
+  if (!row) throw errors.notFound('Grant');
+  await bumpRevision(q, actor.organizationId, 'rules', await dbNow(deps, q));
+  await audit(q, {
+    organizationId: actor.organizationId,
+    actor,
+    action: 'family.grant_removed',
+    targetType: 'user',
+    targetId: childId,
+    targetUserId: childId,
+    requestId,
+    metadata: { grant_id: row.id, kind: row.kind },
+  });
+}
+
 /** The jurisdictions a document reaches: the child's, or (family document) every child's. */
 async function jurisdictionsOf(q: Queryable, orgId: string, childId: string | null): Promise<string[]> {
   const rows = await many<{ jurisdiction: string }>(

@@ -11,7 +11,7 @@ export const BUDGET_CHOICES = [0, 15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 3
 export type DayLabel = [day: Weekday, short: string, long: string];
 
 /** "Maya differs", announced in full as "Maya differs from the family rule" (AC7). */
-function Differs({ t, name }: { t: Translate; name: string }) {
+export function Differs({ t, name }: { t: Translate; name: string }) {
   return (
     <span className={s.badge}>
       <span aria-hidden="true">{t('fam.rules.differs', { name })}</span>

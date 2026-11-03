@@ -12,7 +12,6 @@ import {
   inherit,
   isoDay,
   minutesLabel,
-  normalizeDomain,
   override,
   parseList,
   pauseForAnHour,
@@ -26,6 +25,8 @@ import { t, useT } from '@/lib/i18n';
 import { budgetDays, resetBudgetDay, setBudgetDay } from '@/lib/rules';
 import { formatDateTime, formatTime, weekdayLong, weekdayShort } from '@/lib/time';
 import { DailyBudget, type DayLabel } from './DailyBudget';
+import { AppsRule, WebsitesRule } from './WebRules';
+import { appIdFor, appName } from '@/lib/webRules';
 
 /** "07:00" as the locale writes a time of day ("7:00 AM" in English). */
 const clockTime = (hhmm: string) => formatTime(`2026-01-05T${hhmm}:00Z`, 'UTC');
@@ -55,11 +56,20 @@ export interface RulesEditorProps {
   childName?: string;
   tz: string;
   disabled?: boolean;
+  /** Help lines and health sites, refused in the blocked sites before a save (FR-77, OK-128 AC3). */
+  protectedDomains?: readonly string[];
+  /** Shown after Websites: a child's grants from approved requests (OK-128 AC6). */
+  afterWeb?: ReactNode;
 }
 
-export function RulesEditor({ doc, base, onChange, mode, childName, tz, disabled }: RulesEditorProps) {
+type OpenRule = 'apps' | 'web' | `routine:${string}` | null;
+
+export function RulesEditor({ doc, base, onChange, mode, childName, tz, disabled, protectedDomains = [], afterWeb }: RulesEditorProps) {
   const tr = useT();
   const [editing, setEditing] = useState(false);
+  // One rule's editor open at a time (board: a row opens its detail).
+  const [open, setOpen] = useState<OpenRule>(null);
+  const toggle = (r: Exclude<OpenRule, null>) => setOpen((o) => (o === r ? null : r));
   const value = <F extends RuleField>(f: F) => effective(doc, base, f);
   const set = <F extends RuleField>(f: F, v: FamilyRules[F]) => onChange(override(doc, f, v));
 
@@ -86,60 +96,41 @@ export function RulesEditor({ doc, base, onChange, mode, childName, tz, disabled
         <Routines routines={value('routines')} onChange={(r) => set('routines', r)} />
       </RuleSection>
 
-      <RuleSection ctx={ctx} field="blocked_apps" title={t('fam.rules.blocked')} intro={t('fam.rules.blockedIntro')}>
-        <ListField
-          label={t('fam.rules.blockedLabel')}
-          hint={t('fam.rules.onea')}
-          items={value('blocked_apps')}
-          onChange={(v) => set('blocked_apps', v)}
-        />
-        <div className={s.examples}>
-          <span className="small secondary">{t('fam.rules.examples')}</span>
-          {APP_EXAMPLES.map((a) => (
-            <Button
-              key={a.id}
-              size="sm"
-              variant="quiet"
-              disabled={value('blocked_apps').includes(a.id)}
-              onClick={() => set('blocked_apps', [...value('blocked_apps'), a.id])}
-            >
-              {t('fam.rules.addExample', { name: a.name })}
-            </Button>
-          ))}
-        </div>
-      </RuleSection>
+      <AppsRule
+        t={tr}
+        doc={doc}
+        base={base}
+        mode={mode}
+        childName={childName}
+        open={open === 'apps'}
+        onToggle={() => toggle('apps')}
+        onChange={onChange}
+        disabled={disabled}
+        limits={
+          <section aria-labelledby="rule-app-limits">
+            <h3 id="rule-app-limits" className={s.ruleTitle}>
+              {t('fam.rules.appLimits')}
+            </h3>
+            <p className={cx('small', 'secondary', s.ruleIntro)}>{t('fam.rules.appLimitsIntro')}</p>
+            <AppLimits limits={value('app_limits')} onChange={(v) => set('app_limits', v)} />
+          </section>
+        }
+      />
 
-      <RuleSection ctx={ctx} field="app_limits" title={t('fam.rules.appLimits')} intro={t('fam.rules.appLimitsIntro')}>
-        <AppLimits limits={value('app_limits')} onChange={(v) => set('app_limits', v)} />
-      </RuleSection>
+      <WebsitesRule
+        t={tr}
+        doc={doc}
+        base={base}
+        mode={mode}
+        childName={childName}
+        open={open === 'web'}
+        onToggle={() => toggle('web')}
+        onChange={onChange}
+        disabled={disabled}
+        protectedDomains={protectedDomains}
+      />
 
-      <RuleSection ctx={ctx} field="web" title={t('fam.rules.web')} intro={t('fam.rules.webIntro')}>
-        <Checkbox
-          label={t('fam.rules.blockAdult')}
-          hint={t('fam.rules.blockAdultHint')}
-          checked={value('web').block_adult}
-          onChange={(e) => set('web', { ...value('web'), block_adult: e.target.checked })}
-        />
-        <Checkbox
-          label={t('fam.rules.safeSearch')}
-          hint={t('fam.rules.safeSearchHint')}
-          checked={value('web').safe_search}
-          onChange={(e) => set('web', { ...value('web'), safe_search: e.target.checked })}
-        />
-        <div className={s.twoCol}>
-          <DomainField
-            label={t('fam.rules.blockedSites')}
-            items={value('web').blocked_domains}
-            onChange={(v) => set('web', { ...value('web'), blocked_domains: v })}
-          />
-          <DomainField
-            label={t('fam.rules.allowedSites')}
-            hint={t('fam.rules.allowedSitesHint')}
-            items={value('web').allowed_domains}
-            onChange={(v) => set('web', { ...value('web'), allowed_domains: v })}
-          />
-        </div>
-      </RuleSection>
+      {afterWeb}
 
       <RuleSection ctx={ctx} field="pause_until" title={t('fam.rules.pause')} intro={t('fam.rules.pauseIntro')}>
         <p className={s.pauseState} role="status">
@@ -235,31 +226,6 @@ function ListField({ label, hint, items, onChange }: { label: string; hint?: str
   );
 }
 
-/** Domains typed or pasted as links; anything that isn't a domain is pointed out and left out. */
-function DomainField({ label, hint, items, onChange }: { label: string; hint?: string; items: string[]; onChange: (v: string[]) => void }) {
-  const t = useT();
-  const [text, setText] = useState(items.join('\n'));
-  const typed = parseList(text);
-  const good = [...new Set(typed.map(normalizeDomain).filter((d): d is string => d !== null))];
-  const bad = typed.filter((d) => normalizeDomain(d) === null);
-  const shown = good.join('\n') === items.join('\n') ? text : items.join('\n');
-  return (
-    <TextArea
-      label={label}
-      hint={hint ?? t('fam.rules.oneSite')}
-      error={bad.length ? t('fam.rules.notDomain', { items: bad.join(', ') }) : null}
-      rows={3}
-      spellCheck={false}
-      value={shown}
-      onChange={(e) => {
-        setText(e.target.value);
-        const next = [...new Set(parseList(e.target.value).map(normalizeDomain).filter((d): d is string => d !== null))];
-        onChange(next);
-      }}
-    />
-  );
-}
-
 function Routines({ routines, onChange }: { routines: Routine[]; onChange: (r: Routine[]) => void }) {
   const t = useT();
   const [kind, setKind] = useState<RoutineKind>('school');
@@ -342,9 +308,9 @@ function AppLimits({ limits, onChange }: { limits: FamilyRules['app_limits']; on
         <ul className={s.limitList}>
           {limits.map((l, i) => (
             <li key={`${l.app}-${i}`} className={s.limitRow}>
-              <span className={cx('mono', s.limitApp)}>{l.app}</span>
+              <span className={s.limitApp}>{appName(l.app)}</span>
               <SelectField
-                label={t('fam.rules.perDay', { app: l.app })}
+                label={t('fam.rules.perDay', { app: appName(l.app) })}
                 value={String(l.minutes)}
                 onChange={(e) => onChange(limits.map((x, j) => (j === i ? { ...x, minutes: Number(e.target.value) } : x)))}
               >
@@ -366,9 +332,9 @@ function AppLimits({ limits, onChange }: { limits: FamilyRules['app_limits']; on
       <div className={s.addRow}>
         <TextField label={t('fam.rules.limitApp')} hint={t('fam.rules.limitAppHint')} value={app} spellCheck={false} onChange={(e) => setApp(e.target.value)} />
         <Button
-          disabled={!app.trim() || limits.some((l) => l.app === app.trim()) || limits.length >= 100}
+          disabled={!appIdFor(app) || limits.some((l) => l.app === appIdFor(app)) || limits.length >= 100}
           onClick={() => {
-            onChange([...limits, { app: app.trim(), minutes: 60 }]);
+            onChange([...limits, { app: appIdFor(app)!, minutes: 60 }]);
             setApp('');
           }}
         >

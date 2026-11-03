@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signIn } from '../helpers';
-import { RAW_KEY, i18nWarnings, seriousViolations, sql } from '../quality';
-import { RULES_BY_PROJECT, SAVED, childIdByName, childRules, holdRules, openChildTab, phone, restoreChild, type Project } from '../rules';
+import { RAW_KEY, i18nWarnings, sql } from '../quality';
+import { RULES_BY_PROJECT, SAVED, childIdByName, childRules, holdRules, openChildTab, phone, restoreChild, seriousViolationsAtEnd, type Project } from '../rules';
 
 /**
  * OK-128 — Rules: web rules and always-allowed apps (PRD FR-25, FR-26, FR-77, NFR-15, NFR-16,
@@ -9,7 +9,7 @@ import { RULES_BY_PROJECT, SAVED, childIdByName, childRules, holdRules, openChil
  * Marc–Leo, Jin–Ada) under the rules lock, and puts the seed's document back first.
  */
 const websites = (panel: Locator) => panel.getByRole('region', { name: 'Websites' });
-const apps = (panel: Locator) => panel.getByRole('region', { name: 'Apps' });
+const apps = (panel: Locator) => panel.getByRole('region', { name: 'Apps', exact: true });
 const saveRegion = (panel: Locator) => panel.getByRole('region', { name: 'Save the rules' });
 async function save(panel: Locator, child: string) {
   await saveRegion(panel).getByRole('button', { name: 'Save rules' }).click();
@@ -72,7 +72,7 @@ test.describe('Rules: websites (OK-128 AC1–AC4, AC7)', () => {
     await expect(web.getByText('You can add up to 500 sites.')).toBeVisible();
     await expect(itemsOf(web, blocked)).toHaveCount(0);
 
-    expect(await seriousViolations(page)).toEqual([]);
+    expect(await seriousViolationsAtEnd(page)).toEqual([]);
     await save(panel, p.child);
     const saved = await childRules(page.request, id);
     expect(saved.document.web).toEqual({ block_gambling: false, allowed_domains: [...familyAllowed, 'scratch.mit.edu'] });
@@ -159,7 +159,7 @@ test.describe('Rules: always-allowed apps and grants (OK-128 AC5, AC6)', () => {
     const field = region.getByRole('textbox', { name: 'Always allowed apps', exact: true });
     await expect(field).toHaveAccessibleDescription(/Roblox is blocked\. Remove it from blocked apps first\./);
     await expect(itemsOf(region, 'Always allowed apps')).toHaveText(['Khan Academy']);
-    expect(await seriousViolations(page)).toEqual([]);
+    expect(await seriousViolationsAtEnd(page)).toEqual([]);
 
     await region.getByRole('button', { name: 'Reset to family' }).click();
     await save(panel, p.child);
@@ -200,7 +200,7 @@ test.describe('Rules: websites in French (OK-128 AC7)', () => {
     const text = await page.getByRole('main').innerText();
     expect(text).not.toMatch(/Adult sites|Always allowed|Websites|Edit/);
     expect(text).not.toMatch(RAW_KEY);
-    expect(await seriousViolations(page)).toEqual([]);
+    expect(await seriousViolationsAtEnd(page)).toEqual([]);
     expect(warnings).toEqual([]);
   });
 });

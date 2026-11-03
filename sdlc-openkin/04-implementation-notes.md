@@ -2107,3 +2107,34 @@ The three "fix now" items of `04-code-counsel-batch2.md` (CCb-1, CCb-2, CCb-3), 
 - `./scripts/e2e-agent.sh`: **E2E Track OK, E2E Family OK, E2E OK** (`revision 0 -> 1 in 248 ms`, `protection=unsupported policy=on`, `db_protection=unsupported`, `401s=0`; ask `sent`, answer in 424 ms, budget 120 → 135; no resend in the log).
 - `pnpm e2e`: **394 passed, 26 skipped, 0 failed** (5.2 m).
 - `pnpm e2e:slice1`: **1 passed** (1.3 m; rule save → agent 298 ms, answer → agent 182 ms; the new CCb-1 checks in step 4 pass).
+
+# OK-128 (Batch 2b, wave A)
+
+Rules: web rules and always-allowed apps (FR-25, FR-26, FR-77, NFR-15, NFR-16, NFR-21; board `Rules.dc.html` "Websites", "Apps"). Web lane, with the server and contract work the ACs need.
+
+**Tests added (written first)**
+- Contracts: `packages/contracts/test/web-rules.test.ts` (8): the four categories default to blocked; a minor-0 document reads as all blocked; a document can set one category alone; per-category sources; `FAMILY_RULES_V1_MINOR` is 1; ≤ 500 sites; "khan academy" refused.
+- API: `apps/api/test/web-rules-api.test.ts` (9): categories saved and resolved; the signed `family-rules.v1` carries them at minor 1; 400 for a non-domain and for 501 sites (nothing saved); 422 `protected_resource` with the help-line words; always-allowed Khan Academy; 422 `rule_conflict`; `DELETE …/grants/:grantId` → 204 (revoked, revision bumped, audit without the target); 404 for a removed, another child's, another family's or a malformed grant id. The isolation tests (`isolation.test.ts`, `batch1-exit.test.ts`) gained the grant id; the route-audience snapshot gained the route.
+- Rust: `family_rules::tests::reads_the_web_categories_of_minor_1_and_blocks_them_when_absent`.
+- Web unit: `apps/web/src/lib/webRules.test.ts` (13) and `apps/web/src/components/family/web-rules.test.tsx` (11): link → domain, non-domain, paste of several, 500/501, help lines (and their pages and subdomains), app names ↔ ids, the blocked conflict, the row summaries in EN and FR, per-setting child override and Reset; the list editor's named list, per-item Remove, live region and `aria-describedby`; the rows, the categories with their source, "Maya differs", the grants list.
+- E2E: `tests/e2e/specs/rules-web.spec.ts` (6 per project): categories, pasted link, non-domain, 501 sites, Remove and Reset (axe); the help line inline; keyboard only (focus ring, 44 px on phones); Khan Academy always allowed and the Roblox conflict; "Allowed after <child> asked" › Remove (204); French. `rules-protected.spec.ts` now reaches the server's 422 by answering the help-line list empty.
+
+**Red → green.** Red: contracts 5 of 8 failed; API 4 of 9 (the rest already held by OK-112's validation); the web unit files failed on missing modules; e2e 7 of 7 failed on desktop (no "Edit websites"). Green: contracts 225/225 (all files); API 756 + 2 todo; web unit 401/401; Rust `rd-agent-core` all green; `rules-web` 18/18, with `rules`, `rules-protected` and `pwa` green on the three projects.
+
+**Contract changes (OK-118 gate)**
+- `family-rules.v1` **minor 1** (`FAMILY_RULES_V1_MINOR`): `rules.web` gains `block_malware`, `block_phishing`, `block_gambling` (optional on input, default `true`). Additive: the JSON Schema snapshots (`family-rules.v1`, `family-rules.put`, the resolver's input and output) were updated with `UPDATE_JSON_SCHEMA=1`, and the breaking-change check passes. The partial (stored) document may set each one alone.
+- `WEB_CATEGORIES` (key and source: `resolver` or `openkin_list`) and `MAX_DOMAINS` are exported for the screen and, later, the facts (OK-129).
+- Rust `WebRules` gains the three fields with `serde(default = true)`; the signed fixtures were regenerated with `UPDATE_FIXTURES=1` (`family-rules.v1.json`, `family-rules-ended.v1.json`).
+- New route `DELETE /v1/family/children/:id/grants/:grantId` (204). No new wire shape.
+
+**Decisions and deviations**
+- **Categories vs ADR-0005:** CIRA's family tier decides adult, malware and phishing together, so turning one of those off alone can only take effect when the agent picks a resolver tier (Family / Protected / none). The setting is stored and signed per category as the AC asks; the agent's tier choice is agent-lane work (noted for OK-115b's follow-up). An older agent reads `block_adult` as all four, which only blocks more.
+- `block_adult: false` on its own no longer turns gambling, malware and phishing off (they default to blocked). No family had saved it in production.
+- No `requires` list was added to the payload: none exists yet, and these fields fail safe.
+- The protected list is checked inline (from `GET /v1/family/protected-resources`) before anything is sent; the server still refuses with 422, and `rules-protected.spec` proves the screen shows that refusal.
+- AC2's URL normalisation is the client's (`https://khanacademy.org/x` → `khanacademy.org` on add); the API keeps refusing a URL (400), as OK-112 decided.
+- App names come from a short web catalogue (`KNOWN_APPS`, none of them a string seeded for Sam); an unknown app shows its id.
+- AC5's second half ("Maya's day later shows Always allowed") needs the child's day screen (OK-131, slice 2b): not built here.
+- Grant removal revokes the row (keeps the request's history) and bumps the revision with reason `rules`.
+- The e2e specs that save rules hold one advisory lock (`tests/e2e/rules.ts`, `holdRules`); OK-114's writing tests in `rules.spec.ts` take it too, so the three projects never 409 each other. axe runs with the page scrolled to its end (`seriousViolationsAtEnd`): mid-page the sticky Save bar overlays a row's 44 px controls and axe counts them as obscured.
+- Offline: every new control is inside the shell's disabled fieldset (OK-149); `pwa.spec` stays green.

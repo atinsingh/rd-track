@@ -2,26 +2,36 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import type { ChildDTO, FamilyRulesDTO } from '@openkin/contracts';
+import type { ChildDTO, FamilyRulesDTO, RuleGrantDTO } from '@openkin/contracts';
 import { RemovalProtectionRow } from '@/components/family/RemovalProtectionRow';
 import { RulesForm } from '@/components/family/RulesForm';
 import { RulesTabs, rulesTabId, type RulesTab } from '@/components/family/RulesTabs';
 import s from '@/components/family/rules.module.css';
-import { Resource } from '@/components/ui/DataState';
+import { GrantsList } from '@/components/family/WebRules';
+import { ActionError, Resource } from '@/components/ui/DataState';
 import { PageHeader } from '@/components/ui/Layout';
 import { rd } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { useApi } from '@/lib/useApi';
+import { useAction, useApi } from '@/lib/useApi';
 
 const EVERYONE = 'everyone';
 const panelId = (id: string) => `rules-panel-${id}`;
 
 /** One child's rules over the family's: the per-weekday override and "Reset to family" (OK-114 AC2). */
-function ChildRules({ child, family }: { child: ChildDTO; family: FamilyRulesDTO }) {
+function ChildRules({ child, family, protectedDomains }: { child: ChildDTO; family: FamilyRulesDTO; protectedDomains: readonly string[] }) {
   const t = useT();
   // A new generation loads the latest document (Reload after a stale save, AC4).
   const [gen, setGen] = useState(0);
   const mine = useApi(`family:rules:${child.id}:${gen}`, (signal) => rd.family.childRules(child.id, signal));
+  const removal = useAction();
+  const [removing, setRemoving] = useState<string | null>(null);
+  // OK-128 AC6: a grant goes at once (it isn't part of the rules' Save); the form keeps its edits.
+  const removeGrant = async (g: RuleGrantDTO) => {
+    setRemoving(g.id);
+    const done = await removal.run(() => rd.family.removeGrant(child.id, g.id));
+    setRemoving(null);
+    if (done !== undefined) mine.mutate((d) => (d ? { ...d, grants: d.grants.filter((x) => x.id !== g.id) } : d));
+  };
   return (
     <Resource {...mine} label={t('fam.rules.loading')}>
       {(dto) => (
@@ -32,6 +42,17 @@ function ChildRules({ child, family }: { child: ChildDTO; family: FamilyRulesDTO
           childName={child.display_name}
           save={(doc, version) => rd.family.setChildRules(child.id, doc, version)}
           onReload={() => setGen((g) => g + 1)}
+          protectedDomains={protectedDomains}
+          afterWeb={
+            <GrantsList
+              t={t}
+              childName={child.display_name}
+              grants={dto.grants}
+              busy={removing}
+              onRemove={removeGrant}
+              error={<ActionError error={removal.error} />}
+            />
+          }
         />
       )}
     </Resource>
@@ -51,6 +72,9 @@ export default function FamilyRulesPage() {
   const children = useApi('family:children', (signal) => rd.family.children(signal));
   const [familyGen, setFamilyGen] = useState(0);
   const family = useApi(`family:rules:${familyGen}`, (signal) => rd.family.rules(signal));
+  // FR-77: the help lines of every child's jurisdiction, refused inline in the blocked sites.
+  const helpLines = useApi('family:protected', (signal) => rd.family.protectedResources(signal));
+  const protectedDomains = (helpLines.data?.items ?? []).map((r) => r.domain).filter((d): d is string => !!d);
 
   const kids = children.data ?? [];
   const tabs: RulesTab[] = [{ id: EVERYONE, label: t('fam.rules.everyone') }, ...kids.map((c) => ({ id: c.id, label: c.display_name }))];
@@ -77,7 +101,7 @@ export default function FamilyRulesPage() {
               return (
                 <div key={tab.id} role="tabpanel" id={panelId(tab.id)} aria-labelledby={rulesTabId(tab.id)} hidden={tab.id !== selected}>
                   {!mounted.has(tab.id) ? null : child ? (
-                    <ChildRules child={child} family={dto} />
+                    <ChildRules child={child} family={dto} protectedDomains={protectedDomains} />
                   ) : (
                     <RulesForm
                       key={familyGen}
@@ -86,6 +110,7 @@ export default function FamilyRulesPage() {
                       // The children's tabs follow the family's new rules at once.
                       onSaved={(next) => family.mutate(() => next)}
                       onReload={() => setFamilyGen((g) => g + 1)}
+                      protectedDomains={protectedDomains}
                     />
                   )}
                 </div>

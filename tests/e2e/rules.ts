@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { DATABASE_URL, ROOT } from './env';
 import { SEED } from './helpers';
+import { seriousViolations } from './quality';
 
 /**
  * Shared state of the seeded families' rules (OK-114, OK-127, OK-128), for the specs that save
@@ -76,3 +77,16 @@ export async function openChildTab(page: Page, name: string) {
 
 export const phone = (page: Page) => page.viewportSize()!.width < 600;
 export const SAVED = (name: string) => `Saved. ${name}’s devices will use the new rules within a minute.`;
+
+/**
+ * axe with the page scrolled to its end. The rules' Save bar is sticky to the bottom of the
+ * viewport, so mid-page it overlays whatever row is under it, and axe counts that row's 44px
+ * controls as obscured targets; at the end the bar sits in its own place below the rules.
+ */
+export async function seriousViolationsAtEnd(page: Page) {
+  await page.evaluate(() => {
+    for (const el of [document.scrollingElement, ...document.querySelectorAll('main, [data-scroll]')]) if (el) el.scrollTop = el.scrollHeight;
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+  return seriousViolations(page);
+}

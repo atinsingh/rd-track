@@ -19,7 +19,7 @@ const base: FamilyRules = { ...FAMILY_RULE_DEFAULTS, web: { ...FAMILY_RULE_DEFAU
 describe('ListEditor (AC7: announces add and remove; errors linked)', () => {
   const out = (props: Partial<Parameters<typeof ListEditor>[0]> = {}) =>
     renderToStaticMarkup(
-      <ListEditor t={en} label="Sites always allowed" addLabel="Add site" items={['khanacademy.org', 'code.org']} onAdd={() => null} onRemove={noop} {...props} />,
+      <ListEditor t={en} label="Sites always allowed" items={['khanacademy.org', 'code.org']} onAdd={() => null} onRemove={noop} {...props} />,
     );
 
   it('is a list named by its label, each item with its own Remove', () => {
