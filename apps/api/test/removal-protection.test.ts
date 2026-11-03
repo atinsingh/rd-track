@@ -519,26 +519,27 @@ async function signed(d: EnrolledDevice) {
 
 describe('CR2v-1 protection_until never moves later (RK-20)', () => {
   it('a birth date edited to a younger child keeps the first protection_until; an older one moves it earlier', async () => {
-    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ty', birthYear: 2010, birthMonth: 6 }] });
+    // An under-13 (OK-142a: a teen's downgrading edit waits, so it would not reach the profile).
+    const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ty', birthYear: 2015, birthMonth: 6 }] });
     const d = await enrollDevice(env.deps, fam.children[0]!);
-    expect((await rules(d)).protection_until).toBe('2028-06-01');
+    expect((await rules(d)).protection_until).toBe('2033-06-01');
     const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
-    const younger = await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2014, birth_month: 9 });
+    const younger = await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2016, birth_month: 9 });
     expect(younger.status, JSON.stringify(younger.body)).toBe(200);
-    expect((await rules(d)).protection_until).toBe('2028-06-01');
+    expect((await rules(d)).protection_until).toBe('2033-06-01');
     // A device enrolled after the edit gets the same, first date.
     const later = await enrollDevice(env.deps, fam.children[0]!);
-    expect((await rules(later)).protection_until).toBe('2028-06-01');
+    expect((await rules(later)).protection_until).toBe('2033-06-01');
     // Back and forth changes nothing; an older birth date moves it earlier, for good.
-    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2010, birth_month: 6 });
-    expect((await rules(d)).protection_until).toBe('2028-06-01');
-    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2010, birth_month: 2 });
-    expect((await rules(d)).protection_until).toBe('2028-02-01');
-    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2012, birth_month: 2 });
-    expect((await rules(d)).protection_until).toBe('2028-02-01');
+    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2015, birth_month: 6 });
+    expect((await rules(d)).protection_until).toBe('2033-06-01');
+    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2015, birth_month: 2 });
+    expect((await rules(d)).protection_until).toBe('2033-02-01');
+    await c.req('PATCH', `/v1/family/children/${fam.children[0]!.id}`, { birth_year: 2017, birth_month: 2 });
+    expect((await rules(d)).protection_until).toBe('2033-02-01');
     // The stored value, set at the child's creation, is what every document carries.
     const row = (await env.sys.query(`SELECT protection_until::text AS p FROM child_profiles WHERE user_id = $1`, [fam.children[0]!.id])).rows[0];
-    expect(row.p).toBe('2028-02-01');
+    expect(row.p).toBe('2033-02-01');
   });
 });
 

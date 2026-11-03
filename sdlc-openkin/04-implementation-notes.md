@@ -2589,3 +2589,10 @@ Retention for the new family tables (FR-8, NFR-3, ADR-0007; architecture §4.4).
 - `rd_audit_purge()` stays its own daily system job (`audit.purge`, already scheduled); this story tests it, unchanged.
 - Not deleted yet: `erasure_ledger` (35 days past the last backup, tied to the backup replay), and ended device rows after the 7-day lifecycle delivery (`devices` is an inherited Track table whose delete cascades into Track data; OK-404 / E3).
 - Usage dates are compared with the UTC date: a row can live up to a day longer in a timezone west of UTC (the schedule's lag allowance).
+
+# OK-142a follow-up (Batch 2b, wave B): superseded changes and two shared tests
+
+- Red → green (`downgrade.test.ts`, 1 test): an applied edit of a tier field (a teen's older birth year, an under-13's edit) withdraws the open downgrade it supersedes, audited `profile.downgrade_cancelled {change_id, superseded: true}`; otherwise OK-142b would later apply stale values.
+- The full suite found two shared tests that relied on the old immediate edit, changed deliberately:
+  - `family-schema.test.ts` (OK-104 AC3): the "edit keeps the boundary in step" edit is made at 23:59 the night before Dec's boundary (once Dec is a teen, the same edit waits). It passed before only because the database clock (real time) had not reached the test clock's boundary.
+  - `removal-protection.test.ts` (CR2v-1): the `protection_until` monotonicity test uses an under-13 (born 2015-06, `2033-06-01`): a teen's younger birth date no longer reaches the profile.

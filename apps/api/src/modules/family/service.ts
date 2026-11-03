@@ -292,7 +292,30 @@ export async function updateChild(
     // The payload carries the tier, timezone and language: the child's devices re-fetch (F1).
     await bumpRevision(q, actor.organizationId, 'child');
   }
-  if (!downgrade) return getChild(deps, q, actor, id);
+  if (!downgrade) {
+    // An applied edit of a tier field supersedes an open downgrade (it would apply stale values later).
+    if (patch.birth_year !== undefined || patch.birth_month !== undefined || patch.jurisdiction !== undefined || patch.region !== undefined) {
+      const withdrawn = await one<{ id: string }>(
+        q,
+        `UPDATE pending_profile_changes SET cancelled_at = $3, cancelled_by = $4
+         WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL RETURNING id`,
+        [actor.organizationId, id, now.toISOString(), actor.userId],
+      );
+      if (withdrawn) {
+        await audit(q, {
+          organizationId: actor.organizationId,
+          actor,
+          action: 'profile.downgrade_cancelled',
+          targetType: 'user',
+          targetId: id,
+          targetUserId: id,
+          requestId,
+          metadata: { change_id: withdrawn.id, superseded: true },
+        });
+      }
+    }
+    return getChild(deps, q, actor, id);
+  }
 
   const changes = Object.fromEntries(moved.map((f) => [f, next[f]]));
   // One open change per child: a new downgrading edit replaces the earlier one and starts over.
