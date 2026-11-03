@@ -176,6 +176,18 @@ describe('OK-123 AC1 approve more time', () => {
     expect(await bonus(MAYA(), '2026-10-27')).toBe(15);
   });
 
+  it('CR1b-4: the bonus is the child’s local date, not UTC’s: 20:30 in Toronto in winter is already tomorrow in UTC', async () => {
+    // 10 Nov 2026 01:00Z = 9 Nov 20:00 in Toronto (EST, UTC−5). UTC's date is the 10th.
+    env.clock.t = Date.parse('2026-11-10T01:00:00Z');
+    const id = await ask(maya, moreTime(30));
+    env.clock.t = Date.parse('2026-11-10T01:30:00Z'); // 20:30 on the 9th in Toronto
+    expect((await answer(ana, id, { decision: 'approve', minutes: 30 })).status).toBe(200);
+    expect(await bonus(MAYA(), '2026-11-09')).toBe(30);
+    expect(await bonus(MAYA(), '2026-11-10')).toBe(0);
+    // The signed document the device fetches says the same day.
+    expect((await signedRules(maya)).bonus).toEqual({ local_date: '2026-11-09', minutes: 30 });
+  });
+
   it('writes no email and no notification about the child (FR-39)', async () => {
     const id = await ask(maya, moreTime(15, 'Finishing my build'));
     const count = async () =>
