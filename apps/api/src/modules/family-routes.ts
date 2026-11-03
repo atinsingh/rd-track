@@ -21,8 +21,8 @@ import * as removal from './family/removal';
 import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
 import { answerRequest, createDeviceRequest, deviceRequest, deviceRequests, etagOf, listFamilyRequests, parseDeviceRequest } from './requests';
-import { spendDeviceToken } from './devices/limits';
-import { listFamilyAlerts } from './alerts';
+import { spendDeviceRead, spendDeviceToken } from './devices/limits';
+import { deviceAlerts, listFamilyAlerts } from './alerts';
 import { deviceViews, familyChildViews } from './who-looked';
 import { acknowledgeLifecycle } from './family/lifecycle-ack';
 import { metrics } from '../lib/metrics';
@@ -188,7 +188,7 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   // an ETag so the tray's poll after a sync wake is a 304 when nothing changed.
   // Reads: 30 a minute per device across the list and one request (OK-139, CR2b-5).
   app.get('/v1/device/requests', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
-    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    await spendDeviceRead(deps, deviceOf(req));
     const list = await withTx(pool, (tx) => deviceRequests(deps, tx, deviceOf(req)));
     const etag = etagOf(list);
     reply.header('etag', etag).header('cache-control', 'private, no-cache');
@@ -196,22 +196,38 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     return list;
   });
   app.get<{ Params: { id: string } }>('/v1/device/requests/:id', { config: { auth: 'device', vpc: true } }, async (req) => {
-    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    await spendDeviceRead(deps, deviceOf(req));
     return withTx(pool, (tx) => deviceRequest(deps, tx, deviceOf(req), id(req)));
   });
 
   // Who looked, on the child's device (OK-132 AC4; FR-45): the parents' list for its own child.
-  // The read budget is the requests reads' (30 a minute per device, OK-139 owns the rest).
+  // The read budget is every mirror's (30 a minute per device, OK-139).
   app.get('/v1/device/views', { config: { auth: 'device', vpc: true } }, async (req) => {
-    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    await spendDeviceRead(deps, deviceOf(req));
     return withTx(pool, (tx) => deviceViews(deps, tx, deviceOf(req)));
   });
 
   // "What my parent can see" (OK-129, FR-2): the parents' preview's builder, in the child's
   // language, for the credential's own child. Reads share the 30-a-minute budget (OK-139).
   app.get('/v1/device/transparency', { config: { auth: 'device', vpc: true } }, async (req) => {
-    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    await spendDeviceRead(deps, deviceOf(req));
     return withTx(pool, (tx) => f.deviceTransparency(deps, tx, deviceOf(req)));
+  });
+
+  // The child's mirrors of the parents' activity, day and alerts (OK-139, FR-45): the parents'
+  // builders for the credential's own child (no child id is addressable), no view logged. Reads
+  // share the 30-a-minute budget; sustained reads are recorded in `data_access_log` (S2-14).
+  app.get('/v1/device/activity', { config: { auth: 'device', vpc: true } }, async (req) => {
+    await spendDeviceRead(deps, deviceOf(req));
+    return withTx(pool, (tx) => f.deviceActivity(deps, tx, deviceOf(req), req.query));
+  });
+  app.get('/v1/device/day', { config: { auth: 'device', vpc: true } }, async (req) => {
+    await spendDeviceRead(deps, deviceOf(req));
+    return withTx(pool, (tx) => f.deviceDay(deps, tx, deviceOf(req), req.query));
+  });
+  app.get('/v1/device/alerts', { config: { auth: 'device', vpc: true } }, async (req) => {
+    await spendDeviceRead(deps, deviceOf(req));
+    return withTx(pool, (tx) => deviceAlerts(deps, tx, deviceOf(req), req.query));
   });
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.

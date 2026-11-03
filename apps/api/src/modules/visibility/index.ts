@@ -151,6 +151,25 @@ const FOLDED_APPS = `SELECT t.child_id, t.local_date, t.app_id, max(t.app_name) 
   FROM usage_app_days t JOIN devices d ON d.id = t.device_id
   GROUP BY t.child_id, t.local_date, t.app_id, ${COMPUTER}`;
 
+/**
+ * CCb-6 (OK-139): today's screen time on the child's **other** computers, folded as Today folds it
+ * (one total per computer, a reinstall's rows by max), with the newest upload it counts. The
+ * device's own computer (its fingerprint, or itself) is left out. Counts only: every tier.
+ */
+export async function usedElsewhereOf(q: Queryable, child: WithId, deviceId: string, now: Date): Promise<{ local_date: string; minutes: number; as_of: string | null }> {
+  const today = localDateOf(now, child.timezone || 'UTC');
+  const r = await one<{ minutes: number; as_of: Date | null }>(
+    q,
+    `WITH me AS (SELECT coalesce(install_fingerprint_hmac, id::text) AS computer FROM devices WHERE id = $2)
+     SELECT coalesce(sum(m), 0)::int AS minutes, max(at) AS as_of FROM (
+       SELECT max(t.minutes) AS m, max(t.updated_at) AS at FROM screen_time_days t JOIN devices d ON d.id = t.device_id
+       WHERE t.child_id = $1 AND t.local_date = $3 AND ${COMPUTER} <> (SELECT computer FROM me)
+       GROUP BY ${COMPUTER}) s`,
+    [child.child_id, deviceId, today],
+  );
+  return { local_date: today, minutes: r?.minutes ?? 0, as_of: r?.as_of ? new Date(r.as_of).toISOString() : null };
+}
+
 async function totalMinutes(q: Queryable, childId: string, from: string, to: string): Promise<number> {
   const r = await one<{ n: number }>(
     q,

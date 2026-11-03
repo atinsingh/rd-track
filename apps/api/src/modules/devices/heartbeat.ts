@@ -7,6 +7,7 @@ import { metrics } from '../../lib/metrics';
 import { parse } from '../../lib/validate';
 import { alertsWriter } from '../alerts';
 import { dbNow } from '../family/clock';
+import { childForTier, usedElsewhereOf } from '../visibility';
 import { takeDeviceToken } from './limits';
 
 /**
@@ -147,11 +148,14 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
     `SELECT policy_revision, (SELECT coalesce(max(version), 0)::int FROM category_map) AS category_map_version FROM organizations WHERE id = $1`,
     [device.organizationId],
   ))!;
+  const child = (await one(q, 'SELECT 1 FROM child_profiles WHERE user_id = $1', [device.userId])) ? await childForTier(q, device.userId) : null;
   return {
     policy_revision: org.policy_revision,
     server_time: now.toISOString(),
     min_client_version: deps.config.familyMinClientVersions[before.os] ?? '0.0.0',
     category_map_version: org.category_map_version,
+    // CCb-6 (OK-139): today's minutes on the child's other devices (a child's device only).
+    ...(child ? { used_elsewhere: await usedElsewhereOf(q, child, device.deviceId, now) } : {}),
   };
 }
 

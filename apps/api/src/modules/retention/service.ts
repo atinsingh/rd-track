@@ -122,6 +122,8 @@ export const FAMILY_RETENTION: readonly { table: string; days: number; where: st
     days: 8,
     where: `created_at < $2 AND revision < (SELECT max(h.revision) FROM rules_limit_history h WHERE h.organization_id = rules_limit_history.organization_id AND h.child_id = rules_limit_history.child_id)`,
   },
+  // Device read counters (OK-139): the read path keeps 10 minutes; what a quiet device leaves, after a day.
+  { table: 'device_read_minutes', days: 1, where: 'minute < $2' },
 ];
 
 /** Removal tombstones (FR-4, R2-9): 90 days. */

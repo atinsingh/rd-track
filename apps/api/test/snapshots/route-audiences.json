@@ -179,6 +179,24 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/device/activity": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/device/alerts": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/device/day": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/device/family-rules": {
   "audience": "family",
   "auth": "device",

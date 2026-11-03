@@ -11,6 +11,7 @@ import { requestAnswer, requestDTO, requestList } from './requests';
 import { whoLookedList } from './who-looked';
 import { childTransparencyV1 } from './transparency';
 import { activityDTO, activityQuery, childDayDTO, childDayQuery } from './child-activity';
+import { deviceAlertsQuery } from './device-mirrors';
 
 /**
  * OK-118 AC1, AC4 (contract policy rules 2 and 5, architecture §5.1): the family wire
@@ -32,6 +33,8 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   // OK-133, OK-132: the alerts list and who looked, read by the parents and the child's device (OK-139).
   'alert-list.v1': alertList,
   'family-alerts.query': familyAlertsQuery,
+  // OK-139: the device's alerts take a cursor only (its child is the credential's).
+  'device-alerts.query': deviceAlertsQuery,
   'who-looked.v1': whoLookedList,
   // OK-129: what the child's home screen shows; the parents' preview is the same document.
   'transparency.v1': childTransparencyV1,

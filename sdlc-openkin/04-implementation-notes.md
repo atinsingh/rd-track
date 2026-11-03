@@ -2695,3 +2695,30 @@ Retention for the new family tables (FR-8, NFR-3, ADR-0007; architecture §4.4).
 - The full suite found two shared tests that relied on the old immediate edit, changed deliberately:
   - `family-schema.test.ts` (OK-104 AC3): the "edit keeps the boundary in step" edit is made at 23:59 the night before Dec's boundary (once Dec is a teen, the same edit waits). It passed before only because the database clock (real time) had not reached the test clock's boundary.
   - `removal-protection.test.ts` (CR2v-1): the `protection_until` monotonicity test uses an under-13 (born 2015-06, `2033-06-01`): a teen's younger birth date no longer reaches the profile.
+
+# OK-139 (Batch 2b, wave C)
+
+Child parity: device mirrors for every surface (FR-45, FR-2, NFR-26; ADR-0006; architecture §5.3; S2-14; code counsel CCb-6, CCb-19). Server lane, branch from `sdlc/parent-web` at `eaa94dd`. Private test database `openkin_test_2bcs`.
+
+**Tests added (written first)**
+- Shared fixtures `child-day.v1.json` (3 valid: an under-13 day, a teen's day, a day with no limit; 7 invalid: a teen's apps, a teen's limit naming the app or its minutes, a bad date, a limit note without minutes, viewer metadata, negative time) and `activity.v1.json` (3 valid; 7 invalid: a teen's sites, blocked targets, an app inside a category, a share over 100, an unknown range, a video without title, an unknown footer fact), registered in `contracts.json`.
+- `packages/contracts/test/device-mirrors.test.ts` (5): `DEVICE_MIRRORS` (six surfaces, device route beside the parents'), each mirror's contract in `FAMILY_WIRE_CONTRACTS` with a registered fixture and Rust type, `deviceAlertsQuery` (cursor only), `DEVICE_READ_LIMITS`, CCb-6 `usedElsewhere` on `heartbeat.v1.response`.
+- `apps/api/test/device-parity.test.ts` (11): AC1 for Maya (detail) and Sam (category), each device read deep-equals the parents' DTO: activity today/7d/default, day today/an earlier date, alerts, requests, who looked, transparency; a teen's mirrors carry no app, site, title or target; a device read logs no view. AC2: `?child=` is 400 on every mirror, another child's alert cursor or request 404, another family's device reads its own child, a parent session 401. AC4: no consent → 403 `consent_required` on all six. CCb-19: Sam's second computer, whose ask lost (409 `request_open`), reads the open request. CCb-6: the heartbeat's `used_elsewhere`.
+- `apps/api/test/device-read-rate.test.ts` (5, production limits, frozen clock): the 31st read in a minute across the mirrors is 429 `rate_limited` (another credential unaffected; a minute later fine); 11 reads a minute for 5 minutes → exactly one `data_access_log` row `{actor_type:'device', actor_id, organization_id, child_id, reason:'device_read_rate', surface:'device_reads', window_start}`, still one through a 6th minute; 10 sustained minutes → two rows 5 minutes apart; 10 a minute, or a quiet minute in between → none; `rd_app` has no SELECT or INSERT on the log.
+- Red: contracts 5 failed; Rust `contract_fixtures` 2 failed (no type for the new fixtures); API 16 of 18 failed (no routes).
+
+**What was built**
+- Contracts `device-mirrors.ts` (new): `DEVICE_MIRRORS`, `deviceAlertsQuery` (JSON schema `device-alerts.query`), `DEVICE_READ_LIMITS`, `DEVICE_READ_RATE_REASON`, `usedElsewhere`; `heartbeatV1Response.used_elsewhere` optional (snapshot `heartbeat.v1.response` updated, additive).
+- Rust: `ChildDayT` and `ActivityT` in `contract_fixtures.rs` (strict, tagged on `tier`, the category variants with no app/site/title field; `Validate` for dates, sizes, shares); `api::HeartbeatResponse.used_elsewhere: Option<UsedElsewhere>` (lenient: malformed → None) with a unit test.
+- Migration **100_device_reads.sql**: `device_read_minutes` (family table, FORCE RLS, composite FK to devices; in `DEVICE_ERASURE_TABLES`; retention 1 day); `data_access_log` gains actor `device`, `reason`, `window_start` and a unique `(actor_id, window_start)` for `device_read_rate`; definer `rd_log_device_read_rate(device, window_start)` (allow-list entry, rd_system, the caller's family scope only; no row whose window overlaps an earlier one).
+- `devices/limits.spendDeviceRead`: the shared `request_reads` token (30/min) and the minute counter in one committed transaction before the read; the 11th read of a minute after four such minutes calls the definer. Every mirror uses it (`/requests`, `/requests/:id`, `/views`, `/transparency` moved to it).
+- Routes `GET /v1/device/activity`, `/day`, `/alerts` (device, `vpc: true`). `family/service`: `dayOf` and `activityOf` are the one builder, the parents' routes add the view; `deviceDay`, `deviceActivity`. `alerts`: `alertsOf` (one builder), `deviceAlerts` (own child; a cursor of another child 404). Route-audience snapshot: three rows, `allowed` / `not_family`.
+- CCb-6 decided: `used_elsewhere {local_date, minutes, as_of}` on the heartbeat answer: `visibility.usedElsewhereOf` sums today's folded screen time of the child's other computers (fingerprint fold as Today's), `as_of` the newest upload counted (null when none).
+
+**Shared tests changed deliberately**
+- `heartbeat.test.ts` (OK-156 AC1): the answer's keys add `used_elsewhere`.
+
+**Deviations**
+- Parity is asserted with the child's and the parent's language equal (transparency is rendered in the reader's language: the only viewer metadata besides the view log).
+- "Another child's id is not addressable": the mirrors take no child id (`?child=` is 400 by the strict queries); the only ids a device can pass (an alert cursor, a request id) are 404 for another child.
+- The sustained-read row is per sliding window: a row is written for the 5 minutes ending with the read that makes the fifth minute exceed 10, and none while an earlier row's window overlaps.
