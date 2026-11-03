@@ -2809,3 +2809,26 @@ Seed data v2: every state for every screen (FR-48, FR-77, FR-82, FR-81, FR-5). A
 - `today.test.ts` (OK-120/OK-121): the suite expires the seeded open request first, and its own expiries touch open requests only (the seeded answered ones keep their CHECKed status).
 
 **E2E**: full `pnpm e2e` 519 passed, 23 skipped, 1 failed: `rules.spec.ts` "a stale save" timed out at 30 s under the full parallel run (it passed on its own, 8 s, against the same seed); the baseline before this wave had one similar load failure (`pwa.spec.ts` offline Today).
+
+# OK-152 (Batch 2b, wave C)
+
+Weekly privacy check query (NFR-2, G-5, FR-5, FR-77; ADR-0006; S1-16, S2-11). Same branch and database.
+
+**Tests added (written first)** — `apps/api/test/privacy-weekly-check.test.ts` (10), two families, rows planted as a buggy writer would (the owner, guards off for the insert):
+- AC1: a clean database → `{violations:0, detail_rows:0, alert_keys:0, notification_text:0, protected_rows:0}` and the gauge 0; a teen's app row in each family counts 2 (an under-13's none); Zoe's detail on the day she switched is tolerated 3 h after the switch and counted 2 days later; alert data with `app`/`minutes` or `browser` for a teen written after the switch counts, a category-form alert or an under-13's browser does not; a notification titled "Sam reached his Discord limit" counts, a catalogue-key one does not; a protected site for an under-13 counts; the log line has no id, name, app or domain.
+- AC2: `SYSTEM_JOBS['privacy.weekly_check']`, its system-scope reason allowed in `modules/privacy/weekly-check.ts` only; an org-less queued job runs it; scheduled every 7 days.
+- AC3: `privacy_check_violations` is an E1 metric with a Terraform alarm `sev1`, `GreaterThanThreshold 0`, runbook `privacy-invariants.md`, which names it.
+- Red: the module did not exist (the file failed to import).
+
+**What was built**
+- `modules/privacy/weekly-check.ts`: `runPrivacyCheck` under `withSystemScope('privacy.weekly_check')`, four counts: detail rows (`usage_app_days`, `activity_sites`, `video_views`, a `blocked_attempts` target) of each category-tier child dated on or after the day they became category (their boundary, or the day an open pending downgrade began holding them), skipping a child whose switch was less than 24 h ago; alert data keys `app`/`domain`/`minutes`/`browser` of such a child created after the switch; family notifications whose title or body is not a catalogue key; protected domains and app ids in sites, apps and blocks for any child. Gauge `privacy_check_violations` (the total); one JSON log line with the counts only.
+- Registry (`privacy.weekly_check`, job), `JobKind`, runner, schedule (7 days); `E1_METRICS`; Terraform alarm (Sev-1, Maximum > 0, 1 h period); runbook `privacy-invariants.md` explains it; `metrics.gaugeValue` (read for tests).
+
+**Shared tests changed deliberately**
+- `observability.test.ts` (OK-151): the flow runs the privacy check, so the new E1 metric is emitted.
+
+**Deviations**
+- "Alert data keys for a category-tier child" counts alerts written after the child's switch: alerts from before it legitimately hold detail and are shaped at read (OK-133).
+- A detail row's date (not an insert time: usage tables have none) decides the 24 h tolerance.
+- Firing the alarm in staging and paging on-call stays the beta-gate check (E4 OK-412); the Terraform plan test here is the static check of the alarm's definition, as OK-151's.
+- The usage-table lint (OK-105a) lists `modules/privacy/weekly-check.ts` beside the seed's privacy assertions: it reads those tables only to count forbidden rows.

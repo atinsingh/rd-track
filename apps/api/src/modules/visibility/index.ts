@@ -664,8 +664,8 @@ const USAGE_RE = new RegExp(`\\b(${USAGE_TABLES.join('|')})\\b`);
 const ALLOWED_DIRS = ['modules/visibility/', 'modules/usage/', 'db/migrations/'];
 /** Files that name the tables only to refuse them (the raw-export refusal, OK-105b). */
 const NAMES_TO_REFUSE = ['modules/lifecycle/tables.ts'];
-/** The seed reads them only to assert they hold nothing forbidden (OK-119 end-of-seed checks). */
-const PRIVACY_ASSERTIONS = ['seed/families.ts'];
+/** The seed (OK-119 end-of-seed checks) and the weekly privacy check (OK-152) read them only to count what is forbidden. */
+const PRIVACY_ASSERTIONS = ['seed/families.ts', 'modules/privacy/weekly-check.ts'];
 /** The family erasure branch names them only to delete a removed child's rows (OK-144a); it reads none. */
 const ERASURE = ['modules/family/erasure.ts'];
 /** Retention (OK-148) names them only to delete rows older than 30 days; it reads none. */

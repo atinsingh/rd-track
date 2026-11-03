@@ -39,6 +39,7 @@ export const E1_METRICS: readonly MetricSpec[] = [
   { name: 'ingest_dropped_total', kind: 'counter', labels: ['reason'], source: 'usage (tier and protected filters)' },
   { name: 'db_trigger_violations_total', kind: 'counter', labels: ['reason'], source: 'visibility.recordTriggerViolation' },
   { name: 'email_refused_total', kind: 'counter', labels: ['template'], source: 'email/family-guard.ts, engine/notify.ts' },
+  { name: 'privacy_check_violations', kind: 'gauge', labels: [], source: 'privacy.weekly_check job (OK-152)' },
   // Consent (FR-79)
   { name: 'consent_gate_refusals_total', kind: 'counter', labels: [], source: 'consent.assertConsent' },
   // Retention (NFR-3)

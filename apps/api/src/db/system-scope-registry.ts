@@ -27,6 +27,7 @@ export const SYSTEM_SCOPE_REASONS: Readonly<Record<string, SystemScopeReason>> =
   'family.teen_switch': { owner: 'CR1-4 / counsel F1 (revision bump when a child reaches the category tier)', files: ['modules/family/revision.ts'], job: true },
   'ops.gauges': { owner: 'OK-151 (fleet gauges for E1 alarms: counts only, no family data)', files: ['lib/ops-metrics.ts'], job: true },
   'family.timezone_change': { owner: 'OK-140 / CCb-7 (a time zone edit applies at the next local midnight of the old zone)', files: ['modules/family/timezone.ts'], job: true },
+  'privacy.weekly_check': { owner: 'OK-152 (weekly privacy check: counts of what must never be stored, across families)', files: ['modules/privacy/weekly-check.ts'], job: true },
   'profile.apply_pending': { owner: 'OK-142b (a held downgrade applies 7 days after the teen’s device showed it)', files: ['modules/family/downgrade.ts'], job: true },
   'requests.expire': { owner: 'OK-123 (FR-36: an unanswered request expires at local midnight or +30 min)', files: ['modules/requests/index.ts'], job: true },
   // ── Legacy Track paths in the API process, until their stories rebuild them ──

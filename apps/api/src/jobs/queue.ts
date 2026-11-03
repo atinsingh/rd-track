@@ -30,7 +30,8 @@ export type JobKind =
   | 'ops.gauges'
   | 'person.erase'
   | 'profile.apply_pending'
-  | 'family.device_reenrolled';
+  | 'family.device_reenrolled'
+  | 'privacy.weekly_check';
 
 export interface Job {
   id: number;

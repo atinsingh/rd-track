@@ -62,6 +62,10 @@ export const metrics = {
   gauge(name: string, value: number, labels: Labels = {}): void {
     gauges.set(key(name, labels), value);
   },
+  /** A gauge's last value (tests); undefined before it was set. */
+  gaugeValue(name: string, labels: Labels = {}): number | undefined {
+    return gauges.get(key(name, labels));
+  },
   /**
    * A counter that exists before anything happened (OK-151): it is flushed as 0, so an alarm
    * sees "nothing went wrong" rather than missing data.
