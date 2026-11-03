@@ -1,5 +1,7 @@
 import {
   ALERT_CATEGORY_KEYS,
+  ageOn,
+  type ActivityFooterFact,
   FAMILY_RULE_DEFAULTS,
   WEEKDAYS,
   localDateOf,
@@ -369,25 +371,86 @@ export async function shapeDay(q: Queryable, child: WithId, date: string, now: D
   return { tier: 'detail', ...base, apps };
 }
 
-/** Activity, today or the last 7 days (FR-43, FR-44). */
-export async function shapeActivity(q: Queryable, child: WithId, range: ActivityRange, now: Date): Promise<ActivityDTO> {
+/** What an activity view needs besides usage (OK-136): the child's rules (the budget) and devices. */
+export type ActivityContext = Pick<DayContext, 'rules' | 'devices'>;
+
+/** FR-46: what the child's platforms can't provide, said plainly; every view ends with the messages line. */
+function footerFacts(devices: readonly ChildDeviceLine[]): ActivityFooterFact[] {
+  return [
+    'messages_never_shown',
+    ...(devices.some((d) => d.os === 'ios') ? (['ios_totals_only'] as const) : []),
+    ...(devices.some((d) => d.os === 'android') ? (['android_sites_without_minutes'] as const) : []),
+  ];
+}
+
+/** The dates from `from` to `to`, inclusive. */
+function datesBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/**
+ * Activity, today or the last 7 local dates in the child's timezone (FR-43, FR-44, FR-46; OK-136).
+ * Under-13: sites (with the blocked ones and their tries), apps and — only where the child's
+ * YouTube titles flag is on — titles, most time first, with protected entries left out; the
+ * devices; the footer facts. A teen: the "TEEN · <age>" badge and teen age, the total against the
+ * range's budget, the categories with their share, and a blocked count — counts only.
+ */
+export async function shapeActivity(q: Queryable, child: WithId, range: ActivityRange, now: Date, ctx: ActivityContext = NO_CONTEXT): Promise<ActivityDTO> {
   const { from, to } = rangeDates(range, localDateOf(now, child.timezone || 'UTC'));
   const total = await totalMinutes(q, child.child_id, from, to);
-  const categories = await categoryMinutes(q, child.child_id, from, to);
+  const profile = await one<{ birth_year: number; birth_month: number; youtube_titles: boolean; teen_age: number }>(
+    q,
+    `SELECT birth_year, birth_month, youtube_titles, jurisdiction_teen_age(jurisdiction) AS teen_age FROM child_profiles WHERE user_id = $1`,
+    [child.child_id],
+  );
+  const base = { child_id: child.child_id, range, from, to, total, footer_facts: footerFacts(ctx.devices) };
   if (tierAt(child, now) === 'category') {
-    return { tier: 'category', child_id: child.child_id, range, from, to, total_minutes: total, categories, blocked_count: await blockedCount(q, child.child_id, from, to) };
+    const cats = await categoryMinutes(q, child.child_id, from, to);
+    const sum = cats.reduce((n, c) => n + c.minutes, 0);
+    const days = datesBetween(from, to).map((d) => ctx.rules.daily_budget[weekdayOf(d)]);
+    const bonus = await one<{ n: number }>(q, `SELECT coalesce(sum(minutes), 0)::int AS n FROM daily_bonuses WHERE child_id = $1 AND local_date BETWEEN $2 AND $3`, [child.child_id, from, to]);
+    return {
+      tier: 'category',
+      ...base,
+      badge: { age: ageOn(profile!.birth_year, profile!.birth_month, now) },
+      teen_age: profile!.teen_age,
+      budget: { minutes: days.some((m) => m === null) ? null : days.reduce<number>((n, m) => n + (m ?? 0), 0), bonus_minutes: bonus?.n ?? 0 },
+      categories: cats.map((c) => ({ ...c, pct: sum ? Math.round((c.minutes * 100) / sum) : 0 })),
+      blocked_count: await blockedCount(q, child.child_id, from, to),
+    };
   }
   const shield = await protectedList(q, child);
+  const d = await detail(q, child.child_id, from, to, shield);
+  // A site's row, and its blocked tries: one entry per domain.
+  const byDomain = new Map(d.sites.map((s) => [s.domain, { domain: s.domain, category: s.category, minutes: s.minutes, visits: s.visits, blocked: false, attempts: 0 }]));
+  const blockedSites = d.blocked.filter((b) => b.kind === 'site');
+  const cats = await domainCategories(
+    q,
+    blockedSites.map((b) => b.target).filter((t) => !byDomain.has(t)),
+  );
+  for (const b of blockedSites) {
+    const row = byDomain.get(b.target) ?? { domain: b.target, category: cats.get(b.target) ?? 'other', minutes: null, visits: 0, blocked: false, attempts: 0 };
+    byDomain.set(b.target, { ...row, blocked: true, attempts: row.attempts + b.count });
+  }
+  const sites = [...byDomain.values()].sort((a, b) => (b.minutes ?? 0) - (a.minutes ?? 0) || b.attempts - a.attempts || a.domain.localeCompare(b.domain));
+  const apps = d.apps.map(({ app_id, name, category, minutes }) => ({ app_id, name, category, minutes }));
   return {
     tier: 'detail',
-    child_id: child.child_id,
-    range,
-    from,
-    to,
-    total_minutes: total,
-    categories,
-    ...(await detail(q, child.child_id, from, to, shield)),
+    ...base,
+    sites,
+    apps,
+    ...(profile?.youtube_titles ? { videos: d.videos.map(({ title, category, minutes }) => ({ title, category, minutes })).sort((a, b) => b.minutes - a.minutes) } : {}),
+    devices: ctx.devices,
   };
+}
+
+/** Domains mapped to their category (`category_map`, `any`), else `other`. */
+async function domainCategories(q: Queryable, domains: readonly string[]): Promise<Map<string, ProductCategory>> {
+  if (!domains.length) return new Map();
+  const rows = await many<{ key: string; category: ProductCategory }>(q, `SELECT key, category FROM category_map WHERE key_type = 'domain' AND platform = 'any' AND key = ANY($1)`, [domains]);
+  return new Map(rows.map((r) => [r.key, r.category]));
 }
 
 /** A stored alert row (OK-133 writes them), with the names read at read time. */

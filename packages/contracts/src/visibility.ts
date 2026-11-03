@@ -6,6 +6,8 @@
  * is the only place that builds these; clients render them and never decide.
  */
 
+import type { ActivityCategoryDTO, ActivityDetailDTO } from './child-activity';
+
 export type Tier = 'detail' | 'category';
 
 /** The eight product categories (ADR-0011). */
@@ -125,32 +127,7 @@ export interface TodayDTO {
 
 // ───────── Activity ─────────
 
-export type ActivityRange = 'today' | '7d';
-
-export interface ActivityDetailDTO {
-  tier: 'detail';
-  child_id: string;
-  range: ActivityRange;
-  from: string;
-  to: string;
-  total_minutes: number;
-  categories: CategoryMinutes[];
-  apps: AppMinutes[];
-  sites: SiteVisits[];
-  videos: VideoView[];
-  blocked: BlockedTarget[];
-}
-export interface ActivityCategoryDTO {
-  tier: 'category';
-  child_id: string;
-  range: ActivityRange;
-  from: string;
-  to: string;
-  total_minutes: number;
-  categories: CategoryMinutes[];
-  blocked_count: number;
-}
-export type ActivityDTO = ActivityDetailDTO | ActivityCategoryDTO;
+// The activity DTOs (OK-136) are zod contracts in `child-activity.ts`: `ActivityDetailDTO`, `ActivityCategoryDTO`, `ActivityDTO`, `ActivityRange`.
 
 // ───────── Alerts and in-app notifications (shaped at read, never from stored text) ─────────
 

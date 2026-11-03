@@ -172,7 +172,7 @@ describe('OK-105b AC4 defence in depth at read', () => {
     expect(day.tier).toBe('detail');
     if (day.tier !== 'detail') return;
     expect(day.sites.map((s) => s.domain)).toEqual(['roblox.com']);
-    expect(day.blocked.map((b) => b.target)).toEqual(['roblox.com']);
+    expect(day.sites.filter((s) => s.blocked).map((s) => s.domain)).toEqual(['roblox.com']);
     expect(JSON.stringify(day)).not.toMatch(/kidshelpphone|988/);
   });
 });

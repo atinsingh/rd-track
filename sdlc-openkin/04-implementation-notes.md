@@ -2500,3 +2500,33 @@ A child's day API (FR-32, FR-5, FR-47; architecture §5.2). Same branch and data
 - The day DTO also carries `categories` for the detail tier (§5.9 allows it); no blocked attempts on the day (they are the activity's, OK-136).
 - No device route reads the day yet (OK-139); the contract has a JSON-schema snapshot but no shared fixture or Rust type until then.
 - App names come from the usage rows (`app_name`); the rule note is structured, and OK-131 renders "Limit 1 h 30 a day".
+
+# OK-136 (Batch 2b, wave B)
+
+Activity API: detail and category variants (FR-43, FR-44, FR-46, FR-47, FR-5; ADR-0006, ADR-0007; architecture §5.2). Same branch and database.
+
+**Tests added (written first)**
+- `packages/contracts/test/child-activity.test.ts` (4): the detail variant (sites with `blocked` and `attempts`, apps, optional videos, devices, `ACTIVITY_FOOTER_FACTS`); the category variant refuses `sites`, `apps`, `videos`, `blocked` and an `app` inside a category; the range (`today` by default, or `7d`).
+- `apps/api/test/child-activity.test.ts` (8), usage through `POST /v1/device/usage`:
+  - AC1: Maya today: `total:155`; sites youtube.com 30, khanacademy.org 25, then roblox.com `{minutes:null, visits:0, blocked:true, attempts:2}` (a blocked-only site takes its category from `category_map`); apps Minecraft 70, Chrome 45, Khan Academy 40; the title (flag on); the MacBook; `footer_facts: ['messages_never_shown']`. With the child's flag off there is no `videos` key; an iPhone adds `ios_totals_only`.
+  - AC2: Sam today deep-equals `{tier:'category', badge:{age:15}, teen_age:13, total:95, budget:{minutes:120, bonus_minutes:0}, categories:[games 60 (63 percent), communication 35 (37 percent)], blocked_count:2, footer_facts}`; no `sites`, `apps`, `videos`, `blocked` or `target` key, no `discord`.
+  - AC3: `7d` is 27 Oct – 2 Nov (26 Oct's 500 minutes left out): Maya 215, Minecraft 130, youtube.com 50 min / 5 visits; Sam 125, budget 1140 (the seven weekdays' budgets), games 72, communication 28 percent.
+  - AC4: kidshelpphone.ca, uploaded (ingestion drops it) and stored with the trigger off (the read drops it): 0 occurrences, today and 7d.
+  - AC5: one `activity` view row; AC6: `range=week`, `range=` and an unknown key are 400 `validation_failed`, another family's child 404, and nothing is logged.
+- Red: contracts 3 failed; API 6 of 8 failed (no route; the two that passed check only absence).
+
+**What was built**
+- `child-activity.ts`: `ACTIVITY_RANGES`, `ACTIVITY_FOOTER_FACTS`, `activitySite`, `activityDetailDTO`, `activityCategoryDTO`, `activityDTO`, `activityQuery`; the old `Activity*DTO` interfaces in `visibility.ts` are replaced (same names; `FamilyExportDTO` follows). JSON-schema snapshots `activity.v1`, `activity.query`.
+- `visibility.shapeActivity(q, child, range, now, ctx)` (`ctx`: the child's rules and devices line; still four required parameters, no reader input):
+  - detail: the sites and blocked site targets merged per domain, sorted by minutes (null as 0), tries, domain; apps by minutes; videos only when `child_profiles.youtube_titles` is on; protected entries dropped (the existing shield); devices; footer facts from the devices' platforms;
+  - category: age from birth month and year, `jurisdiction_teen_age`, the range's budget (the sum of each date's weekday budget, null if a day has none) and bonuses, categories with their share of the categories' total (rounded), the blocked count.
+- `family/service.childActivity` and `GET /v1/family/children/:id/activity?range=` (404 another family, 400 bad range, then `recordView(…, 'activity')`). Route-audience snapshot `allowed` / `not_family`.
+
+**Shared tests changed deliberately**
+- `visibility.test.ts`: the teen builders' table list adds `child_profiles` and `daily_bonuses` (no usage content); `total_minutes` → `total`; Maya's activity asserts the merged site (`blocked`, `attempts`) and sets her titles flag.
+- `db-guard.test.ts`: the blocked target is read from `sites[].blocked`.
+
+**Deviations and findings**
+- `footer_facts` are on both variants (FR-46: every activity view ends with "Messages and posts are never shown."); `total` is on both.
+- **Finding (not changed):** ingestion keeps titles when the *jurisdiction's* flag is on (`usage/index.ts`, `jurisdictionRules(...).youtube_titles`), while OK-140 stores the flag on the child at creation and the activity read uses the child's flag. A child created before a jurisdiction turned titles on has titles stored but not shown; the ingestion check should read the child's flag (follow-up).
+- Blocked apps (`kind = 'app'`) are not listed per app on the activity (the AC lists apps by time only); they stay counted for the teen.

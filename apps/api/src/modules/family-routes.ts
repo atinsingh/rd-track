@@ -81,6 +81,10 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.get<{ Params: { id: string } }>('/v1/family/children/:id/day', user, async (req) =>
     withTx(pool, (tx) => f.childDay(deps, tx, userOf(req), id(req), req.query, req.id)),
   );
+  // Activity (OK-136): today or 7 days, shaped by tier now; each read is an `activity` view.
+  app.get<{ Params: { id: string } }>('/v1/family/children/:id/activity', user, async (req) =>
+    withTx(pool, (tx) => f.childActivity(deps, tx, userOf(req), id(req), req.query, req.id)),
+  );
   app.get<{ Params: { id: string } }>('/v1/family/children/:id/transparency', user, async (req) =>
     f.transparency(deps, pool, userOf(req), id(req), req.headers['accept-language']),
   );

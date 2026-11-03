@@ -41,6 +41,8 @@ import {
   FAMILY_PREFERENCE_DEFAULTS,
   CHILD_DAY_PAST_DAYS,
   childDayQuery,
+  activityQuery,
+  type ActivityDTO,
   type ChildDayDTO,
   type ChildDeviceLine,
 } from '@openkin/contracts';
@@ -57,7 +59,7 @@ import { recordLimitHistory } from '../alerts';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
-import { childForTier, shapeDay, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
+import { childForTier, shapeActivity, shapeDay, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
 import { recordView } from '../who-looked';
 import { eraseChild } from './erasure';
 import { endAccess } from '../org/service';
@@ -743,6 +745,23 @@ export async function childDay(deps: Deps, q: Queryable, actor: UserActor, id: s
   const day = await shapeDay(q, child, date, now, { rules, bonusMinutes: bonus.minutes, devices, platform });
   await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'day', actor, requestId });
   return day;
+}
+
+/**
+ * `GET /v1/family/children/:id/activity?range=today|7d` (OK-136; FR-43, FR-44, FR-46): the
+ * `ActivityDTO` union, shaped by the child's tier now (`visibility.shapeActivity`). An invalid
+ * range is 400; each read logs an `activity` view (OK-132); a refused read logs nothing.
+ */
+export async function childActivity(deps: Deps, q: Queryable, actor: UserActor, id: string, query: unknown, requestId?: string): Promise<ActivityDTO> {
+  await assertFamily(q, actor);
+  const child = await childForTier(q, id);
+  const parsed = activityQuery.safeParse(query ?? {});
+  if (!parsed.success) throw errors.validation('range must be today or 7d', { issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+  const now = deps.now();
+  const { rules } = await rulesForChild(q, actor.organizationId, id);
+  const activity = await shapeActivity(q, child, parsed.data.range, now, { rules, devices: await deviceLines(q, actor.organizationId, id, now) });
+  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'activity', actor, requestId });
+  return activity;
 }
 
 // ───────────── what the child is told ─────────────
