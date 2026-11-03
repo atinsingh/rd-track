@@ -24,9 +24,9 @@ export function groupNotifications(items: NotificationDTO[]): { label: string; i
 }
 
 /** The bell's label for screen readers and the badge text ("9+" past nine). */
-export function bellLabel(unread: number): { label: string; badge: string | null } {
-  if (unread <= 0) return { label: t('notifications.title'), badge: null };
-  return { label: t('notifications.unreadLabel', { n: unread }), badge: unread > 9 ? '9+' : String(unread) };
+export function bellLabel(unread: number, tr: Translate = t): { label: string; badge: string | null } {
+  if (unread <= 0) return { label: tr('notifications.title'), badge: null };
+  return { label: tr('notifications.unreadLabel', { n: unread }), badge: unread > 9 ? '9+' : String(unread) };
 }
 
 // ───────── the family bell (OK-134) ─────────

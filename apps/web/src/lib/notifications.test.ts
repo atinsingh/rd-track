@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NotificationDTO } from '@openkin/contracts';
+import { translate, type Translate } from './i18n';
 import { ago, bellLabel, groupNotifications } from './notifications';
 
 const n = (id: string, created_at: string, read = false): NotificationDTO => ({
@@ -34,5 +35,17 @@ describe('notification helpers', () => {
     expect(bellLabel(0)).toEqual({ label: 'Notifications', badge: null });
     expect(bellLabel(3)).toEqual({ label: 'Notifications, 3 unread', badge: '3' });
     expect(bellLabel(12).badge).toBe('9+');
+  });
+  it('past nine, the label says the badge’s own words, so the name contains the visible text (axe label-content-name-mismatch)', () => {
+    expect(bellLabel(9)).toEqual({ label: 'Notifications, 9 unread', badge: '9' });
+    expect(bellLabel(10)).toEqual({ label: 'Notifications, 9+ unread', badge: '9+' });
+    expect(bellLabel(42)).toEqual({ label: 'Notifications, 9+ unread', badge: '9+' });
+    const fr: Translate = (k, v) => translate('fr', k, v);
+    expect(bellLabel(42, fr)).toEqual({ label: 'Notifications, 9+ non lues', badge: '9+' });
+    expect(bellLabel(3, fr)).toEqual({ label: 'Notifications, 3 non lues', badge: '3' });
+    for (const n of [1, 9, 10, 99]) {
+      const { label, badge } = bellLabel(n);
+      expect(label).toContain(badge!);
+    }
   });
 });

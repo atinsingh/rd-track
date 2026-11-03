@@ -113,6 +113,44 @@ test('keyboard only: Tab to the bell, Enter opens the list, Tab moves through it
   }
 });
 
+/**
+ * Batch 2b wave D: more than nine unread. The badge reads "9+", and axe's
+ * `label-content-name-mismatch` (serious) asks that the visible text be part of the button's name.
+ * Marc's bell, not Ana's, so the specs that run axe as Ana meanwhile don't see this state.
+ */
+async function manyUnread(email: string, n: number): Promise<string[]> {
+  const alert = await samLimit();
+  for (let i = 0; i < n; i++) await notifyRow(email, 'family.alert', 'needs_attention', { type: 'family_alert', id: alert }, '/family/requests');
+  return [alert];
+}
+
+for (const lang of ['en', 'fr'] as const) {
+  test.describe(`more than nine unread (${lang})`, () => {
+    test.use({ locale: lang === 'fr' ? 'fr-CA' : 'en-CA' });
+    test('the bell’s name contains its visible "9+", and axe passes', async ({ page }) => {
+      const release = await holdRequests('write');
+      let ids: string[] = [];
+      try {
+        await signIn(page, SEED.marc, lang);
+        await readAll(page);
+        ids = await manyUnread(SEED.marc, 12);
+        await page.goto('/family');
+        const name = lang === 'fr' ? 'Notifications, 9+ non lues' : 'Notifications, 9+ unread';
+        const bell = page.getByRole('button', { name, exact: true });
+        await expect(bell).toBeVisible();
+        await expect(bell).toHaveText('9+');
+        expect(await seriousViolations(page)).toEqual([]);
+        // The exact count is in the panel's description.
+        await bell.click();
+        await expect(page.getByRole('dialog', { name: 'Notifications' })).toHaveAccessibleDescription(lang === 'fr' ? '12 non lues' : '12 unread');
+      } finally {
+        if (ids.length) await cleanUp(ids);
+        await release();
+      }
+    });
+  });
+}
+
 test.describe('French', () => {
   test.use({ locale: 'fr-CA' });
   test('"Notifications, 1 non lues" and the shaped words (AC4)', async ({ page }) => {
