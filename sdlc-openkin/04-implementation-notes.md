@@ -2750,3 +2750,21 @@ Downgrade protection: the signed notice, the acknowledgement and the apply job (
 **Deviations**
 - `version` is the policy revision that first carried the notice: the delivery rule (AC2) and the acknowledgement name the same number; an edit that replaces the open change gets a new version (and starts over).
 - `applied_at` in the applied notice gives the device the date for OK-143's "Your settings changed on <date>".
+
+# OK-110b (Batch 2b, wave C)
+
+Re-enrolment across families and after a removal (FR-18, FR-78, FR-4, RK-15, ADR-0013, ADR-0014; review S2-3). Same branch and database.
+
+**Tests added (written first)** — `apps/api/test/reenrolment.test.ts` (7):
+- AC1: Ava's laptop (family A, fingerprint F) linked by family B for Bo: A's device then fetches a lifecycle-only signed document `{state:'ended', reason:'reenrolled'}` (no rules) and every other route is 401 `device_revoked`; after the jobs, A has one `device_reenrolled` alert `{child: Ava, device: the laptop, data: {device_name: 'Ava’s laptop'}}` and B one `{child: Bo, device: null, data: {device_name: 'Family PC'}}` (data keys asserted exactly); each family's alert list contains none of the other family's name, id, parent email or name, child id or name. A second drain writes nothing; a computer with no device elsewhere raises nothing; the definer is on the allow-list.
+- AC2: Tess (16) removed (tombstone), 10 days later Una (10) bound to Tess's computer: tier `category`, one open pending change `{birth_year: 2016}` with a `notice_revision`, the parents' `pending_change`, audit `profile.downgrade_requested {fields:['birth_year'], change_id, reason:'tombstone'}`.
+- AC3: Wes (16) removed, his tombstone aged to 91 days (by the owner: rd_system has no UPDATE on it), Vic (10) bound to it: `detail`, no pending change.
+- Red: 6 of 7 failed (AC3 already held).
+
+**What was built**
+- Migration **102_computer_rebound.sql**: definer `rd_computer_rebound(link_request, now) → (ended, tombstoned)` (allow-list): from an **approved link request of the caller's own family** it takes the fingerprint HMAC, ends every active device of another family with it as `endFamilyDevices` does (reason `reenrolled`, own `protection_until`, credential revoked), queues that family's `family.device_reenrolled` job, and reads whether a tombstone is younger than 90 days. It returns a count and a boolean only.
+- `modules/devices/rebound.ts`: `reboundComputer` (called by `approveLinkRequest` for a family with a fingerprint: this family's alert with its own request's device name; the tombstone hold, an open pending change of the child's own birth year when the child would be detail tier, audited and noticed as OK-142b's), `deviceReenrolledJob` (the other family's alert with its own device's name, and a revision bump so its held sync wakes). `JobKind` and runner `family.device_reenrolled` (an organization job, not a system one). `EndReason` adds `reenrolled`.
+
+**Deviations**
+- The end happens at B's approval (as the AC says), before B's computer enrols; one-active-per-fingerprint is per family (069), so the end is what keeps the computer in one family.
+- The tombstone hold reuses OK-142a/b: the pending change holds the category tier, the device is told (`notice: downgrade`), and the change (the same birth year) applies 7 days after delivery, which ends the hold.

@@ -20,6 +20,7 @@ import { audit } from '../audit/service';
 import { notify } from '../engine/notify';
 import { dbNow } from '../family/clock';
 import { activeForAnotherChild, assertCanConnect, deviceBoundError, issueEnrollmentCode, lockComputer } from './service';
+import { reboundComputer } from './rebound';
 
 /**
  * Signing in to connect a computer (the browser flow, as desktop apps do it; architecture §6.2):
@@ -213,7 +214,7 @@ export async function approveLinkRequest(
     // One computer, one child (OK-110a AC1): this computer is already active for another child
     // of this family, or approved for one and not enrolled yet (CR1b-1), under the computer's
     // lock so two approvals at once can't both pass. The same child is a reinstall, folded at
-    // enrolment (AC2), which checks again. Another family's computer is OK-110b.
+    // enrolment (AC2), which checks again. Another family's computer is OK-110b (below).
     if (r.install_fingerprint_hmac) {
       await lockComputer(q, r.install_fingerprint_hmac);
       const pending = await one(
@@ -236,6 +237,8 @@ export async function approveLinkRequest(
       `INSERT INTO device_attestations (organization_id, device_link_request_id, child_id, parent_id, statement_version, attested_at) VALUES ($1, $2, $3, $4, $5, $6)`,
       [actor.organizationId, r.id, target, actor.userId, DEVICE_ATTESTATION_STATEMENT_VERSION, now.toISOString()],
     );
+    // OK-110b: the computer ends in another family that had it; a removed teen's computer holds the new child in the category tier.
+    if (r.install_fingerprint_hmac) await reboundComputer(deps, q, actor, { id: r.id, device_name: r.device_name }, target, now);
   }
   await audit(q, {
     organizationId: actor.organizationId,

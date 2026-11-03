@@ -25,5 +25,7 @@ export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose:
   // OK-144a: the one writer of the global erasure_ledger and child_tombstones, in the caller's own family scope.
   { name: 'rd_record_child_erasure', owner: 'OK-144a', purpose: "a removed child of the caller's family → ledger row and certificate id, a teen's tombstones" },
   // OK-139 (S2-14): the one writer of a device's sustained-read row in the global data_access_log, in the caller's family scope.
+  // OK-110b: a computer approved for this family ends in another family (its job queued there) and its removed-teen tombstone is read; returns a count and a boolean only.
+  { name: 'rd_computer_rebound', owner: 'OK-110b', purpose: "an approved link request of the caller's family → the computer ended in any other family, whether a teen's tombstone < 90 days" },
   { name: 'rd_log_device_read_rate', owner: 'OK-139', purpose: "a device of the caller's family read more than 10 a minute for 5 minutes → one data_access_log row per window" },
 ];

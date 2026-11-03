@@ -107,6 +107,7 @@ describe('OK-110b AC2, AC3 a removed teen’s computer', () => {
     await connectChildDevice(env, c, tess.id, { name: 'Tess laptop', fingerprint: FP('c') });
     expect((await cy.req('DELETE', `/v1/family/children/${tess.id}`, { confirm_name: 'Tess' })).status).toBe(204);
     env.clock.advance(10 * DAY);
+    await env.sys.query(`UPDATE user_sessions SET expires_at = '2030-01-01T00:00:00Z'`);
     const una = c.children[1]!;
     expect(await tierNow(c.orgId, una.id)).toBe('detail');
     await connectChildDevice(env, c, una.id, { name: 'Tess laptop', fingerprint: FP('c') });

@@ -29,7 +29,8 @@ export type JobKind =
   | 'family.timezone_change'
   | 'ops.gauges'
   | 'person.erase'
-  | 'profile.apply_pending';
+  | 'profile.apply_pending'
+  | 'family.device_reenrolled';
 
 export interface Job {
   id: number;

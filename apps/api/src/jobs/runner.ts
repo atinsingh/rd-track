@@ -21,6 +21,7 @@ import { deleteScreenshot, verifyScreenshot } from '../modules/screenshots/servi
 import { deliver, markFailed } from '../modules/webhooks/service';
 import { metrics } from '../lib/metrics';
 import { runApplyPending } from '../modules/family/downgrade';
+import { deviceReenrolledJob } from '../modules/devices/rebound';
 import { claim, complete, enqueue, fail, requeueStale, type Job } from './queue';
 import { isSystemJob } from './system-jobs';
 
@@ -116,6 +117,11 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
       return;
     case 'profile.apply_pending':
       await runApplyPending(deps);
+      return;
+    case 'family.device_reenrolled':
+      // OK-110b: queued by rd_computer_rebound for the family the computer left (its own scope).
+      if (!job.organization_id) throw new Error('family.device_reenrolled needs its family');
+      await deviceReenrolledJob(deps, job.organization_id, p.device_id!);
       return;
     case 'rules.run':
       await runTimesheetRules(deps);
