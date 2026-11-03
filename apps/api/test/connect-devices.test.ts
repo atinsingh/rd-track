@@ -1,6 +1,18 @@
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
-import { Client, login, testEnv, type TestEnv } from './helpers';
+import { Client, TEST_DB, login, testEnv, type TestEnv } from './helpers';
+
+/** As an operator would through /platform: the migration owner (the API's roles can't write flags). */
+async function asOwner(text: string) {
+  const c = new pg.Client({ connectionString: TEST_DB });
+  await c.connect();
+  try {
+    await c.query(text);
+  } finally {
+    await c.end();
+  }
+}
 
 /**
  * OK-145 (PRD FR-17, FR-18, FR-57; architecture §4.3 `config_flags`, §5 `GET /v1/family`): the
@@ -36,11 +48,11 @@ describe('OK-145 AC1 platforms from config_flags', () => {
   });
 
   it('turning a flag on changes the answer with no deploy, and back', async () => {
-    await env.sys.query(`UPDATE config_flags SET value = '"available"' WHERE key = 'platform_availability' AND jurisdiction = 'ZZ' AND platform = 'android'`);
+    await asOwner(`UPDATE config_flags SET value = '"available"' WHERE key = 'platform_availability' AND jurisdiction = 'ZZ' AND platform = 'android'`);
     try {
       expect((await ana.get('/v1/family')).body.platforms.android).toBe('available');
     } finally {
-      await env.sys.query(`UPDATE config_flags SET value = '"coming_soon"' WHERE key = 'platform_availability' AND jurisdiction = 'ZZ' AND platform = 'android'`);
+      await asOwner(`UPDATE config_flags SET value = '"coming_soon"' WHERE key = 'platform_availability' AND jurisdiction = 'ZZ' AND platform = 'android'`);
     }
     expect((await ana.get('/v1/family')).body.platforms.android).toBe('coming_soon');
   });
@@ -56,14 +68,16 @@ describe('OK-145 AC3 devices online and last seen', () => {
   it('lists each device with its last heartbeat, online within 10 minutes', async () => {
     const mac = await enrollDevice(env.deps, f.children[0]!);
     const pc = await enrollDevice(env.deps, f.children[0]!);
-    await env.sys.query(`UPDATE devices SET name = 'MacBook', last_seen_at = now() - interval '9 minutes' WHERE id = $1`, [mac.id]);
-    await env.sys.query(`UPDATE devices SET name = 'Windows laptop', last_seen_at = now() - interval '2 hours' WHERE id = $1`, [pc.id]);
+    // Relative to the API's clock (the test clock, which the database's follows, CC-1).
+    const now = env.deps.now().getTime();
+    await env.sys.query(`UPDATE devices SET name = 'MacBook', last_seen_at = $2 WHERE id = $1`, [mac.id, new Date(now - 9 * 60_000)]);
+    await env.sys.query(`UPDATE devices SET name = 'Windows laptop', last_seen_at = $2 WHERE id = $1`, [pc.id, new Date(now - 2 * 3600_000)]);
     const r = await ana.get('/v1/family/devices');
     expect(r.status).toBe(200);
-    const byName = Object.fromEntries((r.body.items as { name: string }[]).map((d) => [d.name, d]));
+    const byName: Record<string, { last_seen_at: string }> = Object.fromEntries((r.body.items as { name: string; last_seen_at: string }[]).map((d) => [d.name, d]));
     expect(byName.MacBook).toMatchObject({ child_id: f.children[0]!.id, online: true });
     expect(byName['Windows laptop']).toMatchObject({ online: false });
-    expect(Date.now() - Date.parse(byName['Windows laptop'].last_seen_at)).toBeGreaterThan(119 * 60_000);
+    expect(now - Date.parse(byName['Windows laptop']!.last_seen_at)).toBe(2 * 3600_000);
   });
 
   it('a device that has never sent a heartbeat is connected, not online, with no last seen', async () => {

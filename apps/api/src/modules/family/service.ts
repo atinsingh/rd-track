@@ -1,4 +1,9 @@
 import {
+  CONNECT_PLATFORMS,
+  PLATFORM_STATES,
+  type ConnectPlatform,
+  type PlatformAvailability,
+  type PlatformState,
   ADULT_AGE,
   FAMILY_RULES_V1_MINOR,
   USAGE_V1_MINOR,
@@ -236,7 +241,29 @@ export async function familyHeader(q: Queryable, actor: UserActor): Promise<Fami
     parents,
     children: children.map((c) => ({ id: c.id, display_name: c.display_name })),
     consent: { status: await consentStatus(q, actor.organizationId), methods: await consentMethods(q, actor.organizationId) },
+    platforms: await platformAvailability(q),
   };
+}
+
+/** Before a flag is set (or a value is unknown), what R1 ships: computers now (FR-17). */
+const PLATFORM_DEFAULTS: PlatformAvailability = { computer: 'available', android: 'coming_soon', ios: 'coming_soon', chromebook: 'coming_later' };
+
+/**
+ * Which kinds of device can connect (OK-145 AC1), from `config_flags` `platform_availability`
+ * (the `ZZ` rows: one release everywhere), so an operator turns a platform on with no deploy.
+ */
+export async function platformAvailability(q: Queryable): Promise<PlatformAvailability> {
+  const rows = await many<{ platform: string; value: unknown }>(
+    q,
+    `SELECT platform, value FROM config_flags WHERE key = 'platform_availability' AND jurisdiction = 'ZZ'`,
+  );
+  const out = { ...PLATFORM_DEFAULTS };
+  for (const r of rows) {
+    if ((CONNECT_PLATFORMS as readonly string[]).includes(r.platform) && (PLATFORM_STATES as readonly unknown[]).includes(r.value)) {
+      out[r.platform as ConnectPlatform] = r.value as PlatformState;
+    }
+  }
+  return out;
 }
 
 // ───────────── rules ─────────────

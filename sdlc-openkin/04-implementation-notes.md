@@ -2160,3 +2160,60 @@ Rules: bedtime and school routines (FR-23, Q-16, NFR-15, NFR-16, NFR-21; board `
 - Day toggles are named by their content (a visually hidden full day name, the short name shown `aria-hidden`), not by `aria-label`: axe's label-in-name check failed in French ("lun." is not part of "lundi"). The unit test was adjusted to that.
 - A routine that can't be saved stays open, so its error is in view; Save focuses the field instead of sending.
 - `routineNow(routines, at, tz)` is exported from the family service for the tests; Today keeps its own (identical) path.
+
+# OK-145 (Batch 2b, wave A)
+
+The Connect devices screen (FR-17, FR-18, FR-1, NFR-15, NFR-16, NFR-21, NFR-22; board `ConnectDevices.dc.html`).
+
+**Tests added (written first)**
+- API: `apps/api/test/connect-devices.test.ts` (5):
+  - `GET /v1/family` `platforms` holds the R1 values: computer available, Android and iPhone coming soon, Chromebook coming later;
+  - turning the `config_flags` Android flag on changes the answer with no deploy, and back;
+  - `rd_app` can read `config_flags` but can't update or insert into it;
+  - `GET /v1/family/devices` gives `last_seen_at` and `online`, where online means a heartbeat within 10 min on the API clock;
+  - a device that has never sent a heartbeat is not online and has a null last seen.
+  - The exact-shape assertion in `family-devices.test.ts` (OK-164) gained the two fields.
+- Web unit: `apps/web/src/lib/connectDevices.test.ts` (9) and `apps/web/src/components/family/connect-devices.test.tsx` (6):
+  - the devices line "MacBook online · Windows laptop last seen 2 h ago", the time-ago wording, and FR;
+  - the four option names with their status, and a flag turned on;
+  - an Android device counts for Android, not for the computer;
+  - the 5 s poll;
+  - the computer is a link and the others are buttons; each is named from its content (no `aria-label`), with its detail as the description;
+  - the lines, and the setup footer.
+- E2E: `tests/e2e/specs/connect-devices.spec.ts` (8 per project). It replaces the Batch 2 `test.fixme` (removed from `batch2.fixme.spec.ts`):
+  - the four options and the lines, with axe and 44 px on phones;
+  - keyboard only into the iPhone's coming-soon sheet with the PRD E3 Screen Time copy; Escape returns focus;
+  - a flag turned on (answered by `page.route`);
+  - "MacBook online · Windows laptop last seen 2 h ago" (mocked list), and Sam's real seeded laptop, with the teen sweep;
+  - the computer's steps; a refetch on focus shows "Connected", then a poll follows within 5 s;
+  - setup: "Step 2 of 3" → "I’ll do this later" → Rules "Step 3 of 3", and Today's no-devices state;
+  - French.
+
+**Red → green**
+- Red: API 5 of 5 failed; the web unit files failed on missing modules; e2e 8 of 8 failed on desktop.
+- Green:
+  - API 769 passed, 2 todo (full suite);
+  - web unit 433/433;
+  - contracts 227/227;
+  - full `pnpm e2e`: **448 passed, 0 failed, 23 skipped**. By project: desktop-chromium 150 passed and 7 skipped; iPhone 14 149 and 8; Pixel 7 149 and 8;
+  - `pnpm e2e:slice1`: 1/1 passed;
+  - workspace typecheck, lint, the web build (`next build`) and the API build are green.
+
+**Server, migration and contracts**
+- Migration **086_config_flags.sql**: the global `config_flags` table, as in architecture §4.3 (`(key, jurisdiction, platform)` primary key, `value jsonb`, `changed_by`, `approved_by`).
+  - `rd_app` and `rd_system` can SELECT it; only `rd_platform` can write it.
+  - It is already on `GLOBAL_TABLES`.
+  - It is seeded with the four `platform_availability` rows for `ZZ`.
+  - It uses `CREATE TABLE IF NOT EXISTS` in case another lane creates the same table.
+- `FamilyHeaderDTO.platforms` is new. `CONNECT_PLATFORMS`, `PLATFORM_STATES` and `PlatformAvailability` are exported. When a row is missing or unknown, the server's defaults are R1's values.
+- `FamilyDeviceDTO` gains `last_seen_at` and `online` (additive).
+- Neither DTO is in `FAMILY_WIRE_CONTRACTS` and no device reads them, so the JSON Schema snapshots, the fixtures and the Rust code are unchanged.
+
+**Decisions and deviations**
+- The page is one per child: `/family/connect?child=<id>`, and without the parameter the first child. Today's no-devices link now names the child, and `today.spec` follows.
+- `&setup=1` gives the step header, the "Add a child" back link, and Continue / "I’ll do this later". Both lead to `/family/rules?child=<id>&setup=1`, which reads "Step 3 of 3". OK-141 should link into this page with `setup=1`.
+- **Copy:** the notice line says "and they can always open it", not "she": Openkin stores no gender. The French line needs no pronoun.
+- "Connected" means the child has an active device of that kind. A device row exists only after enrolment, which follows approval within seconds. While visible, the page refetches on focus and every 5 s, and only when online.
+- Phone options that become available link to a short "from Google Play" step. Unavailable options open an HIG sheet with their coming-soon copy (the iPhone's is the PRD E3 copy).
+- Each option is named from its content. The comma is a zero-size inline span, because an absolutely positioned visually-hidden span made Chrome put a space before the comma. The status is shown visibly.
+- Consent states on this page are OK-146 (not built). Removal protection's row stays at the bottom (OK-164).

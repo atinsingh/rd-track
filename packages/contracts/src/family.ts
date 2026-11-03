@@ -304,6 +304,14 @@ export interface ChildDTO {
   created_at: string;
 }
 
+/** The kinds of device a parent can connect (OK-145, FR-17), in the board's order of the screen. */
+export const CONNECT_PLATFORMS = ['computer', 'android', 'ios', 'chromebook'] as const;
+export type ConnectPlatform = (typeof CONNECT_PLATFORMS)[number];
+/** From `config_flags` `platform_availability`: "Coming soon" and "Coming later" are labels, not a release. */
+export const PLATFORM_STATES = ['available', 'coming_soon', 'coming_later'] as const;
+export type PlatformState = (typeof PLATFORM_STATES)[number];
+export type PlatformAvailability = Record<ConnectPlatform, PlatformState>;
+
 /** `GET /v1/family` (OK-108 AC4): the family header. Parents by name only. */
 export interface FamilyHeaderDTO {
   name: string;
@@ -311,6 +319,8 @@ export interface FamilyHeaderDTO {
   children: { id: string; display_name: string }[];
   /** `none` until a parent starts consent; devices connect only when `verified` (FR-79). */
   consent: { status: 'none' | 'pending' | 'verified' | 'rejected' | 'revoked'; methods: string[] };
+  /** Which kinds of device can connect now (OK-145 AC1): `config_flags`, so no deploy changes it. */
+  platforms: PlatformAvailability;
 }
 
 /** A help line or health site that stays open and private for the family's children (FR-77). */

@@ -90,7 +90,12 @@ export default function FamilyRulesPage() {
 
   return (
     <>
-      <PageHeader eyebrow={t('fam.nav.group')} title={t('fam.rules.heading')} description={t('fam.rules.description')} />
+      {/* OK-145 AC5: after Connect devices in a child's setup, the rules are its step 3 of 3. */}
+      <PageHeader
+        eyebrow={params.get('setup') === '1' ? t('fam.setup.step', { n: 3, total: 3 }) : t('fam.nav.group')}
+        title={t('fam.rules.heading')}
+        description={t('fam.rules.description')}
+      />
       <RulesTabs t={t} tabs={tabs} selected={selected} onSelect={select} panelId={panelId} />
       <Resource {...family} reload={() => setFamilyGen((g) => g + 1)} label={t('fam.rules.loading')}>
         {(dto) => (

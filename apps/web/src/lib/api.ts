@@ -10,6 +10,7 @@ import type {
   RequestList,
   FamilyRulesDTO,
   ProtectedResourceDTO,
+  FamilyHeaderDTO,
   FamilyDevicesResponse,
   RemovalApprovalResponse,
   RemovalCodeResponse,
@@ -539,6 +540,8 @@ export const rd = {
   },
   /** Family (doc 08): children, rules, today, what each child can see. */
   family: {
+    /** The family header (OK-108): parents, children, consent, and which platforms can connect (OK-145). */
+    header: (signal?: AbortSignal) => get<FamilyHeaderDTO>('/v1/family', { signal }),
     children: (signal?: AbortSignal) => list<ChildDTO>('/v1/family/children', { signal }),
     addChild: (body: ChildInput) => post<ChildDTO>('/v1/family/children', body),
     updateChild: (id: string, body: Partial<ChildInput>) => patch<ChildDTO>(`/v1/family/children/${enc(id)}`, body),

@@ -26,6 +26,8 @@ const dev = (over: Partial<FamilyDeviceDTO> = {}): FamilyDeviceDTO => ({
   turned_off_at: null,
   parent_code: true,
   removal_allowed_until: null,
+  last_seen_at: null,
+  online: false,
   ...over,
 });
 

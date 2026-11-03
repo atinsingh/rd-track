@@ -124,7 +124,7 @@ function ChildCard({ card, age, timezone, offline }: { card: ChildCardDTO; age: 
         <p className={s.noDevices}>
           {t('fam.today.noDevicesYet', { name: card.display_name })}{' '}
           {offline ? null : (
-            <Link href="/family/connect" className={s.inner}>
+            <Link href={`/family/connect?child=${encodeURIComponent(card.child_id)}`} className={s.inner}>
               {t('fam.today.connect')}
             </Link>
           )}

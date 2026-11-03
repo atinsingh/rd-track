@@ -24,8 +24,10 @@ describe('the options (AC1, AC6)', () => {
 
   it('names each option with its status, from its content (no aria-label)', () => {
     expect(html).not.toContain('aria-label=');
-    expect(text(html)).toContain('Android phone or tablet , Coming soon');
-    expect(html).toContain('<span class="visually-hidden">, </span>');
+    // What a screen reader names it: the content without the aria-hidden detail (its description).
+    const named = html.replace(/<span[^>]*aria-hidden="true"[^>]*>[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '');
+    expect(named).toContain('Android phone or tablet, Coming soon');
+    expect(html).toMatch(/Android phone or tablet<span class="[^"]+">, <\/span>/);
   });
 
   it('shows each option’s detail as its description', () => {
