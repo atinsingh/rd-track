@@ -848,6 +848,9 @@ impl FamilyAgent {
             clock_skew_s: self
                 .clock_skew_s()
                 .map(|s| s.clamp(-CLOCK_SKEW_CLAMP_S, CLOCK_SKEW_CLAMP_S) as f64),
+            // CCc-1: this agent doesn't show the signed downgrade notice to the teen yet (E2,
+            // OK-203), so it declares no capability and its heartbeats never start the 7 days.
+            capabilities: Vec::new(),
         }
     }
 

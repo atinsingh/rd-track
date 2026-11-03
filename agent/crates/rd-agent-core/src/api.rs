@@ -395,7 +395,16 @@ pub struct FamilyHeartbeat {
         serialize_with = "whole_seconds"
     )]
     pub clock_skew_s: Option<f64>,
+    /// Minor 1 (Batch 2b gate, CCc-1): what this client can show
+    /// ([`DEVICE_CAPABILITIES`]). Only a client that declares `downgrade_notice` delivers the
+    /// signed downgrade notice; this agent doesn't render it yet, so it sends none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
 }
+
+/// The capabilities `heartbeat.v1` minor 1 knows (`DEVICE_CAPABILITIES` in
+/// `packages/contracts/src/heartbeat.ts`).
+pub const DEVICE_CAPABILITIES: [&str; 1] = ["downgrade_notice"];
 
 impl crate::contract::Validate for FamilyHeartbeat {
     fn validate(&self) -> Result<(), crate::contract::ContractError> {
@@ -433,6 +442,15 @@ impl crate::contract::Validate for FamilyHeartbeat {
                 "a short code",
             )?;
         }
+        check(
+            self.capabilities.len() <= 16
+                && self
+                    .capabilities
+                    .iter()
+                    .all(|c| DEVICE_CAPABILITIES.contains(&c.as_str())),
+            "capabilities",
+            "known capabilities",
+        )?;
         check(
             self.clock_skew_s
                 .is_none_or(|s| s.is_finite() && s.abs() <= 1e9),

@@ -36,7 +36,8 @@ describe('heartbeat.v1 (OK-156)', () => {
     expect(r.minor).toBe(0);
     expect(r.trigger).toBe('interval');
     expect(r.going_offline).toBe(false);
-    expect(HEARTBEAT_V1_MINOR).toBe(0);
+    // Minor 1 (CCc-1) adds `capabilities`; a body without a minor is still minor 0.
+    expect(HEARTBEAT_V1_MINOR).toBe(1);
   });
 
   it('keeps the CC-2 protection report as it was: strict, a short code as reason', () => {

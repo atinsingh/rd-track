@@ -148,8 +148,9 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
       [device.deviceId, device.organizationId, input.applied_policy_revision, now.toISOString()],
     );
     await observePropagation(q, device.organizationId, input.applied_policy_revision, now);
-    // OK-142b AC2: the first heartbeat that applied a held downgrade's notice delivers it.
-    await deliverDowngradeNotice(q, device, input.applied_policy_revision, now);
+    // OK-142b AC2 as amended by CCc-1: the first heartbeat at the notice's revision from a
+    // device that says it shows the notice delivers it. Applying the document is not showing it.
+    if (input.capabilities?.includes('downgrade_notice')) await deliverDowngradeNotice(q, device, input.applied_policy_revision, now);
   }
   if (input.resolver_errors) metrics.inc('resolver_errors_total', { endpoint: 'family-default' }, input.resolver_errors);
 

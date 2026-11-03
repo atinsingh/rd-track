@@ -13,13 +13,15 @@ import { bumpRevision } from './revision';
  *
  * 1. **Notice.** A held change moves the family revision and records it (`notice_revision`); the
  *    teen's signed rules carry `notice: {kind: 'downgrade', version: notice_revision, change_id}`.
- * 2. **Delivery.** The first heartbeat from any of the teen's devices whose
- *    `applied_policy_revision` reaches `notice_revision` sets `delivered_at`, once, and
- *    `effective_at = delivered_at + 7 days` (PRD Q-18 assumption A-1, OK-143). Never delivered,
- *    never applied.
+ * 2. **Delivery** means the notice was **shown** (Batch 2b gate, CCc-1; PRD Q-18 as amended):
+ *    the first heartbeat at or past `notice_revision` from one of the teen's devices that
+ *    declares `capabilities: ['downgrade_notice']`, or the teen's acknowledgement, sets
+ *    `delivered_at`, once, and `effective_at = delivered_at + 7 days` (OK-143). A device that only
+ *    applied the document (today's desktop agent) delivers nothing: the change stays pending.
+ *    Never delivered, never applied.
  * 3. **Acknowledgement.** `POST /v1/device/acknowledgements {kind: 'downgrade', version}` records
- *    a `child_acknowledgements` row (keep-list, OK-161) and `acknowledged_at`, once. It does not
- *    shorten the 7 days.
+ *    a `child_acknowledgements` row (keep-list, OK-161) and `acknowledged_at`, once. It delivers
+ *    an undelivered notice (the teen read it on screen); it never shortens the 7 days.
  * 4. **Apply.** The `profile.apply_pending` system job applies each effective change once, in its
  *    family's scope: the profile's tier fields (the boundary trigger allows the later boundary for
  *    that change only, 101), the revision, `profile.downgrade_applied` (field names only), and the
@@ -61,7 +63,11 @@ export async function rulesNoticeFor(q: Queryable, childId: string, now: Date): 
     : { kind: 'downgrade_cancelled', change_id: last.id, message_key: RULES_NOTICE_KEYS.downgrade_cancelled };
 }
 
-/** A heartbeat of the teen's device that applied `revision` delivers the open notice (AC2), once. */
+/**
+ * The open notice of the device's child is shown (AC2, CCc-1), once: a heartbeat at `revision`
+ * from a device with the `downgrade_notice` capability (the caller checks it), or an
+ * acknowledgement (`revision` = the notice's own).
+ */
 export async function deliverDowngradeNotice(q: Queryable, device: DeviceActor, appliedRevision: number, now: Date): Promise<void> {
   await q.query(
     `UPDATE pending_profile_changes SET delivered_at = $3, effective_at = $4
@@ -88,6 +94,8 @@ export async function acknowledgeNotice(deps: Pick<Deps, 'now'>, q: Queryable, d
     [device.organizationId, device.userId, device.deviceId, kind, String(version), now.toISOString()],
   );
   await q.query('UPDATE pending_profile_changes SET acknowledged_at = $2 WHERE id = $1', [open.id, now.toISOString()]);
+  // CCc-1: read on screen means shown. A notice no capable device delivered is delivered now.
+  await deliverDowngradeNotice(q, device, version, now);
   return { kind, version, acknowledged_at: now.toISOString() };
 }
 

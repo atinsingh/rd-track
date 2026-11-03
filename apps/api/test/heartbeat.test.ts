@@ -173,7 +173,8 @@ describe('OK-156 AC3 refusals', () => {
 
   it('answers 400 unsupported_minor for a minor above the server’s', async () => {
     nextMinute();
-    const res = await beat(maya, { ...full, minor: 1 });
+    // Minor 1 is CCc-1's `capabilities`: one above the server's is refused.
+    const res = await beat(maya, { ...full, minor: 2 });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('unsupported_minor');
   });
