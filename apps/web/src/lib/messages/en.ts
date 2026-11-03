@@ -3658,6 +3658,17 @@ export const en = {
   'fam.alerts.other': 'Something about {name} needs your attention',
   'fam.requests.otherAllowed': '{name} already allowed it.',
   'fam.requests.otherNotNow': '{name} said not now.',
+  'fam.consent.none': 'Confirm you’re {name}’s parent.',
+  'fam.consent.noneBody': 'Openkin needs to know a parent agrees before any of {name}’s devices can connect.',
+  'fam.consent.pending': 'We’re checking your consent form.',
+  'fam.consent.pendingBody': 'This usually takes 1 business day.',
+  'fam.consent.failed': 'We couldn’t confirm you’re {name}’s parent.',
+  'fam.consent.failedBody': 'No device can connect until we do.',
+  'fam.consent.card': 'Confirm with a credit card',
+  'fam.consent.form': 'Sign a consent form',
+  'fam.consent.beta': 'Available in the beta',
+  'fam.consent.ways': 'Ways to confirm',
+  'fam.consent.why': 'you can connect it once you confirm you’re {name}’s parent',
 } as const;
 
 export type MessageKey = keyof typeof en;

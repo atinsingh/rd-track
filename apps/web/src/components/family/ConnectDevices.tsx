@@ -5,7 +5,7 @@ import { useId } from 'react';
 import type { ConnectPlatform } from '@openkin/contracts';
 import { ButtonLink } from '@/components/ui/Button';
 import type { Translate } from '@/lib/i18n';
-import type { PlatformOption } from '@/lib/connectDevices';
+import type { ConsentBlockContent, PlatformOption } from '@/lib/connectDevices';
 import s from './connectDevices.module.css';
 
 const PHONE = 'M8 2.5h8A1.5 1.5 0 0 1 17.5 4v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM10.5 18.5h3';
@@ -30,7 +30,7 @@ const Chevron = () => (
 );
 
 /** One option's content: its name from the content ("Android phone or tablet, Coming soon"), the detail as its description. */
-function OptionBody({ o, detailId }: { o: PlatformOption; detailId: string }) {
+function OptionBody({ o, detailId, why }: { o: PlatformOption; detailId: string; why?: string }) {
   const icon = ICON[o.platform];
   const showDetail = o.detail !== o.status;
   return (
@@ -54,7 +54,16 @@ function OptionBody({ o, detailId }: { o: PlatformOption; detailId: string }) {
       </span>
       <span className={o.connected ? s.statusDone : s.status}>
         {o.connected ? <Check /> : null}
-        {o.status}
+        {why ? (
+          // OK-146: why it can't be used yet, read as part of its name (zero-size, like the comma);
+          // one inline span with the status, so no space is read before the comma.
+          <span>
+            {o.status}
+            <span className={s.spoken}>, {why}</span>
+          </span>
+        ) : (
+          o.status
+        )}
       </span>
       <Chevron />
     </>
@@ -72,6 +81,7 @@ export function DeviceOptions({
   computerHref,
   hrefFor,
   onSoon,
+  blocked,
 }: {
   t: Translate;
   options: PlatformOption[];
@@ -79,6 +89,11 @@ export function DeviceOptions({
   /** Where an available phone option leads (its steps). */
   hrefFor?: (p: ConnectPlatform) => string;
   onSoon: (p: ConnectPlatform) => void;
+  /**
+   * OK-146: consent isn't verified, so no option can be used: each is a disabled button whose
+   * name ends with this reason ("…, you can connect it once you confirm you're Maya's parent").
+   */
+  blocked?: string;
 }) {
   const id = useId();
   return (
@@ -92,7 +107,11 @@ export function DeviceOptions({
           const described = o.detail !== o.status ? detailId : undefined;
           return (
             <li key={o.platform}>
-              {o.available || o.connected ? (
+              {blocked ? (
+                <button type="button" className={s.option} aria-describedby={described} disabled>
+                  <OptionBody o={o} detailId={detailId} why={blocked} />
+                </button>
+              ) : o.available || o.connected ? (
                 <Link className={s.option} href={o.platform === 'computer' ? computerHref : (hrefFor?.(o.platform) ?? computerHref)} aria-describedby={described}>
                   <OptionBody o={o} detailId={detailId} />
                 </Link>
@@ -105,6 +124,33 @@ export function DeviceOptions({
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * The consent state above the options (OK-146; FR-79, NFR-17, ADR-0004): a region named by its
+ * heading, the line under it, and the ways to confirm (placeholders until E3: "Available in the
+ * beta").
+ */
+export function ConsentBlock({ block }: { block: ConsentBlockContent }) {
+  const id = useId();
+  return (
+    <section className={s.consent} aria-labelledby={id}>
+      <h2 id={id} className={s.consentHeading}>
+        {block.heading}
+      </h2>
+      <p className={s.consentBody}>{block.body}</p>
+      {block.methods.length ? (
+        <ul className={s.methods}>
+          {block.methods.map((m) => (
+            <li key={m.key} className={s.method}>
+              <span className={s.methodLabel}>{m.label}</span>
+              <span className={s.methodNote}>{m.note}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

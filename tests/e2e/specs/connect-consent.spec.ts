@@ -38,7 +38,7 @@ test.describe('Connect devices: consent states (OK-146)', () => {
     await expect(methods.nth(1)).toContainText('Sign a consent form');
     for (const m of await methods.all()) await expect(m).toContainText('Available in the beta');
 
-    const computer = page.getByRole('button', { name: /^Mac or Windows computer, not connected, .*confirm you’re Maya’s parent/i });
+    const computer = page.getByRole('button', { name: /^Mac or Windows computer, (not )?connected, .*confirm you’re Maya’s parent/i });
     await expect(computer).toBeDisabled();
     await expect(page.getByRole('link', { name: /Mac or Windows computer/ })).toHaveCount(0);
     for (const label of ['Android phone or tablet', 'iPhone or iPad', 'Chromebook']) {

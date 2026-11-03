@@ -2517,3 +2517,20 @@ Requests and alerts: unblock requests and the alerts list (FR-36, FR-37, FR-35, 
 - CCb-17 (consider), "It’s a new day for Maya", is not built.
 - The board's "Maya arrived at School" (Places, R2) and "Bedtime ended for both" have no alert kind in R1; not shown.
 - The unit test's `time` regex in `alerts.test.tsx` was loosened in the green commit to allow the element's class attribute.
+
+# OK-146 (Batch 2b, wave B)
+
+Connect devices: consent states (FR-79, NFR-17; ADR-0004; board `ConnectDevices.dc.html`, the state above the options). Web lane, wave B; reads `GET /v1/family` `consent` (OK-108); no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/components/family/consent.test.tsx` (8): the words per status (none: "Confirm you’re Maya’s parent." with the two methods as "Available in the beta" placeholders; pending: "We’re checking your consent form." / "This usually takes 1 business day."; rejected and revoked: "We couldn’t confirm you’re Maya’s parent." / "No device can connect until we do." with the methods again; verified: none); an unknown method and the development `seeded` method are never offered; French; the block is a region named by its heading; while blocked, every option is a disabled button whose name ends with why.
+- E2E `tests/e2e/specs/connect-consent.spec.ts` (6 per project; consent answered by `page.route` on `GET /v1/family`): none (the region, its methods, the four options disabled with the reason in their names, no link, axe); pending; rejected; revoked; verified (the seed: no block, the computer a link); French.
+
+**Red → green.** Red: the unit file failed on missing exports; e2e 5 of 6 failed on desktop (verified already passed). Green: web unit 41 files, 484 passed; `connect-consent`, `connect-devices`, `connect` 60/60 on the three projects.
+
+**Decisions**
+- `consentBlock(t, consent, childName)` (lib/connectDevices) and `ConsentBlock` (components/family/ConnectDevices): a section named by its `h2`, the line under it and the methods list. Methods are offered in the order `stripe_card`, `signed_form`; their E3 flows don't exist, so each reads "Available in the beta" and is not a link.
+- `DeviceOptions` takes `blocked` (the reason): every option becomes a disabled button (no link to the computer's steps; `&show=` steps are not rendered), and its name ends with ", you can connect it once you confirm you’re Maya’s parent" (zero-size text inside one inline span with the status, so Chrome reads no space before the comma). Disabled options are dimmed.
+- Until `GET /v1/family` answers, no block shows and the options behave as in OK-145 (verified is the common case).
+
+**Shared test file touched.** `connect-devices.spec.ts` (OK-145): the refetch test's route handler now ignores a poll still in flight when the test ends ("Response has been disposed" at teardown, seen once in a run).

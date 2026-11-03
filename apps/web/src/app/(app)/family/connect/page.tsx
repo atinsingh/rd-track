@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { ConnectPlatform, PlatformAvailability } from '@openkin/contracts';
-import { ConnectLines, DeviceOptions, SetupFooter } from '@/components/family/ConnectDevices';
+import { ConnectLines, ConsentBlock, DeviceOptions, SetupFooter } from '@/components/family/ConnectDevices';
 import s from '@/components/family/connectDevices.module.css';
 import { RemovalProtectionRow } from '@/components/family/RemovalProtectionRow';
 import { Sheet } from '@/components/hig/Sheet';
@@ -12,7 +12,7 @@ import { Button, buttonClass } from '@/components/ui/Button';
 import { Resource } from '@/components/ui/DataState';
 import { Banner, PageHeader } from '@/components/ui/Layout';
 import { rd } from '@/lib/api';
-import { POLL_MS, platformOptions } from '@/lib/connectDevices';
+import { POLL_MS, consentBlock, platformOptions } from '@/lib/connectDevices';
 import { useT, type MessageKey } from '@/lib/i18n';
 import { useApi } from '@/lib/useApi';
 
@@ -29,7 +29,8 @@ const SOON: Record<Exclude<ConnectPlatform, 'computer'>, MessageKey> = {
  * (`?child=`), with the four ways to connect and which are possible yet (`config_flags`, through
  * `GET /v1/family`), the child's devices online and last seen, the computer's steps
  * (`&show=computer`), and in setup (`&setup=1`) "Step 2 of 3" with Continue and "I'll do this
- * later". The device list refetches once when the page gains focus and every 5 s while it is
+ * later". Until the family's consent is verified (OK-146, FR-79), a block above the options says
+ * why and how, and every option is disabled with the reason in its name. The device list refetches once when the page gains focus and every 5 s while it is
  * visible and online, so an approved device shows "Connected" within 5 s (S2-14).
  */
 export default function FamilyConnect() {
@@ -102,9 +103,13 @@ export default function FamilyConnect() {
         </nav>
       ) : null}
       <Resource {...children} label={t('fam.connect.loading')}>
-        {() =>
-          child ? (
+        {() => {
+          if (!child) return null;
+          // OK-146: none, pending, rejected or revoked (verified, or not known yet: no block).
+          const consent = header.data ? consentBlock(t, header.data.consent, child.display_name) : null;
+          return (
             <>
+              {consent ? <ConsentBlock block={consent} /> : null}
               <DeviceOptions
                 t={t}
                 options={platformOptions(
@@ -115,10 +120,11 @@ export default function FamilyConnect() {
                 computerHref={query({ show: 'computer' })}
                 hrefFor={(p) => query({ show: p })}
                 onSoon={(p) => setSoon(p === 'computer' ? null : p)}
+                blocked={consent ? t('fam.consent.why', { name: child.display_name }) : undefined}
               />
               <ConnectLines t={t} childName={child.display_name} />
-              {show === 'computer' ? <ComputerSteps /> : null}
-              {show === 'android' && header.data?.platforms.android === 'available' ? (
+              {show === 'computer' && !consent ? <ComputerSteps /> : null}
+              {show === 'android' && !consent && header.data?.platforms.android === 'available' ? (
                 <section className={s.steps} aria-labelledby="connect-android">
                   <h2 id="connect-android">{t('fam.connect.androidSteps')}</h2>
                   <p>{t('fam.connect.androidHow', { name: child.display_name })}</p>
@@ -145,8 +151,8 @@ export default function FamilyConnect() {
                 ) : null}
               </Sheet>
             </>
-          ) : null
-        }
+          );
+        }}
       </Resource>
       <RemovalProtectionRow />
     </>
