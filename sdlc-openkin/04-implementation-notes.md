@@ -2107,3 +2107,175 @@ The three "fix now" items of `04-code-counsel-batch2.md` (CCb-1, CCb-2, CCb-3), 
 - `./scripts/e2e-agent.sh`: **E2E Track OK, E2E Family OK, E2E OK** (`revision 0 -> 1 in 248 ms`, `protection=unsupported policy=on`, `db_protection=unsupported`, `401s=0`; ask `sent`, answer in 424 ms, budget 120 → 135; no resend in the log).
 - `pnpm e2e`: **394 passed, 26 skipped, 0 failed** (5.2 m).
 - `pnpm e2e:slice1`: **1 passed** (1.3 m; rule save → agent 298 ms, answer → agent 182 ms; the new CCb-1 checks in step 4 pass).
+
+# OK-133 (Batch 2b, wave A)
+
+Alerts module: writer, kinds, dedupe, tier-shaped reads (FR-37, FR-38 (b), FR-5, FR-81, FR-82, ADR-0006, ADR-0011; architecture §3.3 `alerts`, §4.3, §5.2, §5.4 step 9, §6.7), with code counsel Batch 2 CCb-4. Server lane 1, branch `worktree-agent-afbad3eccaebb3c4e` from `sdlc/parent-web` at `1bbad35`. Private test database `openkin_2bA1`. Commits: `656db0e` (tests, red), `940c1af` (feat).
+
+**Tests added (written first)**
+- Shared fixture `agent/crates/rd-agent-core/tests/fixtures/alert-list.v1.json`:
+  - 3 valid lists: an under-13 limit, an expired request and an open extension alert; a teen's limit, a closed silence and an answer with `by_name`; an empty list.
+  - 6 invalid ones: a teen's item with `app`, `minutes` or `browser`; an unknown kind; a note on an outcome; a bad `created_at`.
+  - Registered in `contracts.json` (`alertList`, Rust `alert-list.v1`).
+- `packages/contracts/test/alerts.test.ts` (11 tests):
+  - AC1: each of the ten kinds has a detail and a category `data` schema.
+  - Category `limit_reached` is `{rule_kind, category}`. It refuses an app, minutes or a domain, and an app limit without its category. Detail is `{rule_kind, app, minutes}`, plus `category`.
+  - Category `unsupported_browser` and `extension_off` are `{}`.
+  - `request_outcome` never takes a note or a target, and its category form takes no minutes.
+  - No category key list holds app, domain, browser or minutes.
+  - The fixture cases, the strict category DTO and the strict query.
+- `apps/api/test/alerts.test.ts` (21 tests):
+  - AC2: Sam's `limit_events [{rule:'app_limit', rule_index:0, revision:N}]` resolves to Minecraft **at revision N**, even though the rules changed after N.
+    - It maps Minecraft to `games` and stores `{rule_kind:'app_limit', category:'games'}` with `tier_at_write: category`.
+    - The list item is exactly the category DTO. The response holds no `minecraft`, `discord` or `"minutes"`.
+    - A teen event naming `app_id` is 400 and writes nothing.
+  - AC3: Maya's event stores `{rule_kind, app:'com.mojang.minecraft', minutes:90, category:'games'}` and reads in detail form.
+    - The same limit twice on one local day is one alert. The daily budget is its own alert (`{rule_kind:'daily_budget', minutes:120}`).
+    - An index the revision lacks writes nothing and counts `limit_events_unresolved_total{reason:'rule_index'}`.
+  - AC4: Zoe turns 13 on 1 Nov. An alert stored on 26 Oct in detail form reads in category form on 2 Nov; the row itself is unchanged.
+    - The database CHECK refuses a category row with `app`, `domain`, `browser` or `minutes`.
+    - 23 alerts page as 20 + 3, newest first, with `next_before`.
+    - `child=maya` and `limit=500` are 400.
+    - Two-family isolation: another family's child or cursor lists nothing, and Bea sees only Beta's alerts.
+    - A device credential gets 401.
+  - AC5: the same dedupe key twice writes one row.
+    - `device_silent` twice is one alert.
+    - The next heartbeat closes it as `device_back` at the heartbeat's time (18:05:01Z, "Back online at 2:05 pm").
+  - AC6: a heartbeat with Chrome `missing` writes `extension_off {browser:'chrome', state:'missing'}` inline, and `child_inbox` is heard.
+    - Chrome back on closes it (`extension_back`). Off again within 24 h reopens the same row; after 25 h, a new one.
+    - Sam's alert is `{}`, and the list names no browser.
+    - The uninstall page after a heartbeat alert adds nothing (one alert per device), and family A sees none of it.
+  - CCb-4:
+    - The expiry job writes `request_outcome {request_id, request_kind, decision:'expired'}` (key `request:<id>:outcome`) and wakes the devices.
+    - A request expired by the next ask (the silent path) writes the same outcome and wakes them. The job then finds nothing.
+    - Ana's approval writes `{…, decision:'approve', minutes:15, by:<Ana>}`, and Marc reads `by_name: 'Ana'` with no note.
+    - Sam's refused unblock is in category form, with no target and no minutes.
+    - When one family's outcome write fails, the job still expires the other family and counts `requests_expire_failures_total` once. The failed family's next run expires it.
+  - The alerts list writes an `alerts` view for each child it names (OK-132).
+
+**Red → green**
+- Red (`656db0e`):
+  - contracts: 22 of 237 failed (no exports; the fixture-registry tests fail on the two new fixtures);
+  - API: 20 of 21 failed across `alerts.test.ts` and `who-looked.test.ts` (no table, no route, no module).
+- Green: three tests were corrected, and no code changed for them:
+  - `"90"` matched a uuid, so it is dropped from the regex;
+  - two uploads in the same frozen second came back ordered by id, so the clock now advances a minute between them;
+  - the unresolved counter has a `reason` label.
+- Results:
+  - contracts: 240/240;
+  - API: 74 files, **775 passed, 2 todo**.
+- Baseline at `1bbad35`: 747 passed and 2 todo, with 4 failures in `policy-billing-workflows.test.ts` caused by the environment, not the code. They were "tuple concurrently updated" on `ALTER ROLE` while the other lanes' suites ran against the same cluster. They pass on this run.
+- Route-audience snapshot, reviewed: `GET /v1/family/alerts` and `GET /v1/family/children/:id/views` (auth `user`) and `GET /v1/device/views` (auth `device`) are family `allowed` and business `not_family`. `isolation.test.ts` builds its cases from the route table, so it covers `children/:id/views`.
+
+**Decisions**
+- **Contract.** `packages/contracts/src/alerts.ts` is a new file:
+  - constants: `ALERT_KINDS`, `LIMIT_RULE_KINDS`, `REQUEST_OUTCOMES` (`approve`, `not_now`, `expired`), `ALERT_CLOSED_REASONS`, `EXTENSION_OFF_STATES`, `ALERTS_PAGE` (20);
+  - `data` schemas: `ALERT_DATA[kind].{detail,category}` (strict zod) and `ALERT_CATEGORY_KEYS`;
+  - DTOs: `alertDetailDTO`, `alertCategoryDTO` (strict), and `alertDTO`, discriminated on `tier`;
+  - `alertList {items, next_before?}` and `familyAlertsQuery {child?, before?}`.
+- **The DTO is flat.** Both tiers may carry `rule_kind`, `category`, `request_id`, `request_kind`, `decision`, `by_name`, `skew_s`, `notice`, `age`, `device_name`, `closed_at` and `closed_reason`. The detail tier adds `app`, `domain`, `browser`, `minutes` and `state`.
+- **Replaced types.** These replace the old `AlertDetailDTO` and `AlertCategoryDTO` interfaces in `visibility.ts` under the same names. The OK-105a type-level test still passes.
+- **Contract gate.**
+  - JSON-schema snapshots `alert-list.v1` and `family-alerts.query` are in `FAMILY_WIRE_CONTRACTS`.
+  - `contract_fixtures.rs` has the Rust type `AlertListT`: tier-tagged, `deny_unknown_fields`, with `Validate` on its times. It is there because the device reads this list with OK-139.
+- **Writer** (`modules/alerts`):
+  - `alertsWriter.write`:
+    - reads the child's tier at the time of the write;
+    - for the category tier, keeps only `ALERT_CATEGORY_KEYS[kind]`;
+    - validates against `ALERT_DATA`;
+    - inserts with `ON CONFLICT (organization_id, dedupe_key) DO NOTHING`;
+    - counts `family_alerts_written_total{kind}` and sends `NOTIFY child_inbox`.
+  - `once24h` (FR-38 (a)–(c)) takes an advisory lock per device and kind. It writes nothing while an alert is open, reopens a closed one younger than 24 h, and otherwise writes a new row.
+  - `extensionStateChanged` (the OK-156 hook): a browser that becomes `missing` or `installed_disabled` calls `extensionOff`. When every reported browser is on again, the open alert closes as `extension_back`.
+  - `deviceSeen` runs on every heartbeat and closes `device_silent` as `device_back`.
+  - `deviceSilent` is ready for the E2 sweep (OK-207). `limitReached` and `requestOutcome` are described below.
+  - The uninstall page (`/v1/x/u/:nonce`) now writes through `extensionOff` (data `{}`) and shares the 24 h dedupe with the heartbeat.
+- **Limits by revision (AC2).**
+  - Migration 072 adds `rules_limit_history`: `{app_limits, daily_budget}` per child, for each revision a rules save made. `putRules` calls `recordLimitHistory` for the child, or for every active child when the family document changes.
+  - An event resolves against the latest row at or before its revision. If there is none, it uses the rules as they are now.
+  - The app goes through `category_map`: the device's platform first, then `any`, else `other`.
+  - A teen's dedupe key holds the category, never the app (`limit_reached:<child>:<date>:app_limit:<category>`). An under-13's holds the app.
+  - The detail form keeps `category` beside the app, so the category form can be read after a teen switch.
+- **Reads:** `GET /v1/family/alerts?child=&before=`:
+  - the last 90 days, newest first, 20 a page;
+  - the cursor is the last item's id, compared as `(created_at, id) <`;
+  - `device_name` comes from the device row and `by_name` from the answering parent's row, both at read time;
+  - each item is `shapeAlert(row, tierAt(child, now), shield)`.
+- **`shapeAlert`** (visibility): for the category tier it keeps only the kind's category keys, and an unknown kind keeps none. For the detail tier it keeps a whitelist of keys and drops protected apps and domains.
+- **CCb-4: one path to `expired`.**
+  - `expireRequests(deps, q, {orgId, childId?, now})` runs `UPDATE … RETURNING id, child_id, kind`, then writes an outcome per row and sends a NOTIFY per child.
+  - `createDeviceRequest` calls it for its child.
+  - The job calls it per family inside `try/catch` and counts failures in `requests_expire_failures_total` (no ids).
+  - `answerRequest` writes the outcome with `by` (the parent's id) and, for an approved more-time request, the minutes. It never writes the note or the target.
+- **Migration 072:**
+  - CHECK `family_alerts_category_data`: `tier_at_write = 'detail' OR NOT data ?| {app, domain, browser, minutes}`;
+  - index `family_alerts_open`: open alerts by device and kind;
+  - table `rules_limit_history`: a family table with FORCE RLS, the tenant policy and a composite FK, so the lint passes.
+  - The rollback note is in the header. These are family-only tables, so locks are no concern.
+
+**Deviations, and work for later stories**
+- **Wording.** The API returns structured DTOs. The Requests and alerts screen (OK-135) renders the sentences of AC2, AC3 and AC5 ("Sam reached a Games limit", "Maya reached her Minecraft limit (1 h 30)", "Back online at 2:05 pm") from `category`, `app` + `minutes` and `closed_at`. The detail DTO carries the app id (`com.mojang.minecraft`), not a display name. OK-135 names the app, or a later read joins the name.
+- **Notifications.** No bell row or email is written for an alert yet. FR-39's in-app and email notice for tamper alerts is OK-134, and the writer is the place to add it. OK-134 also covers resolving the other parent's `new_request` items after an answer, and the push collapse key (CCb-4).
+- **Producers.** The kinds `device_silent` (the sweep), `unsupported_browser`, `admin_account`, `clock_changed`, `age_notice` and `device_reenrolled` get their producers in E2 and E3 (OK-207 and others); their schemas are in place. `removal_attempt` (case (d), counted on the open alert) is OK-163b's, added as a new kind.
+- `GET /v1/device/alerts` is OK-139's. It uses the same builder, and the Rust type is ready.
+- **Retention** is OK-148's: alerts after 90 days, and `rules_limit_history` rows older than 8 days except each child's latest.
+- **Teen switch.** The rewrite of stored detail rows at a teen switch is `family.teen_switch` (E3). Reads are already correct without it.
+
+# OK-132 (Batch 2b, wave A)
+
+Who looked: view logging and lists (FR-47, NFR-9, NFR-3; architecture §4.3 `view_log`, §5.2, §5.3, §6.5). Same branch, database and commits as OK-133 above.
+
+**Tests added (written first)**
+- Shared fixture `who-looked.v1.json`:
+  - 2 valid lists;
+  - 4 invalid ones: an unknown surface, a view without its viewer, a change carrying values, and a field name that isn't one;
+  - registered in `contracts.json` (`whoLookedList`, Rust `who-looked.v1`).
+- `packages/contracts/test/who-looked.test.ts` (3 tests): the surfaces (`day`, `activity`, `alerts`, `location`), the 10-minute bucket, and the fixture cases.
+- `apps/api/test/who-looked.test.ts` (7 tests):
+  - AC1: three views of Maya's day at +0, +4 and +9 minutes write one row; a view at +11 adds a second (`first_at` 20:07 and 20:18). Each logged view is audited once as `family.child_viewed`, with the viewer and `{surface}`.
+  - AC2: viewing Maya's activity after her day writes a separate `activity` row. Marc's view is his own row.
+  - AC3: Marc's `GET /v1/family/children/:id/views` lists, newest first:
+    - Ana's `day` view;
+    - the profile change `{kind:'change', field_names:['color','display_name'], at}`;
+    - Marc's `activity` view.
+    - A view 100 days old is left out, the response holds neither the new name nor the new colour, and reading the list is not itself a view.
+    - Two-family isolation: another family's child, or a non-uuid, is 404; Bea sees only her own views; a write in the wrong scope fails (RLS and the composite FK).
+  - AC4: `GET /v1/device/views` from Maya's device deep-equals the parents' list. Leo's device sees only Leo's views, and Bo's sees none. A parent session gets 401.
+- Red → green: as for OK-133 above. One test was corrected: `audit_logs.created_at` is the database's own time, not the test clock, so the test reads the change's `at` from the row.
+
+**Decisions**
+- **Contract.** `packages/contracts/src/who-looked.ts` is a new file:
+  - constants: `VIEW_SURFACES`, `VIEW_BUCKET_MS`, `VIEWS_DAYS`;
+  - items: `whoLookedView {kind:'view', viewer_name, surface, at}` and `whoLookedChange {kind:'change', field_names, at}`, joined in `whoLookedItem`, discriminated on `kind`;
+  - the list: `whoLookedList {child_id, items}`;
+  - the JSON-schema snapshot `who-looked.v1`, and the Rust type `WhoLookedListT` (kind-tagged and strict, with `Validate` on names and times).
+- **Migration 073: `view_log`.**
+  - Columns: `id`, `organization_id`, `child_id`, `viewer_id` (→ `users`, ON DELETE SET NULL), `surface` (CHECK) and `first_at`.
+  - A composite FK to `child_profiles` with cascade, FORCE RLS and the tenant policy, and indexes for the list and for the window check.
+  - The architecture's key `(child_id, viewer_id, surface, bucket_start)` became an id plus a window check. AC1's window opens at the first view; fixed clock buckets would give two rows within ten minutes across a bucket boundary.
+  - A removed parent's views stay and read "A parent".
+- **`recordView(deps, q, {organizationId, viewerId, childId, surface, actor?})`** (`modules/who-looked`):
+  - checks that the child is in scope;
+  - takes an advisory lock per child, viewer and surface;
+  - writes a row only when none opened in the last 10 minutes (database clock);
+  - audits `family.child_viewed {surface}`.
+  - The alerts list (OK-133) calls it for each child on the page it returns. OK-129 (day) and OK-136 (activity) will call it from their routes.
+- **The list** has one builder, `childViews`, for the parents and the device (FR-45). It holds:
+  - the views of the last 90 days;
+  - that child's audit rows `family.child_updated` and `profile.downgrade_applied` (OK-142a), with field names only: taken from `metadata.fields`, filtered to `[a-z_]` and sorted;
+  - all newest first.
+- **Routes:**
+  - `GET /v1/family/children/:id/views` (parents; 404 for another family's child);
+  - `GET /v1/device/views` (the credential's own child; `vpc: true`; it spends the device's `request_reads` budget of 30 a minute).
+
+**Deviations, and work for later stories**
+- **No day or activity route exists yet** (OK-129, OK-136). Those routes will write their `view_log` rows through `recordView`. For AC1 and AC2, this story tests the writer directly, and it wires the alerts list. OK-136 AC5 checks the `activity` row.
+- AC3 names the audit action `child.edited`. The code's action is `family.child_updated` (OK-104), which is what the list reads, along with `profile.downgrade_applied` for OK-142a.
+- AC5 (deletion after 90 days) is OK-148. The child-settings display is OK-158, and the child app's display is E2.
+- The device read's rate limit shares the `request_reads` bucket until OK-139 sets the device-read limits and the `data_access_log` rule.
+
+**Runs (private database `openkin_2bA1`)**
+- API: **74 files, 775 passed, 2 todo**, including the Batch 1 exit test (`test/integration/batch1-exit.test.ts`).
+- Contracts: **23 files, 240 passed** (was 217 at `1bbad35`). `UPDATE_JSON_SCHEMA=1` wrote the three new snapshots and nothing else.
+- Rust: `cargo test -p rd-agent-core --test contract_fixtures`: 8 passed. `cargo clippy -p rd-agent-core --all-targets -- -D warnings` and `cargo fmt --check`: clean.
+- `pnpm -r typecheck` (contracts, API, web): clean.
