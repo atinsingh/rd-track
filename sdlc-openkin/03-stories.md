@@ -450,6 +450,8 @@ Rules is in the thin slice only for one child and the daily budget; 2a completes
 4. Given `os` is `android` or `ios`, Then the link and enroll schemas accept it (R2/R3 ready).
 5. Given a credential is revoked **immediately** (see the table below), Then within 60 s (credential cache TTL) every call with it returns 401 `device_revoked` (integration test with a frozen clock).
 
+**Notes — Batch 2 review fixes (2026-11-03).** A refused signature answers 401 with the server's time (`{error, server_time}`, decision D1), and a family's device without a stored key is 401 `device_key_required` (CR2b-3). **Recorded deviation (CR2b-6), owners OK-220 and OK-221:** on a standard desktop account the device key and the credential sit in the child's own data directory (`0600` files, or the user's keychain), so a child can copy both and key binding is not effective on desktop until the service or daemon's store holds the key (architecture §16.1 v1.2.6, §8.2 S3). The beta gate says so.
+
 **Notes — revocation semantics (S1-12).** One table, referenced by OK-110b, OK-144a, OK-308 and OK-314:
 
 | Cause | Device sees | Credential |
@@ -793,11 +795,11 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 - **Design:** none.
 
 **Acceptance criteria**
-1. Given a CI job that starts the API, web and a headless agent on Linux (and nightly on Windows and macOS runners), When the agent creates a link request, Playwright approves it on `/connect` (OK-109b) and the agent enrolls (OK-157), saves Maya's budget and waits, Then the agent's heartbeat (OK-156) reports `applied_policy_revision` equal to the saved revision ≤ 60 s after save.
+1. Given a CI job that starts the API, web and a headless agent on Linux (the nightly Windows and macOS runs moved to **OK-126b**, Batch 2 review CR1b-2), When the agent creates a link request, Playwright approves it on `/connect` (OK-109b) and the agent enrolls (OK-157), saves Maya's budget and waits, Then the agent's heartbeat (OK-156) reports `applied_policy_revision` equal to the saved revision ≤ 60 s after save.
 2. When the agent asks for 15 min and Playwright answers +15 on Requests, Then the agent shows the yes and the new time left ≤ 60 s later.
 3. When the agent uploads usage, Then Today shows the new time left after a focus refresh.
 4. Given any step fails, Then the job fails with the step name and timings.
-5. Given the nightly Windows and macOS runs, Then the headless agent uses the OS keyring path of OK-157 (not the Linux file fallback).
+5. ~~Given the nightly Windows and macOS runs, Then the headless agent uses the OS keyring path of OK-157 (not the Linux file fallback).~~ **Moved to OK-126b** (Batch 2 review CR1b-2): the nightly runs and the OS keyring path are that story's AC.
 
 **Notes:** re-estimated from 3 to 5 (S2-10): new Windows and macOS runners and a headless agent mode are part of the work.
 **Definition of done:** shared DoD; job required on `main` from the end of sprint 7.
@@ -1548,6 +1550,7 @@ One full enabling story (the coordinator's recheck item RC-2), then one-line ite
 | OK-410 | Privacy documents: FR privacy policy, published retention policy, security programme, PIA, s.17 assessments, privacy officer named | NFR-17, NFR-18 | 5 |
 | OK-411 | Quarterly protected-resources review with the trust-and-safety advisor | FR-77 | 1 |
 | OK-412 | Paging rotation and Sev-1 routing (no child data in pages); staging fire-drill of the OK-151 and OK-152 alarms (beta-gate check) | NFR-13, NFR-23, NFR-2 | 3 |
+| OK-126b | Nightly Windows/macOS slice run with the OS keyring against a hosted test API (E2/E4 hardening; carved out of OK-126 AC1 and AC5, Batch 2 review CR1b-2): a scheduled job on `windows-latest` and `macos-latest` runs the headless agent built with the `keychain` feature (`KeychainCredentialStore`, OK-157 AC2) through link, enrol, a rule applied ≤ 60 s and an answered ask, against a hosted test API (no Postgres on the runner); a failure names the step and its timings | FR-29, NFR-7, NFR-11, NFR-24 | 5 |
 
 ### E5 — Android child app (R2)
 
@@ -1902,6 +1905,7 @@ Server: OK-155, OK-109a, OK-110a, OK-111, OK-156, OK-122, OK-123, OK-160, OK-161
 
 | Version | Date | Change |
 |---|---|---|
+| v1.2.6 | 2026-11-03 | Batch 2 code review fixes (`04-code-review1-batch2.md` CR1b-2, `04-code-review2-batch2.md` CR2b-6): new backlog story **OK-126b** (E2/E4 hardening, 5 points), "Nightly Windows/macOS slice run with the OS keyring against a hosted test API"; OK-126 AC1's nightly half and AC5 point to it; OK-111 records the desktop device-key deviation (owners OK-220, OK-221). |
 | v1.2.5 | 2026-11-02 | Code counsel v1.2 fixes (`04-code-counsel-v1.2.md` CC-1 – CC-5) and the slice 2g UAT findings: notes on OK-163a (the database clock, the default at enrolment only with its audit row, the ±1-step window, the consent revision bump, the protection-specific 403) and OK-164 (the effective state and the waiting line, the Android parity line, Rules selected on Removal protection); CC-6 – CC-13 recorded under OK-163b, OK-111, OK-207, OK-220, OK-221, OK-511, OK-164 (follow-up) and OK-151 (metrics). No points changed. |
 | v1.2.4 | 2026-11-02 | PRD v1.4.3, architecture v1.2.4 and ADR-0016 rev 4 (owner decisions of 2026-11-02 after PRD v1.4.2: "Android should have parity, parent can control the removal and only under age less 18 kids should be subjected to avoid lawyer part."): **OK-511 rewritten for Android parity** (device admin plus the FR-59 removal guard with its narrow, recorded no-text exception; ACs: Play pre-review first, the OEM lab on Pixel, Samsung and Xiaomi, a fake-tree unit test, a code-review item "no text other than Openkin's label is read", release tests), 8 → 13 points; **OK-220, OK-221 and OK-511 no longer gated on LQ-10** (now a non-blocking advisory), E2 and E5 rows and the batch note updated; **OK-163a AC2:** `REMOVAL_PROTECTION_DEFAULT` defaults to `on` (column default `'off'` a safe fallback), DoD updated; OK-503 notes the exception; ADR-0016 rev 4. |
 | v1.2.2 | 2026-11-02 | After the PRD v1.4 recheck (`01-prd-v1.4-recheck.md`, pass with conditions; RC14-1 – RC14-10) with PRD v1.4.2, architecture v1.2.2 and ADR-0016 rev 3: **OK-163 split** into OK-163a (3 points, Batch 2, sprint 7: migration 051, not 045; `REMOVAL_PROTECTION_DEFAULT`; signed fields; the release logic in the shared verifier, incl. row (e) and trusted time; approval, code and toggle routes with step-up; `removal-started` incl. `via:'code'`; stored `removal_attempt` events) and OK-163b (2 points, Batch 2b, sprint 11: the case (d) alert, the `removal` request kind, the informational silence alert); OK-127 moves from sprint 7 to sprint 11; OK-129 AC4 (effective protection state, the new standard-account line); OK-164 (deps, step-up on the toggle); OK-111 revocation table; backlog OK-220 (macOS profile lab AC), OK-221, OK-307, OK-511, OK-807 (no `revokeAuthorization` on a lapse); §3.2, §3.4, §7.1 – §7.3, §8, §9 O-7, §10.5. **74 stories, 287 points (31 SG, 116)**; sprint totals, E2/E3 totals and the Must share unchanged. |
