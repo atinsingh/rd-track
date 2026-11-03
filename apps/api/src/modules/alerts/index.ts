@@ -19,6 +19,7 @@ import {
 import type { Deps, UserActor } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
 import { metrics } from '../../lib/metrics';
+import { recordAlertWritten } from '../../lib/ops-metrics';
 import { parse } from '../../lib/validate';
 import { dbNow } from '../family/clock';
 import { assertFamily, rulesForChild } from '../family/service';
@@ -113,13 +114,16 @@ export interface RequestOutcomeWrite {
   at: Date;
 }
 
+/** The FR-38 tamper case of an alert kind: (a) silence, (b) a reported extension off. (d) joins with OK-163b. */
+const TAMPER_CASE: Partial<Record<AlertKind, 'a' | 'b' | 'c' | 'd'>> = { device_silent: 'a', extension_off: 'b' };
+
 /**
  * The writers. Properties of one object so a test can observe or replace a call (the
  * heartbeat's hook, the expiry job's per-family failure).
  */
 export const alertsWriter = {
   /** Writes one alert unless its dedupe key exists. True when a row was written. */
-  async write(_deps: Pick<Deps, 'now'>, q: Queryable, w: AlertWrite): Promise<boolean> {
+  async write(deps: Pick<Deps, 'now'>, q: Queryable, w: AlertWrite): Promise<boolean> {
     const child = await childForTier(q, w.childId);
     const tier = tierAt(child, w.at);
     const data = ALERT_DATA[w.kind][tier].parse(tier === 'category' ? categoryForm(w.kind, w.data) : w.data) as Record<string, unknown>;
@@ -129,7 +133,8 @@ export const alertsWriter = {
       [w.organizationId, w.childId, w.deviceId ?? null, w.kind, JSON.stringify(data), tier, w.dedupeKey, w.at.toISOString()],
     );
     if (!r.rowCount) return false;
-    metrics.inc('family_alerts_written_total', { kind: w.kind });
+    // OK-151: `alerts_written_total{kind}`; a tamper case also times the event → stored alert.
+    recordAlertWritten(w.kind, { tamperCase: TAMPER_CASE[w.kind], latencySeconds: (deps.now().getTime() - w.at.getTime()) / 1000 });
     await notifyChildInbox(q, w.childId);
     return true;
   },

@@ -290,6 +290,37 @@ describe('OK-133 AC5 dedupe, and "Back online" closes a silence', () => {
   });
 });
 
+describe('OK-151 / CCb-11 the alerts writer records its metrics (recordAlertWritten)', () => {
+  it('alerts_written_total{kind} counts a written alert, not a deduplicated one', async () => {
+    const before = metrics.get('alerts_written_total', { kind: 'admin_account' });
+    await withScope(a.orgId, () =>
+      withTx(env.deps.pool, async (tx) => {
+        const one = { organizationId: a.orgId, childId: MAYA(), deviceId: maya.id, kind: 'admin_account' as const, data: {}, dedupeKey: `admin_account:m:${maya.id}`, at: new Date(START) };
+        await alertsWriter.write(env.deps, tx, one);
+        await alertsWriter.write(env.deps, tx, one);
+      }),
+    );
+    expect(metrics.get('alerts_written_total', { kind: 'admin_account' })).toBe(before + 1);
+    expect(metrics.get('family_alerts_written_total', { kind: 'admin_account' })).toBe(0);
+  });
+
+  it('a silence (FR-38 (a)) observes tamper_alert_latency_seconds{case=a}, from the event to the stored alert', async () => {
+    const before = metrics.histogram('tamper_alert_latency_seconds', { case: 'a' });
+    env.clock.t = START + 90_000;
+    await withScope(a.orgId, () => withTx(env.deps.pool, (tx) => alertsWriter.deviceSilent(env.deps, tx, { organizationId: a.orgId, childId: MAYA(), deviceId: maya.id, at: new Date(START) })));
+    const after = metrics.histogram('tamper_alert_latency_seconds', { case: 'a' });
+    expect(after.count).toBe(before.count + 1);
+    expect(after.last).toBe(90);
+  });
+
+  it('an extension turned off (FR-38 (b)) observes case b', async () => {
+    const b = metrics.histogram('tamper_alert_latency_seconds', { case: 'b' }).count;
+    await beat(maya, chrome('installed_enabled'));
+    await beat(maya, chrome('missing'));
+    expect(metrics.histogram('tamper_alert_latency_seconds', { case: 'b' }).count).toBe(b + 1);
+  });
+});
+
 describe('OK-133 AC6 extension_off is written inline by the heartbeat (FR-38 (b)), dedupe 24 h', () => {
   it('Maya: chrome missing → one alert naming Chrome; back on closes it; off again within 24 h reopens it; after 24 h a new one', async () => {
     await beat(maya, chrome('installed_enabled'));
