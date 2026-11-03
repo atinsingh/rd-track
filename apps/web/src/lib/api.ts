@@ -1,4 +1,5 @@
 import type {
+  AlertList,
   AppLocale,
   ChildDTO,
   ChildTodayDTO,
@@ -587,6 +588,8 @@ export const rd = {
     },
     /** The children's requests, newest first (OK-122/OK-123; the Requests screen, OK-124). */
     requests: (query: FamilyRequestsQuery = {}, signal?: AbortSignal) => get<RequestList>('/v1/family/requests', { query: { ...query }, signal }),
+    /** The family's alerts, newest first, 20 a page; `before` is the last item's id (OK-133, OK-135 AC4). */
+    alerts: (query: { child?: string; before?: string } = {}, signal?: AbortSignal) => get<AlertList>('/v1/family/alerts', { query: { ...query }, signal }),
     /**
      * Answer a request (FR-36): the first parent's answer wins. 409 `already_answered` (details:
      * who answered and what) and 410 `request_expired` are the refusals the screen shows.

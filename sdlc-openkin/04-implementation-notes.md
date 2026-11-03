@@ -2492,3 +2492,28 @@ The Add a child screen (FR-13, FR-4, NFR-15, NFR-16, NFR-22; board `AddChild.dc.
 - axe on the phones runs with the page scrolled to the top: scrolled half way, the sticky top bar overlays a field's 44 px row (as OK-128's Save bar).
 
 **Deviations.** The time zone is not asked for: the API defaults it to the family's (OK-140). The board's Plum swatch is the product's Violet (`CHILD_COLORS`).
+
+# OK-135 (Batch 2b, wave B)
+
+Requests and alerts: unblock requests and the alerts list (FR-36, FR-37, FR-35, NFR-15, NFR-16, NFR-22; board `Requests.dc.html`). Web lane, wave B; reads OK-133's `GET /v1/family/alerts`; no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/alerts.test.ts` (12): the title and body of each kind ("Leo’s tablet stopped checking in" / "It may be off or out of battery. Back online at 2:05 pm."; "Maya reached the Minecraft limit (1 h 30)"; "Sam reached a Games limit"; the extension with and without the browser; the outcomes "Ana gave Maya +15 min", "Ana allowed Leo’s request" / "It is on the always-allowed list now."); every kind in both languages; French; the time as the board writes it ("4:58 pm", "16 h 58"); the day groups ("Earlier today", "Yesterday", the date); an outcome whose request is listed is not repeated; AC8's "Marc already allowed it." / "Marc said not now." / French, and more time keeping "Marc already answered: +30 min".
+- Web unit `apps/web/src/components/family/alerts.test.tsx` (4): a region "Alerts" with "Earlier today"; list items with title, body, a `time` and a dot that is an image named by the child; `aria-current` on the alert the bell opened; "Show earlier" only when there is a next page; nothing at all renders nothing.
+- E2E `tests/e2e/specs/requests-alerts.spec.ts` (8 per project): Leo's unblock card with Allow and Not now, Allow → "You allowed it. It is on the always-allowed list now." (AC1); Allow fails (AC8); Marc answered first, approve and not now (AC8: the words, no buttons); real alerts written as the module stores them (Maya's MacBook silent and back, Maya's detail limit, Sam's category limit): "Earlier today", newest first, each item with a `time` and a named dot, `?alert=` marked current, the DOM tier sweep of the list, axe (AC3, AC7); 23 alerts over two pages with the `before=` cursor (AC4, mocked); "Nothing needs you right now." (AC5, mocked); French. The tests that write alerts hold the requests write lock.
+
+**Red → green.** Red: the unit files failed on missing modules; e2e 6 of 8 failed on desktop (Allow and its failure already passed from OK-124). Green: web unit 40 files, 476 passed; `requests-alerts` 24/24 on the three projects; `requests`, `bell`, `today`, `quality-gate` green alongside.
+
+**Decisions**
+- `AlertsList` (components/family) under the waiting cards, above OK-124's "Earlier" request history: a region "Alerts", grouped by day ("Earlier today", "Yesterday", then the date), newest first, 20 a page with "Show earlier" (`rd.family.alerts({before})`). Each row: the child's colour dot as `role="img"` named by the child (its text equivalent), the title and body from `lib/alerts.ts`, and a `time` ("4:58 pm" in English, as the board; the locale's own clock in French).
+- An outcome alert whose request is in the requests list is shown by that request's history row, not twice (the board's "Leo asked to unblock scratch.mit.edu — You allowed it…" row is that history row; OK-124's wording is kept).
+- The words come from the read-time shape (OK-133): a teen's alert has no app, minutes, browser or domain to show; device names come from the device row. App ids are named from the web catalogue (`KNOWN_APPS`), else the id.
+- AC5: "Nothing needs you right now." replaces "Nothing is waiting for you." when there is no request, no history and no alert.
+- AC8: `outcomeOfError(e, kind)` gives an unblock refused with 409 the decision, so the card reads "Marc already allowed it." or "Marc said not now."; more time keeps "Marc already answered: +30 min".
+- The bell's `?alert=<id>` (OK-134) marks that row `aria-current` and scrolls it into view; on that row the secondary text takes the primary colour (contrast on the tinted background).
+
+**Deviations, and work for later stories**
+- CCb-15's 5-second Undo, the "+60 (until midnight: 10 min)" label and the 10-minute cool-down after Not now need API support (an undo of an answer, `ask_cooldown`): not built here.
+- CCb-17 (consider), "It’s a new day for Maya", is not built.
+- The board's "Maya arrived at School" (Places, R2) and "Bedtime ended for both" have no alert kind in R1; not shown.
+- The unit test's `time` regex in `alerts.test.tsx` was loosened in the green commit to allow the element's class attribute.

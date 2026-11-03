@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
-import type { RequestDTO, TodayDTO } from '@openkin/contracts';
+import type { AlertDTO, RequestDTO, TodayDTO } from '@openkin/contracts';
 import { Sheet } from '@/components/hig/Sheet';
 import { Loading } from '@/components/ui/DataState';
+import { listedAlerts } from '@/lib/alerts';
 import { rd, toApiError } from '@/lib/api';
 import { CHILD_COLOR_HEX } from '@/lib/family';
 import { useT } from '@/lib/i18n';
+import { useLocale } from '@/lib/locale';
 import { useMe } from '@/lib/me';
 import { useOnline } from '@/lib/offline';
 import {
@@ -27,6 +29,7 @@ import {
 } from '@/lib/requests';
 import { budgetTotal, onBecameVisible } from '@/lib/today';
 import { useApi } from '@/lib/useApi';
+import { AlertsList } from './AlertsList';
 import s from './requests.module.css';
 
 /**
@@ -40,8 +43,10 @@ import s from './requests.module.css';
  * with the tab bar) the card's Answer opens an HIG sheet whose answers are filled buttons at the
  * bottom (NFR-21, design-system.md §2, as AllowRemoval.dc.html); Today's Answer opens it directly.
  *
- * OK-135 adds the unblock alerts and the alerts list ("Earlier today") to this page; the card and
- * the history row are its building blocks.
+ * OK-135 adds the alerts list ("Earlier today", `AlertsList`): the family's alerts, newest first,
+ * 20 a page with "Show earlier"; an outcome whose request is listed here is shown by its request.
+ * With no request and no alert, "Nothing needs you right now." An unblock another parent answered
+ * first reads "Marc already allowed it." (AC8).
  */
 
 /** A request's child, as the card names them. */
@@ -343,14 +348,20 @@ function childrenOf(today: TodayDTO | undefined): Map<string, ChildInfo> {
   );
 }
 
-export function RequestsScreen({ selected }: { selected: string | null }) {
+export function RequestsScreen({ selected, selectedAlert = null }: { selected: string | null; selectedAlert?: string | null }) {
   const t = useT();
   const { timezone } = useMe();
+  const locale = useLocale();
   const online = useOnline();
   const wide = useWide();
   const now = useNow();
   const requests = useApi('family:requests', (signal) => rd.family.requests({}, signal));
   const today = useApi('family:today', (signal) => rd.family.todayAll(signal));
+  const alerts = useApi('family:alerts', (signal) => rd.family.alerts({}, signal));
+  // "Show earlier" (AC4): the pages after the first, and the cursor of the next one.
+  const [older, setOlder] = useState<{ items: AlertDTO[]; next: string | undefined } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -362,19 +373,46 @@ export function RequestsScreen({ selected }: { selected: string | null }) {
 
   const { reload: reloadRequests, mutate } = requests;
   const { reload: reloadToday } = today;
+  const { reload: reloadAlerts } = alerts;
   // As Today (OK-121 AC6): fresh when the page comes back into view.
   useEffect(
     () =>
       onBecameVisible(document, () => {
         reloadRequests();
         reloadToday();
+        reloadAlerts();
+        setOlder(null);
       }),
-    [reloadRequests, reloadToday],
+    [reloadRequests, reloadToday, reloadAlerts],
   );
+  // A bell item opened this alert (`?alert=`): bring it into view once it is listed.
+  const alertsLoaded = !!alerts.data;
+  useEffect(() => {
+    if (!selectedAlert || !alertsLoaded) return;
+    document.querySelector(`[data-alert-id="${CSS.escape(selectedAlert)}"]`)?.scrollIntoView({ block: 'center' });
+  }, [selectedAlert, alertsLoaded]);
+  const next = older ? older.next : alerts.data?.next_before;
+  const showEarlier = async () => {
+    if (!next || loadingMore) return;
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const page = await rd.family.alerts({ before: next });
+      setOlder((prev) => ({ items: [...(prev?.items ?? []), ...page.items], next: page.next_before }));
+    } catch {
+      setMoreFailed(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const kids = useMemo(() => childrenOf(today.data), [today.data]);
   const childOf = useCallback((id: string): ChildInfo => kids.get(id) ?? { name: '…', color: CHILD_COLOR_HEX.amber!, today: null }, [kids]);
   const { waiting, history } = useMemo(() => splitRequests(requests.data?.items ?? [], outcomes), [requests.data, outcomes]);
+  const alertItems = useMemo(
+    () => listedAlerts([...(alerts.data?.items ?? []), ...(older?.items ?? [])], requests.data?.items ?? []),
+    [alerts.data, older, requests.data],
+  );
 
   const answer = async (request: RequestDTO, choice: AnswerChoice, note: string) => {
     if (busy) return;
@@ -386,7 +424,7 @@ export function RequestsScreen({ selected }: { selected: string | null }) {
       outcome = { kind: 'mine', request: dto };
       mutate((prev) => (prev ? { items: prev.items.map((r) => (r.id === dto.id ? dto : r)) } : prev));
     } catch (e) {
-      outcome = outcomeOfError(toApiError(e));
+      outcome = outcomeOfError(toApiError(e), request.kind);
       if (outcome) reloadRequests();
       else setFailed(request.id);
     } finally {
@@ -461,9 +499,33 @@ export function RequestsScreen({ selected }: { selected: string | null }) {
                 ))}
               </ul>
             ) : (
-              <p className={s.none}>{t('fam.requests.none')}</p>
+              <p className={s.none}>{!history.length && alerts.data && !alertItems.length ? t('fam.alerts.nothing') : t('fam.requests.none')}</p>
             )}
           </section>
+          {alerts.error && !alerts.data ? (
+            <div className={s.error} role="alert">
+              <p>{t('fam.alerts.error')}</p>
+              <button type="button" className={s.plain} onClick={reloadAlerts}>
+                {t('fam.requests.retry')}
+              </button>
+            </div>
+          ) : null}
+          <AlertsList
+            items={alertItems}
+            childOf={childOf}
+            tz={timezone}
+            locale={locale}
+            now={now}
+            more={!!next}
+            loadingMore={loadingMore}
+            onMore={() => void showEarlier()}
+            selected={selectedAlert}
+          />
+          {moreFailed ? (
+            <p role="alert" className={s.failed}>
+              {t('fam.alerts.error')}
+            </p>
+          ) : null}
           <RequestHistory items={history} childOf={childOf} tz={timezone} now={now} selected={selected} />
         </>
       )}

@@ -29,7 +29,7 @@ describe('the alerts list (OK-135)', () => {
     expect(text(out)).toContain('Sam reached a Games limit');
     expect(text(out)).toContain('Leo’s tablet stopped checking in');
     expect(text(out)).toContain('It may be off or out of battery. Back online at 2:05 pm.');
-    expect(out).toMatch(/<time dateTime="2026-11-03T21:58:00Z">4:58 pm<\/time>/);
+    expect(out).toMatch(/<time dateTime="2026-11-03T21:58:00Z"[^>]*>4:58 pm<\/time>/);
     expect([...out.matchAll(/role="img" aria-label="(\w+)"/g)].map((m) => m[1])).toEqual(['Sam', 'Leo']);
     expect(out).toMatch(/<li[^>]*aria-current="true"[^>]*data-alert-id="a1"|<li[^>]*data-alert-id="a1"[^>]*aria-current="true"/);
   });

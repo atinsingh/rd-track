@@ -9,11 +9,13 @@ import { useT } from '@/lib/i18n';
 
 /**
  * Requests and alerts (OK-124; FR-36; board Requests.dc.html), where Today's Answer goes
- * (`?request=<id>`): answer a child's request with an optional note. OK-135 adds the alerts.
+ * (`?request=<id>`): answer a child's request with an optional note; the bell opens an alert
+ * (`?alert=<id>`, OK-134) in the alerts list (OK-135).
  */
 export default function RequestsPage() {
   const t = useT();
-  const selected = useSearchParams().get('request');
+  const params = useSearchParams();
+  const selected = params.get('request');
   return (
     <>
       <Link href="/family" className={s.back} aria-label={t('fam.requests.backLabel')}>
@@ -23,7 +25,7 @@ export default function RequestsPage() {
         {t('fam.requests.back')}
       </Link>
       <LargeTitleHeader title={t('fam.requests.title')} />
-      <RequestsScreen selected={selected} />
+      <RequestsScreen selected={selected} selectedAlert={params.get('alert')} />
     </>
   );
 }
