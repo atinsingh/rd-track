@@ -20,6 +20,7 @@ import { runAccruals } from '../modules/scheduling/time-off';
 import { deleteScreenshot, verifyScreenshot } from '../modules/screenshots/service';
 import { deliver, markFailed } from '../modules/webhooks/service';
 import { metrics } from '../lib/metrics';
+import { runApplyPending } from '../modules/family/downgrade';
 import { claim, complete, enqueue, fail, requeueStale, type Job } from './queue';
 import { isSystemJob } from './system-jobs';
 
@@ -113,6 +114,9 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
     case 'ops.gauges':
       await runOpsGauges(deps);
       return;
+    case 'profile.apply_pending':
+      await runApplyPending(deps);
+      return;
     case 'rules.run':
       await runTimesheetRules(deps);
       await runDeviceHealth(deps);
@@ -178,6 +182,8 @@ export async function scheduleRecurring(deps: Deps): Promise<void> {
     ['family.timezone_change', 5 * 60_000],
     // OK-151: the fleet gauges behind the E1 alarms (devices behind, push reach).
     ['ops.gauges', 5 * 60_000],
+    // OK-142b: a held downgrade applies within 5 minutes of its effective time.
+    ['profile.apply_pending', 5 * 60_000],
   ];
   await withSystemScope('jobs.schedule', async () => {
     for (const [kind, everyMs] of schedule) {

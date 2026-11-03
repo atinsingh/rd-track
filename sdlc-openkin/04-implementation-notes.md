@@ -2722,3 +2722,31 @@ Child parity: device mirrors for every surface (FR-45, FR-2, NFR-26; ADR-0006; a
 - Parity is asserted with the child's and the parent's language equal (transparency is rendered in the reader's language: the only viewer metadata besides the view log).
 - "Another child's id is not addressable": the mirrors take no child id (`?child=` is 400 by the strict queries); the only ids a device can pass (an alert cursor, a request id) are 404 for another child.
 - The sustained-read row is per sliding window: a row is written for the 5 minutes ending with the read that makes the fifth minute exceed 10, and none while an earlier row's window overlaps.
+
+# OK-142b (Batch 2b, wave C)
+
+Downgrade protection: the signed notice, the acknowledgement and the apply job (FR-4, NFR-9, E14, ADR-0006, ADR-0008). Same branch and database.
+
+**Tests added (written first)**
+- `packages/contracts/test/downgrade-notice.test.ts` (2): `RULES_NOTICE_KINDS` `downgrade`, `downgrade_cancelled`, `downgrade_applied`; `downgrade` needs its `version`, `downgrade_applied` its `applied_at`, no value ever; `acknowledgementV1` `{kind:'downgrade', version ≥ 1}` strict and its response; both in `FAMILY_WIRE_CONTRACTS`.
+- Shared fixture `acknowledgement.v1.json` (1 valid, 4 invalid, a response), registered; Rust `Acknowledgement` / `AcknowledgementResponse` (`rd_agent_core::api`); Rust unit test `reads_the_open_and_the_applied_downgrade_notices` (`RulesNotice.version`, `applied_at`).
+- `apps/api/test/downgrade-notice.test.ts` (9), two computers for Sam (15):
+  - AC1: Sam `{birth_year: 2014}` → 202; the revision moves and is stored as `notice_revision`; the next signed rules carry `notice:{kind:'downgrade', version, change_id}`, tier still `category`. The acknowledgement → 200 `{kind, version, acknowledged_at}`, one `child_acknowledgements` row (device, `downgrade`, version as text), `acknowledged_at` set; a second one from the other computer keeps the first time and writes nothing; it never sets `effective_at`. Unknown version 404, bad body 400, another child's device 404.
+  - AC2: a heartbeat behind the revision delivers nothing; the first at it sets `delivered_at` and `effective_at = +7 days`; a later one from the other computer changes nothing; the parents' `pending_change.effective_at` shows it.
+  - AC3/AC4 (frozen clock): `SYSTEM_JOBS['profile.apply_pending']`; a minute before `effective_at` nothing applies; after it the profile is 2014 with `category_tier_from = 2027-03-01`, `applied_at`, the revision moved, one `profile.downgrade_applied {change_id, fields:['birth_year'], acknowledged:true}` (no value), the who-looked change item, the signed `notice:{kind:'downgrade_applied', change_id, applied_at}` with tier `detail`; a second run applies nothing and moves nothing; a change never delivered, or withdrawn, never applies.
+- Red: contracts 8 failed; Rust did not compile; API: the module was missing, and OK-142a AC3 (now expecting the open notice) failed.
+
+**What was built**
+- Contracts: `rulesNotice` is one strict object with optional `version` and `applied_at` and refinements tying them to the kind (a discriminated union would remove properties from the `family-rules.v1` JSON schema: not additive); `ACKNOWLEDGEMENT_KINDS`, `acknowledgementV1`, `acknowledgementV1Response` (JSON schema snapshots added; `family-rules.v1` snapshot additive).
+- Migration **101_downgrade_notice.sql**: `pending_profile_changes.notice_revision`; `child_profiles_tier_from()` gains the one override 047 announced: the boundary may move later only for the change named in the transaction-local `rd.downgrade_apply`, of this child, applied and effective.
+- `modules/family/downgrade.ts` (new): `noticeHeldChange` (bump + `notice_revision`, called by `updateChild` for a held change; a replacing edit clears it first), `rulesNoticeFor` (moved from the service: open → `downgrade`; withdrawn or applied within 8 days → that notice), `deliverDowngradeNotice` (heartbeat with `applied_policy_revision`), `acknowledgeNotice`, `runApplyPending` (system job `profile.apply_pending`, every 5 minutes, `forEachOrganization`; rows locked and stamped `applied_at` first, audit actor `system`).
+- Route `POST /v1/device/acknowledgements` (device, `vpc: true`); route-audience snapshot `allowed` / `not_family`. Registry: `profile.apply_pending` (system-scope reason, job), `JobKind`, runner, schedule.
+- Signed fixtures regenerated with `UPDATE_FIXTURES=1`: only random ids changed (no notice in them), so they were left as committed. The no-stealth allow-list entry `family-rules.v1 notice` still covers it.
+
+**Shared tests changed deliberately**
+- `downgrade.test.ts` (OK-142a AC3): while the change is open the signed rules carry `notice.kind = 'downgrade'` (was: no notice).
+- `packages/contracts/test/downgrade.test.ts`: the kinds now contain `downgrade_cancelled` among three.
+
+**Deviations**
+- `version` is the policy revision that first carried the notice: the delivery rule (AC2) and the acknowledgement name the same number; an edit that replaces the open change gets a new version (and starts over).
+- `applied_at` in the applied notice gives the device the date for OK-143's "Your settings changed on <date>".

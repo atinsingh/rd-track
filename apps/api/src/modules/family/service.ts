@@ -72,6 +72,7 @@ import { endAccess } from '../org/service';
 import { jurisdictionRules } from './jurisdiction';
 import { assertTimezone, nextLocalMidnight } from './timezone';
 import { parentSummary, transparencyOf, youtubeTitlesOf } from '../facts';
+import { noticeHeldChange, rulesNoticeFor } from './downgrade';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1). A family is an organization of kind
@@ -324,7 +325,7 @@ export async function updateChild(
     `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (child_id) WHERE applied_at IS NULL AND cancelled_at IS NULL
      DO UPDATE SET changes = EXCLUDED.changes, requested_by = EXCLUDED.requested_by, requested_at = EXCLUDED.requested_at,
-                   delivered_at = NULL, acknowledged_at = NULL, effective_at = NULL
+                   delivered_at = NULL, acknowledged_at = NULL, effective_at = NULL, notice_revision = NULL
      RETURNING id, requested_at`,
     [actor.organizationId, id, JSON.stringify(changes), actor.userId, now.toISOString()],
   );
@@ -338,6 +339,8 @@ export async function updateChild(
     requestId,
     metadata: { fields: [...moved], change_id: row!.id },
   });
+  // OK-142b: the revision that carries the notice to the teen's devices (delivery reads it).
+  await noticeHeldChange(q, actor.organizationId, row!.id);
   const l = await readerLang(q, actor.userId, acceptLanguage);
   const child = await getChild(deps, q, actor, id);
   return {
@@ -1011,20 +1014,6 @@ async function lifecycleOnly(
     removal_secret_version: dev.removal_secret_version ?? 0,
     ...(dev.protection_until ? { protection_until: dev.protection_until } : {}),
   });
-}
-
-/**
- * The notice the child's next signed rules carry (OK-142a AC3): a withdrawn downgrade, while it
- * is the child's latest profile change and younger than a signed document's life (8 days).
- */
-async function rulesNoticeFor(q: Queryable, childId: string, now: Date): Promise<RulesNotice | null> {
-  const last = await one<{ id: string; cancelled_at: string | null }>(
-    q,
-    `SELECT id, cancelled_at FROM pending_profile_changes WHERE child_id = $1 ORDER BY requested_at DESC, id DESC LIMIT 1`,
-    [childId],
-  );
-  if (!last?.cancelled_at || now.getTime() - new Date(last.cancelled_at).getTime() > RULES_VALID_MS) return null;
-  return { kind: 'downgrade_cancelled', change_id: last.id };
 }
 
 /** A child's bonus minutes for one local date (`daily_bonuses`, OK-123); 0 when none. */

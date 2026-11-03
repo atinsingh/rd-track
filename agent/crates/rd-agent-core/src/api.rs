@@ -782,6 +782,47 @@ fn lenient_used_elsewhere<'de, D: serde::Deserializer<'de>>(
     Ok(v.and_then(|v| serde_json::from_value(v).ok()))
 }
 
+/// `POST /v1/device/acknowledgements` (OK-142b): the child read the downgrade notice whose
+/// `version` the signed rules carried. Never shortens the 7 days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Acknowledgement {
+    /// `downgrade`.
+    pub kind: AcknowledgementKind,
+    /// The notice's version (a policy revision, at least 1).
+    pub version: u32,
+}
+
+/// What a device may acknowledge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AcknowledgementKind {
+    /// A held downgrade (OK-142b).
+    Downgrade,
+}
+
+impl crate::contract::Validate for Acknowledgement {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        crate::contract::check(
+            self.version >= 1,
+            "version",
+            "a policy revision (at least 1)",
+        )
+    }
+}
+
+/// The answer to an acknowledgement: when it was first recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcknowledgementResponse {
+    /// `downgrade`.
+    pub kind: AcknowledgementKind,
+    /// The version acknowledged.
+    pub version: u32,
+    /// When it was first recorded.
+    #[serde(with = "crate::ts::option", default)]
+    pub acknowledged_at: Option<DateTime<Utc>>,
+}
+
 /// Licence status reported in heartbeats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]

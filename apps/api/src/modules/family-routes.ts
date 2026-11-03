@@ -25,6 +25,7 @@ import { spendDeviceRead, spendDeviceToken } from './devices/limits';
 import { deviceAlerts, listFamilyAlerts } from './alerts';
 import { deviceViews, familyChildViews } from './who-looked';
 import { acknowledgeLifecycle } from './family/lifecycle-ack';
+import { acknowledgeNotice } from './family/downgrade';
 import { metrics } from '../lib/metrics';
 import { deviceRequestResult } from '../lib/ops-metrics';
 
@@ -145,6 +146,11 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     const body = parse(lifecycleAckV1, req.body);
     return withTx(pool, (tx) => acknowledgeLifecycle(deps, tx, deviceOf(req), body, req.id));
   });
+
+  // OK-142b: the teen read the downgrade notice the signed rules carried (`version`). Kept (OK-161).
+  app.post('/v1/device/acknowledgements', { config: { auth: 'device', vpc: true } }, async (req) =>
+    withTx(pool, (tx) => acknowledgeNotice(deps, tx, deviceOf(req), req.body)),
+  );
 
   // The device starts an approved uninstall (RC14-7): an open approval or a shown code's step.
   app.post('/v1/device/removal-started', { config: { auth: 'device', vpc: true } }, async (req) => {

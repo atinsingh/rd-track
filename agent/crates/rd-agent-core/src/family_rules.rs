@@ -373,13 +373,21 @@ pub struct FamilyRulesDocument {
     pub notice: Option<RulesNotice>,
 }
 
-/// A profile notice carried by the signed rules (OK-142a; OK-142b adds the downgrade itself).
+/// A profile notice carried by the signed rules (OK-142a, OK-142b): `downgrade` (held; show it
+/// and offer "I've read this"), `downgrade_cancelled`, `downgrade_applied` (a later minor may add
+/// kinds; unknown ones are still shown generically). By id only, never a value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesNotice {
-    /// `downgrade_cancelled` (a later minor may add kinds; unknown ones are still shown generically).
+    /// The kind of notice.
     pub kind: String,
     /// The change it is about, by id only.
     pub change_id: String,
+    /// `downgrade`: the revision that first carried it, named by the acknowledgement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
+    /// `downgrade_applied`: when it applied (RFC 3339).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_at: Option<String>,
 }
 
 impl FamilyRulesDocument {
@@ -945,7 +953,9 @@ mod tests {
             doc.notice,
             Some(RulesNotice {
                 kind: "downgrade_cancelled".into(),
-                change_id: "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b".into()
+                change_id: "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b".into(),
+                version: None,
+                applied_at: None,
             })
         );
         let old: FamilyRulesDocument = serde_json::from_value(payload(42, at(2, 12))).unwrap();
@@ -963,7 +973,10 @@ mod tests {
             .unwrap()
             .clone();
         let n = doc.notice.expect("notice");
-        assert_eq!((n.kind.as_str(), n.version, n.applied_at), ("downgrade", Some(41), None));
+        assert_eq!(
+            (n.kind.as_str(), n.version, n.applied_at),
+            ("downgrade", Some(41), None)
+        );
         let mut p = payload(42, at(2, 14));
         p["notice"] = json!({ "kind": "downgrade_applied", "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "applied_at": "2026-11-10T20:00:00.000Z" });
         let doc: FamilyRulesDocument = serde_json::from_value(p).unwrap();

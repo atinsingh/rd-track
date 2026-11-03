@@ -5,7 +5,7 @@ import { deviceRequestCreated, deviceRequestV1 } from './device-requests';
 import { childCreate, childUpdate, familyRulesPut, familyRulesSchema, partialFamilyRulesSchema } from './family';
 import { childRemove, familyPreferencesSchema } from './family-children';
 import { lifecycleAckV1, lifecycleAckV1Response } from './family-lifecycle';
-import { deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
+import { acknowledgementV1, acknowledgementV1Response, deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
 import { heartbeatV1, heartbeatV1Response } from './heartbeat';
 import { requestAnswer, requestDTO, requestList } from './requests';
 import { whoLookedList } from './who-looked';
@@ -63,6 +63,9 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   'family-preferences': familyPreferencesSchema,
   'lifecycle-ack.v1': lifecycleAckV1,
   'lifecycle-ack.v1.response': lifecycleAckV1Response,
+  // OK-142b: the teen's device acknowledges a downgrade notice.
+  'acknowledgement.v1': acknowledgementV1,
+  'acknowledgement.v1.response': acknowledgementV1Response,
 };
 
 type Json = Record<string, unknown>;

@@ -54,6 +54,8 @@ beforeAll(async () => {
     ],
   });
   ana = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
+  // The clock moves by days here: keep Ana signed in.
+  await env.sys.query(`UPDATE user_sessions SET expires_at = '2030-01-01T00:00:00Z'`);
   laptop = await connectChildDevice(env, fam, SAM(), { name: 'Sam laptop' });
   desktop = await connectChildDevice(env, fam, SAM(), { name: 'Sam desktop' });
 });
