@@ -15,6 +15,7 @@ import { lang, localesOf, render, SERVER_DEFAULT_LOCALE, type Localized } from '
 import type { ServerMessageKey } from '../../i18n/messages/en';
 import { metrics } from '../../lib/metrics';
 import { enqueue } from '../../jobs/queue';
+import { shapeFamilyBell } from './family-bell';
 
 /**
  * The one way anything tells a person something (docs/design/07-product-review.md §3).
@@ -45,6 +46,13 @@ export interface NotificationInput {
    */
   variant?: 'on' | 'off';
   ref?: { type: string; id: string };
+  /** In the bell only, whatever the person's email preference (a limit reached, an outcome: OK-134). */
+  inAppOnly?: boolean;
+  /**
+   * Coalesced email (CCb-15): sent at this time, and only if the notice is still unread then
+   * (the send skips a family row that was read).
+   */
+  emailAt?: Date;
 }
 
 type Pref = { in_app: boolean; email: boolean };
@@ -89,7 +97,8 @@ export async function notify(q: Queryable, orgId: string, userIds: Iterable<stri
   const locales = await localesOf(q, people.map((p) => p.id));
   let sent = 0;
   for (const p of people) {
-    const pref = effective(n.category, p.in_app === null ? undefined : { in_app: p.in_app, email: p.email! });
+    const chosen = effective(n.category, p.in_app === null ? undefined : { in_app: p.in_app, email: p.email! });
+    const pref = n.inAppOnly ? { in_app: true, email: false } : chosen;
     if (!pref.in_app && !pref.email) continue;
     const l = lang(locales.get(p.id) ?? SERVER_DEFAULT_LOCALE);
     // A family stores references and keys only: no child name, note, site, app or time (OK-107).
@@ -115,7 +124,7 @@ export async function notify(q: Queryable, orgId: string, userIds: Iterable<stri
       ],
     );
     if (!row) continue;
-    if (pref.email) await enqueue(q, 'notification.email', { notification_id: row.id }, { organizationId: orgId, maxAttempts: 6 });
+    if (pref.email) await enqueue(q, 'notification.email', { notification_id: row.id }, { organizationId: orgId, maxAttempts: 6, ...(n.emailAt ? { runAt: n.emailAt } : {}) });
     sent++;
   }
   return sent;
@@ -144,13 +153,15 @@ export async function sendNotificationEmail(deps: Deps, q: Queryable, notificati
 
 /**
  * A family notification's email (OK-107): only the template and the recipient are read, never
- * the stored text. A family row without a template is refused, counted and never sent.
+ * the stored text. A family row without a template is refused, counted and never sent. A row
+ * the parent has already read in the bell is not emailed (CCb-15: the email is for what is
+ * still unread when it is due).
  */
 async function sendFamilyNotificationEmail(deps: Deps, q: Queryable, notificationId: string): Promise<void> {
   const n = await one<{ email_template: FamilyNotificationTemplate | null; email: string; user_id: string }>(
     q,
     `SELECT n.email_template, u.email, u.id AS user_id FROM notifications n JOIN users u ON u.id = n.user_id
-     WHERE n.id = $1 AND n.emailed_at IS NULL AND NOT n.email_refused AND u.status = 'active'`,
+     WHERE n.id = $1 AND n.emailed_at IS NULL AND n.read_at IS NULL AND NOT n.email_refused AND u.status = 'active'`,
     [notificationId],
   );
   if (!n) return;
@@ -167,20 +178,28 @@ async function sendFamilyNotificationEmail(deps: Deps, q: Queryable, notificatio
 
 // ───────────── reads and preferences (the signed-in person only) ─────────────
 
-const SELECT = `SELECT id, kind, category, title, body, link, created_at, read_at, email_template FROM notifications`;
+const SELECT = `SELECT id, kind, category, title, body, link, created_at, read_at, email_template, ref_type, ref_id FROM notifications`;
 
-export async function listNotifications(q: Queryable, userId: string, opts: { unreadOnly?: boolean } = {}): Promise<NotificationsResponse> {
-  const rows = await many<NotificationDTO & { email_template: string | null }>(
+/**
+ * The reader's notifications, newest first. A family row holds catalogue keys: they are
+ * rendered here in the reader's language, and a row about a request or an alert is rebuilt from
+ * its reference by `visibility.shapeNotification` with the child's tier at `now` (OK-134,
+ * `family-bell.ts`); its `link` opens that request or alert.
+ */
+export async function listNotifications(q: Queryable, userId: string, opts: { unreadOnly?: boolean; now?: Date } = {}): Promise<NotificationsResponse> {
+  const rows = await many<NotificationDTO & { email_template: string | null; ref_type: string | null; ref_id: string | null }>(
     q,
     `${SELECT} WHERE user_id = $1 AND in_app AND ($2::boolean IS FALSE OR read_at IS NULL) ORDER BY created_at DESC LIMIT 100`,
     [userId, opts.unreadOnly ?? false],
   );
-  // A family row holds catalogue keys: rendered here in the reader's language (the bell is
-  // rebuilt from its reference through visibility.shapeNotification in OK-134).
-  const l = rows.some((r) => r.email_template) ? lang((await localesOf(q, [userId])).get(userId) ?? SERVER_DEFAULT_LOCALE) : null;
-  const items = rows.map(({ email_template, ...r }) =>
-    email_template && l ? { ...r, title: l.t(r.title as ServerMessageKey), body: l.t(r.body as ServerMessageKey) } : r,
-  );
+  const family = rows.filter((r) => r.email_template);
+  const l = family.length ? lang((await localesOf(q, [userId])).get(userId) ?? SERVER_DEFAULT_LOCALE) : null;
+  const shaped = family.length ? await shapeFamilyBell(q, family, opts.now ?? new Date()) : new Map();
+  const items = rows.map(({ email_template, ref_type: _type, ref_id: _id, ...r }): NotificationDTO => {
+    if (!email_template || !l) return r;
+    const s = shaped.get(r.id);
+    return { ...r, title: l.t(r.title as ServerMessageKey), body: l.t(r.body as ServerMessageKey), ...(s ? { link: s.link, shaped: s } : {}) };
+  });
   return { items, unread: await unreadCount(q, userId) };
 }
 

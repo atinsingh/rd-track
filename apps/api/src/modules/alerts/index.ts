@@ -22,6 +22,7 @@ import { metrics } from '../../lib/metrics';
 import { recordAlertWritten } from '../../lib/ops-metrics';
 import { parse } from '../../lib/validate';
 import { dbNow } from '../family/clock';
+import { notify } from '../engine/notify';
 import { assertFamily, rulesForChild } from '../family/service';
 import { notifyChildInbox } from '../family/sync';
 import { protectedFor, type ProtectedResource } from '../protected';
@@ -42,8 +43,8 @@ import { recordView } from '../who-looked';
  * - **Closure.** A heartbeat closes the device's open `device_silent` ("Back online at 2:05 pm",
  *   `closed_reason: device_back`); the extension back on every browser closes `extension_off`.
  * - **Reads** go through `visibility.shapeAlert` with the tier now (`listFamilyAlerts`).
- * - Every new or reopened alert wakes the child's devices (`NOTIFY child_inbox`). The bell and
- *   email for alerts are OK-134's; nothing here names a child in a log or an email.
+ * - Every new or reopened alert wakes the child's devices (`NOTIFY child_inbox`) and is a notice
+ *   in the parents' bell (OK-134, `bellForAlert`); nothing here names a child in a log or an email.
  */
 
 /** What one alert is about. `data` is the detail form; the writer derives the category form. */
@@ -127,12 +128,14 @@ export const alertsWriter = {
     const child = await childForTier(q, w.childId);
     const tier = tierAt(child, w.at);
     const data = ALERT_DATA[w.kind][tier].parse(tier === 'category' ? categoryForm(w.kind, w.data) : w.data) as Record<string, unknown>;
-    const r = await q.query(
+    const r = await one<{ id: string }>(
+      q,
       `INSERT INTO family_alerts (organization_id, child_id, device_id, kind, data, tier_at_write, dedupe_key, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (organization_id, dedupe_key) DO NOTHING`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (organization_id, dedupe_key) DO NOTHING RETURNING id`,
       [w.organizationId, w.childId, w.deviceId ?? null, w.kind, JSON.stringify(data), tier, w.dedupeKey, w.at.toISOString()],
     );
-    if (!r.rowCount) return false;
+    if (!r) return false;
+    await bellForAlert(q, { organizationId: w.organizationId, alertId: r.id, kind: w.kind, by: typeof data.by === 'string' ? data.by : undefined, at: w.at });
     // OK-151: `alerts_written_total{kind}`; a tamper case also times the event → stored alert.
     recordAlertWritten(w.kind, { tamperCase: TAMPER_CASE[w.kind], latencySeconds: (deps.now().getTime() - w.at.getTime()) / 1000 });
     await notifyChildInbox(q, w.childId);
@@ -153,6 +156,7 @@ export const alertsWriter = {
     if (last && last.closed_at === null) return false;
     if (last && e.at.getTime() - new Date(last.created_at).getTime() < REPEAT_WINDOW_MS) {
       await q.query(`UPDATE family_alerts SET closed_at = NULL, closed_reason = NULL WHERE id = $1`, [last.id]);
+      await bellForAlert(q, { organizationId: e.organizationId, alertId: last.id, kind, at: e.at });
       await notifyChildInbox(q, e.childId);
       return true;
     }
@@ -241,6 +245,33 @@ export const alertsWriter = {
     });
   },
 };
+
+/**
+ * OK-134: a new (or reopened) alert is a notice in each parent's bell — a reference and catalogue
+ * keys only (OK-107); the bell words it at read with the child's tier then. An outcome goes to the
+ * parents who did not answer (CCb-4). Email (CCb-15): only the tamper cases (FR-38), as the
+ * generic `needs_attention` template, sent 10 minutes later and only if still unread; every other
+ * alert is in-app only.
+ */
+const EMAIL_AFTER_MS = 10 * 60_000;
+async function bellForAlert(q: Queryable, a: { organizationId: string; alertId: string; kind: AlertKind; by?: string; at: Date }): Promise<void> {
+  const parents = await many<{ id: string }>(q, `SELECT id FROM users WHERE organization_id = $1 AND org_role = 'org_admin' AND status = 'active' AND id <> $2::uuid`, [
+    a.organizationId,
+    a.by ?? '00000000-0000-0000-0000-000000000000',
+  ]);
+  if (!parents.length) return;
+  const tamper = TAMPER_CASE[a.kind] !== undefined;
+  await notify(q, a.organizationId, parents.map((p) => p.id), {
+    kind: 'family.alert',
+    category: a.kind === 'request_outcome' ? 'approvals' : 'devices',
+    title: 'needs_attention',
+    body: 'needs_attention',
+    link: '/family/requests',
+    emailTemplate: 'needs_attention',
+    ref: { type: 'family_alert', id: a.alertId },
+    ...(tamper ? { emailAt: new Date(a.at.getTime() + EMAIL_AFTER_MS) } : { inAppOnly: true }),
+  });
+}
 
 function unresolved(reason: 'rule' | 'rule_index'): false {
   metrics.inc('limit_events_unresolved_total', { reason });

@@ -77,7 +77,7 @@ export async function unregisteredErasureTables(q: Queryable): Promise<string[]>
  *    for a teen, a `child_tombstones` row per computer fingerprint (OK-110b reads it for 90 days),
  *    through the one definer function that may write those global tables;
  * 2. the child's rows in every registered table, the device rows, the parents' notifications
- *    that point at the child or at a deleted request;
+ *    that point at the child, at a deleted request or at a deleted alert;
  * 3. the Track person erasure (sessions, sign-in material, name and address replaced);
  * 4. the child profile.
  *
@@ -88,9 +88,11 @@ export async function eraseChild(deps: Deps, q: Queryable, actor: UserActor, chi
   const ledger = await one<{ certificate_id: string }>(q, `SELECT rd_record_child_erasure($1, $2, $3) AS certificate_id`, [childId, teen, deps.now().toISOString()]);
   const devices = (await many<{ id: string }>(q, `SELECT id FROM devices WHERE organization_id = $1 AND user_id = $2`, [actor.organizationId, childId])).map((d) => d.id);
   const requests = (await many<{ id: string }>(q, `SELECT id FROM time_requests WHERE organization_id = $1 AND child_id = $2`, [actor.organizationId, childId])).map((r) => r.id);
+  // OK-134: the bell's notices about the child's alerts, too.
+  const alerts = (await many<{ id: string }>(q, `SELECT id FROM family_alerts WHERE organization_id = $1 AND child_id = $2`, [actor.organizationId, childId])).map((r) => r.id);
   await q.query(
     `DELETE FROM notifications WHERE organization_id = $1 AND (ref_id = ANY($2::uuid[]) OR link = '/family/children/' || $3)`,
-    [actor.organizationId, [childId, ...devices, ...requests], childId],
+    [actor.organizationId, [childId, ...devices, ...requests, ...alerts], childId],
   );
   for (const t of DEVICE_ERASURE_TABLES) await q.query(`DELETE FROM ${t} WHERE organization_id = $1 AND device_id = ANY($2::uuid[])`, [actor.organizationId, devices]);
   for (const [t, col] of Object.entries(CHILD_ERASURE_TABLES)) await q.query(`DELETE FROM ${t} WHERE organization_id = $1 AND ${col} = $2`, [actor.organizationId, childId]);

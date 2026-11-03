@@ -11,11 +11,64 @@ import { cx } from '@/lib/cx';
 import { announceNotificationsChanged, onApprovalsChanged, onNotificationsChanged } from '@/lib/events';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
-import { ago, bellLabel, groupNotifications } from '@/lib/notifications';
+import { ago, bellLabel, bellText, groupNotifications } from '@/lib/notifications';
 import { useApi } from '@/lib/useApi';
 import s from './bell.module.css';
 
 const POLL_MS = 60_000;
+
+/**
+ * One item (OK-134): a family notice about a request or an alert is worded from its read-time
+ * shape (`bellText`), and opens Requests and alerts on that request or alert; reading it there
+ * takes one off the count (AC3). "unread" is said in words, the time is a `time` element (AC4).
+ */
+export function NotificationItem({
+  n,
+  now,
+  tz,
+  onRead,
+  onClose,
+}: {
+  n: NotificationDTO;
+  /** The clock "12 min ago" is measured from (when the panel opened). */
+  now: number;
+  tz: string;
+  onRead: (n: NotificationDTO) => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const { title, body } = bellText(t, n);
+  const content = (
+    <>
+      <span className={s.title}>{title}</span>
+      <span className={s.body}>{body}</span>
+      <span className={s.when}>
+        <time dateTime={n.created_at}>{ago(n.created_at, now, tz)}</time>
+        {!n.read_at ? <span className="visually-hidden">{t('notifications.unreadSuffix')}</span> : null}
+      </span>
+    </>
+  );
+  return (
+    <li className={cx(s.item, !n.read_at && s.unread)}>
+      {n.link ? (
+        <Link
+          href={n.link}
+          className={s.itemLink}
+          onClick={() => {
+            onRead(n);
+            onClose();
+          }}
+        >
+          {content}
+        </Link>
+      ) : (
+        <button type="button" className={s.itemLink} onClick={() => onRead(n)}>
+          {content}
+        </button>
+      )}
+    </li>
+  );
+}
 
 /** The engine's in-app channel: an unread count in the rail and a panel of recent notifications. */
 export function NotificationBell() {
@@ -116,38 +169,9 @@ export function NotificationBell() {
               <section key={g.label} className={s.group} aria-label={g.label}>
                 <h3 className={s.groupLabel}>{g.label}</h3>
                 <ul className={s.list}>
-                  {g.items.map((n) => {
-                    const content = (
-                      <>
-                        <span className={s.title}>{n.title}</span>
-                        <span className={s.body}>{n.body}</span>
-                        <span className={s.when}>
-                          <time dateTime={n.created_at}>{ago(n.created_at, openedAt, tz)}</time>
-                          {!n.read_at ? <span className="visually-hidden">{t('notifications.unreadSuffix')}</span> : null}
-                        </span>
-                      </>
-                    );
-                    return (
-                      <li key={n.id} className={cx(s.item, !n.read_at && s.unread)}>
-                        {n.link ? (
-                          <Link
-                            href={n.link}
-                            className={s.itemLink}
-                            onClick={() => {
-                              void read(n);
-                              setOpen(false);
-                            }}
-                          >
-                            {content}
-                          </Link>
-                        ) : (
-                          <button type="button" className={s.itemLink} onClick={() => void read(n)}>
-                            {content}
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
+                  {g.items.map((n) => (
+                    <NotificationItem key={n.id} n={n} now={openedAt} tz={tz} onRead={(x) => void read(x)} onClose={() => setOpen(false)} />
+                  ))}
                 </ul>
               </section>
             ))

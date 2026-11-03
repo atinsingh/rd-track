@@ -2435,3 +2435,39 @@ The Connect devices screen (FR-17, FR-18, FR-1, NFR-15, NFR-16, NFR-21, NFR-22; 
 - Phone options that become available link to a short "from Google Play" step. Unavailable options open an HIG sheet with their coming-soon copy (the iPhone's is the PRD E3 copy).
 - Each option is named from its content. The comma is a zero-size inline span, because an absolutely positioned visually-hidden span made Chrome put a space before the comma. The status is shown visibly.
 - Consent states on this page are OK-146 (not built). Removal protection's row stays at the bottom (OK-164).
+
+
+# OK-134 (Batch 2b, wave B)
+
+In-app notifications (the bell), shaped at read (FR-37, FR-39, FR-5, NFR-21; ADR-0006, ADR-0009; architecture §5.6), with code counsel Batch 2 CCb-4 and CCb-15. Web lane, wave B, branch from `sdlc/parent-web` at `9e3ea1b`. Private test database `openkin_test_2bbw`; e2e `openkin_e2e_2bbw` (API 4491, web 3491).
+
+**Tests added (written first)**
+- API `apps/api/test/bell.test.ts` (10):
+  - AC1: Maya's request adds one to Ana's and Marc's count; the item is `shaped` `{tier:'detail', message_key:'notify.request.more_time', vars:{child_name:'Maya', minutes:15}}` and links to `/family/requests?request=<id>`; the note is nowhere.
+  - AC1: Sam's unblock request (a teen) has `vars` `{child_name}` only: no site, no note in the response.
+  - AC1: a limit alert adds one for each parent; Maya's names the app and minutes, Sam's the category only; it links to `/family/requests?alert=<id>`.
+  - Tier now: Zoe's detail alert reads in category form after her teen switch (the stored row unchanged).
+  - AC2: every row's `title`/`body` are `notify.family.*` keys; no child name, app, site or note in any column.
+  - AC3/CCb-4: Ana answers; both parents' `new_request` items are read, Marc gets the outcome ("+15 min"), Ana doesn't; marking an item read takes one off the count.
+  - CCb-15: a limit alert is in-app only; an extension-off alert is queued as `needs_attention` no sooner than 10 minutes later; a row read before then is not emailed.
+  - Erasure: a removed child's alert notices are deleted with the child.
+- Web unit: `apps/web/src/lib/bell.test.ts` (8): the words of every request and alert kind in EN and FR, the teen forms ("Sam asked to unblock a site", "Sam reached a Games limit"), a protected app left out, and the fallback to the server's text. `apps/web/src/components/shell/bell.test.tsx` (2): an item reads the shaped title, links to the request, has a `time` and "unread" in words.
+- E2E `tests/e2e/specs/bell.spec.ts` (3 per project): the count ("Notifications, 2 unread"), the shaped words for Maya's request and Sam's limit, the teen DOM sweep, axe, the request opened from the item and the count going down; keyboard only (Tab to the bell, Enter, Tab to an item, Enter opens the alert); French. The rows are inserted as `notify()` writes them (keys and a reference), and each test holds the requests write lock (Ana's bell is shared by the projects).
+
+**Red → green.** Red: API 9 of 10 failed (the read-path test passed); the web unit files failed on missing exports; e2e 3 of 3 failed on desktop (the web build needed the two unit files moved aside for that run). Green: API 81 files, 844 passed, 2 todo; web unit 36 files, 443 passed; `bell.spec` 9/9 on the three projects.
+
+**Decisions**
+- **Read path.** `listNotifications` (engine/notify) rebuilds each family row that references a `time_request` or a `family_alert` through `modules/engine/family-bell.ts` → `visibility.shapeNotification(row, tierAt(child, now), shield)` (unchanged). `now` is the API clock (`dbNow`), passed by the route. The item keeps the generic `title`/`body` (rendered from the catalogue as before) and gains `shaped` and a specific `link`. A reference that no longer resolves stays unshaped.
+- **Contract.** `NotificationDTO.shaped?: NotificationShapedDTO` (additive; a TypeScript interface, not a wire contract with a JSON schema, so no snapshot changes).
+- **`message_key`** names the event (`notify.request.<kind>`, `notify.alert.<kind>`, `notify.alert.limit_reached.<rule_kind>`, `notify.alert.request_outcome.<decision>`); the web words it (`bellText`, `bell.*` catalogue keys). An unknown key falls back to the server's text.
+- **A request's site never reaches the bell**, for any tier (CCb-15); minutes only for the detail tier (shapeNotification). The Requests screen shows the request as asked.
+- **Alerts notify.** `alertsWriter.write` (and a reopened alert in `once24h`) calls `bellForAlert`: every active parent except the answering one (`data.by`), template `needs_attention`, reference `family_alert`. Email (CCb-15): only the FR-38 tamper kinds (`device_silent`, `extension_off`), queued with `run_at = at + 10 min`; the family email send now skips a row already read. Other alerts are `inAppOnly`.
+- **Resolution (CCb-4).** An answer, and an expiry, mark the request's `new_request` notices read for every parent (`resolveRequestNotices`); the outcome alert is the other parents' new notice.
+- **Erasure.** `eraseChild` deletes the notices that reference the child's alerts too.
+
+**Updated deliberately.** `request-answers.test.ts` "writes no email and no notification about the child": an answer now writes the other parent's outcome notice (keys and a reference); the test checks that and that no job is queued.
+
+**Deviations and follow-ups**
+- No Web Push exists yet, so the push collapse key (CCb-15) has nothing to apply to; when push lands, the request id is the collapse key.
+- Request emails are not delayed (OK-107/OK-122 behaviour kept); only alert emails are coalesced. A read row is no longer emailed for any family template.
+- The bell items in-app read "Maya asked for 15 more minutes"; the device and site names stay out of the bell for every tier.

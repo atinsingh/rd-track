@@ -14,7 +14,7 @@ import { childId, holdRequests, openRequest, removeRequest } from '../requests';
 test.describe.configure({ timeout: 120_000 });
 test.use({ serviceWorkers: 'block' });
 
-const userId = async (email: string) => ((await sql(`SELECT id, organization_id FROM users WHERE email = $1`, [email])).rows[0] as { id: string; organization_id: string });
+const userId = async (email: string) => (await sql(`SELECT id, organization_id FROM users WHERE email = $1`, [email])).rows[0] as { id: string; organization_id: string };
 
 /** A family notification row exactly as `notify()` stores it (OK-107): keys, a template and a reference. */
 async function notifyRow(email: string, kind: string, template: 'new_request' | 'needs_attention', ref: { type: string; id: string }, link: string) {
@@ -116,24 +116,24 @@ test('keyboard only: Tab to the bell, Enter opens the list, Tab moves through it
 test.describe('French', () => {
   test.use({ locale: 'fr-CA' });
   test('"Notifications, 1 non lues" and the shaped words (AC4)', async ({ page }) => {
-  const release = await holdRequests('write');
-  const warnings = i18nWarnings(page);
-  const ids: string[] = [];
-  try {
-    await signIn(page, SEED.ana, 'fr');
-    await readAll(page);
-    const alert = await samLimit();
-    ids.push(alert);
-    await notifyRow(SEED.ana, 'family.alert', 'needs_attention', { type: 'family_alert', id: alert }, '/family/requests');
-    await page.goto('/family');
-    await page.getByRole('button', { name: 'Notifications, 1 non lues' }).click();
-    const panel = page.getByRole('dialog', { name: 'Notifications' });
-    await expect(panel.getByRole('link', { name: /Sam a atteint une limite Jeux/ })).toBeVisible();
-    expect(await panel.innerText()).not.toMatch(RAW_KEY);
-    expect(warnings).toEqual([]);
-  } finally {
-    await cleanUp(ids);
-    await release();
-  }
-});
+    const release = await holdRequests('write');
+    const warnings = i18nWarnings(page);
+    const ids: string[] = [];
+    try {
+      await signIn(page, SEED.ana, 'fr');
+      await readAll(page);
+      const alert = await samLimit();
+      ids.push(alert);
+      await notifyRow(SEED.ana, 'family.alert', 'needs_attention', { type: 'family_alert', id: alert }, '/family/requests');
+      await page.goto('/family');
+      await page.getByRole('button', { name: 'Notifications, 1 non lues' }).click();
+      const panel = page.getByRole('dialog', { name: 'Notifications' });
+      await expect(panel.getByRole('link', { name: /Sam a atteint une limite Jeux/ })).toBeVisible();
+      expect(await panel.innerText()).not.toMatch(RAW_KEY);
+      expect(warnings).toEqual([]);
+    } finally {
+      await cleanUp(ids);
+      await release();
+    }
+  });
 });
