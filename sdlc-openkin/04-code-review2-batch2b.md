@@ -83,7 +83,7 @@
 
 | Suite | Result |
 |---|---|
-| API (`apps/api`, vitest, private DB `openkin_cr2_2b`, at `87bfb9e`) | API_RESULT |
+| API (`apps/api`, vitest, private DB `openkin_cr2_2b`, at `87bfb9e`) | **96 files passed, 1 skipped; 995 tests passed, 3 skipped, 2 todo**: green (includes the migration lint, the definer allow-list, the system-scope lint, the route-audience snapshot, the erasure registry and the keep-list tests) |
 | Probe (scratch only, then removed) | 3 probes; CR2c-1, CR2c-4 and CR2c-5 reproduced as described above |
 
 ## Verdict
