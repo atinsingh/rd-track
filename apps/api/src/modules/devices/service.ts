@@ -1,5 +1,5 @@
 import { createPublicKey } from 'node:crypto';
-import { licenseState, type SigningKeyEntry, type DeviceDTO, type EnrollResponse, type EnrollmentCodeResponse, type HeartbeatResponse } from '@openkin/contracts';
+import { licenseState, matchLocale, type SigningKeyEntry, type DeviceDTO, type EnrollResponse, type EnrollmentCodeResponse, type HeartbeatResponse } from '@openkin/contracts';
 import type { z } from 'zod';
 import type { enrollRequest, heartbeatRequest } from '@openkin/contracts';
 import type { Deps, DeviceActor, UserActor } from '../../context';
@@ -12,7 +12,7 @@ import { publish } from '../engine/events';
 import { endFamilyDevices, enrolFamilyDevice } from '../family/removal';
 import { assertInOrg } from '../org/service';
 import { orgRevision } from '../policy/service';
-import { localesOf } from '../../i18n';
+import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang } from '../../i18n';
 
 const CODE_TTL_MIN = 30;
 
@@ -74,6 +74,32 @@ export async function issueEnrollmentCode(
   return { code, expires_at: expires };
 }
 
+/**
+ * One computer, one child (OK-110a AC1, CR1b-1). Approval and enrolment of a computer take this
+ * lock on its fingerprint HMAC for the rest of their transaction, so two of them for one computer
+ * run one after the other and each sees what the other wrote. The partial unique index
+ * `devices_one_active_per_fingerprint` (069) is the backstop.
+ */
+export async function lockComputer(q: Queryable, fingerprintHmac: string): Promise<void> {
+  await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`computer:${fingerprintHmac}`]);
+}
+
+/** Whether this family's computer `fingerprintHmac` has an active device for a child other than `childId`. */
+export async function activeForAnotherChild(q: Queryable, organizationId: string, fingerprintHmac: string, childId: string): Promise<boolean> {
+  return Boolean(
+    await one(
+      q,
+      `SELECT 1 FROM devices WHERE organization_id = $1 AND install_fingerprint_hmac = $2 AND credential_status = 'active' AND user_id <> $3 LIMIT 1`,
+      [organizationId, fingerprintHmac, childId],
+    ),
+  );
+}
+
+/** 409 `device_bound`, worded in `l`. */
+export function deviceBoundError(l: Lang): AppError {
+  return new AppError(409, 'device_bound', l.t('error.device_bound'), { message_key: 'error.device_bound' });
+}
+
 export function dashboardUrl(deps: Deps): string {
   return `${deps.config.webUrl}/me`;
 }
@@ -122,6 +148,24 @@ export async function enroll(
     ? await one<{ h: string | null; device_name: string }>(q, 'SELECT install_fingerprint_hmac AS h, device_name FROM device_link_requests WHERE id = $1', [codeRow.link_request_id])
     : null;
   const fingerprint = link?.h ?? null;
+  if (fingerprint) {
+    // CR1b-1: re-checked here, under the computer's lock: an approval for another child that
+    // got through (a race, a row from before the approval check) is refused, and its code stays
+    // unused (the transaction rolls back). Same child: a reinstall, folded below.
+    await lockComputer(q, fingerprint);
+    if (await activeForAnotherChild(q, codeRow.organization_id, fingerprint, codeRow.user_id)) {
+      const locale = (await one<{ locale: string | null }>(q, 'SELECT locale FROM users WHERE id = $1', [codeRow.user_id]))?.locale;
+      throw deviceBoundError(lang(matchLocale(locale ? [locale] : []) ?? SERVER_DEFAULT_LOCALE));
+    }
+    // A reinstall of the same computer for the same child (OK-110a AC2): the old row's
+    // credential stops *before* the new row is written (one active row per computer, 069); it
+    // points at the new row once that exists. Budgets fold both rows (max per local date).
+    await q.query(
+      `UPDATE devices SET credential_status = 'revoked', revoked_at = $4
+       WHERE organization_id = $1 AND user_id = $2 AND install_fingerprint_hmac = $3 AND replaced_by IS NULL AND credential_status = 'active'`,
+      [codeRow.organization_id, codeRow.user_id, fingerprint, now],
+    );
+  }
   const credential = randomToken(32);
   const dev = await one<{ id: string }>(
     q,
@@ -143,11 +187,9 @@ export async function enroll(
   if (codeRow.link_request_id) {
     await q.query('UPDATE device_attestations SET device_id = $2 WHERE device_link_request_id = $1 AND device_id IS NULL', [codeRow.link_request_id, dev!.id]);
   }
-  // A reinstall of the same computer for the same child (OK-110a AC2): the old row points at
-  // the new one and its credential stops; budgets fold both rows (max per local date).
   if (fingerprint) {
     await q.query(
-      `UPDATE devices SET replaced_by = $4, credential_status = 'revoked', revoked_at = $5
+      `UPDATE devices SET replaced_by = $4, credential_status = 'revoked', revoked_at = coalesce(revoked_at, $5)
        WHERE organization_id = $1 AND user_id = $2 AND install_fingerprint_hmac = $3 AND id <> $4 AND replaced_by IS NULL`,
       [codeRow.organization_id, codeRow.user_id, fingerprint, dev!.id, now],
     );

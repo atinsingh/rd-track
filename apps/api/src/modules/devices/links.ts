@@ -19,7 +19,7 @@ import { SERVER_DEFAULT_LOCALE, lang } from '../../i18n';
 import { audit } from '../audit/service';
 import { notify } from '../engine/notify';
 import { dbNow } from '../family/clock';
-import { assertCanConnect, issueEnrollmentCode } from './service';
+import { activeForAnotherChild, assertCanConnect, deviceBoundError, issueEnrollmentCode, lockComputer } from './service';
 
 /**
  * Signing in to connect a computer (the browser flow, as desktop apps do it; architecture §6.2):
@@ -94,7 +94,7 @@ async function deviceBound(q: Queryable, actor: UserActor, acceptLanguage: strin
   const mine = (await one<{ locale: string | null }>(q, 'SELECT locale FROM users WHERE id = $1', [actor.userId]))?.locale;
   const preferred = [mine, ...(acceptLanguage ?? '').split(',').map((p) => p.split(';')[0]!.trim())].filter((x): x is string => Boolean(x));
   const l = lang(matchLocale(preferred) ?? SERVER_DEFAULT_LOCALE);
-  return new AppError(409, 'device_bound', l.t('error.device_bound'), { message_key: 'error.device_bound' });
+  return deviceBoundError(l);
 }
 
 const expired = (r: LinkRow, now: Date) => new Date(r.expires_at).getTime() <= now.getTime();
@@ -204,15 +204,20 @@ export async function approveLinkRequest(
     if (!child) throw errors.notFound('Child');
     target = body.child_id;
     // One computer, one child (OK-110a AC1): this computer is already active for another child
-    // of this family. The same child is a reinstall, folded at enrolment (AC2). Another
-    // family's computer is OK-110b.
+    // of this family, or approved for one and not enrolled yet (CR1b-1), under the computer's
+    // lock so two approvals at once can't both pass. The same child is a reinstall, folded at
+    // enrolment (AC2), which checks again. Another family's computer is OK-110b.
     if (r.install_fingerprint_hmac) {
-      const bound = await one(
+      await lockComputer(q, r.install_fingerprint_hmac);
+      const pending = await one(
         q,
-        `SELECT 1 FROM devices WHERE organization_id = $1 AND install_fingerprint_hmac = $2 AND credential_status = 'active' AND user_id <> $3 LIMIT 1`,
-        [actor.organizationId, r.install_fingerprint_hmac, target],
+        `SELECT 1 FROM device_link_requests l WHERE l.organization_id = $1 AND l.install_fingerprint_hmac = $2 AND l.user_id <> $3 AND l.id <> $4
+           AND ((l.status = 'approved' AND l.expires_at > $5)
+             OR (l.status = 'used' AND EXISTS (SELECT 1 FROM enrollment_codes e WHERE e.link_request_id = l.id AND e.used_at IS NULL AND e.expires_at > $5)))
+         LIMIT 1`,
+        [actor.organizationId, r.install_fingerprint_hmac, target, r.id, now.toISOString()],
       );
-      if (bound) throw await deviceBound(q, actor, acceptLanguage);
+      if (pending || (await activeForAnotherChild(q, actor.organizationId, r.install_fingerprint_hmac, target))) throw await deviceBound(q, actor, acceptLanguage);
     }
   } else if (body.child_id) {
     throw new AppError(422, 'not_family', 'Only a family connects a computer for a child.');
