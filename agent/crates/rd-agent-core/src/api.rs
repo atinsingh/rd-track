@@ -1061,6 +1061,25 @@ fn server_time_of(body: &[u8]) -> Option<DateTime<Utc>> {
         .and_then(crate::ts::parse)
 }
 
+/// A 400 `validation_failed` whose every detail is zod's "Unrecognized key(s): …" naming only
+/// keys among `keys`.
+fn refuses_only_keys(body: &[u8], keys: &[&str]) -> bool {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return false;
+    };
+    let Some(details) = v["error"]["details"].as_array().filter(|d| !d.is_empty()) else {
+        return false;
+    };
+    v["error"]["code"] == "validation_failed"
+        && details.iter().all(|d| {
+            let msg = d["message"].as_str().unwrap_or_default();
+            let named: Vec<&str> = msg.split('"').skip(1).step_by(2).collect();
+            msg.starts_with("Unrecognized key")
+                && !named.is_empty()
+                && named.iter().all(|k| keys.contains(k))
+        })
+}
+
 fn percent_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -1200,6 +1219,40 @@ impl ApiClient {
         authenticated: bool,
         extra_headers: &[(&str, &str)],
     ) -> Result<HttpResponse, ApiError> {
+        let resp = self.exchange_raw(method, url, body, authenticated, extra_headers)?;
+        Self::check(resp)
+    }
+
+    /// A 2xx response as it came, anything else as an error.
+    fn check(resp: HttpResponse) -> Result<HttpResponse, ApiError> {
+        if (200..300).contains(&resp.status) {
+            return Ok(resp);
+        }
+        let code = error_code(&resp.body);
+        if resp.status == 401 && code.as_deref() == Some("device_revoked") {
+            return Err(ApiError::DeviceRevoked);
+        }
+        if resp.status == 403 {
+            if let Some(block) = code.as_deref().and_then(LicenseBlock::from_code) {
+                return Err(ApiError::LicenseUnavailable(block));
+            }
+        }
+        Err(ApiError::Http {
+            status: resp.status,
+            code,
+        })
+    }
+
+    /// One call, signed when authenticated (and signed again once after a refusal that taught
+    /// the server's clock, D1): the response whatever its status.
+    fn exchange_raw(
+        &self,
+        method: Method,
+        url: String,
+        body: Option<Vec<u8>>,
+        authenticated: bool,
+        extra_headers: &[(&str, &str)],
+    ) -> Result<HttpResponse, ApiError> {
         let mut headers = vec![
             ("accept".to_owned(), "application/json".to_owned()),
             (
@@ -1218,7 +1271,7 @@ impl ApiClient {
             headers.push(("authorization".to_owned(), format!("Device {cred}")));
         }
         let signer = self.signer.as_ref().filter(|_| authenticated);
-        let mut req = HttpRequest {
+        let req = HttpRequest {
             method,
             url,
             headers,
@@ -1226,12 +1279,11 @@ impl ApiClient {
         };
         // The offset this request is signed with (its answer's `Date` may change it).
         let used = signer.map(|s| s.offset_s());
-        let mut resp = self.send_signed(&req, signer)?;
-        let mut code = error_code(&resp.body);
+        let resp = self.send_signed(&req, signer)?;
         // D1: a signature refused because this computer's clock is off is signed again, once,
         // with the server's clock the refusal taught (its `server_time`, or its `Date`).
         if let (Some(signer), Some(used)) = (signer, used) {
-            if resp.status == 401 && code.as_deref() != Some("device_revoked") {
+            if resp.status == 401 && error_code(&resp.body).as_deref() != Some("device_revoked") {
                 if let Some(server) = server_time_of(&resp.body) {
                     signer.observe_server_time(server, self.wall_now());
                 }
@@ -1240,28 +1292,11 @@ impl ApiClient {
                         "the request signature was refused: this computer's clock is {} s off the server's; signing again",
                         signer.offset_s()
                     );
-                    req.headers
-                        .retain(|(k, _)| k != crate::device_key::SIGNATURE_HEADER);
-                    resp = self.send_signed(&req, Some(signer))?;
-                    code = error_code(&resp.body);
+                    return self.send_signed(&req, Some(signer));
                 }
             }
         }
-        if (200..300).contains(&resp.status) {
-            return Ok(resp);
-        }
-        if resp.status == 401 && code.as_deref() == Some("device_revoked") {
-            return Err(ApiError::DeviceRevoked);
-        }
-        if resp.status == 403 {
-            if let Some(block) = code.as_deref().and_then(LicenseBlock::from_code) {
-                return Err(ApiError::LicenseUnavailable(block));
-            }
-        }
-        Err(ApiError::Http {
-            status: resp.status,
-            code,
-        })
+        Ok(resp)
     }
 
     /// Sends `req`, signed now by `signer` when given, and learns the server's clock from the
@@ -1407,16 +1442,34 @@ impl ApiClient {
     /// `POST /v1/device/requests` (`device-request.v1`, OK-122): ask for more time or to unblock
     /// a site. 409 `request_open`, 429 `rate_limited`, 403 `requests_disabled` and 422
     /// `protected_resource` come back as [`ApiError::Http`] with their code.
+    ///
+    /// A server from before D2/D3 takes a strict `device-request.v1`: when it refuses exactly
+    /// the new optional keys (`client_request_id`, `local_date`), this one request is sent once
+    /// more without them. Not remembered: the next request carries them again.
     pub fn create_device_request(
         &self,
         req: &DeviceRequestV1,
     ) -> Result<DeviceRequestCreated, ApiError> {
-        self.call(
-            Method::Post,
-            self.url("/device/requests"),
-            Some(Self::json(req)?),
-            true,
-        )
+        let send = |r: &DeviceRequestV1| {
+            self.exchange_raw(
+                Method::Post,
+                self.url("/device/requests"),
+                Some(Self::json(r)?),
+                true,
+                &[],
+            )
+        };
+        let mut resp = send(req)?;
+        if resp.status == 400 && refuses_only_keys(&resp.body, &["client_request_id", "local_date"])
+        {
+            log::info!("this server's device-request.v1 predates client_request_id and local_date; sending without them");
+            resp = send(&DeviceRequestV1 {
+                client_request_id: None,
+                local_date: None,
+                ..req.clone()
+            })?;
+        }
+        Self::decode(&Self::check(resp)?)
     }
 
     /// `GET /v1/device/requests` (OK-160) with the last `ETag` as `If-None-Match`: `None` on
@@ -2325,7 +2378,8 @@ mod tests {
                 "details": [{"path": "", "message": format!("Unrecognized keys: {keys}")}]}})
         };
         let created = json!({"id": "11111111-2222-4333-8444-555555555555", "kind": "more_time",
-            "status": "open", "minutes": 15});
+            "status": "open", "minutes": 15, "created_at": "2026-11-02T12:00:00.000Z",
+            "expires_at": "2026-11-03T05:00:00.000Z"});
         t.push(400, refusal("\"client_request_id\", \"local_date\""));
         t.push(201, created.clone());
         assert!(api.create_device_request(&req).is_ok());
