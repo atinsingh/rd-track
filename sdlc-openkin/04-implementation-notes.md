@@ -1951,3 +1951,69 @@ All three green; about 63 s of each run is the agent's whole minute in step 7.
 - **AC1 and AC5, nightly Windows and macOS runners with the OS keyring path (OK-157):** not built. The job runs on Linux with the file credential store. A nightly `schedule:` matrix on `windows-latest` and `macos-latest` needs Postgres on those runners (no service containers there) and a headless agent mode that uses the keyring without a desktop session; proposed as a follow-up.
 - **Required on `main`:** the owner adds "Slice 1 exit (OK-126)" and "Contracts (zod ↔ Rust)" to branch protection (README §4.4).
 - The journey runs on desktop Chromium only; the screens' phone profiles are covered by their own specs.
+
+# Batch 2 review fixes (Rust)
+
+The Rust agent's side of `04-code-review1-batch2.md` (CR1b) and `04-code-review2-batch2.md` (CR2b), coded against the contract decisions D1–D4 shared with the server agent. Rust only: no server, web or contract TS change. The stub servers of the unit and HTTP tests play the new server behaviour. Every item has a red commit before its fix.
+
+**D1 (CR2b-1 High): the signature clock**
+- `device_key::ServerClock` holds server minus wall (seconds), for signatures only; it never moves trusted time. It is learned from:
+  - the HTTP `Date` of **every** response (link, enrol, any status, the 401s included);
+  - the `server_time` of a heartbeat, and of a signature refusal (`{error, server_time}`; `error.details.server_time` is also read).
+- It is persisted in `server-clock.json` in the data directory (`{"v":1,"offset_s":N}`, atomic write, rewritten only when it moves by ≥ 2 s). `setup::load_signer(paths, creds)` opens it for the family loop, the Track runtime, the tray and `rd-agent ask`. Enrolment writes the offset from the enrol answer's `Date`, so the first signed call is already right.
+- `ApiClient` dates signatures on the injected clock (`with_clock`; `Utc::now()` before). A 401 other than `device_revoked` that moved the offset by ≥ 2 s from the one the request was signed with is **signed and sent once more**. A refusal that doesn't move the clock is not retried, and nothing is retried twice.
+- The `ureq` transport now keeps the `date` header.
+- **Red → green:**
+  - `939ef7b` (red): 4 of 5 new tests failed. The `ServerClock` persistence test was written with its struct and passed at once.
+  - `e31794c` (green).
+  - A bug was found by the e2e and fixed with a test first (`c002e9b`): the comparison read the offset *after* the 401's `Date` had already moved it, so a refusal carrying only a `Date` (today's server) was not retried. The new test was red with the old ordering and green after.
+- **Tests:**
+  - `api.rs`: the offset is learned from the `Date` of a public 201 and a 404; a refusal with `server_time` is signed again once at the server's time, with the same body; a refusal with the right time is not retried; two refusals give one retry only; `device_revoked` is never retried; a `Date`-only refusal is retried; the offset survives a restart.
+  - `family_agent`: the D1 test asked for. A cold start with the wall clock 2 h behind gives exactly **one** refusal, then rules 41, a heartbeat, an hour of running (a rule change to 42, usage, an ask) with no further refusal. A restart is not refused. The clock moved back 3 days while running gives one more refusal, then recovers. It never locks out.
+  - `setup.rs`: enrolment keeps the `Date` offset (7,200 s).
+  - `tests/family_sync.rs`, over real HTTP: the stub verifies every signature on the real clock and answers 401 with `server_time` and a `Date`. The agent's clock is 2 h behind. It is refused exactly once, then signs right; `server-clock.json` exists; a restart is never refused.
+
+**D4 (CR1b-3, CR2b-4): the heartbeat**
+- The legacy-shape fallback and `legacy_body` are removed. A 400 on `heartbeat.v1` is logged as a warning, `last_heartbeat_ok` is false, and the next heartbeat is `heartbeat.v1` again.
+- `clock_skew_s` is clamped to ±365 days (`CLOCK_SKEW_CLAMP_S`). `trigger` is unchanged (honest); the server picks the bucket.
+- **Red → green:** `91e2647` (2 of 2 red: 5 heartbeats expected all `heartbeat.v1`; skew `1261440000` ≠ `31536000`), then `1f7a496`. The old OK-115b test of the fallback is now `ac2_heartbeats_carry_heartbeat_v1_every_60_s`.
+
+**D2, D3 (CR1b-6): the offline request queue**
+- `DeviceRequestV1` gains `client_request_id: Option<Uuid>` and `local_date: Option<String>` (`YYYY-MM-DD`, checked by `Validate`; `asked_on()`).
+- **D2:** `ask()` gives a request its id before the first try, and the queued body keeps it. Every resend (a lost 201, a restart, a 5xx) reuses it.
+- **D3:**
+  - `FamilyAgent::ask` dates a `more_time` with `child_local_date()` (trusted time, `child.timezone`).
+  - The one-off `rd-agent ask` takes the date and trusted time from the loop's `family-status.json` when it is at most 60 s old; otherwise it sends no date and uses the wall clock.
+  - `RequestDesk::run_due(…, today)` drops a queued `more_time` whose `local_date` is before the child's today. It is never sent, and the status shows "That request was from yesterday, so it wasn't sent." (FR: « Cette demande datait d’hier, alors elle n’a pas été envoyée. »).
+  - A 422 `request_stale` from the server is treated the same (`AskOutcome::Stale`, code `request_stale`). The other 422s are unchanged (`protected_resource`).
+- **CR1b-10:** the queue ages, and records its asks, on trusted time (`FamilyAgent::queue_now`); the wall clock is used only before the first verified document.
+- **CR1b-5:** `cr1b5_the_loop_drops_a_request_queued_more_than_7_days_ago_without_sending_it` runs the loop (`run_due`) 7 days and 1 s on, with the server away. The queue is empty and nothing was posted. The call was already wired (`RequestDesk::flush`). **Mutant R6b** (flush never prunes) was re-applied: the test failed (`1 ≠ 0`); it was restored.
+- **Red → green:** `687bba0` (5 red; the CR1b-5 test passes by design, proven by the mutant; the `local_date` shape test was written with its `Validate` check), then `339c32c`. Two OK-125 tests now compare the body without its `client_request_id` (asserted to be a UUID); the HTTP test expects `local_date`.
+
+**D2/D3 against today's server (deviation, found by the e2e).** `device-request.v1` is a `strictObject` on the current server, so the new optional keys are **400** `validation_failed` (zod: `Unrecognized keys: "client_request_id", "local_date"`). They are not ignored, as the brief assumed.
+- `create_device_request` now sends one request once more without the two keys, but only when the server's refusal names exactly those keys and nothing else. It is per request and never remembered; any other 400 is the answer. `exchange` is split into `exchange_raw` and `check` for this.
+- **Red → green:** `e712438` (red), `2785c59` (green; the red test's 201 fixture also lacked `created_at`/`expires_at`).
+- Once the server agent's D2/D3 lands, the server takes the keys and the resend never fires. The resend loses nothing that the old server could keep.
+
+**CR2b-6 (no storage change)**
+- `setup::credential_store` documents the limitation, with OK-220/OK-221 as owners: on a standard account the key, the credential and the removal secret are the child's to copy. The `config.rs` header points to it.
+- The family loop logs `family::KEY_STORE_LIMITATION` as a warning when it opens. The e2e's `family-run.log` shows it.
+
+**Other agent-side Lows**
+- Fixed: **CR1b-10** (above).
+- Not fixed: **CR1b-12** (`stale_snapshot` after a lost `usage.sqlite`). It needs the server to return its stored `seq` in `rejected_days`, an additive server change; then the agent raises its `seq` above it. That is under 15 lines on the agent once the field exists.
+- The other CR1b/CR2b Lows are server, web or process items.
+
+**Counts and checks**
+- `cargo test --workspace`: **400 passed** (was 383):
+  - `rd-agent-core` lib 315 (was 300);
+  - `rd-agent` lib 37 (was 36);
+  - `family_sync` 4 (was 3);
+  - `contract_fixtures` 6, `family_rules_fixture` 3, `removal_scenarios` 2, `removal_vectors` 4;
+  - `rd-agent-desktop` 29.
+- `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` are clean.
+- `./scripts/e2e-agent.sh` against today's server (`openkin_e2e_fixb2rust`, port 4361): **E2E Track OK, E2E Family OK, E2E OK**.
+  - `family: revision 0 -> 1 in 264 ms … 401s=0`;
+  - `ask: code=sent … answer_in=388ms … effective_budget 120 -> 135`;
+  - the log shows the one-off resend without the new keys on both asks.
+- **`contract_fixtures` after the merge:** the Rust type accepts the new optional fields. Whether the test passes depends on the server agent's new `device-request.v1.json` cases. The agent refuses a non-UUID `client_request_id` (serde) and a malformed `local_date` (`Validate`). It accepts `local_date` on `unblock_site` and does not cap the minor. If the fixture marks either invalid, `Validate` needs one more line.
