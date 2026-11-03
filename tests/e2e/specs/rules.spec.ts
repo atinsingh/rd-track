@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { SEED, signIn } from '../helpers';
 import { RAW_KEY, i18nWarnings, seriousViolations } from '../quality';
+import { holdRules } from '../rules';
 
 /**
  * OK-114 — the Rules screen (thin): tabs, the daily budget, a child override (PRD FR-21, FR-22,
@@ -68,6 +69,14 @@ async function tabTo(page: Page, target: Locator, max = 80) {
 test.describe('Rules (OK-114)', () => {
   // The journey and the keyboard test change the same child in one project: one after the other.
   test.describe.configure({ mode: 'serial' });
+  // OK-127/OK-128 specs save the same children's rules from the other projects: hold the rules lock.
+  let release: (() => Promise<void>) | undefined;
+  test.beforeEach(async () => {
+    release = await holdRules();
+  });
+  test.afterEach(async () => {
+    await release?.();
+  });
 
   test('tabs per child; a child’s Saturday, No limit, then Reset to family (AC1, AC2, AC3)', async ({ page }, info) => {
     const p = BY_PROJECT[info.project.name as Project];
@@ -174,40 +183,45 @@ test.describe('Rules (OK-114)', () => {
 
 test.describe('Rules: saving problems (OK-114 AC4, AC5; shared DoD 8)', () => {
   test('a stale save (Marc saved first): the reload prompt, and nothing is overwritten (AC4)', async ({ page, browser }) => {
-    await signIn(page, SEED.ana);
-    const id = await childId(page.request, 'Sam');
-    await page.goto('/family/rules');
-    await tabs(page).getByRole('tab', { name: 'Sam' }).click();
-    const panel = panelOf(page, 'Sam');
-    await panel.getByRole('button', { name: 'Edit daily screen time' }).click();
-    const monday = panel.getByRole('combobox', { name: 'Monday' });
-    await monday.selectOption({ label: '45 min' });
+    const release = await holdRules();
+    try {
+      await signIn(page, SEED.ana);
+      const id = await childId(page.request, 'Sam');
+      await page.goto('/family/rules');
+      await tabs(page).getByRole('tab', { name: 'Sam' }).click();
+      const panel = panelOf(page, 'Sam');
+      await panel.getByRole('button', { name: 'Edit daily screen time' }).click();
+      const monday = panel.getByRole('combobox', { name: 'Monday' });
+      await monday.selectOption({ label: '45 min' });
 
-    // Marc saves Sam's rules first, from his own session (the same rules: only the version moves).
-    const marc = await browser.newContext({ baseURL: test.info().project.use.baseURL });
-    const mp = await marc.newPage();
-    await signIn(mp, SEED.marc);
-    let bumped = false;
-    for (let i = 0; i < 5 && !bumped; i++) {
-      const cur = await rulesOf(mp.request, id);
-      bumped = (await mp.request.put(rulesUrl(id), { headers: CSRF, data: { rules: cur.document, version: cur.version } })).ok();
+      // Marc saves Sam's rules first, from his own session (the same rules: only the version moves).
+      const marc = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+      const mp = await marc.newPage();
+      await signIn(mp, SEED.marc);
+      let bumped = false;
+      for (let i = 0; i < 5 && !bumped; i++) {
+        const cur = await rulesOf(mp.request, id);
+        bumped = (await mp.request.put(rulesUrl(id), { headers: CSRF, data: { rules: cur.document, version: cur.version } })).ok();
+      }
+      expect(bumped).toBe(true);
+      await marc.close();
+
+      const save = panel.getByRole('region', { name: 'Save the rules' });
+      const answer = page.waitForResponse((r) => r.url().endsWith(rulesUrl(id)) && r.request().method() === 'PUT');
+      await save.getByRole('button', { name: 'Save rules' }).click();
+      expect((await answer).status()).toBe(409);
+      // AC4 as worded (CR1b-9): the 409 names who saved first.
+      await expect(save.getByRole('alert')).toContainText('These rules changed since you opened them. Reload to see Marc’s changes.');
+      // Ana's edit is still there, and Sam's rules were not overwritten.
+      await expect(monday).toHaveValue('45');
+      expect((await rulesOf(page.request, id)).document.daily_budget ?? {}).not.toHaveProperty('mon');
+
+      await save.getByRole('button', { name: 'Reload' }).click();
+      await expect(panelOf(page, 'Sam').getByRole('alert')).toHaveCount(0);
+      await expect(bars(panelOf(page, 'Sam')).nth(0)).toContainText('1 h 30');
+    } finally {
+      await release();
     }
-    expect(bumped).toBe(true);
-    await marc.close();
-
-    const save = panel.getByRole('region', { name: 'Save the rules' });
-    const answer = page.waitForResponse((r) => r.url().endsWith(rulesUrl(id)) && r.request().method() === 'PUT');
-    await save.getByRole('button', { name: 'Save rules' }).click();
-    expect((await answer).status()).toBe(409);
-    // AC4 as worded (CR1b-9): the 409 names who saved first.
-    await expect(save.getByRole('alert')).toContainText('These rules changed since you opened them. Reload to see Marc’s changes.');
-    // Ana's edit is still there, and Sam's rules were not overwritten.
-    await expect(monday).toHaveValue('45');
-    expect((await rulesOf(page.request, id)).document.daily_budget ?? {}).not.toHaveProperty('mon');
-
-    await save.getByRole('button', { name: 'Reload' }).click();
-    await expect(panelOf(page, 'Sam').getByRole('alert')).toHaveCount(0);
-    await expect(bars(panelOf(page, 'Sam')).nth(0)).toContainText('1 h 30');
   });
 
   test('the network fails: "That didn’t work", and the edits are kept (AC5)', async ({ page }) => {
