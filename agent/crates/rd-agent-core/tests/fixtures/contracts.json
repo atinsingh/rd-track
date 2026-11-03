@@ -5,6 +5,8 @@
     { "fixture": "device-request.v1.json", "kind": "cases", "story": "OK-122", "zod": "deviceRequestV1", "zod_response": "deviceRequestCreated", "rust": "device-request.v1", "rust_response": "device-request.v1.response" },
     { "fixture": "request-answer.v1.json", "kind": "cases", "story": "OK-123, OK-124", "zod": "requestAnswer", "zod_response": "requestDTO", "rust": "request-answer.v1", "rust_response": "request-answer.v1.response" },
     { "fixture": "device-request-list.v1.json", "kind": "cases", "story": "OK-160, OK-125", "zod": "requestList", "zod_response": null, "rust": "device-request-list.v1", "rust_response": "device-request-list.v1" },
+    { "fixture": "alert-list.v1.json", "kind": "cases", "story": "OK-133, OK-139", "zod": "alertList", "zod_response": null, "rust": "alert-list.v1", "rust_response": "alert-list.v1" },
+    { "fixture": "who-looked.v1.json", "kind": "cases", "story": "OK-132, OK-139", "zod": "whoLookedList", "zod_response": null, "rust": "who-looked.v1", "rust_response": "who-looked.v1" },
     { "fixture": "usage.v1.json", "kind": "cases", "story": "OK-116a, OK-117", "zod": "usageV1", "zod_response": null, "rust": "usage.v1", "rust_response": "usage.v1.response" },
     { "fixture": "link-request.v1.json", "kind": "cases", "story": "OK-109a, OK-110a, OK-157", "zod": "linkRequestCreate", "zod_response": null, "rust": "link-request.create", "rust_response": "link-request.create.response" },
     { "fixture": "enroll.v1.json", "kind": "cases", "story": "OK-111, OK-157", "zod": "familyEnrollRequest", "zod_response": null, "rust": "enroll.family", "rust_response": "enroll.family.response" },
