@@ -2949,3 +2949,23 @@ Remove a child: the confirmation dialog (FR-14, NFR-15, NFR-16). Web lane, wave 
 
 **Decisions**
 - "No gendered pronouns: Openkin stores no gender" stands: "… delete what it keeps about Maya." (EN) and "… au sujet de Maya." (FR), as wave C wrote them.
+
+# OK-150b (Batch 2b, wave D)
+
+Board checklists and screenshots for every E1 board (NFR-22; shared DoD 6). Web lane, wave D. No API, contract or app change: the review artifacts, the O-7 annotations on the boards, and two checks.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/quality/boards.test.ts` (36): the manifest `docs/design/review/boards.json` lists exactly the ten E1 boards (ParentToday, ChildDay, Rules, Requests, Activity, TeenActivity, AddChild, ConnectDevices, Protection, AllowRemoval; the child phone and computer boards are E2/E3), each with its board file; per board, `docs/design/review/<Board>.md` links the board, has the sections Section order, Copy, Tokens, States and Screenshots, at least 8 checked items and no unchecked one, and links a PNG per profile whose width is twice the profile's CSS width (scale 2: 2560, 780, 824); the fourteen O-7 annotations (`O-7.1` – `O-7.14`) are each on their board as `<p data-annotation="…">` outside the drawn `<x-dc>` frame.
+- E2E `tests/e2e/specs/board-review.spec.ts` (11 per project): the manifest and the spec name the same boards; per board, the screen in the board's state (Maya's request mocked on Today and Requests; the Protection device list mocked to the board's two states, so removal-protection.spec's writes don't change it; Add a child typed as on the board with the clock fixed), the board's copy that the checklist marks as matching (in the open sheet, else in `main`), axe 0 serious/critical, and the screenshot at device scale factor 2 (phones: the viewport the board frames; desktop: the full page; a sheet as it sits). `BOARD_SCREENSHOTS=1` writes them into `docs/design/review/screenshots/<Board>/<project>.png`; otherwise they are attached to the report. Requests checks its answers after the shot: in the card on desktop, in the sheet on phones.
+
+**Red → green.** Red (commit `OK-150b red`): unit 34 of 36 failed (no checklists, screenshots or annotations). The e2e's first run with each board's own copy failed 15 of 33: ChildDay ("of 3 h" on one line with the time, "Sites and videos", "Always allowed"), TeenActivity ("Blocked attempts still show."), Protection (the footer's "and Maya or Leo"), and on phones the copy looked for outside `main` and the Requests answers in the sheet. Those are the checklists' deviations (PRD wins or recorded); the spec now asserts the app's copy where it matches the board. Green: unit 36/36; `board-review` 33/33 on the three projects.
+
+**What was built**
+- `docs/design/review/`: `boards.json` (boards, routes, stories, projects, the O-7 annotation map), ten checklists (`<Board>.md`), thirty screenshots (4.5 MB).
+- Annotations on nine boards (`docs/design/screens/*.dc.html`, an `<aside data-annotations>` after `</x-dc>`, outside the canvas frame): TeenActivity O-7.1 – O-7.3, Activity O-7.4, Requests O-7.5 – O-7.6, Rules O-7.7, ChildDay O-7.8, ParentToday O-7.9 (the bell, Family tab, child settings and `/connect` not on boards), Protection O-7.10 – O-7.11, AllowRemoval O-7.12, CantRemove O-7.13 – O-7.14.
+
+**Deviations and findings for the designer**
+- O-7's v1.2.2 text says CantRemove on Android is an in-app screen; design system rev 3 (PRD v1.4.3, Q-19 closed; commit `acc8d01`) made it Openkin's guard sheet again, as the board draws it. O-7.14 records the later decision.
+- Still open on the boards (annotated, not drawn): the macOS "managed" notice on Protection (O-7.11), the step-up prompt on AllowRemoval (O-7.12; the bottom confirm button is drawn), the computer CantRemove sheet (O-7.13).
+- Recorded, not changed: the Protection footer ("we tell you." vs the board's "we tell you and Maya or Leo."); the AddChild and ConnectDevices boards' "she" (Openkin stores no gender); Rules' Pause section and save bar, not on the board; Connect lists computers first.
+- CantRemove is annotated but has no checklist or screenshot: it is a child device board (E2).
