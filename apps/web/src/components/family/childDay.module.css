@@ -1,0 +1,184 @@
+/* A child's day (OK-131) and activity (OK-137, OK-138): inset grouped sections, as on the boards. */
+
+.section {
+  margin: 0 0 var(--section-gap);
+}
+.sectionHeader {
+  margin: 0 16px 7px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+  color: var(--label);
+}
+.big {
+  margin: 0;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: 0.36px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.meter {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.meterFill {
+  border-radius: 4px;
+  background: var(--tint);
+}
+.line {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+  color: var(--label-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Rows: name and note leading, the time trailing; at least 44px. */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  overflow: hidden;
+}
+.rows > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--row-min);
+  padding: 11px 16px;
+}
+.rows > li + li {
+  box-shadow: inset 16px 0 0 var(--bg-cell), inset 0 var(--hairline) 0 var(--separator);
+}
+.rowMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rowName {
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+  overflow-wrap: anywhere;
+}
+.rowNote {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+  overflow-wrap: anywhere;
+}
+.rowTime {
+  flex: none;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.blocked {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--tint-soft);
+  color: var(--tint-pressed);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.empty {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-secondary);
+}
+.footer {
+  margin: 7px 16px var(--section-gap);
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+
+/* A category's share: the bar is decoration; its text is in the row. */
+.bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tint);
+}
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--label);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+.intro {
+  margin: 0 0 16px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-secondary);
+  max-width: 72ch;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 0 0 16px;
+}
+.tabs {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+.tab {
+  min-height: var(--target);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.tab[aria-selected='true'] {
+  background: var(--bg-cell);
+  font-weight: 600;
+}

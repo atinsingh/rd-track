@@ -5,6 +5,11 @@ import type {
   ChildTodayDTO,
   TodayDTO,
   ChildTransparencyDTO,
+  ChildDayDTO,
+  ActivityDTO,
+  ActivityRange,
+  WhoLookedList,
+  ChildPendingResponse,
   FamilyRequestsQuery,
   RequestAnswer,
   RequestDTO,
@@ -556,7 +561,17 @@ export const rd = {
     children: (signal?: AbortSignal) => list<ChildDTO>('/v1/family/children', { signal }),
     // OK-141: the screen sends `jurisdiction` and `language` (OK-140); the legacy `region` is still accepted.
     addChild: (body: ChildInput | NewChildBody) => post<ChildDTO>('/v1/family/children', body),
-    updateChild: (id: string, body: Partial<ChildInput>) => patch<ChildDTO>(`/v1/family/children/${enc(id)}`, body),
+    /** 200 with the child; 202 with `pending_change` when the edit would make a teen's settings less private (OK-142a). */
+    updateChild: (id: string, body: Partial<ChildInput>) => patch<ChildDTO | ChildPendingResponse<ChildDTO>>(`/v1/family/children/${enc(id)}`, body),
+    /** Withdraws the downgrade waiting to apply (OK-142a AC3): 204; 404 when none. */
+    cancelPendingChange: (id: string) => ok(del(`/v1/family/children/${enc(id)}/pending-change`)),
+    /** One child's day, shaped by tier (OK-130); no date is the child's local today. */
+    day: (id: string, signal?: AbortSignal) => get<ChildDayDTO>(`/v1/family/children/${enc(id)}/day`, { signal }),
+    /** One child's activity, today or the last 7 days, shaped by tier (OK-136). */
+    activity: (id: string, range: ActivityRange, signal?: AbortSignal) =>
+      get<ActivityDTO>(`/v1/family/children/${enc(id)}/activity`, { query: { range }, signal }),
+    /** Who looked at the child's day and activity, and the changes to their profile, newest first (OK-132). */
+    views: (id: string, signal?: AbortSignal) => get<WhoLookedList>(`/v1/family/children/${enc(id)}/views`, { signal }),
     // OK-144a: the server checks the name the parent typed (422 `confirmation_mismatch`).
     removeChild: (id: string, confirmName: string) => ok(del(`/v1/family/children/${enc(id)}`, { body: { confirm_name: confirmName } })),
     rules: (signal?: AbortSignal) => get<FamilyRulesDTO>('/v1/family/rules', { signal }),

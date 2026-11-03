@@ -2695,3 +2695,21 @@ Retention for the new family tables (FR-8, NFR-3, ADR-0007; architecture §4.4).
 - The full suite found two shared tests that relied on the old immediate edit, changed deliberately:
   - `family-schema.test.ts` (OK-104 AC3): the "edit keeps the boundary in step" edit is made at 23:59 the night before Dec's boundary (once Dec is a teen, the same edit waits). It passed before only because the database clock (real time) had not reached the test clock's boundary.
   - `removal-protection.test.ts` (CR2v-1): the `protection_until` monotonicity test uses an under-13 (born 2015-06, `2033-06-01`): a teen's younger birth date no longer reaches the profile.
+
+# OK-131 (Batch 2b, wave C)
+
+A child's day screen, under-13 and teen (FR-32, FR-5, NFR-15, NFR-16, NFR-22; board `ChildDay.dc.html`), on OK-130's `GET /v1/family/children/:id/day`. Web lane, wave C; branch from `sdlc/parent-web` at `eaa94dd`; no API or contract change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/childDay.test.ts` (6): "Maya’s day" / "La journée de Maya"; AC1 "2 h 35 of 3 h" (the bonus added, "· No limit today" without one), the meter's text value ("2 hours 35 minutes used of 3 hours", capped at the budget), the rule notes ("Limit 1 h 30 a day", "Always allowed", "Not allowed", none; French), the devices line ("MacBook online · iPhone last seen 4 min ago", at a time, not seen yet; French); AC2 a teen's rules ("Games has a time limit", "2 apps not allowed", "1 app always allowed"; French); AC3 the empty day.
+- Web unit `apps/web/src/components/family/child-day.test.tsx` (5): AC1 the meter (`role="meter"` with `aria-valuetext`), "Apps today" as one list of name, rule and time, the devices line, the links to the activity, the rules (`/family/rules?child=`) and the settings; AC4 no Pause, +15 or timeline; AC2 Sam's categories and rules, no "Apps today"; AC3; AC5 the removed child with a link to Today.
+- E2E `tests/e2e/specs/child-day.spec.ts` (6 per project): Maya from her Today card (the screen time and budget equal the API's, the meter's text, the Minecraft row, her MacBook's line, the rules and activity links, no stretch control, axe); the board's rows with a mocked day ("Minecraft Limit 1 h 30 a day 1 h 10", "Khan Academy Always allowed 40 min", "Roblox Not allowed 0 min"); Sam (category tier: "Time by category", no "Apps today", none of `SEED.samDetail` in the text or the markup, axe); Leo's empty day; an unknown child; French (no missing key, axe). The OK-131 `fixme` journeys in `batch2.fixme.spec.ts` are replaced by this file.
+
+**Red → green.** Red: both unit files failed on missing modules; e2e 6 of 6 failed on desktop (the unit files set aside for the build, which type-checks them). Green: the two unit files 11/11 with `quality` 20/20; `child-day` and `today` 50/50 on the three projects; the quality gate's `children` routes 33/33.
+
+**Decisions**
+- `/family/children/[id]` is now the day itself (large title "Maya’s day", the date above): Screen time (the board's "2 h 35 of 3 h", a `role="meter"` with a text value, the devices line), then Apps today (under 13) or Time by category and Rules today (a teen: the categories with a limit and counts of blocked and always-allowed apps; no app, no per-app minutes), then "More about Maya": Maya’s activity, Maya’s rules, Maya’s settings. Nothing used: "Nothing used yet today." in the list's place. A removed child (404, or not in the children list): "This child is no longer in your family." with a link to Today.
+- The page's old tabs move to their own pages, and the old `?tab=` addresses redirect: Rules → `/family/rules?child=<id>`, What Maya can see → `/family/children/<id>/preview`, Settings → `/family/children/<id>/settings` (both moved as they were; OK-158 rebuilds them). The route table lists the new pages and their teen paths for the DOM sweep.
+- `rd.family` gains `day`, `activity`, `views` and `cancelPendingChange`; `updateChild` is typed with the 202 `ChildPendingResponse` (OK-142a).
+
+**Deviations.** Pause now, +15 min today and the hourly timeline (stretch OK-174, OK-178, OK-177) are absent, and the board's "Sites and videos" top link is "Maya’s activity" in the links section (the board is annotated by this note). No date picker: the screen shows the child's local today (the API takes `?date=`).
