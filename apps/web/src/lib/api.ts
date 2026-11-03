@@ -311,6 +311,16 @@ export interface ChildInput {
   color: ChildDTO['color'];
 }
 
+/** A new child as Add a child sends it (OK-141, OK-140): an ISO jurisdiction and a language. */
+export interface NewChildBody {
+  display_name: string;
+  birth_year: number;
+  birth_month: number;
+  jurisdiction: string;
+  language: string;
+  color: ChildDTO['color'];
+}
+
 export interface Range {
   from: string;
   to: string;
@@ -543,7 +553,8 @@ export const rd = {
     /** The family header (OK-108): parents, children, consent, and which platforms can connect (OK-145). */
     header: (signal?: AbortSignal) => get<FamilyHeaderDTO>('/v1/family', { signal }),
     children: (signal?: AbortSignal) => list<ChildDTO>('/v1/family/children', { signal }),
-    addChild: (body: ChildInput) => post<ChildDTO>('/v1/family/children', body),
+    // OK-141: the screen sends `jurisdiction` and `language` (OK-140); the legacy `region` is still accepted.
+    addChild: (body: ChildInput | NewChildBody) => post<ChildDTO>('/v1/family/children', body),
     updateChild: (id: string, body: Partial<ChildInput>) => patch<ChildDTO>(`/v1/family/children/${enc(id)}`, body),
     // OK-144a: the server checks the name the parent typed (422 `confirmation_mismatch`).
     removeChild: (id: string, confirmName: string) => ok(del(`/v1/family/children/${enc(id)}`, { body: { confirm_name: confirmName } })),

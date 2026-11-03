@@ -55,7 +55,7 @@ describe('the hints (AC1–AC4)', () => {
   it('in French', () => {
     const h = addChildHints(fr, { name: 'Maya', birthYear: 2014, birthMonth: 5, place: 'CA-QC' }, NOW);
     expect(h.place).toBe('Au Québec, les réglages ado commencent à 14 ans.');
-    expect(h.age).toBe('Maya a 12 ans. À 14 ans (l’âge au Québec), Maya aura les réglages ado : vous verrez moins de détails, et Maya pourra proposer des changements de règles.');
+    expect(h.age).toBe('Maya a 12 ans. À 14 ans (l’âge au Québec), Maya aura les réglages ado : moins de détails pour vous, et la possibilité de proposer des changements de règles.');
     expect(addChildHints(fr, { name: 'Sam', birthYear: 2011, birthMonth: 3, place: 'CA-QC' }, NOW).age).toBe('Sam a 15 ans, donc Sam a les réglages ado : vous voyez le temps par catégorie seulement.');
     expect(addChildHints(fr, { name: 'Léa', birthYear: 2008, birthMonth: 10, place: 'CA-QC' }, NOW).error).toBe('Openkin est pour les enfants de moins de 18 ans.');
   });

@@ -50,6 +50,11 @@ test.describe('Add a child (OK-141)', () => {
     await expect(page.getByRole('radio', { name: 'Amber' })).toBeChecked();
     await page.getByRole('radio', { name: 'Teal' }).check();
     await expect(page.getByRole('radio', { name: 'Teal' })).toBeChecked();
+    // axe at the top of the page: scrolled half way, the sticky bar overlays a field's 44 px row.
+    await page.evaluate(() => {
+      for (const el of [document.scrollingElement, ...document.querySelectorAll('main, [data-scroll]')]) if (el) el.scrollTop = 0;
+      window.scrollTo(0, 0);
+    });
     expect(await seriousViolations(page)).toEqual([]);
   });
 

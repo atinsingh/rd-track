@@ -2471,3 +2471,24 @@ In-app notifications (the bell), shaped at read (FR-37, FR-39, FR-5, NFR-21; ADR
 - No Web Push exists yet, so the push collapse key (CCb-15) has nothing to apply to; when push lands, the request id is the collapse key.
 - Request emails are not delayed (OK-107/OK-122 behaviour kept); only alert emails are coalesced. A read row is no longer emailed for any family template.
 - The bell items in-app read "Maya asked for 15 more minutes"; the device and site names stay out of the bell for every tier.
+
+# OK-141 (Batch 2b, wave B)
+
+The Add a child screen (FR-13, FR-4, NFR-15, NFR-16, NFR-22; board `AddChild.dc.html`), on the OK-140 API. Web lane, wave B.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/addChild.test.ts` (11): the places as ISO codes and their teen ages (Québec 14, the rest 13); AC1 (Maya, May 2014, Québec: both hints), AC2 (Ontario: 13), AC3 (Sam, 2011: "Sam is 15, so Sam has teen settings: you see time by category only."), AC4 (18 or older refused; the month they turn 18 still to come is not), a birth month still to come, no name yet ("Your child"), French; the language from the parent's (`fr-FR` → `fr-CA`); the body (jurisdiction and language, no region, no birth day).
+- Web unit `apps/web/src/components/family/add-child.test.tsx` (7): "Step 1 of 3" is the form's description; the board's intro line; six colour radios named by their colour in a fieldset "Colour"; the hints in a polite live region; the language offers English and Français with the parent's selected; Continue is the submit button; at five children "You can add up to 5 children." and Continue disabled.
+- E2E `tests/e2e/specs/add-child.spec.ts` (7 per project; the page clock fixed on 3 Nov 2026): the hints for Maya in Québec, then Ontario without a reload, then Sam already a teen, the swatches as radios, axe; 18 or older (the error linked to Year, Continue disabled); a sixth child (mocked list of five: the message, Continue disabled, no POST); an empty name (focus, `aria-invalid`, the linked error); the language; Continue saves (a real 201 for the Lees, `jurisdiction: CA-QC`, `language: en-CA`, `color: teal`) and lands on `/family/connect?child=<id>&setup=1` "Connect Noa’s devices", "Step 2 of 3", then the child is removed again (`DELETE` with `confirm_name`), all under the rules lock (the rules specs list the Lees' children under it); French.
+
+**Red → green.** Red: the unit files failed on missing modules; e2e 7 of 7 failed on desktop. Green: web unit 38 files, 461 passed; `add-child`, `connect-devices`, `today` 77/77 on the three projects; `quality-gate` green.
+
+**Decisions**
+- New `AddChildForm` (components/family) and `lib/addChild.ts`; the page `/family/children/new` now renders it (the old `ChildForm` stays for the child's Settings tab). Inset grouped cells as on the board: the name; Birth month, Year and "Where <Name> lives"; Language; the colour swatches; the age hint; Continue (filled, full width).
+- **Places** are ISO codes (OK-140): Québec `CA-QC`, Ontario `CA-ON`, elsewhere in Canada `CA`, `US`, `GB`, `FR`, elsewhere in Europe `EU`, somewhere else `ZZ`. The teen age shown mirrors `jurisdiction_rules` (036): 14 in Québec, 13 elsewhere; the server decides (and stores `CA-ON` as `CA`, OK-140). The default place is where the family's other children live, else `CA`.
+- **Copy without a pronoun.** AC1's "she gets teen settings … she can suggest" reads "Maya gets teen settings: you see less detail, and they can suggest rule changes" (Openkin stores no gender, as OK-145 decided). French: "Maya aura les réglages ado : moins de détails pour vous, et la possibilité de proposer des changements de règles" (the catalogue test needs the same placeholders in both languages; the unit test's French line was adjusted to it in the green commit).
+- **Errors linked to fields** (AC8): the name's error (`aria-invalid`, `aria-describedby`, focus on Continue); the under-18 or future-month error on Year (`role="alert"`). Five children (from the list) or a 409 `family_full` show "You can add up to 5 children." and disable Continue; 422 `adult` shows the under-18 line; anything else "That didn’t work. Nothing was saved."
+- `rd.family.addChild` accepts the new body (`NewChildBody`: `jurisdiction`, `language`); no API or contract change.
+- axe on the phones runs with the page scrolled to the top: scrolled half way, the sticky top bar overlays a field's 44 px row (as OK-128's Save bar).
+
+**Deviations.** The time zone is not asked for: the API defaults it to the family's (OK-140). The board's Plum swatch is the product's Violet (`CHILD_COLORS`).
