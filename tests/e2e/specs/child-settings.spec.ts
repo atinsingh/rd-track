@@ -120,7 +120,7 @@ test.describe('Child settings (OK-158)', () => {
     await expect(card).toBeVisible();
     await expect(card).toContainText('Les applications que tu utilises et combien de temps chaque jour.');
     await expect(card.locator('dl dt').first()).toBeVisible();
-    await expect(card.locator('dl')).toContainText('Tu peux demander plus de temps.');
+    await expect(card.locator('dl').first()).toContainText('Tu peux demander plus de temps.');
     expect(await seriousViolations(page)).toEqual([]);
   });
 
@@ -154,7 +154,7 @@ test.describe('Child settings (OK-158)', () => {
     const trigger = page.getByRole('button', { name: 'Remove Maya' });
     await trigger.click();
     const dialog = page.getByRole('dialog', { name: 'Remove Maya' });
-    await expect(dialog).toContainText('Openkin will turn off on Maya’s devices and delete what it keeps about her. Records of your consent stay as the law requires.');
+    await expect(dialog).toContainText('Openkin will turn off on Maya’s devices and delete what it keeps about Maya. Records of your consent stay as the law requires.');
     const remove = dialog.getByRole('button', { name: 'Remove', exact: true });
     await expect(remove).toBeDisabled();
     await dialog.getByLabel('Type Maya to confirm').fill('maya');

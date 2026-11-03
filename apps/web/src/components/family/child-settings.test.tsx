@@ -54,7 +54,7 @@ describe('who looked (AC4, AC7)', () => {
       />,
     );
     expect(out).toMatch(/<h2[^>]*>Who looked<\/h2>/);
-    expect(out.match(/<time datetime="[^"]+"/g)).toHaveLength(2);
+    expect(out.match(/<time dateTime="[^"]+"/g)).toHaveLength(2);
     expect(text(out)).toContain('Ana looked at Maya’s day at 16:07');
     expect(text(out)).toContain('Birth year changed on 2 Nov');
   });

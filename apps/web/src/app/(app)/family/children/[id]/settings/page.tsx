@@ -1,81 +1,65 @@
 'use client';
 
-import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
-import type { ChildDTO } from '@openkin/contracts';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { ChildDayGone } from '@/components/family/ChildDay';
-import { ChildForm } from '@/components/family/ChildBits';
-import s from '@/components/family/family.module.css';
-import { Button } from '@/components/ui/Button';
-import { ActionError, Resource } from '@/components/ui/DataState';
-import { TextField } from '@/components/ui/Field';
-import { Card, PageHeader } from '@/components/ui/Layout';
+import { ChildProfileForm, PendingChangeBanner, RemoveChild, TimezoneNote, WhoLookedSection } from '@/components/family/ChildSettings';
+import { InsetGroupedRow, InsetGroupedSection } from '@/components/hig/InsetGrouped';
+import { LargeTitleHeader } from '@/components/hig/LargeTitle';
+import { ActionError, ErrorState, Loading } from '@/components/ui/DataState';
 import { rd } from '@/lib/api';
-import { announceFamilyChanged } from '@/lib/events';
 import { useT } from '@/lib/i18n';
+import { useMe } from '@/lib/me';
 import { useAction, useApi } from '@/lib/useApi';
 
-/** A child's settings: the profile and removing the child (the child page's former Settings tab; OK-158 rebuilds it). */
-function Settings({ child, reload }: { child: ChildDTO; reload: () => void }) {
-  const t = useT();
-  const router = useRouter();
-  const remove = useAction();
-  const [confirm, setConfirm] = useState('');
-  return (
-    <div className={s.detailGrid}>
-      <Card title={t('fam.child.profile')}>
-        <ChildForm
-          key={`${child.display_name}-${child.birth_year}-${child.birth_month}-${child.region}-${child.color}`}
-          initial={{ display_name: child.display_name, birth_year: child.birth_year, birth_month: child.birth_month, region: child.region, color: child.color }}
-          submitLabel={t('common.save')}
-          busyLabel={t('common.saving')}
-          onSubmit={async (input) => {
-            await rd.family.updateChild(child.id, input);
-            announceFamilyChanged();
-            reload();
-          }}
-        />
-      </Card>
-      <Card title={t('fam.child.removeTitle', { name: child.display_name })}>
-        <p className="small secondary">{t('fam.child.removeBody', { name: child.display_name })}</p>
-        <TextField label={t('fam.child.removeConfirm', { name: child.display_name })} value={confirm} autoComplete="off" onChange={(e) => setConfirm(e.target.value)} />
-        <ActionError error={remove.error} />
-        <div className={s.formButtons}>
-          <Button
-            variant="danger"
-            disabled={confirm.trim() !== child.display_name || remove.busy}
-            onClick={async () => {
-              const ok = await remove.run(() => rd.family.removeChild(child.id, confirm.trim()));
-              if (ok) {
-                announceFamilyChanged();
-                router.push('/family');
-              }
-            }}
-          >
-            {remove.busy ? t('fam.child.removing') : t('fam.child.remove', { name: child.display_name })}
-          </Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
+/**
+ * A child's settings (OK-158; FR-14, FR-47, FR-2, FR-4; not on a board, annotated O-7): the
+ * downgrade waiting to apply (OK-142a), the profile (name, colour, language, time zone, birth
+ * month and year, place), who looked (OK-132), the preview of the child's own screen, and
+ * removing the child (OK-144b).
+ */
 export default function ChildSettingsPage() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
+  const { timezone } = useMe();
   const children = useApi('family:children', (signal) => rd.family.children(signal));
   const child = children.data?.find((c) => c.id === id);
+  const views = useApi(child ? `family:views:${id}` : null, (signal) => rd.family.views(id, signal));
+  const cancel = useAction();
+
   if (children.data && !child) return <ChildDayGone />;
+  if (children.error) return <ErrorState error={children.error} onRetry={children.reload} />;
+  if (!child) return <Loading label={t('fam.today.loadingFamily')} />;
+  const name = child.display_name;
   return (
-    <Resource {...children} label={t('fam.today.loadingFamily')}>
-      {() =>
-        child ? (
-          <>
-            <PageHeader eyebrow={child.display_name} title={t('fam.day.settings', { name: child.display_name })} />
-            <Settings child={child} reload={children.reload} />
-          </>
-        ) : null
-      }
-    </Resource>
+    <>
+      <LargeTitleHeader eyebrow={<Link href={`/family/children/${child.id}`}>{t('fam.set.backToDay', { name })}</Link>} title={t('fam.set.title', { name })} />
+      {child.pending_change ? (
+        <PendingChangeBanner
+          name={name}
+          pending={child.pending_change}
+          tz={timezone}
+          busy={cancel.busy}
+          onCancel={async () => {
+            const ok = await cancel.run(() => rd.family.cancelPendingChange(child.id));
+            if (ok !== undefined) children.reload();
+          }}
+        />
+      ) : null}
+      <ActionError error={cancel.error} />
+      <TimezoneNote child={child} />
+      <ChildProfileForm key={child.id} child={child} onSaved={() => children.reload()} />
+      {views.data ? (
+        <WhoLookedSection name={name} items={views.data.items} tz={timezone} />
+      ) : views.error ? (
+        <ErrorState error={views.error} onRetry={views.reload} />
+      ) : (
+        <Loading label={t('fam.set.looked')} />
+      )}
+      <InsetGroupedSection title={t('fam.set.preview', { name })} footer={t('fam.set.previewFooter', { name })}>
+        <InsetGroupedRow href={`/family/children/${child.id}/preview`} label={t('fam.set.previewLink', { name })} />
+      </InsetGroupedSection>
+      <RemoveChild child={child} />
+    </>
   );
 }

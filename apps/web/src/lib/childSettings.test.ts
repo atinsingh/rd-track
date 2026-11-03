@@ -76,9 +76,12 @@ describe('who looked (AC4, OK-132)', () => {
     );
     expect(whoLookedLine(fr, 'Maya', { kind: 'view', viewer_name: 'Ana', surface: 'day', at: '2026-11-03T21:07:00.000Z' }, TZ, NOW)).toBe('Ana a regardé la journée de Maya à 16:07');
   });
+  it('a parent by their first name, as the board writes it', () => {
+    expect(whoLookedLine(en, 'Maya', { kind: 'view', viewer_name: 'Ana Moreno', surface: 'day', at: '2026-11-03T21:07:00.000Z' }, TZ, NOW)).toBe('Ana looked at Maya’s day at 16:07');
+  });
   it('a change: which fields, never their values', () => {
     expect(whoLookedLine(en, 'Maya', { kind: 'change', field_names: ['birth_year'], at: '2026-11-02T15:00:00.000Z' }, TZ, NOW)).toBe('Birth year changed on 2 Nov');
     expect(whoLookedLine(en, 'Maya', { kind: 'change', field_names: ['display_name', 'color'], at: '2026-11-02T15:00:00.000Z' }, TZ, NOW)).toBe('Name and colour changed on 2 Nov');
-    expect(whoLookedLine(fr, 'Maya', { kind: 'change', field_names: ['birth_year'], at: '2026-11-02T15:00:00.000Z' }, TZ, NOW)).toBe('Année de naissance modifiée le 2 Nov');
+    expect(whoLookedLine(fr, 'Maya', { kind: 'change', field_names: ['birth_year'], at: '2026-11-02T15:00:00.000Z' }, TZ, NOW)).toBe('Changement le 2 Nov : Année de naissance');
   });
 });
