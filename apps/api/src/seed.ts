@@ -1,5 +1,5 @@
 /**
- * Development seed (OK-119): "The Morenos" and "The Lees", with a week of usage posted through
+ * Development seed (OK-119, OK-147): "The Morenos" and "The Lees", with a week of usage posted through
  * the ingestion route (src/seed/families.ts). Idempotent; refuses to run in production.
  * All passwords are DEMO_PASSWORD.
  */
@@ -32,6 +32,9 @@ Seeded "The Morenos" (${seeded.morenos.orgId}) and "The Lees" (${seeded.lees.org
 Demo sign-ins (password: ${SEED_PASSWORD})
   ana@morenos.example, marc@morenos.example   parents of Maya (12), Leo (9) and Sam (15)
   jin@lees.example                            the second family (isolation tests)
+  luz@garcias.example, linh@nguyens.example,  consent pending, rejected and none (OK-146 states)
+  ravi@patels.example
+  ola@okafors.example                         Kemi's PC: admin account, Edge extension missing, seen 2 h ago
   (set MFA_REQUIRED_FOR_ADMINS=false locally, or enroll TOTP on first sign-in)
 `);
   await pool.end();

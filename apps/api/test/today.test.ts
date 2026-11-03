@@ -26,6 +26,8 @@ beforeAll(async () => {
   // Monday 26 Oct 2026, 18:00 in Toronto: after school, before bedtime.
   env.clock.t = new Date('2026-10-26T22:00:00Z').getTime();
   seeded = await seedFamilies(env.deps, env.app);
+  // OK-147 seeds an open request for Maya; these cards start with none (the follow-up below opens its own).
+  await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE status = 'open'`);
   ana = await login(env.app, seeded.morenos.parents.ana.email, seeded.morenos.parents.ana.password);
 });
 
@@ -216,7 +218,7 @@ describe('OK-121 follow-up: open requests and age on the Today card', () => {
       await open(maya, 'more_time', 'Finishing my build');
       const card = cardOf((await ana.get('/v1/family/today')).body, maya);
       expect(card.open_requests).toEqual([{ id: expect.any(String), kind: 'more_time', created_at: at(), minutes: 30, note: 'Finishing my build' }]);
-      await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE child_id = $1`, [maya]);
+      await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE child_id = $1 AND status = 'open'`, [maya]);
       await open(maya, 'unblock_site', 'For my project');
       const again = cardOf((await ana.get('/v1/family/today')).body, maya);
       expect(again.open_requests).toEqual([{ id: expect.any(String), kind: 'unblock_site', created_at: at(), target: 'scratch.mit.edu', note: 'For my project' }]);
@@ -233,7 +235,7 @@ describe('OK-121 follow-up: open requests and age on the Today card', () => {
       expect(card.tier).toBe('category');
       expect(card.open_requests).toEqual([{ id: expect.any(String), kind: 'unblock_site', created_at: at() }]);
       expect(JSON.stringify(card)).not.toMatch(/scratch|reddit for school/);
-      await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE child_id = $1`, [sam]);
+      await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE child_id = $1 AND status = 'open'`, [sam]);
       await open(sam, 'more_time', 'one more game');
       card = cardOf((await ana.get('/v1/family/today')).body, sam);
       expect(card.open_requests).toEqual([{ id: expect.any(String), kind: 'more_time', created_at: at(), minutes: 30 }]);

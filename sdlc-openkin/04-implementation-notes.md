@@ -2776,3 +2776,36 @@ The OK-136 finding, fixed test-first. Ingestion kept titles when the **jurisdict
 - Red: `apps/api/test/youtube-titles-ingestion.test.ts` (2): jurisdiction on and child off → 0 `video_views` rows; child on and jurisdiction off → 1. Both failed.
 - Green: `usage/index.ts` reads `facts.youtubeTitlesOf(child)` (the same function the reads use); the jurisdiction lookup is gone from ingestion.
 - Shared tests changed deliberately: `usage-ingest.test.ts` (`withTitles` sets the child's flag too) and `usage-filter.test.ts` (the family's children have the flag on; OK-116b AC4 now toggles the child's flag, renamed "video titles follow the child's flag").
+
+# OK-147 (Batch 2b, wave C)
+
+Seed data v2: every state for every screen (FR-48, FR-77, FR-82, FR-81, FR-5). Additive to OK-119: the Morenos (Ana, Marc; Maya 12, Leo 9, Sam 15) and the Lees (Jin, Ada) are unchanged in who and what devices they have; `tests/e2e` `SEED` constants unchanged.
+
+**Tests added (written first)** — `apps/api/test/seed-v2.test.ts` (7):
+- AC1: Sam's unblock approved and more time expired, Maya's more time not now and open, and Ana's list has all four statuses; alerts of every R1 kind for Maya and Sam, every kind but `request_outcome` for Leo (he has no device and no request), Sam's limit stored in category form; the Okafors' `Kemi’s family PC` on an admin account with Edge's extension missing, last seen 2 h ago; Sam's pending downgrade (`{birth_year: 2014}`, still a teen, 2011 shown); titles stored for Maya (her flag on); view rows.
+- AC2: `assertSeedCoverage` passes, and fails naming the missing state when the expired request is reopened.
+- AC3: a family in each consent state (none, pending, rejected, verified), each with a child; the pending family's parent signs in.
+- Idempotent: a second run adds no request, alert, pending change or family.
+- Red: 6 of 7 failed (the idempotence case held trivially).
+
+**What was built** (`apps/api/src/seed/families.ts`)
+- `OTHERS`: the Garcias (consent `pending`), the Nguyens (`rejected`), the Patels (none), the Okafors (verified; Kemi's PC). `FamilySeed.consent`, `ChildSeed.titles` (Maya's YouTube titles flag; the seed refuses production); Maya's week now posts a video a day.
+- `seedStates` (first run only; dedupe keys and "exists" checks make a second run a no-op):
+  - the asks through `POST /v1/device/requests`, signed by the seeded devices: Sam `unblock_site code.org` (Ana allows), Maya `more_time 60` (Marc: not now) and `more_time 30` (open); Sam `more_time 15`, moved back 31 minutes and expired through `expireRequests` (the job's path, so its outcome alert exists);
+  - alerts of the other nine kinds for Maya, Leo and Sam through `alertsWriter.write` (the one writer; device kinds carry the child's device, none for Leo);
+  - Sam's pending downgrade through `updateChild` (the PATCH's service); views through `childDay` / `childActivity` (Ana: Maya's day; Marc: Sam's activity);
+  - the Okafors' heartbeat through `POST /v1/device/heartbeat` (admin account, Edge missing), then its `last_seen_at` set 2 h back;
+  - the seeded bell notices marked read but the open request's (see the finding below).
+- End of seed: `assertSeedPrivacy` now covers every seeded family; `assertSeedCoverage` (new) throws naming the first missing state. `seed.ts` prints the new sign-ins.
+
+**Deviations and findings**
+- The parents' answers, edit and views go through the services the routes call (the seed has no parent session; MFA may be required locally). Alerts whose real source is a device event the seed can't stage (silence, clock, age notice, a reinstall elsewhere) are written by the alerts writer.
+- Leo has no `request_outcome` alert: he has no device, so no request (and the e2e suite needs him deviceless).
+- The device states are on a new family's computer (the Okafors), not on Maya's or Sam's: the e2e suite reads the Morenos' devices and protection lines.
+- Seeded values were chosen not to collide with what e2e specs write (`code.org`, not `scratch.mit.edu`, and Sam's rather than Maya's, whose rules the web-rules spec compares with her document; 60 and 30 minutes, not 15; Roblox and Communication limits, not Minecraft and Games; the seeded alerts a day and more back, the silences oldest, so an alerts page is not all the seed's).
+- **Finding (web, not changed):** with more than 9 unread notifications the bell's visible badge is not part of its accessible name (`label-content-name-mismatch`, axe serious) — seen when the seed first left ~30 notices unread. The seed now leaves one unread; the bell should put its visible count in the label (or hide the badge text) — for the web lane.
+
+**Shared tests changed deliberately**
+- `today.test.ts` (OK-120/OK-121): the suite expires the seeded open request first, and its own expiries touch open requests only (the seeded answered ones keep their CHECKed status).
+
+**E2E**: full `pnpm e2e` 519 passed, 23 skipped, 1 failed: `rules.spec.ts` "a stale save" timed out at 30 s under the full parallel run (it passed on its own, 8 s, against the same seed); the baseline before this wave had one similar load failure (`pwa.spec.ts` offline Today).

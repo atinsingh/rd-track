@@ -27,7 +27,7 @@ describe('OK-147 AC1 the states, through the real endpoints', () => {
     const rows = await q(`SELECT u.display_name AS child, t.kind, t.status FROM time_requests t JOIN users u ON u.id = t.child_id WHERE t.organization_id = $1 ORDER BY t.created_at`, [m.orgId]);
     expect(rows).toEqual(
       expect.arrayContaining([
-        { child: 'Maya', kind: 'unblock_site', status: 'approved' },
+        { child: 'Sam', kind: 'unblock_site', status: 'approved' },
         { child: 'Maya', kind: 'more_time', status: 'not_now' },
         { child: 'Maya', kind: 'more_time', status: 'open' },
         { child: 'Sam', kind: 'more_time', status: 'expired' },
@@ -46,7 +46,7 @@ describe('OK-147 AC1 the states, through the real endpoints', () => {
       expect(kinds, child).toEqual([...expected].sort());
     }
     const samLimit = await q(`SELECT data, tier_at_write FROM family_alerts WHERE child_id = $1 AND kind = 'limit_reached'`, [m.children.sam]);
-    expect(samLimit).toEqual([{ data: { rule_kind: 'app_limit', category: 'games' }, tier_at_write: 'category' }]);
+    expect(samLimit).toEqual([{ data: { rule_kind: 'app_limit', category: 'communication' }, tier_at_write: 'category' }]);
   });
 
   it('a computer on an admin account, an extension missing, last seen 2 h ago', async () => {
