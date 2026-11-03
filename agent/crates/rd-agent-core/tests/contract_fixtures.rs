@@ -16,7 +16,9 @@ use rd_agent_core::api::{
     FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat, HeartbeatResponse,
     LinkRequestCreate, LinkRequestCreated, Os, RequestDecision, RequestItem,
 };
-use rd_agent_core::contract::{chars, check, has_control, is_iso_date, ContractError, Validate};
+use rd_agent_core::contract::{
+    chars, check, has_control, is_iso_date, is_iso_datetime, ContractError, Validate,
+};
 use rd_agent_core::family_rules::{
     FamilyRulesDocument, FamilyRulesStore, KeySet, MemoryFloor, SignedEnvelope,
 };
@@ -235,6 +237,275 @@ impl Validate for FamilyEnrollBody {
     }
 }
 
+/// The alerts list (`alert-list.v1`, OK-133): the parents read it now, the child's device with
+/// OK-139 (`GET /v1/device/alerts`). Strict like zod: a teen's (category) item can't carry an
+/// app, a domain, a browser, minutes or a state; unknown kinds are refused.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum AlertKindT {
+    RequestOutcome,
+    LimitReached,
+    DeviceSilent,
+    DeviceBack,
+    ExtensionOff,
+    UnsupportedBrowser,
+    AdminAccount,
+    ClockChanged,
+    AgeNotice,
+    DeviceReenrolled,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ProductCategoryT {
+    Social,
+    Video,
+    Games,
+    School,
+    Creativity,
+    Communication,
+    Browsing,
+    Other,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum LimitRuleKindT {
+    AppLimit,
+    DailyBudget,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum OutcomeT {
+    Approve,
+    NotNow,
+    Expired,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ClosedReasonT {
+    DeviceBack,
+    ExtensionBack,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ExtensionOffStateT {
+    Missing,
+    InstalledDisabled,
+    Uninstalled,
+}
+
+/// One alert, by tier (the fields both tiers share are repeated: `deny_unknown_fields` and
+/// `flatten` don't mix).
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "tier", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
+enum AlertItemT {
+    Detail {
+        id: uuid::Uuid,
+        kind: AlertKindT,
+        child_id: uuid::Uuid,
+        #[serde(default)]
+        device_id: Option<uuid::Uuid>,
+        #[serde(default)]
+        device_name: Option<String>,
+        created_at: String,
+        #[serde(default)]
+        closed_at: Option<String>,
+        #[serde(default)]
+        closed_reason: Option<ClosedReasonT>,
+        #[serde(default)]
+        rule_kind: Option<LimitRuleKindT>,
+        #[serde(default)]
+        category: Option<ProductCategoryT>,
+        #[serde(default)]
+        request_id: Option<uuid::Uuid>,
+        #[serde(default)]
+        request_kind: Option<DeviceRequestKind>,
+        #[serde(default)]
+        decision: Option<OutcomeT>,
+        #[serde(default)]
+        by_name: Option<String>,
+        #[serde(default)]
+        skew_s: Option<i64>,
+        #[serde(default)]
+        notice: Option<String>,
+        #[serde(default)]
+        age: Option<u32>,
+        #[serde(default)]
+        app: Option<String>,
+        #[serde(default)]
+        domain: Option<String>,
+        #[serde(default)]
+        browser: Option<String>,
+        #[serde(default)]
+        minutes: Option<u32>,
+        #[serde(default)]
+        state: Option<ExtensionOffStateT>,
+    },
+    Category {
+        id: uuid::Uuid,
+        kind: AlertKindT,
+        child_id: uuid::Uuid,
+        #[serde(default)]
+        device_id: Option<uuid::Uuid>,
+        #[serde(default)]
+        device_name: Option<String>,
+        created_at: String,
+        #[serde(default)]
+        closed_at: Option<String>,
+        #[serde(default)]
+        closed_reason: Option<ClosedReasonT>,
+        #[serde(default)]
+        rule_kind: Option<LimitRuleKindT>,
+        #[serde(default)]
+        category: Option<ProductCategoryT>,
+        #[serde(default)]
+        request_id: Option<uuid::Uuid>,
+        #[serde(default)]
+        request_kind: Option<DeviceRequestKind>,
+        #[serde(default)]
+        decision: Option<OutcomeT>,
+        #[serde(default)]
+        by_name: Option<String>,
+        #[serde(default)]
+        skew_s: Option<i64>,
+        #[serde(default)]
+        notice: Option<String>,
+        #[serde(default)]
+        age: Option<u32>,
+    },
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AlertListT {
+    items: Vec<AlertItemT>,
+    #[serde(default)]
+    next_before: Option<uuid::Uuid>,
+}
+
+impl Validate for AlertListT {
+    fn validate(&self) -> Result<(), ContractError> {
+        for (i, item) in self.items.iter().enumerate() {
+            let (created, closed) = match item {
+                AlertItemT::Detail {
+                    created_at,
+                    closed_at,
+                    ..
+                } => (created_at, closed_at),
+                AlertItemT::Category {
+                    created_at,
+                    closed_at,
+                    ..
+                } => (created_at, closed_at),
+            };
+            check(
+                is_iso_datetime(created),
+                format!("items.{i}.created_at"),
+                "an RFC 3339 time",
+            )?;
+            if let Some(c) = closed {
+                check(
+                    is_iso_datetime(c),
+                    format!("items.{i}.closed_at"),
+                    "an RFC 3339 time",
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Who looked (`who-looked.v1`, OK-132): `GET /v1/device/views`, the parents' list for the
+/// device's own child. A change lists field names only, never values.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ViewSurfaceT {
+    Day,
+    Activity,
+    Alerts,
+    Location,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
+enum WhoLookedItemT {
+    View {
+        viewer_name: String,
+        surface: ViewSurfaceT,
+        at: String,
+    },
+    Change {
+        field_names: Vec<String>,
+        at: String,
+    },
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct WhoLookedListT {
+    child_id: uuid::Uuid,
+    items: Vec<WhoLookedItemT>,
+}
+
+impl Validate for WhoLookedListT {
+    fn validate(&self) -> Result<(), ContractError> {
+        for (i, item) in self.items.iter().enumerate() {
+            match item {
+                WhoLookedItemT::View {
+                    viewer_name, at, ..
+                } => {
+                    check(
+                        (1..=200).contains(&chars(viewer_name)),
+                        format!("items.{i}.viewer_name"),
+                        "1 to 200 characters",
+                    )?;
+                    check(
+                        is_iso_datetime(at),
+                        format!("items.{i}.at"),
+                        "an RFC 3339 time",
+                    )?;
+                }
+                WhoLookedItemT::Change { field_names, at } => {
+                    check(
+                        field_names.len() <= 20,
+                        format!("items.{i}.field_names"),
+                        "at most 20",
+                    )?;
+                    for (j, f) in field_names.iter().enumerate() {
+                        check(
+                            (1..=40).contains(&f.len())
+                                && f.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+                            format!("items.{i}.field_names.{j}"),
+                            "a field name",
+                        )?;
+                    }
+                    check(
+                        is_iso_datetime(at),
+                        format!("items.{i}.at"),
+                        "an RFC 3339 time",
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The Rust type registered for a request contract. `None`: no Rust type for this name.
 fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
     Some(match rust {
@@ -246,6 +517,8 @@ fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "enroll.family" => strict::<FamilyEnrollBody>(body),
         // A server answer the agent reads (OK-160): unknown fields ignored, then validated.
         "device-request-list.v1" => strict::<DeviceRequestList>(body),
+        "alert-list.v1" => strict::<AlertListT>(body),
+        "who-looked.v1" => strict::<WhoLookedListT>(body),
         _ => return None,
     })
 }
@@ -258,6 +531,8 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "usage.v1.response" => lenient::<UsageResponse>(body),
         "request-answer.v1.response" => lenient::<RequestItem>(body),
         "device-request-list.v1" => lenient::<DeviceRequestList>(body),
+        "alert-list.v1" => lenient::<AlertListT>(body),
+        "who-looked.v1" => lenient::<WhoLookedListT>(body),
         "link-request.create.response" => lenient::<LinkRequestCreated>(body),
         "enroll.family.response" => lenient::<FamilyEnrollResponse>(body),
         _ => return None,

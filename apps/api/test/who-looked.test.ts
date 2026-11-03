@@ -107,10 +107,13 @@ describe('OK-132 AC3 the parents’ list: views and profile changes, newest firs
     await view(ANA(), MAYA(), 'day'); // older than 90 days: not listed
     env.clock.t = START - 3_600_000;
     await view(a.parents[1]!, MAYA(), 'activity');
-    // A profile edit (names of fields only, never the values).
-    env.clock.t = START - 1_800_000;
-    const edit = await ana.req('PATCH', `/v1/family/children/${MAYA()}`, { display_name: 'Maya M.', color: 'blue' });
+    // A profile edit: the names of the fields, never their values.
+    const edit = await ana.req('PATCH', `/v1/family/children/${MAYA()}`, { display_name: 'Maya M.', color: 'teal' });
     expect(edit.status, JSON.stringify(edit.body)).toBe(200);
+    // The audit row carries the database's time (audit_logs.created_at), not the test clock.
+    const changedAt = new Date(
+      (await env.sys.query(`SELECT max(created_at) AS at FROM audit_logs WHERE action = 'family.child_updated' AND target_user_id = $1`, [MAYA()])).rows[0].at,
+    ).toISOString();
     env.clock.t = START;
     await view(ANA(), MAYA(), 'day');
     // Leo's views are not Maya's.
@@ -120,14 +123,15 @@ describe('OK-132 AC3 the parents’ list: views and profile changes, newest firs
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const list = whoLookedList.parse(r.body);
     expect(list.child_id).toBe(MAYA());
-    expect(list.items).toEqual([
+    const expected = [
       { kind: 'view', viewer_name: 'Ana', surface: 'day', at: '2026-10-26T20:07:00.000Z' },
-      { kind: 'change', field_names: ['color', 'display_name'], at: '2026-10-26T19:37:00.000Z' },
+      { kind: 'change', field_names: ['color', 'display_name'], at: changedAt },
       { kind: 'view', viewer_name: 'Marc', surface: 'activity', at: '2026-10-26T19:07:00.000Z' },
-    ]);
+    ].sort((x, y) => y.at.localeCompare(x.at));
+    expect(list.items).toEqual(expected);
+    expect(JSON.stringify(list)).not.toMatch(/Maya M\.|teal/);
     // Reading the log is not itself a view.
     expect(await logRows(MAYA())).toHaveLength(3);
-    await ana.req('PATCH', `/v1/family/children/${MAYA()}`, { display_name: 'Maya' });
   });
 
   it('another family’s child is 404, and nothing of theirs is listed (two-family isolation)', async () => {

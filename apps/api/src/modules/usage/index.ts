@@ -18,6 +18,7 @@ import { AppError, errors } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
 import { isProtectedApp, isProtectedDomain, protectedFor, type ProtectedResource } from '../protected';
 import { jurisdictionRules } from '../family/jurisdiction';
+import { alertsWriter } from '../alerts';
 import { childForTier, recordTriggerViolation, tierAt } from '../visibility';
 import type { Tier } from '@openkin/contracts';
 
@@ -289,6 +290,11 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
     }
     for (const b of mergeBy(blocked.map((b) => ({ ...b, target: b.target ?? '*' })), (b) => `${b.kind}:${b.target}`, (x, y) => ({ ...x, count: x.count + y.count }))) {
       if (await writeRow(q, `INSERT INTO blocked_attempts (organization_id, child_id, device_id, local_date, kind, target, count) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [...key, b.kind, b.target, b.count])) stored.blocked++;
+    }
+    // OK-133 AC2/AC3 (arch §5.4 step 9): each limit reached is resolved against the rules of its
+    // revision and written as a tier-shaped `limit_reached` alert (one per child, day and limit).
+    for (const event of raw.limit_events ?? []) {
+      await alertsWriter.limitReached(deps, q, { organizationId: device.organizationId, deviceId: device.deviceId, child, os: dev?.os ?? 'any', localDate: raw.local_date, event, at: now });
     }
   }
   return { accepted_days: acceptedDays, rejected_days, rejected_items, stored, server_time: now.toISOString() };

@@ -174,31 +174,7 @@ export type ActivityDTO = ActivityDetailDTO | ActivityCategoryDTO;
 
 // ───────── Alerts and in-app notifications (shaped at read, never from stored text) ─────────
 
-export interface AlertDetailDTO {
-  tier: 'detail';
-  id: string;
-  kind: string;
-  child_id: string;
-  created_at: string;
-  rule_kind?: string;
-  app?: string;
-  domain?: string;
-  browser?: string;
-  minutes?: number;
-  device_name?: string;
-}
-export interface AlertCategoryDTO {
-  tier: 'category';
-  id: string;
-  kind: string;
-  child_id: string;
-  created_at: string;
-  rule_kind?: string;
-  /** A teen's limit alert names the category, never the app or a time (FR-37 v1.2). */
-  category?: ProductCategory;
-  device_name?: string;
-}
-export type AlertDTO = AlertDetailDTO | AlertCategoryDTO;
+// The alert DTOs (OK-133) are zod contracts in `alerts.ts`: `AlertDetailDTO`, `AlertCategoryDTO`, `AlertDTO`.
 
 export interface NotificationDetailDTO {
   tier: 'detail';

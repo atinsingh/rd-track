@@ -25,6 +25,7 @@ import { AppError, errors } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
 import { parse } from '../../lib/validate';
 import { forEachOrganization } from '../../jobs/system-jobs';
+import { alertsWriter } from '../alerts';
 import { audit } from '../audit/service';
 import { notify } from '../engine/notify';
 import { dbNow } from '../family/clock';
@@ -109,11 +110,9 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
   const target = body.kind === 'unblock_site' ? normalizeDomain(body.target)! : null;
   if (target && isProtectedDomain(target, await protectedFor(q, [child.jurisdiction]))) throw protectedRefusal(l);
 
-  // FR-36: a request past its expiry is expired, even before the expiry job (OK-123) gets to it.
-  await q.query(
-    `UPDATE time_requests SET status = 'expired' WHERE organization_id = $1 AND child_id = $2 AND status IN ('open', 'talking') AND expires_at <= $3`,
-    [device.organizationId, device.userId, now.toISOString()],
-  );
+  // FR-36: a request past its expiry is expired, even before the expiry job (OK-123) gets to it,
+  // through the job's own path (CCb-4): the outcome alert and the device wake are the same.
+  await expireRequests(deps, q, { orgId: device.organizationId, childId: device.userId, now });
   // FR-34: one open request per child (a `removal` request is exempt, OK-163b).
   const open = await one<{ id: string }>(
     q,
@@ -300,6 +299,18 @@ export async function answerRequest(
     // Signed content changed (the bonus or the rules): the device needs a new document.
     await bumpRevision(q, actor.organizationId, 'request');
   }
+  // CCb-4: the outcome, for the other parent ("Ana gave Maya +15 min") and the child (OK-133):
+  // the reference, the decision and the minutes, never the note or the target.
+  await alertsWriter.requestOutcome(deps, q, {
+    organizationId: actor.organizationId,
+    childId: won.child_id,
+    requestId: id,
+    requestKind: won.kind,
+    decision: body.decision,
+    ...(status === 'approved' && won.kind === 'more_time' && body.minutes !== undefined ? { minutes: body.minutes } : {}),
+    by: actor.userId,
+    at: now,
+  });
   await notifyChildInbox(q, won.child_id);
   await audit(q, {
     organizationId: actor.organizationId,
@@ -403,29 +414,49 @@ export function etagOf(body: unknown): string {
 }
 
 /**
+ * The one path to `expired` (code counsel Batch 2, CCb-4): open requests of a family (or of one
+ * child) past `expires_at` become `expired`; each writes its `request_outcome` alert ("Not
+ * answered", `request:<id>:outcome`) and the children's devices are woken. The expiry job and
+ * `createDeviceRequest` both call it, so the outcome never depends on which path got there first.
+ */
+export async function expireRequests(deps: Pick<Deps, 'now'>, q: Queryable, o: { orgId: string; childId?: string; now: Date }): Promise<number> {
+  const rows = await many<{ id: string; child_id: string; kind: RequestRow['kind'] }>(
+    q,
+    `UPDATE time_requests SET status = 'expired'
+     WHERE organization_id = $1 AND ($2::uuid IS NULL OR child_id = $2) AND status IN ('open', 'talking') AND expires_at <= $3
+     RETURNING id, child_id, kind`,
+    [o.orgId, o.childId ?? null, o.now.toISOString()],
+  );
+  for (const r of rows) {
+    await alertsWriter.requestOutcome(deps, q, { organizationId: o.orgId, childId: r.child_id, requestId: r.id, requestKind: r.kind, decision: 'expired', at: o.now });
+  }
+  for (const child of new Set(rows.map((r) => r.child_id))) await notifyChildInbox(q, child);
+  return rows.length;
+}
+
+/**
  * System job `requests.expire` (every minute; OK-123 AC5, FR-36): an open request past
  * `expires_at` (the child's local midnight, or 30 minutes after it was sent if later) becomes
- * `expired`, and the child's devices are woken. Families are selected in the system scope, then
- * each is handled in its own scope and transaction. Returns how many requests expired.
+ * `expired` through `expireRequests`. Families are selected in the system scope, then each is
+ * handled in its own scope and transaction. One family failing is counted
+ * (`requests_expire_failures_total`, no ids) and does not stop the others (CCb-4); its
+ * transaction rolls back and the next run retries it. Returns how many requests expired.
  */
 export async function runRequestExpiry(deps: Deps): Promise<number> {
-  const now = (await dbNow(deps, deps.pool)).toISOString();
+  const now = await dbNow(deps, deps.pool);
   let expired = 0;
   await forEachOrganization(
     deps.pool,
     'requests.expire',
     `SELECT DISTINCT organization_id FROM time_requests WHERE status IN ('open', 'talking') AND expires_at <= $1`,
-    [now],
-    (orgId) =>
-      withTx(deps.pool, async (tx) => {
-        const rows = await many<{ child_id: string }>(
-          tx,
-          `UPDATE time_requests SET status = 'expired' WHERE organization_id = $1 AND status IN ('open', 'talking') AND expires_at <= $2 RETURNING child_id`,
-          [orgId, now],
-        );
-        expired += rows.length;
-        for (const child of new Set(rows.map((r) => r.child_id))) await notifyChildInbox(tx, child);
-      }),
+    [now.toISOString()],
+    async (orgId) => {
+      try {
+        expired += await withTx(deps.pool, (tx) => expireRequests(deps, tx, { orgId, now }));
+      } catch {
+        metrics.inc('requests_expire_failures_total');
+      }
+    },
   );
   return expired;
 }

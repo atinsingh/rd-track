@@ -20,6 +20,8 @@ import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
 import { answerRequest, createDeviceRequest, deviceRequest, deviceRequests, etagOf, listFamilyRequests, parseDeviceRequest } from './requests';
 import { spendDeviceToken } from './devices/limits';
+import { listFamilyAlerts } from './alerts';
+import { deviceViews, familyChildViews } from './who-looked';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -70,6 +72,13 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/v1/family/requests', user, async (req) => withTx(pool, (tx) => listFamilyRequests(deps, tx, userOf(req), req.query)));
   app.post<{ Params: { id: string } }>('/v1/family/requests/:id/answer', user, async (req) =>
     withTx(pool, (tx) => answerRequest(deps, tx, userOf(req), id(req), req.body, req.id, req.headers['accept-language'])),
+  );
+
+  // Alerts (OK-133): each item shaped by tier now; reading a child's alerts is a view (OK-132).
+  app.get('/v1/family/alerts', user, async (req) => withTx(pool, (tx) => listFamilyAlerts(deps, tx, userOf(req), req.query)));
+  // Who looked (OK-132): the parents' list for a child (child settings, OK-158).
+  app.get<{ Params: { id: string } }>('/v1/family/children/:id/views', user, async (req) =>
+    withTx(pool, (tx) => familyChildViews(deps, tx, userOf(req), id(req))),
   );
 
   // The Removal protection screen and the Rules row (OK-164): read only, no step-up.
@@ -148,6 +157,13 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.get<{ Params: { id: string } }>('/v1/device/requests/:id', { config: { auth: 'device', vpc: true } }, async (req) => {
     await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
     return withTx(pool, (tx) => deviceRequest(deps, tx, deviceOf(req), id(req)));
+  });
+
+  // Who looked, on the child's device (OK-132 AC4; FR-45): the parents' list for its own child.
+  // The read budget is the requests reads' (30 a minute per device, OK-139 owns the rest).
+  app.get('/v1/device/views', { config: { auth: 'device', vpc: true } }, async (req) => {
+    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    return withTx(pool, (tx) => deviceViews(deps, tx, deviceOf(req)));
   });
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.

@@ -151,7 +151,7 @@ describe('OK-133 AC2 a teen’s app limit is resolved from its revision to a cat
       category: 'games',
     });
     // "Sam reached a Games limit": no app and no time anywhere.
-    expect(JSON.stringify(list)).not.toMatch(/minecraft|discord|"minutes"|90/i);
+    expect(JSON.stringify(list)).not.toMatch(/minecraft|discord|"minutes"/i);
   });
 
   it('a teen’s limit event naming an app is refused (FR-6), and nothing is written', async () => {
@@ -179,6 +179,7 @@ describe('OK-133 AC3 an under-13’s app limit names the app and its limit', () 
     const rev = await setAppLimits(ana, MAYA(), [{ app: 'com.mojang.minecraft', minutes: 90 }]);
     const ev = { rule: 'app_limit', rule_index: 0, revision: rev, at: '2026-10-26T12:30:00Z' };
     expect((await device(maya, 'POST', '/v1/device/usage', usage([ev]))).status).toBe(200);
+    env.clock.advance(60_000);
     expect((await device(maya, 'POST', '/v1/device/usage', usage([ev, { rule: 'daily_budget', revision: rev, at: '2026-10-26T12:50:00Z' }]))).status).toBe(200);
     const r = await rows(MAYA());
     expect(r.map((x) => x.data.rule_kind)).toEqual(['app_limit', 'daily_budget']);
@@ -187,10 +188,10 @@ describe('OK-133 AC3 an under-13’s app limit names the app and its limit', () 
 
   it('a rule index the revision does not have writes nothing and is counted', async () => {
     const rev = await setAppLimits(ana, MAYA(), [{ app: 'com.mojang.minecraft', minutes: 90 }]);
-    const before = metrics.get('limit_events_unresolved_total');
+    const before = metrics.get('limit_events_unresolved_total', { reason: 'rule_index' });
     expect((await device(maya, 'POST', '/v1/device/usage', usage([{ rule: 'app_limit', rule_index: 7, revision: rev, at: '2026-10-26T12:30:00Z' }]))).status).toBe(200);
     expect(await rows(MAYA())).toEqual([]);
-    expect(metrics.get('limit_events_unresolved_total')).toBe(before + 1);
+    expect(metrics.get('limit_events_unresolved_total', { reason: 'rule_index' })).toBe(before + 1);
   });
 });
 

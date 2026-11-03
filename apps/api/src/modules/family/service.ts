@@ -43,6 +43,7 @@ import { childEmail } from '../../email/sender';
 import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang, type ServerMessageKey } from '../../i18n';
 import { signEd25519 } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
+import { recordLimitHistory } from '../alerts';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
@@ -364,7 +365,9 @@ export async function putRules(
           [actor.organizationId, childId, JSON.stringify(document), now, actor.userId, version],
         );
   if (written.rowCount !== 1) throw staleRevision(l, (await documentOf(q, actor.organizationId, childId))?.updated_by_name ?? null);
-  await bumpRevision(q, actor.organizationId, 'rules', await dbNow(deps, q));
+  const revision = await bumpRevision(q, actor.organizationId, 'rules', await dbNow(deps, q));
+  // OK-133: the limits each child had at this revision, to resolve its devices' limit events.
+  await recordLimitHistory(q, actor.organizationId, revision, await limitsOfChildren(q, actor.organizationId, childId));
   // Which fields changed, never their values (domains and apps say a lot about a child).
   const changed = FAMILY_RULE_FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(document[f]));
   await audit(q, {
@@ -378,6 +381,18 @@ export async function putRules(
     metadata: { fields: changed, scope: childId ? 'child' : 'family' },
   });
   return rulesDTO(q, actor.organizationId, childId, await readerLang(q, actor.userId, acceptLanguage));
+}
+
+/** The resolved rules of the child a document reaches, or (family document) of every active child. */
+async function limitsOfChildren(q: Queryable, orgId: string, childId: string | null): Promise<{ childId: string; rules: FamilyRules }[]> {
+  const ids = childId
+    ? [childId]
+    : (await many<{ id: string }>(q, `SELECT c.user_id AS id FROM child_profiles c JOIN users u ON u.id = c.user_id WHERE c.organization_id = $1 AND u.status = 'active'`, [orgId])).map(
+        (r) => r.id,
+      );
+  const out: { childId: string; rules: FamilyRules }[] = [];
+  for (const id of ids) out.push({ childId: id, rules: (await rulesForChild(q, orgId, id)).rules });
+  return out;
 }
 
 /** The jurisdictions a document reaches: the child's, or (family document) every child's. */

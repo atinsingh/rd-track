@@ -126,6 +126,8 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
   }
   if (input.resolver_errors) metrics.inc('resolver_errors_total', { endpoint: 'family-default' }, input.resolver_errors);
 
+  // OK-133 AC5: a heartbeat closes the device's open silence ("Back online at <time>").
+  await alertsWriter.deviceSeen(q, { organizationId: device.organizationId, childId: device.userId, deviceId: device.deviceId, at: now });
   // AC5: the alerts writer decides what a change means (OK-133: case (b) `extension_off`).
   if (!same(before.extension_state, extension)) {
     await alertsWriter.extensionStateChanged(deps, q, {

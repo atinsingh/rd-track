@@ -215,6 +215,12 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/device/views": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/device/work-limits": {
   "audience": "business",
   "auth": "device",
@@ -245,6 +251,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/family/alerts": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/family/children": {
   "audience": "family",
   "auth": "user",
@@ -264,6 +276,12 @@
   "business": "not_family"
  },
  "GET /v1/family/children/:id/transparency": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/children/:id/views": {
   "audience": "family",
   "auth": "user",
   "family": "allowed",

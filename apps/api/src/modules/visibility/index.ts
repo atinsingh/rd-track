@@ -1,5 +1,8 @@
 import {
+  ALERT_CATEGORY_KEYS,
   localDateOf,
+  type AlertClosedReason,
+  type AlertKind,
   type ActivityCategoryDTO,
   type ActivityDTO,
   type ActivityRange,
@@ -328,26 +331,60 @@ export async function shapeActivity(q: Queryable, child: WithId, range: Activity
   };
 }
 
-/** A stored alert row (OK-133 writes them), shaped at read with the tier now — never trusting the tier at write. */
+/** A stored alert row (OK-133 writes them), with the names read at read time. */
 export interface AlertRow {
   id: string;
   kind: string;
   child_id: string;
-  created_at: string;
+  created_at: string | Date;
   data: Record<string, unknown>;
+  device_id?: string | null;
+  /** The device's name now (its row), never stored in `data`. */
+  device_name?: string | null;
+  closed_at?: string | Date | null;
+  closed_reason?: string | null;
+  /** The answering parent's display name, for `data.by` (CCb-4). */
+  by_name?: string | null;
 }
 
 /** The child's protected list, as alert and notification builders need it (CR2-12). */
 type Shield = readonly Pick<ProtectedResource, 'domain' | 'app_id'>[];
 
+/** The `data` keys a detail-tier alert may show (anything else stored is not read out). */
+const ALERT_DETAIL_KEYS = ['rule_kind', 'category', 'request_id', 'request_kind', 'decision', 'skew_s', 'notice', 'age', 'device_name', 'app', 'domain', 'browser', 'minutes', 'state'];
+
+/**
+ * One alert, shaped at read with the tier NOW (OK-133 AC4; ADR-0006), never trusting
+ * `tier_at_write`: the category form keeps only the kind's category keys (`ALERT_CATEGORY_KEYS`;
+ * an unknown kind keeps none), so a detail alert stored before a teen switch reads with no app,
+ * domain, browser, minutes or state after it. The detail form leaves out a protected app or
+ * domain (CR2-12). Optional fields are absent, never null.
+ */
 export function shapeAlert(row: AlertRow, tier: Tier, shield: Shield): AlertDTO {
-  const d = row.data;
-  const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : undefined);
-  const app = str('app');
-  const domain = str('domain');
-  const base = { id: row.id, kind: row.kind, child_id: row.child_id, created_at: row.created_at, rule_kind: str('rule_kind'), device_name: str('device_name') };
-  if (tier === 'category') return { tier, ...base, category: str('category') as ProductCategory | undefined };
-  return { tier, ...base, app: app && !isProtectedApp(app, shield) ? app : undefined, domain: domain && !isProtectedDomain(domain, shield) ? domain : undefined, browser: str('browser'), minutes: typeof d.minutes === 'number' ? d.minutes : undefined };
+  const d = row.data ?? {};
+  const iso = (v: string | Date) => new Date(v).toISOString();
+  const keys = tier === 'category' ? (ALERT_CATEGORY_KEYS[row.kind as AlertKind] ?? []) : ALERT_DETAIL_KEYS;
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    const v = d[k];
+    if (v === undefined || v === null || k === 'by') continue;
+    if (k === 'app' && (typeof v !== 'string' || isProtectedApp(v, shield))) continue;
+    if (k === 'domain' && (typeof v !== 'string' || isProtectedDomain(v, shield))) continue;
+    out[k] = v;
+  }
+  return {
+    tier,
+    id: row.id,
+    kind: row.kind as AlertKind,
+    child_id: row.child_id,
+    ...(row.device_id ? { device_id: row.device_id } : {}),
+    ...(row.device_name ? { device_name: row.device_name } : {}),
+    created_at: iso(row.created_at),
+    ...(row.closed_at ? { closed_at: iso(row.closed_at) } : {}),
+    ...(row.closed_reason ? { closed_reason: row.closed_reason as AlertClosedReason } : {}),
+    ...(typeof d.by === 'string' && row.by_name ? { by_name: row.by_name } : {}),
+    ...out,
+  } as AlertDTO;
 }
 
 /** A stored notification (references and keys only, OK-107), shaped at read. */
