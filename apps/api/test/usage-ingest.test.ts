@@ -48,13 +48,18 @@ async function rows(table: string, childId = f.children[0]!.id, date?: string) {
   ).rows;
 }
 
-/** Video titles are on in CA for `fn` (CA-QC inherits; LQ-2 keeps them off by default). */
+/**
+ * Video titles are on for `fn` (LQ-2 keeps them off by default). Ingestion reads the child's own
+ * flag, stored at creation from the jurisdiction's (OK-140; wave C finding): both are set here.
+ */
 async function withTitles<T>(fn: () => Promise<T>): Promise<T> {
   await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = true WHERE code = 'CA'`);
+  await owner.query(`UPDATE child_profiles SET youtube_titles = true WHERE organization_id = $1`, [f.orgId]);
   try {
     return await fn();
   } finally {
     await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = NULL WHERE code = 'CA'`);
+    await owner.query(`UPDATE child_profiles SET youtube_titles = false WHERE organization_id = $1`, [f.orgId]);
   }
 }
 

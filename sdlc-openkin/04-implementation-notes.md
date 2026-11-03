@@ -2768,3 +2768,11 @@ Re-enrolment across families and after a removal (FR-18, FR-78, FR-4, RK-15, ADR
 **Deviations**
 - The end happens at B's approval (as the AC says), before B's computer enrols; one-active-per-fingerprint is per family (069), so the end is what keeps the computer in one family.
 - The tombstone hold reuses OK-142a/b: the pending change holds the category tier, the device is told (`notice: downgrade`), and the change (the same birth year) applies 7 days after delivery, which ends the hold.
+
+# Wave B finding: YouTube titles stored by the child's own flag (Batch 2b, wave C)
+
+The OK-136 finding, fixed test-first. Ingestion kept titles when the **jurisdiction's** flag was on (`jurisdictionRules(...).youtube_titles`), while the reads (OK-136 activity, OK-129 transparency) use the **child's** flag, stored at creation (OK-140): a child created before a jurisdiction turned titles on had titles stored that were never shown.
+
+- Red: `apps/api/test/youtube-titles-ingestion.test.ts` (2): jurisdiction on and child off → 0 `video_views` rows; child on and jurisdiction off → 1. Both failed.
+- Green: `usage/index.ts` reads `facts.youtubeTitlesOf(child)` (the same function the reads use); the jurisdiction lookup is gone from ingestion.
+- Shared tests changed deliberately: `usage-ingest.test.ts` (`withTitles` sets the child's flag too) and `usage-filter.test.ts` (the family's children have the flag on; OK-116b AC4 now toggles the child's flag, renamed "video titles follow the child's flag").
