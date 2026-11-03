@@ -182,3 +182,6 @@
   background: var(--bg-cell);
   font-weight: 600;
 }
+.panel {
+  margin: 16px 0 0;
+}

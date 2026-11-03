@@ -14,14 +14,8 @@ import { SEED, signIn } from '../helpers';
 // OK-124's Requests journeys (answer +15, two parents, expiry, Allow on an unblock) are in requests.spec.ts;
 // OK-135 adds the alerts list there.
 
-test.describe('Activity (OK-137, OK-138, slice 2d)', () => {
-  test.fixme('under-13: Maya’s activity has Websites | Apps and social tabs', async ({ page }) => {
-    // OK-137 AC1, AC3: tabs read exactly "Websites | Apps and social"; footer "Maya can see this same list."
-    await signIn(page, SEED.ana);
-    await expect(page.getByRole('tablist').getByRole('tab')).toHaveText(['Websites', 'Apps and social']);
-    await expect(page.getByText('Maya can see this same list.', { exact: false })).toBeVisible();
-  });
-
+test.describe('Activity (OK-138, slice 2d)', () => {
+  // OK-137's under-13 journeys are in activity.spec.ts.
   test.fixme('teen: Sam’s activity is by category, with a blocked count only', async ({ page }) => {
     // OK-138 AC1–AC3: "Since Sam turned 13 you see time by category only…", "Blocked today: N tries ·
     // Sam saw the block page"; no seeded app, site, title or blocked-category string.

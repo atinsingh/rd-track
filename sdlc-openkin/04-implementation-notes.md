@@ -2713,3 +2713,22 @@ A child's day screen, under-13 and teen (FR-32, FR-5, NFR-15, NFR-16, NFR-22; bo
 - `rd.family` gains `day`, `activity`, `views` and `cancelPendingChange`; `updateChild` is typed with the 202 `ChildPendingResponse` (OK-142a).
 
 **Deviations.** Pause now, +15 min today and the hourly timeline (stretch OK-174, OK-178, OK-177) are absent, and the board's "Sites and videos" top link is "Maya’s activity" in the links section (the board is annotated by this note). No date picker: the screen shows the child's local today (the API takes `?date=`).
+
+# OK-137 (Batch 2b, wave C)
+
+The under-13 activity screen (FR-43, FR-46, FR-45, NFR-15, NFR-16, NFR-22; board `Activity.dc.html`), on OK-136's `GET /v1/family/children/:id/activity?range=`. Web lane, wave C; no API or contract change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/activity.test.ts` (5): AC1 the site lines ("Search · SafeSearch on", "Search" with SafeSearch off, "Games · 2 tries", "Other · 1 try", "School · always allowed"; French "Jeux · 2 tentatives", "Recherche · SafeSearch activé"), a site's time ("12 min", "1 h 15", "2 visits" without minutes, a blocked site 0 min; French), an app's category; AC3 the footer ("From Maya’s MacBook." / "Maya can see this same list." / "Messages and posts are never shown.", two devices with the iPhone fact, no device, French); AC5 the empty check.
+- Web unit `apps/web/src/components/family/activity.test.tsx` (5): the tablist reads exactly "Websites | Apps and social" with Websites selected and a tabpanel; no YouTube tab and no video title even when `videos` is sent; the rows "google.com Search · SafeSearch on 12 min" and "roblox.com Games · 2 tries Blocked"; the apps tab; the footer; "No activity yet for this day."
+- E2E `tests/e2e/specs/activity.spec.ts` (5 per project): Maya from her day (the tabs, khanacademy.org, casino.example with its tries and "Blocked", the footer, no YouTube tab, axe, ArrowRight to Apps and social with Minecraft); Today and 7 days (radios, the `range=7d` request, the checked state, axe); the board's rows from a mocked activity; Leo (9, `CA`) with the same tabs and "No activity yet for this day."; French (the tabs, "7 jours", the footer, no missing key, axe).
+
+**Red → green.** Red: both unit files failed on missing modules; e2e 5 of 5 failed on desktop. Green: unit 10/10 with `quality`; `activity` and `child-day` 33/33 on the three projects; the quality gate's `activity` routes 9/9.
+
+**Decisions**
+- Page `/family/children/[id]/activity` (route table: Maya's path, and Sam's for the DOM sweep): the large title "Maya’s activity" with a link back to "Maya’s day" above it, the range as native radios (Segmented, "Period": Today | 7 days), then the tabs and the footer. The server picks the tier; the page renders `ActivityDetailView` or the teen view (OK-138).
+- Tabs are an ARIA tablist (arrow keys, Home and End, only the selected tab in the Tab order), as the Rules tabs.
+- Site lines take SafeSearch and "always allowed" from the child's rules in force (`GET …/rules`, under 13 only); a known search engine reads "Search" rather than its category. A blocked site shows its tries in the line and "Blocked" as a text badge in place of the time; a site without minutes (Android, DNS only) shows its visits.
+- The footer is built from `footer_facts` and the devices: the iPhone and Android facts are added when the server sends them.
+
+**Deviations.** The board's YouTube tab (FR-43b, stretch OK-180) is absent even if `videos` is sent; Social is merged with the apps (S2-24). The board's "Games · MacBook" device suffix per site is not shown (the DTO has no per-site device).
