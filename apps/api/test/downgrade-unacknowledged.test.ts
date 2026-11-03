@@ -124,7 +124,8 @@ describe('OK-143 AC2 never received (no device, or every device offline): stays 
     expect(await change(id)).toMatchObject({ delivered_at: null, effective_at: null, applied_at: null });
     const child = (await ana.get(`/v1/family/children/${LEO()}`)).body;
     expect(child.pending_change).toMatchObject({ id, effective_at: null, message_key: 'family.downgrade.waiting_for_device' });
-    expect(child.pending_change.message).toBe('Waiting for Leo’s device to show this change.');
+    // The web words the key in the parent's language ({name}: the child's).
+    expect(lang('en-CA').t(child.pending_change.message_key, { name: 'Leo' })).toBe('Waiting for Leo’s device to show this change.');
   });
 
   it('Zoe’s laptop is offline (it never applies the notice’s revision): no delivery, no apply', async () => {

@@ -388,6 +388,10 @@ pub struct RulesNotice {
     /// `downgrade_applied`: when it applied (RFC 3339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied_at: Option<String>,
+    /// OK-143: the catalogue key the device words (`notice.downgrade_applied`: "Your settings
+    /// changed on <date>…"); absent from an older server's document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_key: Option<String>,
 }
 
 impl FamilyRulesDocument {
@@ -956,6 +960,7 @@ mod tests {
                 change_id: "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b".into(),
                 version: None,
                 applied_at: None,
+                message_key: None,
             })
         );
         let old: FamilyRulesDocument = serde_json::from_value(payload(42, at(2, 12))).unwrap();

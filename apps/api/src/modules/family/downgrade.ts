@@ -1,4 +1,4 @@
-import { acknowledgementV1, type AcknowledgementV1Response, type PendingChangeField, type RulesNotice } from '@openkin/contracts';
+import { RULES_NOTICE_KEYS, acknowledgementV1, type AcknowledgementV1Response, type PendingChangeField, type RulesNotice } from '@openkin/contracts';
 import type { Deps, DeviceActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
 import { errors } from '../../lib/errors';
@@ -50,10 +50,15 @@ export async function rulesNoticeFor(q: Queryable, childId: string, now: Date): 
     [childId],
   );
   if (!last) return null;
-  if (!last.cancelled_at && !last.applied_at) return last.notice_revision ? { kind: 'downgrade', version: last.notice_revision, change_id: last.id } : null;
+  // OK-143: each notice names its catalogue key; the applied one's date is `applied_at`.
+  if (!last.cancelled_at && !last.applied_at) {
+    return last.notice_revision ? { kind: 'downgrade', version: last.notice_revision, change_id: last.id, message_key: RULES_NOTICE_KEYS.downgrade } : null;
+  }
   const closed = new Date((last.applied_at ?? last.cancelled_at)!);
   if (now.getTime() - closed.getTime() > CLOSED_NOTICE_MS) return null;
-  return last.applied_at ? { kind: 'downgrade_applied', change_id: last.id, applied_at: closed.toISOString() } : { kind: 'downgrade_cancelled', change_id: last.id };
+  return last.applied_at
+    ? { kind: 'downgrade_applied', change_id: last.id, applied_at: closed.toISOString(), message_key: RULES_NOTICE_KEYS.downgrade_applied }
+    : { kind: 'downgrade_cancelled', change_id: last.id, message_key: RULES_NOTICE_KEYS.downgrade_cancelled };
 }
 
 /** A heartbeat of the teen's device that applied `revision` delivers the open notice (AC2), once. */

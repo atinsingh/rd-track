@@ -229,6 +229,12 @@ export const en = {
   'family.never.pages': 'The pages you visit or what you search for.',
   'family.routine.bedtime': 'Bedtime',
   'family.never.contacts': 'Your contacts, photos or files.',
+  // OK-143 (E14): the parents' status of a held downgrade, and the child's device notices.
+  'family.downgrade.waiting_for_device': 'Waiting for {name}’s device to show this change.',
+  'family.downgrade.takes_effect': 'This change takes effect on {date}, whether or not {name} says they’ve read it.',
+  'notice.downgrade': 'A parent changed your birth year or where you live. In 7 days your parents will see more detail. Tap “I’ve read this” to say you saw it.',
+  'notice.downgrade_cancelled': 'The change to your settings was withdrawn. Nothing changed.',
+  'notice.downgrade_applied': 'Your settings changed on {date}. Your parents can now see more detail.',
   'family.downgrade.pending': 'This change makes {name}’s settings less private. {name} will be told, and it takes effect 7 days after {name}’s device shows it.',
   'family.see.sites': 'Which websites you visit, and for how long.',
   'family.see.videos': 'The titles of the YouTube videos you watch.',

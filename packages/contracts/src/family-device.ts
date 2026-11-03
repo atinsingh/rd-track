@@ -88,8 +88,26 @@ export const SIGNED_PAYLOAD_TYPES = ['family-rules', 'category-map', 'signed-lis
 export const RULES_NOTICE_KINDS = ['downgrade', 'downgrade_cancelled', 'downgrade_applied'] as const;
 // One object with optional fields (additive within v1: the minor 0 shape stays valid), the
 // pairing of kind and field checked by a refinement.
+/**
+ * The catalogue key of each notice (OK-143): the device words it in the child's language. The
+ * applied one takes the date: "Your settings changed on <date>. Your parents can now see more
+ * detail." (`applied_at`). Additive: an older document has none and the device words the kind.
+ */
+export const RULES_NOTICE_KEYS = {
+  downgrade: 'notice.downgrade',
+  downgrade_cancelled: 'notice.downgrade_cancelled',
+  downgrade_applied: 'notice.downgrade_applied',
+} as const satisfies Record<(typeof RULES_NOTICE_KINDS)[number], string>;
+
 export const rulesNotice = z
-  .strictObject({ kind: z.enum(RULES_NOTICE_KINDS), change_id: z.uuid(), version: z.int().min(1).optional(), applied_at: iso.optional() })
+  .strictObject({
+    kind: z.enum(RULES_NOTICE_KINDS),
+    change_id: z.uuid(),
+    version: z.int().min(1).optional(),
+    applied_at: iso.optional(),
+    message_key: z.string().regex(/^notice\.[a-z_]{1,40}$/).optional(),
+  })
+  .refine((n) => n.message_key === undefined || n.message_key === RULES_NOTICE_KEYS[n.kind], { path: ['message_key'], message: 'the key of its kind' })
   .refine((n) => (n.kind === 'downgrade') === (n.version !== undefined), { path: ['version'], message: 'a downgrade notice, and only it, carries its version' })
   .refine((n) => (n.kind === 'downgrade_applied') === (n.applied_at !== undefined), { path: ['applied_at'], message: 'an applied notice, and only it, carries applied_at' });
 export type RulesNotice = z.infer<typeof rulesNotice>;

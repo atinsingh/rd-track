@@ -94,12 +94,21 @@ export type PendingChangeField = (typeof PENDING_CHANGE_FIELDS)[number];
 /** The catalogue key of "This change makes Sam's settings less private. Sam will be told, and it takes effect 7 days after Sam's device shows it." */
 export const DOWNGRADE_PENDING_KEY = 'family.downgrade.pending';
 
+/**
+ * What the parents read about a held downgrade (OK-143, PRD E14): until a device of the child shows
+ * the notice, "Waiting for Sam's device to show this change." (`{name}`); then "This change takes
+ * effect on <date>, whether or not Sam says they've read it." (`{name}`, `{date}`).
+ */
+export const DOWNGRADE_STATUS_KEYS = { waiting: 'family.downgrade.waiting_for_device', scheduled: 'family.downgrade.takes_effect' } as const;
+
 /** A change waiting to apply: which fields, never their values. `effective_at` is null until a device shows the notice (OK-142b). */
 export interface PendingChangeDTO {
   id: string;
   fields: PendingChangeField[];
   requested_at: string;
   effective_at: string | null;
+  /** OK-143: the status sentence's key (`DOWNGRADE_STATUS_KEYS`), worded by the web. */
+  message_key?: (typeof DOWNGRADE_STATUS_KEYS)[keyof typeof DOWNGRADE_STATUS_KEYS];
 }
 
 /** `PATCH /v1/family/children/:id` → 202 when the edit would make a teen detail tier: nothing in the tier changed. */

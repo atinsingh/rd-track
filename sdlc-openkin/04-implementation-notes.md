@@ -2964,3 +2964,28 @@ Removal protection: the attempt alert and the `removal` request (FR-7, FR-38 cas
 - A removal request counts toward the 10 a day and is never refused by the cap (CCb-5's suggestion; the owner is to confirm). It lasts 24 h (contract constant), not until local midnight. No minor bump: `removal` is a new kind; an older server refuses it at `kind`.
 - The silence sweep is still OK-207: AC3 is built in the sweep's writer (`alertsWriter.deviceSilent`) and tested by calling it. The attempt-alert E2E and the web wording of the new keys (`notify.alert.removal_attempt[.admin_uninstall]`, `notify.alert.device_silent.after_removal_*`, `count`, `admin_removal`, `informational`) are the web lane's (OK-164); until then the web falls back to its generic alert text.
 - CC-11's counters are emitted but not in `E1_METRICS` (that registry requires an alarm and a runbook; dashboards and paging are the E4 ops story). The seed is unchanged: it skips `removal_attempt` so the e2e alert counts stay as they are.
+
+# OK-143 (Batch 2b, wave D)
+
+A teen who never acknowledges a downgrade (FR-4, E14; PRD Q-18 assumption A-1, recheck N-5). Same branch and database. Most of the rule was built by OK-142b (delivery sets `effective_at = delivered_at + 7 days`; the apply job ignores `acknowledged_at`); this story pins it with frozen-clock tests and adds the keys the device and the parents read.
+
+**Tests added (written first)** — `apps/api/test/downgrade-unacknowledged.test.ts` (6), Sam (two devices' worth of tests on one laptop), Leo (no device), Zoe (a laptop that stays behind):
+- Keys: `RULES_NOTICE_KEYS` (`notice.downgrade`, `notice.downgrade_cancelled`, `notice.downgrade_applied`); EN "Your settings changed on {date}. Your parents can now see more detail." and FR; every key worded in both; `rulesNotice` takes only its kind's key. `DOWNGRADE_STATUS_KEYS` (`family.downgrade.waiting_for_device` "Waiting for {name}’s device to show this change.", `family.downgrade.takes_effect`), EN and FR.
+- AC1: delivery on day 0 → `effective_at = +7 days`; the open notice carries `message_key: 'notice.downgrade'`; the parents' pending change says `takes_effect`; nothing a minute before day 7; at day 7 applied with `profile.downgrade_applied {acknowledged: false}`; the next signed rules carry `{kind: 'downgrade_applied', change_id, applied_at, message_key: 'notice.downgrade_applied'}` and tier `detail`.
+- AC2: Leo (no device): 202 with `effective_at: null` and `waiting_for_device`; 30 days later still pending, nothing delivered or applied; the same on `GET …/children/:id`. Zoe's laptop reports a revision before the notice: no delivery and no apply 20 days later.
+- AC3: acknowledged on day 2: `effective_at` unchanged; not applied on day 6 or a second before day 7; applied at day 7 with `acknowledged: true`.
+- Rust: `family_rules::tests::ok143_the_applied_notice_carries_its_catalogue_key` (`RulesNotice.message_key`, absent from an older document).
+- Red: 8 failed (the keys and the two OK-142 tests below); Rust did not compile.
+- Green: API 988 + 2 todo (95 files); contracts 332; web 531; Rust 331 lib tests and the integration tests, clippy and fmt clean.
+
+**What was built**
+- Contracts: `RULES_NOTICE_KEYS`; `rulesNotice.message_key` (optional, refined to its kind's key; `family-rules.v1` JSON-schema snapshot additive; the no-stealth allow-list entry for `notice` now names it); `DOWNGRADE_STATUS_KEYS`; `PendingChangeDTO.message_key` (optional in the type so older fixtures still compile; the server always sends it).
+- `downgrade.rulesNoticeFor` adds each notice's key; `service.pendingDTO` adds the status key (waiting while `effective_at` is null). Catalogue EN/FR: the two statuses and the three device notices (the device's own words are E2 OK-203; the server catalogue holds the reference text).
+- Rust: `RulesNotice.message_key: Option<String>`.
+
+**Shared tests changed deliberately**
+- `downgrade-notice.test.ts` (OK-142b AC1, AC3) and `downgrade.test.ts` (OK-142a AC3): the signed notices carry `message_key`.
+
+**Deviations**
+- The parents' DTO carries the key, not the sentence: the web words it (it already shows "waiting" from `effective_at`, OK-158); the web lane can switch to the key.
+- The assumption itself (A-1) is unchanged and still pending the owner (Q-18); a different answer changes `deliverDowngradeNotice` / `runApplyPending` and these tests only.
