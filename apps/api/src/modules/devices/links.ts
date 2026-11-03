@@ -184,6 +184,7 @@ export async function approveLinkRequest(
   body: z.infer<typeof linkApprove>,
   requestId?: string,
   acceptLanguage?: string,
+  ip?: string,
 ): Promise<{ status: 'approved' }> {
   const r = await loadFor(deps, q, actor, id, body.nonce);
   const now = await dbNow(deps, q);
@@ -202,6 +203,12 @@ export async function approveLinkRequest(
       actor.organizationId,
     ]);
     if (!child) throw errors.notFound('Child');
+    // S5 (§5.2), enforced here too (CR2b-9): from another network, the parent must confirm the
+    // computer is in front of them, whatever the page did. Nothing is written without it.
+    const mine = networkPrefix(ip);
+    if (!(mine && r.network_prefix && mine === r.network_prefix) && body.nearby !== true) {
+      throw new AppError(422, 'presence_required', 'Confirm that this computer is in front of you.');
+    }
     target = body.child_id;
     // One computer, one child (OK-110a AC1): this computer is already active for another child
     // of this family, or approved for one and not enrolled yet (CR1b-1), under the computer's

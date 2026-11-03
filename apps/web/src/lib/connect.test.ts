@@ -66,6 +66,13 @@ describe('approvalBody (OK-109a AC3: the attestation is sent)', () => {
   });
 });
 
+describe('approvalBody: nearby (CR2b-9)', () => {
+  it('carries nearby: true when the parent confirmed the computer is in front of them, and nothing otherwise', () => {
+    expect(approvalBody(req(), { childId: 'c-maya', attested: true, nearby: true })).toMatchObject({ nearby: true });
+    expect(approvalBody(req(), { childId: 'c-maya', attested: true, nearby: false })).not.toHaveProperty('nearby');
+  });
+});
+
 describe('approvalFailure (AC3)', () => {
   it('410 link_expired is the expired outcome', () => {
     expect(approvalFailure(new ApiError(410, 'link_expired', 'x', null))).toBe('expired');

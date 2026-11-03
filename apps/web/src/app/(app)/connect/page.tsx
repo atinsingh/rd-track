@@ -107,8 +107,8 @@ function FamilyApproval({ req, nonce }: { req: LinkRequestView; nonce: string })
   const childName = req.children.find((c) => c.id === choice.childId)?.display_name;
 
   const approve = async () => {
-    const { childId, attestation } = approvalBody(req, choice);
-    if (await action.run(() => rd.my.approveLink(req.request_id, nonce, childId, attestation))) setOutcome('approved');
+    const { childId, attestation, nearby } = approvalBody(req, choice);
+    if (await action.run(() => rd.my.approveLink(req.request_id, nonce, childId, attestation, nearby))) setOutcome('approved');
   };
   const deny = async () => {
     if (await action.run(() => rd.my.denyLink(req.request_id, nonce))) setOutcome('denied');

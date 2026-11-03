@@ -205,6 +205,12 @@ export const linkApprove = z.strictObject({
    * `attestation_required`).
    */
   attestation: z.strictObject({ confirmed: z.boolean(), statement_version: z.string().min(1).max(64) }).optional(),
+  /**
+   * The parent confirmed the computer is in front of them (§5.2, S5). Required by a family's
+   * approval when the request came from another network than the parent's (else 422
+   * `presence_required`, CR2b-9); the page asks for it then.
+   */
+  nearby: z.boolean().optional(),
 });
 /** `POST /v1/devices/link-requests/:id/deny`. */
 export const linkDeny = z.strictObject({ nonce: z.string().min(16).max(200) });

@@ -522,8 +522,13 @@ export const rd = {
      * In a family organization, `childId` is the child the computer belongs to and `attestation`
      * the parent's statement (both required there; the statement UI is OK-109b).
      */
-    approveLink: (id: string, nonce: string, childId?: string, attestation?: { confirmed: boolean; statement_version: string }) =>
-      post<{ status: 'approved' }>(`/v1/devices/link-requests/${enc(id)}/approve`, { nonce, ...(childId ? { child_id: childId } : {}), ...(attestation ? { attestation } : {}) }),
+    approveLink: (id: string, nonce: string, childId?: string, attestation?: { confirmed: boolean; statement_version: string }, nearby?: boolean) =>
+      post<{ status: 'approved' }>(`/v1/devices/link-requests/${enc(id)}/approve`, {
+        nonce,
+        ...(childId ? { child_id: childId } : {}),
+        ...(attestation ? { attestation } : {}),
+        ...(nearby ? { nearby: true } : {}),
+      }),
     denyLink: (id: string, nonce: string) => post<{ status: 'denied' }>(`/v1/devices/link-requests/${enc(id)}/deny`, { nonce }),
     /** Everything Track holds about me, as a ZIP (G18). */
     dataExports: (signal?: AbortSignal) => list<DataExportDTO>('/v1/me/data-exports', { signal }),

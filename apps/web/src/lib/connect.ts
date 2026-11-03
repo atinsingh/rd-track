@@ -33,7 +33,8 @@ export function pickChild(c: ApprovalChoice, childId: string): ApprovalChoice {
 
 /** What `rd.my.approveLink` sends for a family (OK-109a AC3): the child and the attestation. */
 export function approvalBody(req: Pick<LinkRequestView, 'statement_version'>, c: ApprovalChoice) {
-  return { childId: c.childId, attestation: { confirmed: true, statement_version: req.statement_version } };
+  // `nearby`: the parent's "it is in front of me" on another network, which the server checks too (CR2b-9).
+  return { childId: c.childId, attestation: { confirmed: true, statement_version: req.statement_version }, ...(c.nearby ? { nearby: true as const } : {}) };
 }
 
 /** How a refused approval reads: the 5-minute code ran out, consent is missing, or as the server says. */

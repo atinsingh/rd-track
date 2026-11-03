@@ -88,6 +88,17 @@ describe('OK-109a AC2 the parent views the request with the nonce', () => {
     expect((await ana.get(`/v1/devices/link-requests/${b.request_id}?n=${n}`)).body.network_matches).toBe(false);
   });
 
+  it('CR2b-9: on a different network the approval needs the parent’s “it is in front of me”: 422 presence_required without it', async () => {
+    const res = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', remoteAddress: '203.0.113.10', payload: { device_name: 'Far laptop', os: 'windows', install_fingerprint: FP } });
+    const b = JSON.parse(res.body);
+    const o = { ...b, nonce: new URL(b.approve_url).searchParams.get('n') ?? '' } as Opened;
+    const refused = await approve(ana, o);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.code).toBe('presence_required');
+    expect(await rows('SELECT status FROM device_link_requests WHERE id = $1', [o.request_id])).toEqual([{ status: 'pending' }]);
+    expect((await approve(ana, o, { nearby: true })).status).toBe(200);
+  });
+
   it('a wrong or missing nonce, or another family once it is approved, is 404', async () => {
     const o = await open();
     expect((await ana.get(`/v1/devices/link-requests/${o.request_id}`)).status).toBe(404);
