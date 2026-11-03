@@ -2565,3 +2565,27 @@ Downgrade protection: the pending change and the tier hold (FR-4, NFR-9, E14, AD
 - The signed `notice` for the cancellation stops after 8 days, or as soon as a newer change exists; the acknowledgement (`child_acknowledgements`) and the `downgrade` notice are OK-142b.
 - `retention.run` deletes applied or withdrawn rows after 90 days (OK-148).
 - Red → green test corrections (no code change for them): audit rows carry `actor_role` too, so the downgrade tests compare `fields`/`change_id` rather than the whole metadata; the erasure seed's pending change is a withdrawn one (an open change holds the child in the category tier, so the under-13 Maya got a teen tombstone).
+
+# OK-148 (Batch 2b, wave B)
+
+Retention for the new family tables (FR-8, NFR-3, ADR-0007; architecture §4.4). Same branch and database.
+
+**Tests added (written first)** — `apps/api/test/family-retention.test.ts` (11), two families with rows at N−1 and N+1 days:
+- AC3, AC4: with a probe trigger making family B's `family_alerts` delete fail, `runRetention` rejects ("retention failed for 1 family"), family A is done, none of B's rows went (one transaction per family), and `retention_last_success_timestamp` is not set. The rerun finishes B, counts `retention_rows_deleted_total{table}` and sets the success time; a third run deletes nothing. A probe trigger on `view_log` records `rd.org_id` for every deleted row: always that row's own family (never `*`); `retention.run` is a registered system job.
+- AC1: 30 days — `screen_time_days`, `usage_category_days`, `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts`, `daily_bonuses` (29 days kept, 31 deleted, both families); 90 days — `time_requests` (notes), `family_alerts`, `notifications`, `view_log`, finished `pending_profile_changes` (89 kept, 91 deleted); `rules_limit_history` keeps each child's latest revision whatever its age and drops superseded ones older than 8 days; `child_tombstones` after 90 days.
+- No log line during a run names a seeded domain, title or note; the `retention.run` audit row holds counts only.
+- AC2: `rd_audit_purge()` deletes the 13-month-old audit row, keeps the 11-month one, and logs `audit.purged {rows}`.
+- AC5: three families each with a consent record, a device attestation and an acknowledgement; each child removed (OK-144a) — the rows stay; accounts closed (`organizations.purge`) 3 years + 2 days ago and 2 years ago: only the first's keep-list rows are deleted; the open account's stay.
+- Red: 9 of 11 failed (AC2 and the log line test already held).
+
+**What was built** (`modules/retention/service.ts`)
+- `FAMILY_RETENTION`: table, days and the age condition. `runRetention` (system job `retention.run`, hourly) now ends with `familyRetention`:
+  - family ids selected in `withSystemScope('retention.run')`, then for each family one transaction in `withScope(org)` deleting by age (local dates against the UTC date, lag ≤ 24 h); a failing family is rolled back alone and counted, the rest continue;
+  - in the system scope: `child_tombstones` older than 90 days, and each keep-list table's rows whose organization no longer exists and whose deletion certificate is older than 3 years.
+- Counts per table go to the audit row (with `failed_families`) and `retention_rows_deleted_total{table}`; on any failure the job throws (the queue retries) and `retention_last_success_timestamp` is not set.
+- The usage-table lint (OK-105a) lists `modules/retention/service.ts` beside the erasure branch: it names those tables only to delete old rows.
+
+**Deviations and follow-ups**
+- `rd_audit_purge()` stays its own daily system job (`audit.purge`, already scheduled); this story tests it, unchanged.
+- Not deleted yet: `erasure_ledger` (35 days past the last backup, tied to the backup replay), and ended device rows after the 7-day lifecycle delivery (`devices` is an inherited Track table whose delete cascades into Track data; OK-404 / E3).
+- Usage dates are compared with the UTC date: a row can live up to a day longer in a timezone west of UTC (the schedule's lag allowance).
