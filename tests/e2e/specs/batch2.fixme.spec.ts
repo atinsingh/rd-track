@@ -14,17 +14,7 @@ import { SEED, signIn } from '../helpers';
 // OK-124's Requests journeys (answer +15, two parents, expiry, Allow on an unblock) are in requests.spec.ts;
 // OK-135 adds the alerts list there.
 
-test.describe('Activity (OK-138, slice 2d)', () => {
-  // OK-137's under-13 journeys are in activity.spec.ts.
-  test.fixme('teen: Sam’s activity is by category, with a blocked count only', async ({ page }) => {
-    // OK-138 AC1–AC3: "Since Sam turned 13 you see time by category only…", "Blocked today: N tries ·
-    // Sam saw the block page"; no seeded app, site, title or blocked-category string.
-    await signIn(page, SEED.ana);
-    await expect(page.getByText('Since Sam turned 13 you see time by category only', { exact: false })).toBeVisible();
-    const text = await page.locator('body').innerText();
-    for (const s of SEED.samDetail) expect(text).not.toContain(s);
-  });
-});
+// OK-137's and OK-138's activity journeys are in activity.spec.ts and teen-activity.spec.ts.
 
 test.describe('Add a child (OK-141, slice 2e)', () => {
   test.fixme('Québec hint, under-18 limit, then Connect devices (step 2 of 3)', async ({ page }) => {

@@ -3726,6 +3726,15 @@ export const en = {
   'fam.act.sameList': '{name} can see this same list.',
   'fam.act.never': 'Messages and posts are never shown.',
   'fam.act.backToDay': '{name}’s day',
+  'fam.act.teenBadge': 'TEEN · {age}',
+  'fam.act.teenIntro': 'Since {name} turned {age} you see time by category only: not the apps, sites or videos.',
+  'fam.act.teenNoLimit': '{used} · No limit',
+  'fam.act.bar': '{category}, {time}, {pct}%',
+  'fam.act.blockedToday': 'Blocked today: {count}',
+  'fam.act.blockedWeek': 'Blocked in the last 7 days: {count}',
+  'fam.act.blockedNone': 'none',
+  'fam.act.blockedSaw': '{tries} · {name} saw the block page',
+  'fam.act.blockedTitle': 'Blocked',
 } as const;
 
 export type MessageKey = keyof typeof en;

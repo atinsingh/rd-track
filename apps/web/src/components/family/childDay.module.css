@@ -124,6 +124,7 @@
 
 /* A category's share: the bar is decoration; its text is in the row. */
 .bar {
+  display: block;
   height: 6px;
   margin-top: 6px;
   border-radius: 3px;

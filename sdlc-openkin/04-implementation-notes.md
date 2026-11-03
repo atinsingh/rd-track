@@ -2732,3 +2732,20 @@ The under-13 activity screen (FR-43, FR-46, FR-45, NFR-15, NFR-16, NFR-22; board
 - The footer is built from `footer_facts` and the devices: the iPhone and Android facts are added when the server sends them.
 
 **Deviations.** The board's YouTube tab (FR-43b, stretch OK-180) is absent even if `videos` is sent; Social is merged with the apps (S2-24). The board's "Games · MacBook" device suffix per site is not shown (the DTO has no per-site device).
+
+# OK-138 (Batch 2b, wave C)
+
+The teen activity screen (FR-44, FR-5, NFR-2, RK-16, ADR-0006; board `TeenActivity.dc.html`), on the category variant of OK-136's activity. Web lane, wave C; no API or contract change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/teenActivity.test.ts` (5): AC1 "TEEN · 15" / "ADO · 15" and "Since Sam turned 13 you see time by category only: not the apps, sites or videos." (French); AC4 "Since Maya turned 14 …" from `teen_age`; the total ("3 h 10 of 4 h", with the bonus, "· No limit"; French); AC6 the bar's text value ("Social, 1 h 05, 34%", French "Réseaux sociaux, 1 h 05, 34 %"); AC2 the blocked line as a count only ("Blocked today: 2 tries · Sam saw the block page", 1 try, none, the last 7 days, French).
+- Web unit `apps/web/src/components/family/teen-activity.test.tsx` (3): badge, intro, total, "Time by category" as a list whose bars are images named by their text value, the blocked line, the footer; AC5 no "Talk about it" and no link at all; the empty line.
+- E2E `tests/e2e/specs/teen-activity.spec.ts` (4 per project): Sam from his day (the badge, the line, the total and budget equal to the API's, the Games bar's name, the blocked line from `blocked_count`, no "Talk about it", axe); AC3 the DOM sweep (text and markup, `SEED.samDetail` plus the blocked category "adult") on Today and on 7 days; AC4 a category activity for Maya (Québec, teen at 14, mocked): "Since Maya turned 14", "TEEN · 14", no tablist; French (no missing key, axe).
+
+**Red → green.** Red: unit 7 of 8 failed (the lib file on missing exports; the stub view rendered nothing); e2e 4 of 4 failed on desktop. Green: web unit 43 files, 421 passed; `teen-activity` and `activity` 27/27 on the three projects; the quality gate's `activity` routes (incl. Sam's sweep) 9/9. One test correction in green: the French bar's category is "Réseaux sociaux", not "Social".
+
+**Decisions**
+- `TeenActivityView` renders only what the category DTO has: the badge, the line, the total for the range (the section is titled Today or 7 days), the categories (time, and a decorative bar that is `role="img"` named "Social, 1 h 05, 34%"), the blocked count and the footer ("Sam can see this same list. Messages and posts are never shown."). The range switch is the same as under 13; there are no tabs.
+- The percentage follows the language ("34%" in English, "34 %" in French with a no-break space), so the EN text value reads "34%" rather than the AC's "34 %".
+
+**Deviations.** The board's "on an adult site" is replaced by "Sam saw the block page" (PRD wins; FR-44). The "Talk about it with Sam: tips for parents" link is absent until stretch OK-182 adds the page (S2-14). The board's `apps` sample field has nothing to bind to.

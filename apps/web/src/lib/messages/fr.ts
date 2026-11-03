@@ -3726,4 +3726,13 @@ export const fr: Record<MessageKey, string> = {
   'fam.act.sameList': '{name} peut voir cette même liste.',
   'fam.act.never': 'Les messages et les publications ne sont jamais montrés.',
   'fam.act.backToDay': 'La journée de {name}',
+  'fam.act.teenBadge': 'ADO · {age}',
+  'fam.act.teenIntro': 'Depuis que {name} a eu {age} ans, vous voyez le temps par catégorie seulement : pas les applications, les sites ni les vidéos.',
+  'fam.act.teenNoLimit': '{used} · Aucune limite',
+  'fam.act.bar': '{category}, {time}, {pct} %',
+  'fam.act.blockedToday': 'Bloqué aujourd’hui : {count}',
+  'fam.act.blockedWeek': 'Bloqué ces 7 derniers jours : {count}',
+  'fam.act.blockedNone': 'aucune tentative',
+  'fam.act.blockedSaw': '{tries} · {name} a vu la page de blocage',
+  'fam.act.blockedTitle': 'Bloqué',
 };

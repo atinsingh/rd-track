@@ -1,4 +1,4 @@
-import type { ActivityDetailDTO, ActivityDTO } from '@openkin/contracts';
+import type { ActivityCategoryDTO, ActivityDetailDTO, ActivityDTO } from '@openkin/contracts';
 import type { MessageKey, Translate } from './i18n';
 import { currentLocale } from './locale';
 import { durationText } from './rules';
@@ -57,3 +57,35 @@ export function activityFooter(t: Translate, name: string, a: Pick<ActivityDTO, 
 
 /** Nothing for the period: no time, no site, no app. */
 export const activityEmpty = (a: Pick<ActivityDetailDTO, 'total' | 'sites' | 'apps'>): boolean => a.total === 0 && a.sites.length === 0 && a.apps.length === 0;
+
+// ───────── a teen's activity (OK-138) ─────────
+
+type Teen = ActivityCategoryDTO;
+
+/** "TEEN · 15". */
+export const teenBadge = (t: Translate, a: Pick<Teen, 'badge'>): string => t('fam.act.teenBadge', { age: a.badge.age });
+
+/** "Since Sam turned 13 you see time by category only: not the apps, sites or videos." (14 in Québec). */
+export const teenIntro = (t: Translate, name: string, a: Pick<Teen, 'teen_age'>): string => t('fam.act.teenIntro', { name, age: a.teen_age });
+
+/** "3 h 10 of 4 h" (the bonus added); "3 h 10 · No limit" when a day of the range has none. */
+export function teenTotal(t: Translate, a: Pick<Teen, 'total' | 'budget'>): string {
+  const used = durationText(t, a.total);
+  if (a.budget.minutes === null) return t('fam.act.teenNoLimit', { used });
+  return t('fam.day.of', { used, budget: durationText(t, a.budget.minutes + a.budget.bonus_minutes) });
+}
+
+/** A category bar's text value: "Social, 1 h 05, 34%" ("34 %" in French). */
+export const categoryBarText = (t: Translate, c: Teen['categories'][number]): string =>
+  t('fam.act.bar', { category: category(t, c.category), time: durationText(t, c.minutes), pct: c.pct });
+
+/** "Blocked today: 2 tries · Sam saw the block page": a count only, never a category or a site (FR-44). */
+export function teenBlockedLine(t: Translate, name: string, a: Pick<Teen, 'blocked_count' | 'range'>): string {
+  const when = a.range === 'today' ? 'fam.act.blockedToday' : 'fam.act.blockedWeek';
+  if (!a.blocked_count) return t(when, { count: t('fam.act.blockedNone') });
+  const tries = t(one(a.blocked_count) ? 'fam.act.tries.one' : 'fam.act.tries.other', { n: a.blocked_count });
+  return t(when, { count: t('fam.act.blockedSaw', { tries, name }) });
+}
+
+/** Nothing for the period: no time, no category, no blocked try. */
+export const teenEmpty = (a: Pick<Teen, 'total' | 'categories' | 'blocked_count'>): boolean => a.total === 0 && a.categories.length === 0 && a.blocked_count === 0;

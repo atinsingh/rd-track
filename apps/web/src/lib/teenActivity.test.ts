@@ -50,7 +50,7 @@ describe('teen activity (OK-138)', () => {
 
   it('AC6: each bar’s text value', () => {
     expect(categoryBarText(en, sam.categories[0]!)).toBe('Social, 1 h 05, 34%');
-    expect(categoryBarText(fr, sam.categories[0]!)).toMatch(/^Social, 1 h 05, 34\s%$/);
+    expect(categoryBarText(fr, sam.categories[0]!)).toMatch(/^Réseaux sociaux, 1 h 05, 34\s%$/);
   });
 
   it('AC2: the blocked line is a count only, with no category or site', () => {
