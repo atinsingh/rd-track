@@ -170,6 +170,8 @@ describe('Batch 1 exit (§10.4)', () => {
       });
     const bodies: Record<string, unknown> = {
       'PATCH /v1/family/children/:id': { display_name: 'Renamed' },
+      // OK-144a: the other family's child's right name; still 404.
+      'DELETE /v1/family/children/:id': { confirm_name: 'Ada' },
       'PUT /v1/family/children/:id/rules': { rules: {}, version: 0 },
       // With the other family's real nonce (OK-109a), so the 404 comes from ownership, not validation.
       'POST /v1/devices/link-requests/:id/approve': approveBody(env.deps, open.request_id, seeded.morenos.children.maya),

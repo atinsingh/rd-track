@@ -334,7 +334,11 @@ pub struct LifecycleAck {
 impl crate::contract::Validate for LifecycleAck {
     fn validate(&self) -> Result<(), crate::contract::ContractError> {
         use crate::contract::check;
-        check(self.schema == "lifecycle-ack.v1", "schema", "lifecycle-ack.v1")?;
+        check(
+            self.schema == "lifecycle-ack.v1",
+            "schema",
+            "lifecycle-ack.v1",
+        )?;
         check(self.revision.is_none_or(|r| r >= 0), "revision", "≥ 0")
     }
 }
