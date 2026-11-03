@@ -169,4 +169,14 @@ describe('OK-142a AC5 an edit that keeps a teen a teen, or of an under-13, appli
     expect(JSON.stringify(a)).not.toMatch(/2017|Maya M/);
     expect(await pendingRows(MAYA())).toEqual([]);
   });
+
+  it('an applied edit of a tier field withdraws the open change it supersedes (it would apply stale values)', async () => {
+    expect((await pendingRows(ZOE())).filter((x) => !x.cancelled_at)).toHaveLength(1);
+    const r = await ana.req('PATCH', `/v1/family/children/${ZOE()}`, { birth_year: 2012 });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(await profile(ZOE())).toMatchObject({ birth_year: 2012 });
+    expect((await pendingRows(ZOE())).filter((x) => !x.cancelled_at)).toEqual([]);
+    expect(r.body.pending_change).toBeNull();
+    expect((await audits('profile.downgrade_cancelled', ZOE())).length).toBe(1);
+  });
 });
