@@ -33,6 +33,7 @@ import {
   type Weekday,
   type childCreate,
   type childUpdate,
+  FAMILY_PREFERENCE_DEFAULTS,
 } from '@openkin/contracts';
 import type { z } from 'zod';
 import type { DeviceActor, Deps, UserActor } from '../../context';
@@ -48,8 +49,10 @@ import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
 import { childForTier, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
-import { erasePerson } from '../lifecycle/person';
+import { eraseChild } from './erasure';
 import { endAccess } from '../org/service';
+import { jurisdictionRules } from './jurisdiction';
+import { assertTimezone, nextLocalMidnight } from './timezone';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1). A family is an organization of kind
@@ -82,12 +85,17 @@ interface ChildRow {
   timezone: string;
   created_at: string;
   devices: number;
+  locale: string | null;
+  location_sharing: boolean;
+  youtube_titles: boolean;
+  timezone_pending: string | null;
+  timezone_effective_at: string | null;
 }
 
 /** Children in the order they were added to the family (OK-114 AC1, CR1b-9): tabs, cards, lists. */
 export const CHILD_ORDER = 'c.created_at, c.user_id';
 const CHILD_SELECT = `
-  SELECT u.id, u.display_name, u.timezone, c.birth_year, c.birth_month, c.jurisdiction, c.category_tier_from::text AS category_tier_from, c.color, c.created_at,
+  SELECT u.id, u.display_name, u.timezone, u.locale, c.location_sharing, c.youtube_titles, c.timezone_pending, c.timezone_effective_at, c.birth_year, c.birth_month, c.jurisdiction, c.category_tier_from::text AS category_tier_from, c.color, c.created_at,
          (SELECT count(*)::int FROM devices d WHERE d.user_id = u.id AND d.credential_status = 'active') AS devices
   FROM users u JOIN child_profiles c ON c.user_id = u.id
   WHERE u.organization_id = $1 AND u.org_role = 'child' AND u.status = 'active'`;
@@ -109,6 +117,10 @@ function toDTO(r: ChildRow, now: Date): ChildDTO {
     adult_on: adultOn(r.birth_year, r.birth_month),
     devices: r.devices,
     created_at: new Date(r.created_at).toISOString(),
+    language: r.locale ?? SERVER_DEFAULT_LOCALE,
+    timezone: r.timezone || 'UTC',
+    timezone_from: r.timezone_pending && r.timezone_effective_at ? { tz: r.timezone_pending, effective_at: new Date(r.timezone_effective_at).toISOString() } : null,
+    privacy: { location_sharing: r.location_sharing, youtube_titles: r.youtube_titles },
   };
 }
 
@@ -135,6 +147,13 @@ function assertMinor(birthYear: number, birthMonth: number, now: Date) {
   if (ageOn(birthYear, birthMonth, now) < 0) throw errors.validation('That birth month is in the future.');
 }
 
+/**
+ * `POST /v1/family/children` (OK-140, FR-13): where the child lives as an ISO code (stored as the
+ * listed code its rules start from: `CA-ON` → `CA`, an unlisted country → `ZZ`), the language
+ * (the parent's by default) and the time zone (the family's, i.e. the adding parent's, by
+ * default), and the private defaults (NFR-18 (e)): no tracking, location sharing off, YouTube
+ * titles only where the jurisdiction's flag is on.
+ */
 export async function createChild(deps: Deps, q: Queryable, actor: UserActor, input: z.infer<typeof childCreate>, requestId?: string): Promise<ChildDTO> {
   await assertFamily(q, actor);
   assertMinor(input.birth_year, input.birth_month, deps.now());
@@ -142,28 +161,38 @@ export async function createChild(deps: Deps, q: Queryable, actor: UserActor, in
     actor.organizationId,
   ]);
   if (n!.n >= MAX_CHILDREN) throw new AppError(409, 'family_full', `A family can have up to ${MAX_CHILDREN} children.`);
-  const parent = await one<{ timezone: string; locale: string | null }>(q, 'SELECT timezone, locale FROM users WHERE id = $1', [actor.userId]);
+  const parent = await one<{ timezone: string; locale: string | null; org_locale: string | null }>(
+    q,
+    'SELECT u.timezone, u.locale, o.locale AS org_locale FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1',
+    [actor.userId],
+  );
+  const rules = await jurisdictionRules(q, input.jurisdiction ?? regionToJurisdiction(input.region!));
+  const timezone = input.timezone ?? (parent?.timezone || 'UTC');
+  assertTimezone(timezone);
+  const language = input.language ?? parent?.locale ?? parent?.org_locale ?? SERVER_DEFAULT_LOCALE;
   // The address is set from the id once it exists: a reserved domain that is never delivered to.
   const u = await one<{ id: string }>(
     q,
     `INSERT INTO users (organization_id, email, display_name, org_role, tracking_enabled, timezone, locale)
      VALUES ($1, 'pending-' || gen_random_uuid() || '@family.invalid', $2, 'child', false, $3, $4) RETURNING id`,
-    [actor.organizationId, input.display_name, parent?.timezone ?? 'UTC', parent?.locale ?? null],
+    [actor.organizationId, input.display_name, timezone, language],
   );
   await q.query('UPDATE users SET email = $2 WHERE id = $1', [u!.id, childEmail(u!.id)]);
   await q.query(
-    `INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction, color, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [u!.id, actor.organizationId, input.birth_year, input.birth_month, regionToJurisdiction(input.region), input.color, deps.now().toISOString()],
+    `INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction, color, created_at, location_sharing, youtube_titles)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8)`,
+    [u!.id, actor.organizationId, input.birth_year, input.birth_month, rules.code, input.color, deps.now().toISOString(), rules.youtube_titles],
   );
+  // The child's id only: never the name or the birth month (OK-140 AC1).
   await audit(q, {
     organizationId: actor.organizationId,
     actor,
-    action: 'family.child_created',
+    action: 'child.created',
     targetType: 'user',
     targetId: u!.id,
     targetUserId: u!.id,
     requestId,
-    metadata: { region: input.region },
+    metadata: { jurisdiction: rules.code },
   });
   await bumpRevision(q, actor.organizationId, 'child');
   return getChild(deps, q, actor, u!.id);
@@ -183,13 +212,30 @@ export async function updateChild(
   const month = patch.birth_month ?? cur.birth_month;
   assertMinor(year, month, deps.now());
   if (patch.display_name !== undefined) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, patch.display_name]);
+  if (patch.language !== undefined) await q.query('UPDATE users SET locale = $2 WHERE id = $1', [id, patch.language]);
+  const where = patch.jurisdiction ?? (patch.region ? regionToJurisdiction(patch.region) : null);
+  const jurisdiction = where ? (await jurisdictionRules(q, where)).code : cur.jurisdiction;
   await q.query('UPDATE child_profiles SET birth_year = $2, birth_month = $3, jurisdiction = $4, color = $5 WHERE user_id = $1', [
     id,
     year,
     month,
-    patch.region ? regionToJurisdiction(patch.region) : cur.jurisdiction,
+    jurisdiction,
     patch.color ?? cur.color,
   ]);
+  if (patch.timezone !== undefined) {
+    assertTimezone(patch.timezone);
+    // CCb-7: the new zone waits for the next midnight of the zone the child has now; back to
+    // the current zone cancels a pending change.
+    const current = cur.timezone || 'UTC';
+    if (patch.timezone === current) await q.query('UPDATE child_profiles SET timezone_pending = NULL, timezone_effective_at = NULL WHERE user_id = $1', [id]);
+    else if (patch.timezone !== cur.timezone_pending) {
+      await q.query('UPDATE child_profiles SET timezone_pending = $2, timezone_effective_at = $3 WHERE user_id = $1', [
+        id,
+        patch.timezone,
+        nextLocalMidnight(deps.now(), current).toISOString(),
+      ]);
+    }
+  }
   const fields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
   await audit(q, { organizationId: actor.organizationId, actor, action: 'family.child_updated', targetType: 'user', targetId: id, targetUserId: id, requestId, metadata: { fields } });
   // The payload carries the tier, timezone and language: the child's devices re-fetch (F1).
@@ -198,28 +244,33 @@ export async function updateChild(
 }
 
 /**
- * Removes a child for good: their computers are disconnected and everything recorded about them
- * is erased now, through the same erasure as an employee's (run inline, not queued). Their
- * rules and profile go too; the account stays only as an anonymous "Erased person" row.
+ * Removes a child for good (OK-144a, FR-14; arch §6.6): the parent typed the child's name
+ * (422 `confirmation_mismatch` otherwise, nothing changed). Then, in one transaction: the audit
+ * row `child.removed` (actor and child id only) **before** anything is erased; the child's
+ * devices get a signed `ended` before their credentials are revoked (`endAccess` →
+ * `endFamilyDevices`); and `eraseChild` deletes every family table's rows for the child except
+ * the keep-list (OK-161) and writes the erasure ledger (and a teen's tombstones).
  */
-export async function removeChild(deps: Deps, q: Queryable, actor: UserActor, id: string, requestId?: string): Promise<{ removed: true }> {
+export async function removeChild(
+  deps: Deps,
+  q: Queryable,
+  actor: UserActor,
+  id: string,
+  confirmName: string,
+  requestId?: string,
+): Promise<{ certificateId: string }> {
   await assertFamily(q, actor);
-  await childRow(q, actor.organizationId, id);
+  const row = await childRow(q, actor.organizationId, id);
+  const same = (s: string) => s.normalize('NFC').trim();
+  if (same(confirmName) !== same(row.display_name)) {
+    throw new AppError(422, 'confirmation_mismatch', "That isn't this child's name.", { message_key: 'error.confirmation_mismatch' });
+  }
+  const teen = tierAt(await childForTier(q, id), deps.now()) === 'category';
+  await audit(q, { organizationId: actor.organizationId, actor, action: 'child.removed', targetType: 'user', targetId: id, targetUserId: id, requestId });
   await endAccess(deps, q, actor, id, requestId);
-  const req = await one<{ id: string }>(
-    q,
-    `INSERT INTO erasure_requests (organization_id, user_id, reason, status, decided_by, decided_at) VALUES ($1, $2, $3, 'approved', $4, $5) RETURNING id`,
-    [actor.organizationId, id, 'Child removed from the family', actor.userId, deps.now().toISOString()],
-  );
-  // The confirmation email it returns is for the child's reserved address: never sent.
-  await erasePerson(deps, q, req!.id);
-  // Unlike an employee's hours, a child's sessions are nobody's record: they go too.
-  await q.query('DELETE FROM work_sessions WHERE user_id = $1', [id]);
-  await q.query('DELETE FROM family_rules WHERE child_user_id = $1', [id]);
-  await q.query('DELETE FROM child_profiles WHERE user_id = $1', [id]);
-  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.child_removed', targetType: 'user', targetId: id, targetUserId: id, requestId });
+  const erased = await eraseChild(deps, q, actor, id, teen);
   await bumpRevision(q, actor.organizationId, 'child');
-  return { removed: true };
+  return erased;
 }
 
 /** `GET /v1/family` (architecture §5.2): the family header, with its consent state (OK-108 AC4). */
@@ -237,6 +288,9 @@ export async function familyHeader(q: Queryable, actor: UserActor): Promise<Fami
     parents,
     children: children.map((c) => ({ id: c.id, display_name: c.display_name })),
     consent: { status: await consentStatus(q, actor.organizationId), methods: await consentMethods(q, actor.organizationId) },
+    // NFR-18 (e): nothing stored means the private defaults (web push off; email for requests
+    // and alerts only). A parent's own choices are a later story; "who looked" has no setting.
+    preferences: { web_push: FAMILY_PREFERENCE_DEFAULTS.web_push, email: { ...FAMILY_PREFERENCE_DEFAULTS.email } },
   };
 }
 

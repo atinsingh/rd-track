@@ -93,7 +93,10 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
        WHERE organization_id = $1 AND device_id = $2 AND client_request_id = $3 AND created_at > $4 ORDER BY created_at DESC LIMIT 1`,
       [device.organizationId, device.deviceId, body.client_request_id, new Date(now.getTime() - CLIENT_REQUEST_ID_DAYS * 86_400_000).toISOString()],
     );
-    if (seen) return created(seen);
+    if (seen) {
+      metrics.inc('device_requests_total', { result: 'replayed' });
+      return created(seen);
+    }
   }
   // D3 (CR1b-6): more time asked on an earlier local day (an offline queue's replay) would be
   // credited to today: refused, and the device drops it.
@@ -168,6 +171,7 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
     },
   );
   metrics.observe('request_to_notification_seconds', Math.max(0, ((await dbNow(deps, q)).getTime() - now.getTime()) / 1000));
+  metrics.inc('device_requests_total', { result: 'created' });
 
   return created(row);
 }
@@ -251,11 +255,11 @@ export async function answerRequest(
 
   const now = await dbNow(deps, q);
   const status = body.decision === 'approve' ? 'approved' : 'not_now';
-  const won = await one<{ child_id: string; kind: RequestRow['kind']; target: string | null }>(
+  const won = await one<{ child_id: string; kind: RequestRow['kind']; target: string | null; created_at: string }>(
     q,
     `UPDATE time_requests SET status = $3, answer_minutes = $4, answer_note = $5, answered_by = $6, answered_at = $7
      WHERE id = $1 AND organization_id = $2 AND status IN ('open', 'talking') AND expires_at > $7
-     RETURNING child_id, kind, target`,
+     RETURNING child_id, kind, target, created_at`,
     [id, actor.organizationId, status, status === 'approved' && req.kind === 'more_time' ? body.minutes : null, body.note ?? null, actor.userId, now.toISOString()],
   );
   if (!won) {
@@ -277,6 +281,8 @@ export async function answerRequest(
     throw new AppError(410, 'request_expired', l.t('error.request_expired'));
   }
 
+  // RC-9 (OK-151): how long a child waited for an answer, by channel (the app; email links later).
+  metrics.observe('request_to_answer_seconds', Math.max(0, (now.getTime() - new Date(won.created_at).getTime()) / 1000), { channel: 'app' });
   if (status === 'approved') {
     if (won.kind === 'more_time') {
       const tz = (await one<{ tz: string }>(q, `SELECT coalesce(timezone, 'UTC') AS tz FROM users WHERE id = $1`, [won.child_id]))!.tz;
@@ -443,6 +449,8 @@ export async function expireRequests(deps: Pick<Deps, 'now'>, q: Queryable, o: {
  * transaction rolls back and the next run retries it. Returns how many requests expired.
  */
 export async function runRequestExpiry(deps: Deps): Promise<number> {
+  // CCb-11 (OK-151): unanswered asks, failures (per family, below) and the run's duration.
+  const started = Date.now();
   const now = await dbNow(deps, deps.pool);
   let expired = 0;
   await forEachOrganization(
@@ -458,5 +466,7 @@ export async function runRequestExpiry(deps: Deps): Promise<number> {
       }
     },
   );
+  metrics.inc('requests_expired_unanswered_total', {}, expired);
+  metrics.observe('requests_expire_duration_seconds', (Date.now() - started) / 1000);
   return expired;
 }

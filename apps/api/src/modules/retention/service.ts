@@ -2,6 +2,7 @@ import { withSystemScope } from '../../db/tenant-scope';
 import type { Deps } from '../../context';
 import { many } from '../../db/pool';
 import { audit } from '../audit/service';
+import { metrics } from '../../lib/metrics';
 import { resolveFor } from '../policy/service';
 import { deleteScreenshot } from '../screenshots/service';
 
@@ -77,5 +78,8 @@ async function retention(deps: Deps): Promise<Record<string, number>> {
   }
 
   await audit(pool, { organizationId: null, actor: { kind: 'system' }, action: 'retention.run', metadata: counts });
+  // OK-151 (arch §9, NFR-3): rows deleted per table, and when the job last succeeded (unix s).
+  for (const [table, n] of Object.entries(counts)) metrics.inc('retention_rows_deleted_total', { table }, n);
+  metrics.gauge('retention_last_success_timestamp', now.getTime() / 1000);
   return counts;
 }

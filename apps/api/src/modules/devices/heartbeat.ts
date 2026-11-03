@@ -91,6 +91,8 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
   if (stateChanged(before, input, extension)) await takeDeviceToken(q, device, 'heartbeat_state_change', limits.stateChangeHeartbeatsPerMinute, now);
   else await takeDeviceToken(q, device, 'heartbeat', limits.heartbeatPerMinute, now);
   const skewS = Math.max(-CLOCK_SKEW_STORED_MAX_S, Math.min(CLOCK_SKEW_STORED_MAX_S, input.clock_skew_s ?? 0));
+  // CCb-11 (OK-151): the fleet's clock skew distribution (the size only; 0 when none reported).
+  metrics.observe('clock_skew_seconds', Math.abs(skewS));
   await q.query(
     `UPDATE devices SET last_seen_at = $2, agent_version = $3, applied_policy_revision = $4, revision_floor = $5,
        account_type = $6, extension_state = $7, going_offline_at = CASE WHEN $8::boolean THEN $2::timestamptz END,

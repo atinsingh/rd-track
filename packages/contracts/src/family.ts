@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { uuid } from './events';
 import { normalizeAppId, normalizeDomain } from './targets';
+import { childLanguage, ianaTimezone, type ChildPrivacyDTO, type FamilyPreferencesDTO, type TimezoneFromDTO } from './family-children';
 
 /**
  * Family (docs/design/08-family-plan.md): transparent parental controls built on Track.
@@ -231,20 +232,40 @@ const birthYear = z.int().min(1900).max(2100);
 const birthMonth = z.int().min(1).max(12);
 export const CHILD_COLORS = ['amber', 'teal', 'rose', 'sky', 'lime', 'violet'] as const;
 
-export const childCreate = z.strictObject({
-  display_name: z.string().trim().min(1).max(60),
-  birth_year: birthYear,
-  birth_month: birthMonth,
-  region: z.enum(FAMILY_REGIONS),
-  color: z.enum(CHILD_COLORS).default('amber'),
-});
-/** Every field optional, and none defaulted (a PATCH never resets the colour). */
+/** Where the child lives (OK-140 AC2): an ISO 3166-1 or 3166-2 code, `CA`, `CA-QC`, `FR`. */
+const jurisdictionCode = z.string().regex(JURISDICTION_CODE, 'an ISO 3166 code such as CA or CA-QC');
+
+/**
+ * `POST /v1/family/children` (FR-13, OK-140). Where the child lives is `jurisdiction` (an ISO
+ * code); the API v1 `region` is still accepted, and one of the two is required. `language`
+ * defaults to the parent's and `timezone` to the family's. There is no birth day field: a
+ * `birth_day` is refused like any unknown key.
+ */
+export const childCreate = z
+  .strictObject({
+    display_name: z.string().trim().min(1).max(60),
+    birth_year: birthYear,
+    birth_month: birthMonth,
+    region: z.enum(FAMILY_REGIONS).optional(),
+    jurisdiction: jurisdictionCode.optional(),
+    language: childLanguage.optional(),
+    timezone: ianaTimezone.optional(),
+    color: z.enum(CHILD_COLORS).default('amber'),
+  })
+  .refine((c) => c.region !== undefined || c.jurisdiction !== undefined, { message: 'jurisdiction is required', path: ['jurisdiction'] });
+/**
+ * Every field optional, and none defaulted (a PATCH never resets the colour). A `timezone` edit
+ * waits for the next local midnight of the old zone (CCb-7); the other fields apply at once.
+ */
 export const childUpdate = z
   .strictObject({
     display_name: z.string().trim().min(1).max(60),
     birth_year: birthYear,
     birth_month: birthMonth,
     region: z.enum(FAMILY_REGIONS),
+    jurisdiction: jurisdictionCode,
+    language: childLanguage,
+    timezone: ianaTimezone,
     color: z.enum(CHILD_COLORS),
   })
   .partial();
@@ -278,6 +299,14 @@ export interface ChildDTO {
   adult_on: string;
   devices: number;
   created_at: string;
+  /** The child's language (FR-13): a locale, the parent's when none was chosen (OK-140). */
+  language: string;
+  /** The child's IANA time zone now: their budget day is 00:00–24:00 in it (FR-13). */
+  timezone: string;
+  /** A time zone edit waiting for the next local midnight of the old zone (CCb-7); null when none. */
+  timezone_from: TimezoneFromDTO | null;
+  /** Privacy by default (NFR-18 (e), OK-140 AC5). */
+  privacy: ChildPrivacyDTO;
 }
 
 /** `GET /v1/family` (OK-108 AC4): the family header. Parents by name only. */
@@ -287,6 +316,8 @@ export interface FamilyHeaderDTO {
   children: { id: string; display_name: string }[];
   /** `none` until a parent starts consent; devices connect only when `verified` (FR-79). */
   consent: { status: 'none' | 'pending' | 'verified' | 'rejected' | 'revoked'; methods: string[] };
+  /** The reading parent's notification preferences (NFR-18 (e), OK-140 AC5): web push off, email for requests and alerts only. */
+  preferences: FamilyPreferencesDTO;
 }
 
 /** A help line or health site that stays open and private for the family's children (FR-77). */

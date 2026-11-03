@@ -3,7 +3,9 @@ import { Transform } from 'node:stream';
 import { assertDeviceSignature } from './modules/devices/signature';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { metrics } from './lib/metrics';
+import { declareE1Metrics, type DeviceAuthRefusal } from './lib/ops-metrics';
 import type { Deps } from './context';
 import { NO_SCOPE, tenantScope } from './db/tenant-scope';
 import { AUDIENCES, CLIENT_COOKIE, PLATFORM_COOKIE, SESSION_COOKIE, defaultAudience, type Audience } from './http';
@@ -72,6 +74,16 @@ function assertAudience(audience: Audience | undefined, caller: CallerOrg, accep
   if (caller.orgKind !== 'family' && audience === 'family') throw new AppError(403, 'not_family', 'This is only for families.', { message_key: 'error.not_family' });
 }
 
+/**
+ * A refused device call (CCb-11, OK-151): `device_auth_refused_total{code}` (a 401 storm after a
+ * bad deploy or a restore shows here) and one structured line with the code and the device's
+ * internal id when known — never the body, the credential or the signature.
+ */
+function deviceRefused(req: FastifyRequest, code: DeviceAuthRefusal, deviceId?: string): void {
+  metrics.inc('device_auth_refused_total', { code });
+  req.log.warn({ code, device_id: deviceId ?? null, request_id: req.id }, 'device call refused');
+}
+
 /** From here on, row-level security limits this request to one organization. */
 function narrowScope(organizationId: string) {
   const store = tenantScope.getStore();
@@ -86,7 +98,38 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
           level: process.env.LOG_LEVEL ?? 'info',
           // Never log credentials, cookies or bodies (security §9, SCR-11): no request or
           // response body is logged, so a removal code or secret (OK-163a) never is either.
-          redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-ok-sig"]', 'res.headers["set-cookie"]'],
+          // OK-151 (NFR-23): and should one ever be (a `body`, a `payload`, a query), it is
+          // redacted — notes, sites, titles and names travel in /v1/device/* and /v1/family/*
+          // bodies.
+          redact: {
+            paths: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              'req.headers["x-ok-sig"]',
+              'res.headers["set-cookie"]',
+              'body',
+              'payload',
+              'query',
+              'req.body',
+              'req.query',
+              'request.body',
+              'res.body',
+              'err.body',
+            ],
+            censor: '[redacted]',
+          },
+          // The request line without its query string (a filter or a child id is no one's
+          // business in a log, OK-151); the path names the route.
+          serializers: {
+            req: (req: { method?: string; url?: string; hostname?: string; ip?: string; socket?: { remotePort?: number } }) => ({
+              method: req.method,
+              url: (req.url ?? '').split('?')[0],
+              ...(req.url?.includes('?') ? { query: '[redacted]' } : {}),
+              hostname: req.hostname,
+              remoteAddress: req.ip,
+              remotePort: req.socket?.remotePort,
+            }),
+          },
           ...(opts.logStream ? { stream: opts.logStream } : {}),
         }
       : false,
@@ -100,6 +143,8 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
     trustProxy: (_address: string, hop: number) => hop < TRUST_PROXY_HOPS,
   });
 
+  // OK-151: the E1 counters exist (as 0) from the start, so their alarms see data.
+  declareE1Metrics();
   const table: Registered[] = [];
   routeTables.set(app, table);
   // Kept by reference: a plugin's defaultAudience hook fills `config.audience` after this runs.
@@ -140,14 +185,26 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
     if (mode === 'device') {
       const h = req.headers.authorization ?? '';
       const m = /^Device\s+([A-Za-z0-9_-]{20,200})$/.exec(h);
-      if (!m) throw new AppError(401, 'unauthenticated', 'Device credential required');
+      if (!m) {
+        deviceRefused(req, 'missing');
+        throw new AppError(401, 'unauthenticated', 'Device credential required');
+      }
       const d = await authenticateDevice(deps.pool, m[1]!, { lifecycleDelivery: cfg.lifecycleDelivery === true, now: deps.now() });
-      if (d === 'revoked') throw new AppError(401, 'device_revoked', 'This device has been revoked');
-      if (!d) throw new AppError(401, 'unauthenticated', 'Unknown device credential');
+      if (d === 'revoked') {
+        deviceRefused(req, 'revoked');
+        throw new AppError(401, 'device_revoked', 'This device has been revoked');
+      }
+      if (!d) {
+        deviceRefused(req, 'unknown_token');
+        throw new AppError(401, 'unauthenticated', 'Unknown device credential');
+      }
       // CR2b-3: a family's device signs every call, so it must have a key; only a business
       // (Track) device is served unsigned. A row without one (a restored Batch 1 row, a data fix)
       // never brings back bearer-only auth for a child.
-      if (d.orgKind === 'family' && !d.publicKey) throw new DeviceSignatureError(401, 'device_key_required', 'This device must be connected again.');
+      if (d.orgKind === 'family' && !d.publicKey) {
+        deviceRefused(req, 'key_required', d.deviceId);
+        throw new DeviceSignatureError(401, 'device_key_required', 'This device must be connected again.');
+      }
       assertAudience(cfg.audience, d, req.headers['accept-language']);
       const { orgKind: _k, locale: _l, publicKey, ...device } = d;
       req.device = device;
@@ -216,7 +273,12 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
   app.addHook('preValidation', async (req) => {
     if (!req.device || !req.deviceKey) return;
     const h = req.headers[DEVICE_SIGNATURE_HEADER];
-    assertDeviceSignature(deps.now(), req.deviceKey, { method: req.method, url: req.url, header: Array.isArray(h) ? h[0] : h, bodySha256: req.bodySha256 });
+    try {
+      assertDeviceSignature(deps.now(), req.deviceKey, { method: req.method, url: req.url, header: Array.isArray(h) ? h[0] : h, bodySha256: req.bodySha256 });
+    } catch (e) {
+      if (e instanceof DeviceSignatureError) deviceRefused(req, e.reason === 'time_skew' ? 'time_skew' : 'bad_signature', req.device.deviceId);
+      throw e;
+    }
   });
 
   // Every call made with an API token is in the audit log under the token, allowed or not.

@@ -7,6 +7,8 @@ import { handleJob, scheduleRecurring } from './jobs/runner';
 import { guardFamilyEmail } from './email/family-guard';
 import { createEmailSender } from './email/sender';
 import { createObjectStore } from './storage/factory';
+import { flushEmf } from './lib/metrics';
+import { METRICS_NAMESPACE, declareE1Metrics } from './lib/ops-metrics';
 
 const config = loadConfig();
 // The worker is rd_system: tenant jobs narrow to their organization, system jobs are registered.
@@ -58,6 +60,9 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 log('worker started');
+// OK-151: the jobs' metrics (retention, expiry, gauges) as EMF lines on stdout, every minute.
+declareE1Metrics();
+setInterval(() => flushEmf((line) => process.stdout.write(line), { namespace: METRICS_NAMESPACE, at: new Date() }), 60_000).unref();
 loop()
   .then(() => deps.pool.end())
   .then(() => log('worker stopped'));

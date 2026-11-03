@@ -1,0 +1,86 @@
+import { z } from 'zod';
+import { LOCALES } from './locale';
+
+/**
+ * Adding, editing and removing a child (OK-140, OK-144a; FR-13, FR-14, NFR-18 (e)), and the
+ * privacy defaults a new family and a new child start from. Kept apart from `family.ts` so the
+ * add-a-child wire shapes and their defaults are reviewed in one place; `childCreate` and
+ * `childUpdate` (family.ts) take their new fields from here.
+ */
+
+/** A child's language (FR-13): one of the app's locales; the parent's when not given. */
+export const childLanguage = z.enum(LOCALES);
+
+/**
+ * An IANA time zone the runtime knows (`America/Toronto`, `Europe/Paris`, `UTC`). The budget day
+ * is 00:00–24:00 in the child's zone (FR-13, R1-15), so an unknown zone is refused (400), never
+ * stored. Only the name is checked here; the API checks again at write time.
+ */
+export const ianaTimezone = z
+  .string()
+  .max(64)
+  .regex(/^[A-Za-z][A-Za-z0-9_+/-]*$/, 'an IANA time zone such as America/Toronto')
+  .refine((tz) => isKnownTimezone(tz), 'an IANA time zone such as America/Toronto');
+
+export function isKnownTimezone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What `DELETE /v1/family/children/:id` takes (OK-144a AC1, AC7): the child's name, typed by the parent. */
+export const childRemove = z.strictObject({
+  confirm_name: z.string().min(1).max(60),
+});
+
+/**
+ * A pending time zone (CCb-7): an edit takes effect at the next local midnight of the old zone,
+ * so a day is never cut short or doubled. Bonuses, usage and requests keep the `local_date` they
+ * were stored with. Null when no change is waiting.
+ */
+export interface TimezoneFromDTO {
+  tz: string;
+  /** ISO 8601 (UTC): the next midnight in the zone the child had when the edit was made. */
+  effective_at: string;
+}
+
+// ───────────── privacy by default (NFR-18 (e), Law 25 s.9.1; OK-140 AC5) ─────────────
+
+/**
+ * The family emails a parent can turn on or off. Everything else a parent is emailed is a
+ * security or legal notice (sign-in, consent, removal protection, deletion certificate), which is
+ * not a preference. A new parent gets email only for requests and for "needs attention" (tamper
+ * and device alerts); the rest is off until they turn it on.
+ */
+export const FAMILY_EMAIL_PREFERENCES = ['new_request', 'needs_attention', 'weekly_summary'] as const;
+export type FamilyEmailPreference = (typeof FAMILY_EMAIL_PREFERENCES)[number];
+export const FAMILY_EMAIL_PREFERENCE_DEFAULTS: Readonly<Record<FamilyEmailPreference, boolean>> = {
+  new_request: true,
+  needs_attention: true,
+  weekly_summary: false,
+};
+
+/**
+ * A parent's notification preferences (NFR-18 (e)): web push off, email as above. There is no
+ * setting for "who looked" (FR-47): it is always on, so no field, column or flag can turn it off.
+ */
+export const familyPreferencesSchema = z.strictObject({
+  web_push: z.boolean(),
+  email: z.strictObject(Object.fromEntries(FAMILY_EMAIL_PREFERENCES.map((k) => [k, z.boolean()])) as Record<FamilyEmailPreference, z.ZodBoolean>),
+});
+export type FamilyPreferencesDTO = z.infer<typeof familyPreferencesSchema>;
+
+export const FAMILY_PREFERENCE_DEFAULTS: FamilyPreferencesDTO = { web_push: false, email: { ...FAMILY_EMAIL_PREFERENCE_DEFAULTS } };
+
+/** A new child's privacy settings: location sharing off; YouTube titles only where the jurisdiction's flag is on. */
+export interface ChildPrivacyDTO {
+  location_sharing: boolean;
+  youtube_titles: boolean;
+}
+export const CHILD_LOCATION_SHARING_DEFAULT = false;
+
+/** A key that would let someone turn "who looked" off: never allowed in a family or child shape (OK-140 AC5). */
+export const WHO_LOOKED_SETTING = /who_?looked|view_?log|views?_(enabled|off|visible|hidden)|hide_views/i;

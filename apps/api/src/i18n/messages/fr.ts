@@ -236,6 +236,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'error.stale_revision': 'Ces règles ont été modifiées depuis que vous les avez ouvertes. Rechargez pour voir la dernière version.',
   'error.rule_conflict': 'Une application ne peut pas être à la fois bloquée et toujours permise.',
   'error.not_family': 'Ceci est réservé aux familles.',
+  'error.confirmation_mismatch': 'Tapez le prénom de l’enfant exactement comme il est affiché.',
   'extension.uninstalled': 'Les règles Web sont désactivées dans ce navigateur. Ton parent a été prévenu.',
   'error.attestation_required': 'Confirmez que cet ordinateur est utilisé par votre enfant, qui a moins de 18 ans.',
   'error.device_bound': 'Dans cette version, un ordinateur appartient à un seul enfant.',

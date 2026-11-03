@@ -505,10 +505,12 @@ const ALLOWED_DIRS = ['modules/visibility/', 'modules/usage/', 'db/migrations/']
 const NAMES_TO_REFUSE = ['modules/lifecycle/tables.ts'];
 /** The seed reads them only to assert they hold nothing forbidden (OK-119 end-of-seed checks). */
 const PRIVACY_ASSERTIONS = ['seed/families.ts'];
+/** The family erasure branch names them only to delete a removed child's rows (OK-144a); it reads none. */
+const ERASURE = ['modules/family/erasure.ts'];
 
 /** One message per source line outside visibility and usage that names a usage table (OK-105a). */
 export function lintUsageTableUse(file: string, source: string): string[] {
-  if (ALLOWED_DIRS.some((d) => file.startsWith(d)) || NAMES_TO_REFUSE.includes(file) || PRIVACY_ASSERTIONS.includes(file)) return [];
+  if (ALLOWED_DIRS.some((d) => file.startsWith(d)) || NAMES_TO_REFUSE.includes(file) || PRIVACY_ASSERTIONS.includes(file) || ERASURE.includes(file)) return [];
   return source.split('\n').flatMap((line, i) => {
     const m = USAGE_RE.exec(line);
     return m ? [`${file}:${i + 1}: ${m[1]} is read outside the visibility and usage modules`] : [];

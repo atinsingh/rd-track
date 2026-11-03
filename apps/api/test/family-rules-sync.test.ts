@@ -232,7 +232,7 @@ describe('OK-113 AC7 the CI-signed fixture for the Rust verifier', () => {
     const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Lu', birthYear: 2014, birthMonth: 5 }] });
     const d = await enrollDevice(env.deps, fam.children[0]!, CI_KEY_SET);
     const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
-    expect((await c.req('DELETE', `/v1/family/children/${fam.children[0]!.id}`)).status).toBe(200);
+    expect((await c.req('DELETE', `/v1/family/children/${fam.children[0]!.id}`, { confirm_name: 'Lu' })).status).toBe(204);
     const { envelope, payload } = await fetchRules(d);
     expect(verifiesWith(envelope, CI_KEY_SET.keys[0]!.public_key)).toBe(true);
     expect(familyRulesLifecycleV1.parse(payload).lifecycle).toEqual({ state: 'ended', reason: 'child_removed' });

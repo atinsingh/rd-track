@@ -178,7 +178,7 @@ function Settings({ child, reload }: { child: ChildDTO; reload: () => void }) {
             variant="danger"
             disabled={confirm.trim() !== child.display_name || remove.busy}
             onClick={async () => {
-              const ok = await remove.run(() => rd.family.removeChild(child.id));
+              const ok = await remove.run(() => rd.family.removeChild(child.id, confirm.trim()));
               if (ok) {
                 announceFamilyChanged();
                 router.push('/family');

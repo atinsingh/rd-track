@@ -28,3 +28,5 @@ export * from './device-requests';
 export * from './requests';
 export * from './alerts';
 export * from './who-looked';
+export * from './family-children';
+export * from './family-lifecycle';

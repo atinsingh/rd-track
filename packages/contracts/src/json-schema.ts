@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { alertList, familyAlertsQuery } from './alerts';
 import { familyEnrollRequest, linkApprove, linkRequestCreate, linkTokenRequest } from './agent-api';
 import { deviceRequestCreated, deviceRequestV1 } from './device-requests';
-import { familyRulesPut, familyRulesSchema, partialFamilyRulesSchema } from './family';
+import { childCreate, childUpdate, familyRulesPut, familyRulesSchema, partialFamilyRulesSchema } from './family';
+import { childRemove, familyPreferencesSchema } from './family-children';
+import { lifecycleAckV1, lifecycleAckV1Response } from './family-lifecycle';
 import { deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
 import { heartbeatV1, heartbeatV1Response } from './heartbeat';
 import { requestAnswer, requestDTO, requestList } from './requests';
@@ -40,6 +42,14 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   'family-rules.put': familyRulesPut,
   'family-rules.resolver.input': partialFamilyRulesSchema,
   'family-rules.resolver.output': familyRulesSchema,
+  // OK-140, OK-144a (Batch 2b): adding, editing and removing a child, the parents' privacy
+  // defaults (NFR-18 (e)), and the device's acknowledgement of a signed `ended` (arch §6.6).
+  'child.create': childCreate,
+  'child.update': childUpdate,
+  'child.remove': childRemove,
+  'family-preferences': familyPreferencesSchema,
+  'lifecycle-ack.v1': lifecycleAckV1,
+  'lifecycle-ack.v1.response': lifecycleAckV1Response,
 };
 
 type Json = Record<string, unknown>;

@@ -196,6 +196,7 @@ describe('row-level security on the engine tables', () => {
     // before anyone is signed in. device_link_requests have FORCE RLS since OK-109a (read and
     // written only through the rd_link_request* definer functions). data_access_log (OK-103) is a
     // global table the API role has no grant on at all (checked by the migration lint).
-    expect(r.rows.map((x) => x.relname)).toEqual(['data_access_log', 'deletion_certificates', 'signup_requests', 'sso_login_states']);
+    // erasure_ledger (OK-144a) likewise: global, ids only, rd_system only.
+    expect(r.rows.map((x) => x.relname)).toEqual(['data_access_log', 'deletion_certificates', 'erasure_ledger', 'signup_requests', 'sso_login_states']);
   });
 });

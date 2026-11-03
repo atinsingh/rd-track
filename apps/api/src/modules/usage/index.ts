@@ -240,6 +240,7 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
 
   const accepted = body.days.filter((d) => inWindow(d, tz, now));
   const rejected_days: UsageResponse['rejected_days'] = body.days.filter((d) => !accepted.includes(d)).map((d) => ({ local_date: d.local_date, code: 'date_window' as const }));
+  if (!accepted.length) metrics.inc('ingest_days_total', { result: 'date_window' }, rejected_days.length);
   if (!accepted.length) throw new AppError(400, 'date_window', 'Every day is outside the accepted window.', rejected_days.map((r, i) => ({ path: `days.${i}`, message: r.code })));
 
   const stored: Counts = { categories: 0, apps: 0, sites: 0, videos: 0, blocked: 0 };
@@ -297,6 +298,9 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
       await alertsWriter.limitReached(deps, q, { organizationId: device.organizationId, deviceId: device.deviceId, child, os: dev?.os ?? 'any', localDate: raw.local_date, event, at: now });
     }
   }
+  // OK-151: days by result (no date, no child).
+  metrics.inc('ingest_days_total', { result: 'accepted' }, acceptedDays);
+  for (const r of rejected_days) metrics.inc('ingest_days_total', { result: r.code });
   return { accepted_days: acceptedDays, rejected_days, rejected_items, stored, server_time: now.toISOString() };
 }
 

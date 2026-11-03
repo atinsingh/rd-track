@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "birth_year": {
+      "type": "integer",
+      "minimum": 1900,
+      "maximum": 2100
+    },
+    "birth_month": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "region": {
+      "type": "string",
+      "enum": [
+        "CA",
+        "CA-QC",
+        "US",
+        "GB",
+        "EU",
+        "OTHER"
+      ]
+    },
+    "jurisdiction": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en-US",
+        "en-CA",
+        "en-GB",
+        "en-AU",
+        "en-IN",
+        "fr-CA",
+        "fr-FR"
+      ]
+    },
+    "timezone": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9_+/-]*$"
+    },
+    "color": {
+      "default": "amber",
+      "type": "string",
+      "enum": [
+        "amber",
+        "teal",
+        "rose",
+        "sky",
+        "lime",
+        "violet"
+      ]
+    }
+  },
+  "required": [
+    "display_name",
+    "birth_year",
+    "birth_month"
+  ],
+  "additionalProperties": false
+}

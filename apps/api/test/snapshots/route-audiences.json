@@ -803,6 +803,12 @@
   "family": "allowed",
   "business": "allowed"
  },
+ "POST /v1/device/lifecycle-ack": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "POST /v1/device/removal-started": {
   "audience": "family",
   "auth": "device",

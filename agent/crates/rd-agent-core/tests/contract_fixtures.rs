@@ -13,8 +13,8 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use rd_agent_core::api::{
     DeviceRequestCreated, DeviceRequestKind, DeviceRequestList, DeviceRequestV1,
-    FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat, HeartbeatResponse,
-    LinkRequestCreate, LinkRequestCreated, Os, RequestDecision, RequestItem,
+    FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat, HeartbeatResponse, LifecycleAck,
+    LifecycleAckResponse, LinkRequestCreate, LinkRequestCreated, Os, RequestDecision, RequestItem,
 };
 use rd_agent_core::contract::{
     chars, check, has_control, is_iso_date, is_iso_datetime, ContractError, Validate,
@@ -515,6 +515,7 @@ fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "request-answer.v1" => strict::<RequestAnswerBody>(body),
         "link-request.create" => strict::<LinkRequestBody>(body),
         "enroll.family" => strict::<FamilyEnrollBody>(body),
+        "lifecycle-ack.v1" => strict::<LifecycleAck>(body),
         // A server answer the agent reads (OK-160): unknown fields ignored, then validated.
         "device-request-list.v1" => strict::<DeviceRequestList>(body),
         "alert-list.v1" => strict::<AlertListT>(body),
@@ -535,6 +536,7 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "who-looked.v1" => lenient::<WhoLookedListT>(body),
         "link-request.create.response" => lenient::<LinkRequestCreated>(body),
         "enroll.family.response" => lenient::<FamilyEnrollResponse>(body),
+        "lifecycle-ack.v1.response" => lenient::<LifecycleAckResponse>(body),
         _ => return None,
     })
 }
@@ -553,6 +555,7 @@ fn round_trip(rust: &str, body: &Value) {
         "usage.v1" => rt::<UsageV1>(body),
         "link-request.create" => rt::<LinkRequestCreate>(body),
         "enroll.family" => rt::<FamilyEnrollRequest>(body),
+        "lifecycle-ack.v1" => rt::<LifecycleAck>(body),
         _ => {}
     }
 }

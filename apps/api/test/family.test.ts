@@ -133,7 +133,7 @@ describe('children', () => {
     expect(full.body.error.code).toBe('family_full');
     // Make room again for the rest of the file.
     for (const c of (await parent.get('/v1/family/children')).body.items.filter((c: { display_name: string }) => c.display_name.startsWith('Kid ')))
-      expect((await parent.req('DELETE', `/v1/family/children/${c.id}`)).status).toBe(200);
+      expect((await parent.req('DELETE', `/v1/family/children/${c.id}`, { confirm_name: c.display_name })).status).toBe(204);
   });
 
   it('is only for a family’s parents', async () => {
@@ -180,7 +180,7 @@ describe('children', () => {
     await expect(notify(env.sys, familyId, [parentId], { kind: 'todo', category: 'my_requests', title: 'For a parent', body: '' })).rejects.toThrow(/family_notification_needs_template/);
     await env.drain();
     expect(env.email.sent.some((m) => m.to.endsWith('@family.invalid'))).toBe(false);
-    await parent.req('DELETE', `/v1/family/children/${c.id}`);
+    await parent.req('DELETE', `/v1/family/children/${c.id}`, { confirm_name: 'Nina' });
   });
 });
 
@@ -319,7 +319,7 @@ describe('today, transparency and the child’s computer', () => {
     expect(JSON.parse(en.body).never_sees).toContain('Your messages, chats or emails.');
     await env.sys.query(`UPDATE users SET locale = NULL WHERE id = $1`, [parentId]);
     await putRules('/v1/family/rules', famDoc);
-    await parent.req('DELETE', `/v1/family/children/${fresh.id}`);
+    await parent.req('DELETE', `/v1/family/children/${fresh.id}`, { confirm_name: 'Zoé' });
   });
 
   it('tells the child what their parents can and can never see, in the reader’s language', async () => {
@@ -372,8 +372,8 @@ describe('today, transparency and the child’s computer', () => {
   });
 
   it('removes a child for good: computers disconnected, data erased', async () => {
-    const r = await parent.req('DELETE', `/v1/family/children/${child.id}`);
-    expect(r).toEqual({ status: 200, body: { removed: true } });
+    const r = await parent.req('DELETE', `/v1/family/children/${child.id}`, { confirm_name: 'Maya' });
+    expect(r).toEqual({ status: 204, body: null });
     const q = (sql: string) => env.sys.query(sql, [child.id]).then((x) => x.rows);
     expect(await q('SELECT count(*)::int AS n FROM app_usage WHERE user_id = $1')).toEqual([{ n: 0 }]);
     expect(await q('SELECT count(*)::int AS n FROM work_sessions WHERE user_id = $1')).toEqual([{ n: 0 }]);
@@ -391,7 +391,7 @@ describe('today, transparency and the child’s computer', () => {
     expect(signed.lifecycle).toEqual({ state: 'ended', reason: 'child_removed' });
     expect(signed).not.toHaveProperty('rules');
     expect((await deviceReq(env, dev, 'GET', '/v1/device/sync?revision=0')).status).toBe(401);
-    const removed = await auditOf('family.child_removed');
+    const removed = await auditOf('child.removed');
     expect(removed.filter((e: { target_user_id: string }) => e.target_user_id === child.id)).toHaveLength(1);
   });
 });

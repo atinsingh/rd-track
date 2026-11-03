@@ -1,8 +1,10 @@
 import {
   USAGE_LIMITS,
   childCreate,
+  childRemove,
   childUpdate,
   deviceEventsRequest,
+  lifecycleAckV1,
   deviceSyncQuery,
   familyRulesPut,
   removalProtectionPut,
@@ -22,6 +24,9 @@ import { answerRequest, createDeviceRequest, deviceRequest, deviceRequests, etag
 import { spendDeviceToken } from './devices/limits';
 import { listFamilyAlerts } from './alerts';
 import { deviceViews, familyChildViews } from './who-looked';
+import { acknowledgeLifecycle } from './family/lifecycle-ack';
+import { metrics } from '../lib/metrics';
+import { deviceRequestResult } from '../lib/ops-metrics';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -44,9 +49,12 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     const body = parse(childUpdate, req.body);
     return withTx(pool, (tx) => f.updateChild(deps, tx, userOf(req), id(req), body, req.id));
   });
-  app.delete<{ Params: { id: string } }>('/v1/family/children/:id', user, async (req) =>
-    withTx(pool, (tx) => f.removeChild(deps, tx, userOf(req), id(req), req.id)),
-  );
+  // OK-144a: removal needs the child's name typed (`child.remove`); 204, the erasure done.
+  app.delete<{ Params: { id: string } }>('/v1/family/children/:id', user, async (req, reply) => {
+    const { confirm_name } = parse(childRemove, req.body ?? {});
+    await withTx(pool, (tx) => f.removeChild(deps, tx, userOf(req), id(req), confirm_name, req.id));
+    return reply.code(204).send();
+  });
 
   app.get('/v1/family/rules', user, async (req) => f.getRules(pool, userOf(req), null, req.headers['accept-language']));
   app.put('/v1/family/rules', user, async (req) => {
@@ -111,6 +119,13 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     f.signedRulesForDevice(deps, deviceOf(req)),
   );
 
+  // OK-144a AC3 (arch §6.6): the device confirms the signed `ended`/`released` it verified; then
+  // its credential is revoked for good. Reached only through lifecycle delivery (≤ 7 days).
+  app.post('/v1/device/lifecycle-ack', { config: { auth: 'device', vpc: 'rule_delivery', lifecycleDelivery: true } }, async (req) => {
+    const body = parse(lifecycleAckV1, req.body);
+    return withTx(pool, (tx) => acknowledgeLifecycle(deps, tx, deviceOf(req), body, req.id));
+  });
+
   // The device starts an approved uninstall (RC14-7): an open approval or a shown code's step.
   app.post('/v1/device/removal-started', { config: { auth: 'device', vpc: true } }, async (req) => {
     const body = parse(removalStartedRequest, req.body);
@@ -137,11 +152,17 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   // the target are never logged (no route logs a body) and never reach a notification.
   // CR2b-5: 10 asks a minute per device, refused ones included (the token is spent first).
   const limits = deps.config.deviceRateLimits;
+  // CCb-11 (OK-151): every refused ask is counted by its result (`created`/`replayed` inside).
   app.post('/v1/device/requests', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
     const device = deviceOf(req);
-    await spendDeviceToken(deps, device, 'requests', limits.requestsPerMinute);
-    const body = parseDeviceRequest(req.body);
-    return reply.code(201).send(await withTx(pool, (tx) => createDeviceRequest(deps, tx, device, body)));
+    try {
+      await spendDeviceToken(deps, device, 'requests', limits.requestsPerMinute);
+      const body = parseDeviceRequest(req.body);
+      return reply.code(201).send(await withTx(pool, (tx) => createDeviceRequest(deps, tx, device, body)));
+    } catch (e) {
+      metrics.inc('device_requests_total', { result: deviceRequestResult((e as { code?: string }).code) });
+      throw e;
+    }
   });
   // The device's read of its own child's requests (OK-160): the parents' builder (FR-45), with
   // an ETag so the tray's poll after a sync wake is a 304 when nothing changed.

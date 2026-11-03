@@ -1,0 +1,14 @@
+{
+  "note": "OK-144a AC3 (FR-14, FR-16b; architecture §6.6): the device acknowledges the signed `ended` (or `released`) it verified, with POST /v1/device/lifecycle-ack. `valid` bodies are accepted by the API's zod schema `lifecycleAckV1` (packages/contracts/src/family-lifecycle.ts); `invalid` ones answer 400 `validation_failed` at `path`. After the ack the credential answers 401 `device_revoked` on every route, `family-rules` included; without one, 7 days after the state was issued. `response` is the 200 answer. The agent sends it from OK-314; checked by zod, by Ajv against the exported JSON Schema (`lifecycle-ack.v1`) and by the Rust types in contract_fixtures.rs.",
+  "valid": [
+    { "name": "a removed child's device, with the revision", "body": { "schema": "lifecycle-ack.v1", "state": "ended", "revision": 42 } },
+    { "name": "a misuse release, no revision", "body": { "schema": "lifecycle-ack.v1", "state": "released" } }
+  ],
+  "invalid": [
+    { "name": "a paused device has nothing to acknowledge", "code": "validation_failed", "path": "state", "body": { "schema": "lifecycle-ack.v1", "state": "paused" } },
+    { "name": "the wrong schema", "code": "validation_failed", "path": "schema", "body": { "schema": "lifecycle-ack.v2", "state": "ended" } },
+    { "name": "a negative revision", "code": "validation_failed", "path": "revision", "body": { "schema": "lifecycle-ack.v1", "state": "ended", "revision": -1 } },
+    { "name": "an unknown key", "code": "validation_failed", "path": "", "body": { "schema": "lifecycle-ack.v1", "state": "ended", "reason": "child_removed" } }
+  ],
+  "response": { "acknowledged": true, "state": "ended" }
+}
