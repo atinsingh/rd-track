@@ -179,6 +179,20 @@ describe('the service worker (OK-149)', () => {
       expect(await res!.json()).toEqual(TODAY);
     });
 
+    it('CR2b-10: does not serve a Today saved more than 24 h ago, and forgets it (a session that timed out meanwhile)', async () => {
+      sw.setNet(async () => json(TODAY));
+      await sw.fetch(TODAY_PATH);
+      const cache = await sw.caches.open(TODAY_CACHE);
+      const old = await cache.match(TODAY_PATH);
+      const headers = new Headers(old!.headers);
+      headers.set('x-openkin-saved-at', new Date(Date.now() - 25 * 3_600_000).toISOString());
+      await cache.put(TODAY_PATH, new Response(await old!.arrayBuffer(), { status: 200, headers }));
+      sw.setNet(offline);
+      const res = (await sw.fetch(TODAY_PATH)) as unknown as { error?: unknown };
+      expect(res.error).toBeInstanceOf(TypeError);
+      expect(sw.caches.all()).toEqual([]);
+    });
+
     it('fails like the network when offline with nothing cached', async () => {
       sw.setNet(offline);
       const res = (await sw.fetch(TODAY_PATH)) as unknown as { error?: unknown };

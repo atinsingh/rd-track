@@ -66,3 +66,26 @@ describe('FLAKE-1 sign-out ignores in-flight 401s and lands on /login', () => {
     expect(assign.mock.calls.map((c) => c[0])).toEqual(['/login?next=%2Ffamily']);
   });
 });
+
+describe('CR2b-10 a session that ended some other way forgets the offline Today', () => {
+  it('any 401 unauthenticated (idle timeout, signed out elsewhere) clears every Openkin cache and the offline context', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('caches', { keys: async () => ['openkin-today-v1', 'openkin-shell-v1', 'other-app'], delete: async (n: string) => (deleted.push(n), true) });
+    const removed: string[] = [];
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: (k: string) => removed.push(k) });
+    respond.set('/v1/me', () => Promise.resolve(unauthenticated()));
+    await request('GET', '/v1/me').catch(() => undefined);
+    await vi.waitFor(() => expect(new Set(deleted)).toEqual(new Set(['openkin-shell-v1', 'openkin-today-v1'])));
+    expect(new Set(removed)).toEqual(new Set(['openkin.offline.context']));
+  });
+
+  it('another refusal (403, 409) keeps them', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('caches', { keys: async () => ['openkin-today-v1'], delete: async (n: string) => (deleted.push(n), true) });
+    respond.set('/v1/family/rules', () => Promise.resolve(json(409, { error: { code: 'stale_revision', message: 'x' } })));
+    await request('PUT', '/v1/family/rules', { body: {} }).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(deleted).toEqual([]);
+  });
+});
+

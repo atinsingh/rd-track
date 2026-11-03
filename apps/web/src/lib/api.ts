@@ -115,6 +115,7 @@ import type {
   BudgetResets,
 } from '@openkin/contracts';
 import { t } from './i18n';
+import { clearOfflineData } from './offline';
 
 /**
  * Typed client for the `/v1` web API (system design §5.4).
@@ -249,6 +250,8 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
 
   if (!res.ok) {
     const err = parseErrorBody(res.status, json, res.headers.get('x-request-id'));
+    // The session ended (idle timeout, signed out elsewhere): forget the offline Today (CR2b-10).
+    if (err.status === 401 && err.code === 'unauthenticated') void clearOfflineData().catch(() => undefined);
     if (opts.redirectOnAuth !== false && (err.code === 'unauthenticated' || err.code === 'mfa_required')) {
       redirectForAuth(err.code);
     }

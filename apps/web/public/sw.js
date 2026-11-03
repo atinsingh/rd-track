@@ -9,7 +9,8 @@
  * Offline, it answers Today from the cache (marked `x-openkin-offline: 1`) and opens the cached
  * Today page; other family pages go to it. It never handles another origin, any other API
  * call or any write. Sign-out (and a sign-in, or a 401 on Today) clears every Openkin cache:
- * parents share devices.
+ * parents share devices. So does any 401 the page sees (src/lib/api.ts, CR2b-10), and a Today
+ * saved more than 24 h ago is never served offline.
  *
  * Plain script, no imports: it is served as-is from /sw.js. Unit tests: src/sw/sw.test.ts.
  * The cache names are shared with src/lib/offline.ts (a test checks they agree).
@@ -21,6 +22,8 @@ const TODAY_CACHE = 'openkin-today-v1';
 const TODAY_PATH = '/v1/family/today';
 const SHELL_PAGE = '/family';
 const PREFIX = 'openkin-';
+/** A Today older than this is not served offline (CR2b-10): the session may have ended since. */
+const MAX_OFFLINE_AGE_MS = 24 * 3600 * 1000;
 
 /** Bumped by every clear: a Today or shell answer that started before it is not stored. */
 let generation = 0;
@@ -88,6 +91,10 @@ async function today(event, req) {
   } catch (err) {
     const hit = await caches.match(TODAY_PATH, { cacheName: TODAY_CACHE });
     if (!hit) throw err;
+    if (!(Date.now() - Date.parse(hit.headers.get('x-openkin-saved-at') || '') <= MAX_OFFLINE_AGE_MS)) {
+      event.waitUntil(clearAll());
+      throw err;
+    }
     const headers = new Headers(hit.headers);
     headers.set('x-openkin-offline', '1');
     return new Response(await hit.arrayBuffer(), { status: 200, headers });
