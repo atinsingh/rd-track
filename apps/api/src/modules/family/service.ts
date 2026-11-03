@@ -83,6 +83,8 @@ interface ChildRow {
   devices: number;
 }
 
+/** Children in the order they were added to the family (OK-114 AC1, CR1b-9): tabs, cards, lists. */
+export const CHILD_ORDER = 'c.created_at, c.user_id';
 const CHILD_SELECT = `
   SELECT u.id, u.display_name, u.timezone, c.birth_year, c.birth_month, c.jurisdiction, c.category_tier_from::text AS category_tier_from, c.color, c.created_at,
          (SELECT count(*)::int FROM devices d WHERE d.user_id = u.id AND d.credential_status = 'active') AS devices
@@ -118,7 +120,7 @@ async function childRow(q: Queryable, orgId: string, id: string): Promise<ChildR
 
 export async function listChildren(deps: Deps, q: Queryable, actor: UserActor): Promise<ChildDTO[]> {
   await assertFamily(q, actor);
-  const rows = await many<ChildRow>(q, `${CHILD_SELECT} ORDER BY c.created_at, c.birth_year, c.birth_month, u.display_name`, [actor.organizationId]);
+  const rows = await many<ChildRow>(q, `${CHILD_SELECT} ORDER BY ${CHILD_ORDER}`, [actor.organizationId]);
   return rows.map((r) => toDTO(r, deps.now()));
 }
 
@@ -228,7 +230,7 @@ export async function familyHeader(q: Queryable, actor: UserActor): Promise<Fami
     `SELECT display_name AS name FROM users WHERE organization_id = $1 AND org_role IN ('org_admin', 'super_admin') AND status = 'active' ORDER BY created_at, display_name, id`,
     [actor.organizationId],
   );
-  const children = await many<{ id: string; display_name: string }>(q, `${CHILD_SELECT} ORDER BY c.created_at, u.display_name`, [actor.organizationId]);
+  const children = await many<{ id: string; display_name: string }>(q, `${CHILD_SELECT} ORDER BY ${CHILD_ORDER}`, [actor.organizationId]);
   return {
     name: org!.name,
     parents,
@@ -243,15 +245,19 @@ interface StoredDocument {
   document: PartialFamilyRules;
   version: number;
   updated_at: string | null;
+  /** The first name of the parent who saved it last (OK-114 AC4, CR1b-9). */
+  updated_by_name: string | null;
 }
 
 async function documentOf(q: Queryable, orgId: string, childId: string | null): Promise<StoredDocument | null> {
-  const r = await one<{ document: PartialFamilyRules; version: number; updated_at: string }>(
+  const r = await one<{ document: PartialFamilyRules; version: number; updated_at: string; updated_by_name: string | null }>(
     q,
-    'SELECT document, version, updated_at FROM family_rules WHERE organization_id = $1 AND child_user_id IS NOT DISTINCT FROM $2',
+    `SELECT r.document, r.version, r.updated_at, nullif(split_part(btrim(p.display_name), ' ', 1), '') AS updated_by_name
+     FROM family_rules r LEFT JOIN users p ON p.id = r.updated_by
+     WHERE r.organization_id = $1 AND r.child_user_id IS NOT DISTINCT FROM $2`,
     [orgId, childId],
   );
-  return r ? { document: r.document, version: r.version, updated_at: new Date(r.updated_at).toISOString() } : null;
+  return r ? { document: r.document, version: r.version, updated_at: new Date(r.updated_at).toISOString(), updated_by_name: r.updated_by_name } : null;
 }
 
 async function revisionOf(q: Queryable, orgId: string): Promise<number> {
@@ -290,6 +296,7 @@ async function rulesDTO(q: Queryable, orgId: string, childId: string | null, l?:
     grants,
     revision: await revisionOf(q, orgId),
     updated_at: own?.updated_at ?? null,
+    updated_by_name: own?.updated_by_name ?? null,
   };
 }
 
@@ -299,8 +306,10 @@ export async function getRules(q: Queryable, actor: UserActor, childId: string |
   return rulesDTO(q, actor.organizationId, childId, await readerLang(q, actor.userId, acceptLanguage));
 }
 
-// CR2-15: worded in the reader's language, with the catalogue key.
-const staleRevision = (l: Lang) => new AppError(409, 'stale_revision', l.t('error.stale_revision'), { message_key: 'error.stale_revision' });
+// CR2-15: worded in the reader's language, with the catalogue key; CR1b-9 (OK-114 AC4): and the
+// first name of the parent whose save made this one stale, so the page reads "…Marc's changes".
+const staleRevision = (l: Lang, updatedByName: string | null) =>
+  new AppError(409, 'stale_revision', l.t('error.stale_revision'), { message_key: 'error.stale_revision', updated_by_name: updatedByName });
 const ruleConflictError = (l: Lang) => new AppError(422, 'rule_conflict', l.t('error.rule_conflict'), { message_key: 'error.rule_conflict' });
 
 /**
@@ -354,7 +363,7 @@ export async function putRules(
            WHERE organization_id = $1 AND child_user_id IS NOT DISTINCT FROM $2 AND version = $6`,
           [actor.organizationId, childId, JSON.stringify(document), now, actor.userId, version],
         );
-  if (written.rowCount !== 1) throw staleRevision(l);
+  if (written.rowCount !== 1) throw staleRevision(l, (await documentOf(q, actor.organizationId, childId))?.updated_by_name ?? null);
   await bumpRevision(q, actor.organizationId, 'rules', await dbNow(deps, q));
   // Which fields changed, never their values (domains and apps say a lot about a child).
   const changed = FAMILY_RULE_FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(document[f]));
@@ -479,7 +488,7 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
     q,
     `SELECT o.kind, o.name, (SELECT timezone FROM users WHERE id = $2) AS parent_tz,
        coalesce((SELECT json_agg(json_build_object('child_id', u.id, 'display_name', u.display_name, 'color', c.color, 'timezone', u.timezone,
-                  'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text, 'birth_year', c.birth_year, 'birth_month', c.birth_month) ORDER BY c.created_at, c.birth_year, c.birth_month, u.display_name)
+                  'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text, 'birth_year', c.birth_year, 'birth_month', c.birth_month) ORDER BY ${CHILD_ORDER})
                  FROM users u JOIN child_profiles c ON c.user_id = u.id
                  WHERE u.organization_id = o.id AND u.org_role = 'child' AND u.status = 'active'), '[]'::json) AS children,
        coalesce((SELECT json_agg(json_build_object('child_id', r.child_user_id, 'document', r.document)) FROM family_rules r WHERE r.organization_id = o.id), '[]'::json) AS docs,

@@ -205,7 +205,7 @@ export async function listFamilyDevices(deps: Pick<Deps, 'now' | 'dbNow'>, q: Qu
        ORDER BY g.id DESC LIMIT 1
      ) l ON true
      WHERE d.organization_id = $1 AND d.credential_status = 'active' AND d.lifecycle_state = 'active'
-     ORDER BY c.created_at, u.display_name, d.name, d.id`,
+     ORDER BY c.created_at, c.user_id, d.name, d.id`,
     [actor.organizationId, now.toISOString()],
   );
   return {

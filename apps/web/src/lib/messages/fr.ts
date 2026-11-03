@@ -3117,6 +3117,7 @@ export const fr: Record<MessageKey, string> = {
   'fam.rules.resetFamily': 'Revenir à la règle de la famille',
   'fam.rules.familyValue': 'Famille : {value}',
   'fam.rules.stale': 'Ces règles ont été modifiées depuis que vous les avez ouvertes. Rechargez pour voir la dernière version.',
+  'fam.rules.staleBy': 'Ces règles ont été modifiées depuis que vous les avez ouvertes. Rechargez pour voir les changements de {name}.',
   'fam.rules.reload': 'Recharger',
   'fam.rules.failed': 'Ça n’a pas fonctionné. Rien n’a changé. Réessayez dans un moment.',
   'fam.rules.childrenSee': 'Vos enfants voient ces règles sur leurs appareils, mot pour mot.',

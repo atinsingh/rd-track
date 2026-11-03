@@ -87,6 +87,13 @@ export function rulesSaveProblem(e: ApiError | null | undefined): 'stale' | 'fai
   return null;
 }
 
+/** Who saved first, when a save was stale: the 409's `updated_by_name` (OK-114 AC4, CR1b-9). */
+export function staleSaver(e: ApiError | null | undefined): string | null {
+  if (rulesSaveProblem(e) !== 'stale') return null;
+  const name = (e!.details as { updated_by_name?: unknown } | undefined)?.updated_by_name;
+  return typeof name === 'string' && name ? name : null;
+}
+
 /** The tab a key moves to in a tablist of `count` (AC7), or null for any other key. */
 export function tabAfterKey(index: number, key: string, count: number): number | null {
   switch (key) {

@@ -106,7 +106,8 @@ async function insertChildProfile(
   tx: { query(text: string, values?: unknown[]): Promise<unknown> },
   c: { id: string; orgId: string; jurisdiction: string; birthYear: number; birthMonth: number; timezone: string; locale: string | null },
 ) {
-  await tx.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction) VALUES ($1, $2, $3, $4, $5)`, [
+  // clock_timestamp(): the children keep the order of the spec, as the API lists them (CR1b-9).
+  await tx.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction, created_at) VALUES ($1, $2, $3, $4, $5, clock_timestamp())`, [
     c.id,
     c.orgId,
     c.birthYear,

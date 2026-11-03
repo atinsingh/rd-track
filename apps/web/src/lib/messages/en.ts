@@ -3116,6 +3116,7 @@ export const en = {
   'fam.rules.resetFamily': 'Reset to family',
   'fam.rules.familyValue': 'Family: {value}',
   'fam.rules.stale': 'These rules changed since you opened them. Reload to see the latest.',
+  'fam.rules.staleBy': 'These rules changed since you opened them. Reload to see {name}’s changes.',
   'fam.rules.reload': 'Reload',
   'fam.rules.failed': 'That didn’t work. Nothing changed. Try again in a moment.',
   'fam.rules.childrenSee': 'Your children see these rules on their devices, word for word.',

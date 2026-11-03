@@ -314,6 +314,8 @@ export interface FamilyRulesDTO {
   /** The family's policy revision (what devices hold). */
   revision: number;
   updated_at: string | null;
+  /** The first name of the parent who saved this document last; null before the first save (OK-114 AC4). */
+  updated_by_name: string | null;
 }
 
 export interface RuleGrantDTO {

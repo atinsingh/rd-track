@@ -197,7 +197,8 @@ async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily>
             [orgId, c.name, TZ, c.locale],
           );
           await tx.query('UPDATE users SET email = $2 WHERE id = $1', [child!.id, childEmail(child!.id)]);
-          await tx.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction, color) VALUES ($1, $2, $3, $4, $5, $6)`, [
+          // clock_timestamp(): one transaction, yet the children keep the order they are listed in (CR1b-9).
+          await tx.query(`INSERT INTO child_profiles (user_id, organization_id, birth_year, birth_month, jurisdiction, color, created_at) VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())`, [
             child!.id,
             orgId,
             c.year,
