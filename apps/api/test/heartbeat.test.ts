@@ -82,8 +82,8 @@ describe('OK-156 AC1 a heartbeat from an enrolled device', () => {
     expect(body.server_time).toBe(env.clock.iso());
     expect(body.min_client_version).toBe('0.0.0');
     expect(typeof body.category_map_version).toBe('number');
-    // Nothing of Track's answer (licence, dashboard) reaches a child's device.
-    expect(Object.keys(res.body).sort()).toEqual(['category_map_version', 'min_client_version', 'policy_revision', 'server_time']);
+    // Nothing of Track's answer (licence, dashboard) reaches a child's device; CCb-6 (OK-139) adds `used_elsewhere`.
+    expect(Object.keys(res.body).sort()).toEqual(['category_map_version', 'min_client_version', 'policy_revision', 'server_time', 'used_elsewhere']);
     const d = await device(maya.id);
     expect(new Date(d.last_seen_at).toISOString()).toBe(env.clock.iso());
     expect(d.agent_version).toBe('0.4.0');

@@ -37,7 +37,7 @@ export const CHILD_ERASURE_TABLES: Readonly<Record<string, 'child_id' | 'child_u
  * rows themselves stay (renamed "Erased device", revoked) so that each can still fetch its
  * signed `ended` for 7 days (arch §6.6); retention removes them after (OK-148).
  */
-export const DEVICE_ERASURE_TABLES: readonly string[] = ['policy_receipts', 'device_removal_events', 'device_removal_approvals', 'device_rate_buckets', 'device_leases'];
+export const DEVICE_ERASURE_TABLES: readonly string[] = ['policy_receipts', 'device_removal_events', 'device_removal_approvals', 'device_rate_buckets', 'device_leases', 'device_read_minutes'];
 
 /** Tables with a child column that erasure leaves, and why (beyond the keep-list). */
 export const ERASURE_EXEMPT: Readonly<Record<string, string>> = {

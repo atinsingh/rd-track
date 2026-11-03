@@ -42,6 +42,8 @@ beforeAll(async () => {
       { name: 'Maya', birthYear: 2014, birthMonth: 5, jurisdiction: 'CA-QC' },
     ],
   });
+  // Ingestion reads the child's own flag (OK-140; wave C finding).
+  await owner.query(`UPDATE child_profiles SET youtube_titles = true WHERE organization_id = $1`, [f.orgId]);
   samId = f.children[0]!.id;
   mayaId = f.children[1]!.id;
   sam = await enrollDevice(env.deps, f.children[0]!, undefined, { name: 'Sam’s laptop', os: 'windows' });
@@ -224,15 +226,16 @@ describe('CR1-1 / CR2-1 near-miss forms of a protected target', () => {
   });
 });
 
-describe('OK-116b AC4 video titles follow the jurisdiction flag', () => {
-  it('drops videos when titles are off for the child’s jurisdiction, stores them when on', async () => {
-    await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = NULL WHERE code = 'CA'`);
+// Wave C finding: the child's own flag (stored at creation from the jurisdiction's, OK-140), the one the reads use.
+describe('OK-116b AC4 video titles follow the child’s flag', () => {
+  it('drops videos when titles are off for the child, stores them when on', async () => {
+    await owner.query(`UPDATE child_profiles SET youtube_titles = false WHERE user_id = $1`, [mayaId]);
     try {
       const off = await post(maya, [detailDay('2026-10-31')]);
       expect(off.body.stored.videos).toBe(0);
       expect(await count('video_views', mayaId, `local_date = '2026-10-31'`)).toBe(0);
     } finally {
-      await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = true WHERE code = 'CA'`);
+      await owner.query(`UPDATE child_profiles SET youtube_titles = true WHERE user_id = $1`, [mayaId]);
     }
     const on = await post(maya, [detailDay('2026-10-31')]);
     expect(on.body.stored.videos).toBe(1);

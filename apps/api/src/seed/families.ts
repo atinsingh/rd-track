@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { DEVICE_SIGNATURE_HEADER, deviceSignatureBase, deviceSignatureHeader, localDateOf, type UsageDayV1 } from '@openkin/contracts';
+import { ALERT_KINDS, DEVICE_SIGNATURE_HEADER, deviceSignatureBase, deviceSignatureHeader, localDateOf, type AlertKind, type UsageDayV1 } from '@openkin/contracts';
 import type { FastifyInstance } from 'fastify';
-import type { Deps } from '../context';
+import type { Deps, UserActor } from '../context';
 import { one, withTx } from '../db/pool';
 import { withScope, withSystemScope } from '../db/tenant-scope';
 import { childEmail } from '../email/sender';
@@ -9,6 +9,9 @@ import { hashPassword, randomToken, sha256Hex } from '../lib/crypto';
 import { recordConsent } from '../modules/consent';
 import { enrolFamilyDevice } from '../modules/family/removal';
 import { createOrganization } from '../modules/platform/routes';
+import { alertsWriter } from '../modules/alerts';
+import { childActivity, childDay, updateChild } from '../modules/family/service';
+import { answerRequest, expireRequests } from '../modules/requests';
 
 /**
  * Seed data v1 (OK-119, FR-48): "The Morenos" — Ana and Marc, Maya (12, Québec, French), Leo
@@ -53,6 +56,8 @@ export const MORENO_USAGE: { maya: DayTemplate[]; sam: DayTemplate[]; ada: DayTe
       ...(i === 2 ? [{ domain: 'kidshelpphone.ca', minutes: 12, visits: 1 }] : []),
       ...(i === 4 ? [{ domain: 'sexandu.ca', minutes: 6, visits: 1 }, { domain: 'youthline.ca', minutes: 3, visits: 1 }] : []),
     ],
+    // OK-147: titles (Maya's flag is on: the seed runs in development only, LQ-2).
+    videos: [{ title: i % 2 ? 'How to build a redstone door' : 'Volcanoes for kids', category: 'video', minutes: 8 + i, started_at: '' }],
     blocked: [
       { kind: 'site', target: 'casino.example', count: 1 + (i % 3) },
       ...(i === 5 ? [{ kind: 'site' as const, target: 'kidshelpphone.ca', count: 1 }] : []),
@@ -97,6 +102,8 @@ export interface SeededFamily {
 export interface SeededFamilies {
   morenos: SeededFamily & { parents: { ana: { email: string; password: string }; marc: { email: string; password: string } } };
   lees: SeededFamily;
+  /** OK-147: a family in each other consent state, and the Okafors' admin-account computer. */
+  others: Record<string, SeededFamily>;
 }
 
 interface ChildSeed {
@@ -108,6 +115,8 @@ interface ChildSeed {
   locale: string | null;
   color: string;
   device?: { name: string; os: 'macos' | 'windows' | 'linux' };
+  /** OK-147: YouTube titles on for this child (LQ-2: off by default; the seed is development only). */
+  titles?: boolean;
 }
 
 interface FamilySeed {
@@ -116,6 +125,8 @@ interface FamilySeed {
   parents: { email: string; name: string }[];
   children: ChildSeed[];
   rules?: { family: object; children: Record<string, object> };
+  /** The family's consent (OK-146 states); `verified` when absent, none at all when null. */
+  consent?: 'verified' | 'pending' | 'rejected' | null;
 }
 
 const TZ = 'America/Toronto';
@@ -128,7 +139,7 @@ const MORENOS: FamilySeed = {
     { email: 'marc@morenos.example', name: 'Marc Moreno' },
   ],
   children: [
-    { key: 'maya', name: 'Maya', year: 2014, month: 5, jurisdiction: 'CA-QC', locale: 'fr-CA', color: 'amber', device: { name: 'Maya’s MacBook', os: 'macos' } },
+    { key: 'maya', name: 'Maya', year: 2014, month: 5, jurisdiction: 'CA-QC', locale: 'fr-CA', color: 'amber', device: { name: 'Maya’s MacBook', os: 'macos' }, titles: true },
     { key: 'leo', name: 'Leo', year: 2017, month: 9, jurisdiction: 'CA', locale: null, color: 'teal' },
     { key: 'sam', name: 'Sam', year: 2011, month: 3, jurisdiction: 'CA', locale: null, color: 'sky', device: { name: 'Sam’s Windows laptop', os: 'windows' } },
   ],
@@ -154,6 +165,23 @@ const LEES: FamilySeed = {
   name: 'The Lees',
   parents: [{ email: 'jin@lees.example', name: 'Jin Lee' }],
   children: [{ key: 'ada', name: 'Ada', year: 2016, month: 2, jurisdiction: 'CA', locale: null, color: 'violet', device: { name: 'Ada’s laptop', os: 'windows' } }],
+};
+
+/**
+ * OK-147 AC3: a family in each consent state the Connect devices screen shows (OK-146) — the
+ * Morenos are `verified` — and AC1's computer on an admin account with a browser extension
+ * missing, last seen 2 h ago (the Okafors). Each has a parent and a child.
+ */
+const OTHERS: Record<string, FamilySeed> = {
+  garcias: { slug: 'the-garcias', name: 'The Garcias', consent: 'pending', parents: [{ email: 'luz@garcias.example', name: 'Luz Garcia' }], children: [{ key: 'tomas', name: 'Tomás', year: 2015, month: 7, jurisdiction: 'CA', locale: null, color: 'rose' }] },
+  nguyens: { slug: 'the-nguyens', name: 'The Nguyens', consent: 'rejected', parents: [{ email: 'linh@nguyens.example', name: 'Linh Nguyen' }], children: [{ key: 'an', name: 'An', year: 2016, month: 1, jurisdiction: 'CA', locale: null, color: 'lime' }] },
+  patels: { slug: 'the-patels', name: 'The Patels', consent: null, parents: [{ email: 'ravi@patels.example', name: 'Ravi Patel' }], children: [{ key: 'isha', name: 'Isha', year: 2014, month: 10, jurisdiction: 'CA', locale: null, color: 'indigo' }] },
+  okafors: {
+    slug: 'the-okafors',
+    name: 'The Okafors',
+    parents: [{ email: 'ola@okafors.example', name: 'Ola Okafor' }],
+    children: [{ key: 'kemi', name: 'Kemi', year: 2015, month: 3, jurisdiction: 'CA', locale: null, color: 'orange', device: { name: 'Kemi’s family PC', os: 'windows' } }],
+  },
 };
 
 /** Creates the family (or finds it) with its parents, children, consent and rules; renews device credentials. */
@@ -183,8 +211,9 @@ async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily>
         );
       }
       const holder = (await one<{ id: string }>(tx, 'SELECT id FROM users WHERE organization_id = $1 AND email = $2', [orgId, spec.parents[0]!.email]))!.id;
-      if (!(await one(tx, 'SELECT 1 FROM consent_records WHERE organization_id = $1', [orgId]))) {
-        await recordConsent(deps, tx, { organizationId: orgId, parentId: holder, method: 'seeded', status: 'verified', actor: { kind: 'system' } });
+      const consent = spec.consent === undefined ? 'verified' : spec.consent;
+      if (consent && !(await one(tx, 'SELECT 1 FROM consent_records WHERE organization_id = $1', [orgId]))) {
+        await recordConsent(deps, tx, { organizationId: orgId, parentId: holder, method: 'seeded', status: consent, actor: { kind: 'system' } });
       }
       const out: SeededFamily = { orgId, children: {}, devices: {} };
       for (const c of spec.children) {
@@ -208,6 +237,7 @@ async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily>
           ]);
         }
         out.children[c.key] = child!.id;
+        if (c.titles) await tx.query('UPDATE child_profiles SET youtube_titles = true WHERE user_id = $1', [child!.id]);
         if (c.device) {
           // A fresh credential and device key each run (only the hash and the public key are
           // stored), as the fixture does (OK-101a, OK-111): a family device signs every call.
@@ -254,7 +284,13 @@ async function postWeek(deps: Deps, app: FastifyInstance, device: { credential: 
   const today = localDateOf(now, TZ);
   const date = (i: number) => new Date(Date.parse(`${today}T12:00:00Z`) - (6 - i) * 86_400_000).toISOString().slice(0, 10);
   // seq: the clock, so a second seed run is a newer snapshot of the same days.
-  const body = { schema: 'usage.v1', seq: now.getTime(), sent_at: now.toISOString(), days: days.map((d, i) => ({ ...d, categories: d.categories ?? [], local_date: date(i) })) };
+  // A video starts at noon UTC of its day (the template leaves the time to the seed).
+  const body = {
+    schema: 'usage.v1',
+    seq: now.getTime(),
+    sent_at: now.toISOString(),
+    days: days.map((d, i) => ({ ...d, categories: d.categories ?? [], local_date: date(i), ...(d.videos ? { videos: d.videos.map((v) => ({ ...v, started_at: new Date(Math.min(Date.parse(`${date(i)}T16:00:00Z`), now.getTime() - 60_000)).toISOString() })) } : {}) })),
+  };
   const raw = JSON.stringify(body);
   const t = Math.floor(now.getTime() / 1000);
   const sig = sign(null, Buffer.from(deviceSignatureBase('POST', '/v1/device/usage', createHash('sha256').update(raw).digest('hex'), t)), device.deviceKey.privateKey).toString('base64');
@@ -265,6 +301,165 @@ async function postWeek(deps: Deps, app: FastifyInstance, device: { credential: 
     payload: raw,
   });
   if (r.statusCode !== 200) throw new Error(`seed: usage upload refused (${r.statusCode} ${r.body})`);
+}
+
+/** A signed call of a seeded device through the real route (OK-111 AC2). */
+async function deviceCall(app: FastifyInstance, now: Date, device: { credential: string; deviceKey: { privateKey: KeyObject } }, method: 'GET' | 'POST', url: string, body?: unknown) {
+  const raw = body === undefined ? '' : JSON.stringify(body);
+  const t = Math.floor(now.getTime() / 1000);
+  const sig = sign(null, Buffer.from(deviceSignatureBase(method, url, createHash('sha256').update(raw).digest('hex'), t)), device.deviceKey.privateKey).toString('base64');
+  return app.inject({
+    method,
+    url,
+    headers: { authorization: `Device ${device.credential}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }), [DEVICE_SIGNATURE_HEADER]: deviceSignatureHeader(t, sig) },
+    ...(body === undefined ? {} : { payload: raw }),
+  });
+}
+
+/** A parent of the family as the service sees a signed-in parent. */
+async function parentActor(deps: Deps, orgId: string, email: string): Promise<UserActor> {
+  const u = (await withScope(orgId, () => one<{ id: string; display_name: string }>(deps.pool, 'SELECT id, display_name FROM users WHERE organization_id = $1 AND email = $2', [orgId, email])))!;
+  return { kind: 'user', userId: u.id, organizationId: orgId, orgRole: 'org_admin', displayName: u.display_name, sessionId: 'seed', mfaVerified: true };
+}
+
+/**
+ * Seed data v2 (OK-147 AC1): the states each E1 board shows, once (a second run adds nothing).
+ * The children's asks and the device states go through the real device routes; the parents'
+ * answers, views and edits through the services those routes call (the seed has no session).
+ * Alerts whose real source is a device event the seed can't stage (a silence, a changed clock,
+ * an age notice, …) are written by the one alerts writer, as their sources would.
+ */
+async function seedStates(deps: Deps, app: FastifyInstance, m: SeededFamily, o: Record<string, SeededFamily>): Promise<void> {
+  const now = deps.now();
+  const ana = await parentActor(deps, m.orgId, MORENOS.parents[0]!.email);
+  const marc = await parentActor(deps, m.orgId, MORENOS.parents[1]!.email);
+  const inScope = <T>(org: string, fn: (tx: import('../db/pool').Queryable) => Promise<T>) => withScope(org, () => withTx(deps.pool, fn));
+  const ask = async (key: 'maya' | 'sam', body: Record<string, unknown>): Promise<string> => {
+    const r = await deviceCall(app, now, m.devices[key]!, 'POST', '/v1/device/requests', { schema: 'device-request.v1', ...body });
+    if (r.statusCode !== 201) throw new Error(`seed: ask refused (${r.statusCode} ${r.body})`);
+    return JSON.parse(r.body).id as string;
+  };
+
+  // Requests: answered (Sam's unblock allowed, Maya's more time not now), one open, one expired.
+  let open: string | null = null;
+  if (!(await withScope(m.orgId, () => one(deps.pool, 'SELECT 1 FROM time_requests WHERE organization_id = $1 LIMIT 1', [m.orgId])))) {
+    // Sam's (a teen's own ask is his to see; Maya's rules stay the document's, which the e2e rules specs compare).
+    const unblock = await ask('sam', { kind: 'unblock_site', target: 'code.org', note: 'For my coding project' });
+    await inScope(m.orgId, (tx) => answerRequest(deps, tx, ana, unblock, { decision: 'approve' }));
+    const later = await ask('maya', { kind: 'more_time', minutes: 60 });
+    await inScope(m.orgId, (tx) => answerRequest(deps, tx, marc, later, { decision: 'not_now', note: 'Dinner first' }));
+    open = await ask('maya', { kind: 'more_time', minutes: 30, note: 'Finishing my Minecraft build' });
+    const unanswered = await ask('sam', { kind: 'more_time', minutes: 15 });
+    // Nobody answered in time (FR-36): its time is moved back, then the expiry job's own path.
+    await inScope(m.orgId, async (tx) => {
+      await tx.query(`UPDATE time_requests SET created_at = $2::timestamptz - interval '31 minutes', expires_at = $2::timestamptz - interval '1 minute' WHERE id = $1`, [unanswered, now.toISOString()]);
+      await expireRequests(deps, tx, { orgId: m.orgId, childId: m.children.sam!, now });
+    });
+  }
+
+  // Alerts of every R1 kind for Maya, Leo and Sam (Leo has no request, so no outcome); a teen's
+  // limit is stored in its category form by the writer. Dedupe keys make a second run a no-op.
+  const data: Record<Exclude<AlertKind, 'request_outcome'>, Record<string, unknown>> = {
+    limit_reached: { rule_kind: 'app_limit', app: 'com.roblox.client', minutes: 30, category: 'games' },
+    device_silent: {},
+    device_back: {},
+    extension_off: { browser: 'edge', state: 'missing' },
+    unsupported_browser: { browser: 'org.mozilla.firefox' },
+    admin_account: {},
+    clock_changed: { skew_s: 900 },
+    age_notice: { notice: 'teen_soon', age: 13 },
+    device_reenrolled: { device_name: 'The family PC' },
+  };
+  await inScope(m.orgId, async (tx) => {
+    let k = 0;
+    for (const child of ['maya', 'leo', 'sam'] as const) {
+      for (const kind of ALERT_KINDS) {
+        if (kind === 'request_outcome') continue;
+        await alertsWriter.write(deps, tx, {
+          organizationId: m.orgId,
+          childId: m.children[child]!,
+          deviceId: m.devices[child]?.id ?? null,
+          kind,
+          data: child === 'sam' && kind === 'limit_reached' ? { rule_kind: 'app_limit', app: 'com.discord', minutes: 60, category: 'communication' } : data[kind],
+          dedupeKey: `seed:${kind}:${child}`,
+          // A day back and more, the silences oldest, so a list's first page is not all the seed's.
+          at: new Date(now.getTime() - 86_400_000 - (kind === 'device_silent' ? 2 * 86_400_000 : 0) - ++k * 37 * 60_000),
+        });
+      }
+    }
+  });
+
+  // The bell (OK-134): the seeded notices are read, but the open request's, so the count is the
+  // one a parent would see after catching up (a first run only; a second adds no notice).
+  if (open) {
+    await inScope(m.orgId, (tx) => tx.query('UPDATE notifications SET read_at = $2 WHERE organization_id = $1 AND read_at IS NULL AND ref_id IS DISTINCT FROM $3::uuid', [m.orgId, now.toISOString(), open]));
+  }
+
+  // A pending downgrade for Sam (OK-142a): a birth-year correction that would end his teen tier.
+  if (!(await withScope(m.orgId, () => one(deps.pool, 'SELECT 1 FROM pending_profile_changes WHERE child_id = $1', [m.children.sam])))) {
+    await inScope(m.orgId, (tx) => updateChild(deps, tx, ana, m.children.sam!, { birth_year: 2014 }));
+  }
+
+  // Who looked (OK-132): Ana read Maya's day, Marc Sam's activity (each a view row).
+  await inScope(m.orgId, async (tx) => {
+    await childDay(deps, tx, ana, m.children.maya!, {});
+    await childActivity(deps, tx, marc, m.children.sam!, {});
+  });
+
+  // The Okafors' computer: an admin account and Edge's extension missing (its heartbeat), last seen 2 h ago.
+  const kemi = o.okafors!.devices.kemi!;
+  const hb = await deviceCall(app, now, kemi, 'POST', '/v1/device/heartbeat', {
+    schema: 'heartbeat.v1',
+    client_version: '0.4.0',
+    trigger: 'state_change',
+    applied_policy_revision: null,
+    revision_floor: null,
+    extension_state: { chrome: { state: 'installed_enabled', alive: true }, edge: { state: 'missing', alive: false } },
+    account_type: 'admin',
+  });
+  // A second run's heartbeat may meet the per-minute limit; the state is already stored then.
+  if (hb.statusCode !== 200 && hb.statusCode !== 429) throw new Error(`seed: heartbeat refused (${hb.statusCode} ${hb.body})`);
+  await withScope(o.okafors!.orgId, () => deps.pool.query('UPDATE devices SET last_seen_at = $2 WHERE id = $1', [kemi.id, new Date(now.getTime() - 2 * 3_600_000).toISOString()]));
+}
+
+/**
+ * The end-of-seed coverage check (OK-147 AC2): every E1 page has something to show. Throws
+ * naming the first state that is missing.
+ */
+export async function assertSeedCoverage(deps: Pick<Deps, 'pool'>, seeded: SeededFamilies): Promise<void> {
+  const m = seeded.morenos;
+  const n = async (org: string, sql: string, args: unknown[]) => (await withScope(org, () => one<{ n: number }>(deps.pool, sql, args)))!.n;
+  const need = async (what: string, org: string, sql: string, args: unknown[]) => {
+    if (!(await n(org, sql, args))) throw new Error(`seed coverage check failed: no ${what}`);
+  };
+  for (const [kind, status] of [
+    ['unblock_site', 'approved'],
+    ['more_time', 'not_now'],
+    ['more_time', 'open'],
+    ['more_time', 'expired'],
+  ]) {
+    await need(`${status} ${kind} request`, m.orgId, `SELECT count(*)::int AS n FROM time_requests WHERE organization_id = $1 AND kind = $2 AND status = $3`, [m.orgId, kind, status]);
+  }
+  for (const child of ['maya', 'leo', 'sam']) {
+    for (const kind of ALERT_KINDS) {
+      if (child === 'leo' && kind === 'request_outcome') continue;
+      await need(`${kind} alert for ${child}`, m.orgId, `SELECT count(*)::int AS n FROM family_alerts WHERE child_id = $1 AND kind = $2`, [m.children[child], kind]);
+    }
+  }
+  await need('pending downgrade for Sam', m.orgId, `SELECT count(*)::int AS n FROM pending_profile_changes WHERE child_id = $1 AND applied_at IS NULL AND cancelled_at IS NULL`, [m.children.sam]);
+  await need('YouTube title for Maya', m.orgId, `SELECT count(*)::int AS n FROM video_views WHERE child_id = $1`, [m.children.maya]);
+  await need('view_log row', m.orgId, `SELECT count(*)::int AS n FROM view_log WHERE organization_id = $1`, [m.orgId]);
+  for (const child of ['maya', 'sam']) {
+    await need(`usage for ${child}`, m.orgId, `SELECT count(*)::int AS n FROM screen_time_days WHERE child_id = $1`, [m.children[child]]);
+  }
+  const ok = seeded.others.okafors!;
+  await need('admin-account computer', ok.orgId, `SELECT count(*)::int AS n FROM devices WHERE organization_id = $1 AND account_type = 'admin' AND extension_state->'edge'->>'state' = 'missing'`, [ok.orgId]);
+  const states = new Set<string>();
+  for (const f of [m, seeded.lees, ...Object.values(seeded.others)]) {
+    const r = await withScope(f.orgId, () => one<{ status: string }>(deps.pool, `SELECT status FROM consent_records WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1`, [f.orgId]));
+    states.add(r?.status ?? 'none');
+  }
+  for (const s of ['none', 'pending', 'rejected', 'verified']) if (!states.has(s)) throw new Error(`seed coverage check failed: no family with consent ${s}`);
 }
 
 /**
@@ -284,7 +479,7 @@ export async function assertSeedPrivacy(deps: Pick<Deps, 'pool'>, seeded: Seeded
     if (detail) throw new Error(`seed privacy check failed: Sam (category tier) has ${detail} detail rows`);
   });
   // CR1-11: every seeded family, protected domains and protected app ids, sites and blocked attempts.
-  const orgs = [m.orgId, seeded.lees.orgId];
+  const orgs = [m.orgId, seeded.lees.orgId, ...Object.values(seeded.others).map((f) => f.orgId)];
   const protectedRows = await withSystemScope('seed.dev', async () => {
     const domain = (col: string) => `EXISTS (SELECT 1 FROM protected_resources p WHERE p.domain IS NOT NULL AND (${col} = p.domain OR ${col} LIKE '%.' || p.domain))`;
     const app = (col: string) => `EXISTS (SELECT 1 FROM protected_resources p WHERE p.app_id IS NOT NULL AND lower(${col}) = lower(p.app_id))`;
@@ -305,13 +500,18 @@ export async function seedFamilies(deps: Deps, app: FastifyInstance): Promise<Se
   await postWeek(deps, app, m.devices.maya!, MORENO_USAGE.maya);
   await postWeek(deps, app, m.devices.sam!, MORENO_USAGE.sam);
   await postWeek(deps, app, l.devices.ada!, MORENO_USAGE.ada);
+  const others: Record<string, SeededFamily> = {};
+  for (const [key, spec] of Object.entries(OTHERS)) others[key] = await upsertFamily(deps, spec);
+  await seedStates(deps, app, m, others);
   const seeded: SeededFamilies = {
     morenos: {
       ...m,
       parents: { ana: { email: MORENOS.parents[0]!.email, password: SEED_PASSWORD }, marc: { email: MORENOS.parents[1]!.email, password: SEED_PASSWORD } },
     },
     lees: l,
+    others,
   };
   await assertSeedPrivacy(deps, seeded);
+  await assertSeedCoverage(deps, seeded);
   return seeded;
 }

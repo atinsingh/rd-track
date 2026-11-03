@@ -151,6 +151,25 @@ const FOLDED_APPS = `SELECT t.child_id, t.local_date, t.app_id, max(t.app_name) 
   FROM usage_app_days t JOIN devices d ON d.id = t.device_id
   GROUP BY t.child_id, t.local_date, t.app_id, ${COMPUTER}`;
 
+/**
+ * CCb-6 (OK-139): today's screen time on the child's **other** computers, folded as Today folds it
+ * (one total per computer, a reinstall's rows by max), with the newest upload it counts. The
+ * device's own computer (its fingerprint, or itself) is left out. Counts only: every tier.
+ */
+export async function usedElsewhereOf(q: Queryable, child: WithId, deviceId: string, now: Date): Promise<{ local_date: string; minutes: number; as_of: string | null }> {
+  const today = localDateOf(now, child.timezone || 'UTC');
+  const r = await one<{ minutes: number; as_of: Date | null }>(
+    q,
+    `WITH me AS (SELECT coalesce(install_fingerprint_hmac, id::text) AS computer FROM devices WHERE id = $2)
+     SELECT coalesce(sum(m), 0)::int AS minutes, max(at) AS as_of FROM (
+       SELECT max(t.minutes) AS m, max(t.updated_at) AS at FROM screen_time_days t JOIN devices d ON d.id = t.device_id
+       WHERE t.child_id = $1 AND t.local_date = $3 AND ${COMPUTER} <> (SELECT computer FROM me)
+       GROUP BY ${COMPUTER}) s`,
+    [child.child_id, deviceId, today],
+  );
+  return { local_date: today, minutes: r?.minutes ?? 0, as_of: r?.as_of ? new Date(r.as_of).toISOString() : null };
+}
+
 async function totalMinutes(q: Queryable, childId: string, from: string, to: string): Promise<number> {
   const r = await one<{ n: number }>(
     q,
@@ -645,8 +664,8 @@ const USAGE_RE = new RegExp(`\\b(${USAGE_TABLES.join('|')})\\b`);
 const ALLOWED_DIRS = ['modules/visibility/', 'modules/usage/', 'db/migrations/'];
 /** Files that name the tables only to refuse them (the raw-export refusal, OK-105b). */
 const NAMES_TO_REFUSE = ['modules/lifecycle/tables.ts'];
-/** The seed reads them only to assert they hold nothing forbidden (OK-119 end-of-seed checks). */
-const PRIVACY_ASSERTIONS = ['seed/families.ts'];
+/** The seed (OK-119 end-of-seed checks) and the weekly privacy check (OK-152) read them only to count what is forbidden. */
+const PRIVACY_ASSERTIONS = ['seed/families.ts', 'modules/privacy/weekly-check.ts'];
 /** The family erasure branch names them only to delete a removed child's rows (OK-144a); it reads none. */
 const ERASURE = ['modules/family/erasure.ts'];
 /** Retention (OK-148) names them only to delete rows older than 30 days; it reads none. */

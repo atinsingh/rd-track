@@ -5,12 +5,13 @@ import { deviceRequestCreated, deviceRequestV1 } from './device-requests';
 import { childCreate, childUpdate, familyRulesPut, familyRulesSchema, partialFamilyRulesSchema } from './family';
 import { childRemove, familyPreferencesSchema } from './family-children';
 import { lifecycleAckV1, lifecycleAckV1Response } from './family-lifecycle';
-import { deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
+import { acknowledgementV1, acknowledgementV1Response, deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
 import { heartbeatV1, heartbeatV1Response } from './heartbeat';
 import { requestAnswer, requestDTO, requestList } from './requests';
 import { whoLookedList } from './who-looked';
 import { childTransparencyV1 } from './transparency';
 import { activityDTO, activityQuery, childDayDTO, childDayQuery } from './child-activity';
+import { deviceAlertsQuery } from './device-mirrors';
 
 /**
  * OK-118 AC1, AC4 (contract policy rules 2 and 5, architecture §5.1): the family wire
@@ -32,6 +33,8 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   // OK-133, OK-132: the alerts list and who looked, read by the parents and the child's device (OK-139).
   'alert-list.v1': alertList,
   'family-alerts.query': familyAlertsQuery,
+  // OK-139: the device's alerts take a cursor only (its child is the credential's).
+  'device-alerts.query': deviceAlertsQuery,
   'who-looked.v1': whoLookedList,
   // OK-129: what the child's home screen shows; the parents' preview is the same document.
   'transparency.v1': childTransparencyV1,
@@ -60,6 +63,9 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   'family-preferences': familyPreferencesSchema,
   'lifecycle-ack.v1': lifecycleAckV1,
   'lifecycle-ack.v1.response': lifecycleAckV1Response,
+  // OK-142b: the teen's device acknowledges a downgrade notice.
+  'acknowledgement.v1': acknowledgementV1,
+  'acknowledgement.v1.response': acknowledgementV1Response,
 };
 
 type Json = Record<string, unknown>;

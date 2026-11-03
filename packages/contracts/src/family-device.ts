@@ -78,11 +78,30 @@ export const SIGNED_PAYLOAD_TYPES = ['family-rules', 'category-map', 'signed-lis
  * device enforces and shows, offline included. Decoded from `payload_b64`; the device verifies
  * the Ed25519 signature over those exact bytes with its pinned key set before parsing.
  */
-/** The notices the signed rules carry (OK-142a; OK-142b adds `downgrade` and the applied notice). */
-export const RULES_NOTICE_KINDS = ['downgrade_cancelled'] as const;
-/** A notice about a profile change, by id only: never the fields' values. */
-export const rulesNotice = z.strictObject({ kind: z.enum(RULES_NOTICE_KINDS), change_id: z.uuid() });
+/**
+ * The notices the signed rules carry, about a profile change, by id only: never the fields'
+ * values (FR-4, E14). `downgrade` (OK-142b): a change is held; `version` is the revision that
+ * first carried it, which the device's heartbeat (`applied_policy_revision`) delivers and its
+ * acknowledgement names. `downgrade_cancelled` (OK-142a): a parent withdrew it.
+ * `downgrade_applied` (OK-142b, S2-23): it applied at `applied_at` ("Your settings changed on …").
+ */
+export const RULES_NOTICE_KINDS = ['downgrade', 'downgrade_cancelled', 'downgrade_applied'] as const;
+// One object with optional fields (additive within v1: the minor 0 shape stays valid), the
+// pairing of kind and field checked by a refinement.
+export const rulesNotice = z
+  .strictObject({ kind: z.enum(RULES_NOTICE_KINDS), change_id: z.uuid(), version: z.int().min(1).optional(), applied_at: iso.optional() })
+  .refine((n) => (n.kind === 'downgrade') === (n.version !== undefined), { path: ['version'], message: 'a downgrade notice, and only it, carries its version' })
+  .refine((n) => (n.kind === 'downgrade_applied') === (n.applied_at !== undefined), { path: ['applied_at'], message: 'an applied notice, and only it, carries applied_at' });
 export type RulesNotice = z.infer<typeof rulesNotice>;
+
+/** What a device may acknowledge (`child_acknowledgements`, keep-list OK-161). */
+export const ACKNOWLEDGEMENT_KINDS = ['downgrade'] as const;
+/** `POST /v1/device/acknowledgements` (OK-142b): the child read the notice of that version. */
+export const acknowledgementV1 = z.strictObject({ kind: z.enum(ACKNOWLEDGEMENT_KINDS), version: z.int().min(1) });
+export type AcknowledgementV1 = z.infer<typeof acknowledgementV1>;
+/** Its answer: when it was first recorded (a repeat changes nothing). */
+export const acknowledgementV1Response = z.strictObject({ kind: z.enum(ACKNOWLEDGEMENT_KINDS), version: z.int().min(1), acknowledged_at: iso });
+export type AcknowledgementV1Response = z.infer<typeof acknowledgementV1Response>;
 
 export const familyRulesPayloadV1 = z.strictObject({
   type: z.literal('family-rules'),

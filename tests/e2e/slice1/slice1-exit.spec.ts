@@ -273,6 +273,12 @@ test('slice 1 exit: link and approve on /connect, a rule from Rules and +15 from
 
     // ── 5. The agent asks for 15 minutes ──────────────────────────────────────────────────
     const { requestId, budget0, bonus0 } = await step('5. rd-agent ask --minutes 15', async () => {
+      // Seed v2 (OK-147) leaves Maya an open request; one open per child (FR-34): it ends first.
+      await sql(
+        `UPDATE time_requests SET status = 'expired' WHERE status IN ('open', 'talking') AND kind <> 'removal'
+           AND child_id = (SELECT user_id FROM devices WHERE id = $1)`,
+        [deviceId],
+      );
       const s = fstatus();
       const budget0 = s.budget!.effective_budget!;
       const bonus0 = s.budget!.bonus_minutes;

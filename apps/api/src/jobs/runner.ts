@@ -20,6 +20,9 @@ import { runAccruals } from '../modules/scheduling/time-off';
 import { deleteScreenshot, verifyScreenshot } from '../modules/screenshots/service';
 import { deliver, markFailed } from '../modules/webhooks/service';
 import { metrics } from '../lib/metrics';
+import { runApplyPending } from '../modules/family/downgrade';
+import { runPrivacyCheck } from '../modules/privacy/weekly-check';
+import { deviceReenrolledJob } from '../modules/devices/rebound';
 import { claim, complete, enqueue, fail, requeueStale, type Job } from './queue';
 import { isSystemJob } from './system-jobs';
 
@@ -113,6 +116,17 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
     case 'ops.gauges':
       await runOpsGauges(deps);
       return;
+    case 'profile.apply_pending':
+      await runApplyPending(deps);
+      return;
+    case 'privacy.weekly_check':
+      await runPrivacyCheck(deps);
+      return;
+    case 'family.device_reenrolled':
+      // OK-110b: queued by rd_computer_rebound for the family the computer left (its own scope).
+      if (!job.organization_id) throw new Error('family.device_reenrolled needs its family');
+      await deviceReenrolledJob(deps, job.organization_id, p.device_id!);
+      return;
     case 'rules.run':
       await runTimesheetRules(deps);
       await runDeviceHealth(deps);
@@ -178,6 +192,10 @@ export async function scheduleRecurring(deps: Deps): Promise<void> {
     ['family.timezone_change', 5 * 60_000],
     // OK-151: the fleet gauges behind the E1 alarms (devices behind, push reach).
     ['ops.gauges', 5 * 60_000],
+    // OK-142b: a held downgrade applies within 5 minutes of its effective time.
+    ['profile.apply_pending', 5 * 60_000],
+    // OK-152: the weekly privacy check (its gauge is alarmed at Sev-1).
+    ['privacy.weekly_check', 7 * 24 * 3600_000],
   ];
   await withSystemScope('jobs.schedule', async () => {
     for (const [kind, everyMs] of schedule) {

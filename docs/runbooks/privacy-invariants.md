@@ -6,6 +6,7 @@ Alarms (OK-151; architecture §9: any → Sev-1):
 |---|---|---|
 | `db-trigger-violations` | `db_trigger_violations_total{reason}` > 0 | Sev-1 |
 | `email-refused` | `email_refused_total{template}` > 0 | Sev-1 |
+| `privacy-check-violations` | `privacy_check_violations` > 0 (the weekly job, OK-152) | Sev-1 |
 
 ## What it means
 
@@ -14,6 +15,12 @@ Alarms (OK-151; architecture §9: any → Sev-1):
   API's own filter let it through: an API bug (R1-21).
 - `email_refused_total`: the family email guard refused an email to a family member that was not
   built from a registered template (OK-159): something tried to email free text.
+- `privacy_check_violations`: the weekly `privacy.weekly_check` job counted rows that must never
+  be stored — detail for a category-tier child, alert data naming an app, domain, minutes or
+  browser for one, a family notification with text instead of catalogue keys, or a protected
+  row for any child. Unlike the two above, these rows **are** stored: the job's log line gives the
+  four counts (never ids); find the rows with the job's queries under a support grant, delete
+  them, and record the incident (NFR-26).
 
 ## Do
 

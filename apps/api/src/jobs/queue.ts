@@ -28,7 +28,10 @@ export type JobKind =
   | 'requests.expire'
   | 'family.timezone_change'
   | 'ops.gauges'
-  | 'person.erase';
+  | 'person.erase'
+  | 'profile.apply_pending'
+  | 'family.device_reenrolled'
+  | 'privacy.weekly_check';
 
 export interface Job {
   id: number;

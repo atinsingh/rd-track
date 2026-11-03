@@ -17,7 +17,7 @@ import { many, one, type Queryable } from '../../db/pool';
 import { AppError, errors } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
 import { isProtectedApp, isProtectedDomain, protectedFor, type ProtectedResource } from '../protected';
-import { jurisdictionRules } from '../family/jurisdiction';
+import { youtubeTitlesOf } from '../facts';
 import { alertsWriter } from '../alerts';
 import { childForTier, recordTriggerViolation, tierAt } from '../visibility';
 import type { Tier } from '@openkin/contracts';
@@ -232,7 +232,8 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
   const child = await childForTier(q, device.userId);
   const tz = child.timezone || 'UTC';
   const dev = await one<{ os: string }>(q, 'SELECT os FROM devices WHERE id = $1', [device.deviceId]);
-  const titlesOn = (await jurisdictionRules(q, child.jurisdiction)).youtube_titles;
+  // LQ-2: the child's own stored flag, the one every read uses (OK-140): nothing is stored that can't be shown.
+  const titlesOn = await youtubeTitlesOf(q, device.userId);
   // The tier now, whatever the days' dates (FR-16: a teen's back-dated days hold no detail either).
   const tier = tierAt(child, now);
   if (tier === 'category') assertCategoryLimitEvents(body);

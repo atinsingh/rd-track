@@ -754,6 +754,73 @@ pub struct HeartbeatResponse {
     pub license: Option<LicenseInfo>,
     /// The person's language and formats (`fr-CA`…); `None` lets the computer decide.
     pub locale: Option<String>,
+    /// CCb-6 (OK-139): minutes the child used today on their other devices; `None` from an
+    /// older server (then the tray says "left on this computer"). A malformed value is `None`.
+    #[serde(
+        deserialize_with = "lenient_used_elsewhere",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub used_elsewhere: Option<UsedElsewhere>,
+}
+
+/// The heartbeat `used_elsewhere` object (CCb-6): today's minutes on the child's other devices.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsedElsewhere {
+    /// The child's local date (`YYYY-MM-DD`, the profile timezone).
+    pub local_date: String,
+    /// Minutes used on the other devices that day.
+    pub minutes: u32,
+    /// The newest upload counted; `None` when nothing was counted.
+    #[serde(with = "crate::ts::option", default)]
+    pub as_of: Option<DateTime<Utc>>,
+}
+
+fn lenient_used_elsewhere<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<UsedElsewhere>, D::Error> {
+    let v = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(v.and_then(|v| serde_json::from_value(v).ok()))
+}
+
+/// `POST /v1/device/acknowledgements` (OK-142b): the child read the downgrade notice whose
+/// `version` the signed rules carried. Never shortens the 7 days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Acknowledgement {
+    /// `downgrade`.
+    pub kind: AcknowledgementKind,
+    /// The notice's version (a policy revision, at least 1).
+    pub version: u32,
+}
+
+/// What a device may acknowledge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AcknowledgementKind {
+    /// A held downgrade (OK-142b).
+    Downgrade,
+}
+
+impl crate::contract::Validate for Acknowledgement {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        crate::contract::check(
+            self.version >= 1,
+            "version",
+            "a policy revision (at least 1)",
+        )
+    }
+}
+
+/// The answer to an acknowledgement: when it was first recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcknowledgementResponse {
+    /// `downgrade`.
+    pub kind: AcknowledgementKind,
+    /// The version acknowledged.
+    pub version: u32,
+    /// When it was first recorded.
+    #[serde(with = "crate::ts::option", default)]
+    pub acknowledged_at: Option<DateTime<Utc>>,
 }
 
 /// Licence status reported in heartbeats.
@@ -1687,6 +1754,26 @@ mod tests {
     use crate::testing::FakeTransport;
     use chrono::TimeZone;
     use serde_json::json;
+
+    #[test]
+    fn heartbeat_answer_reads_used_elsewhere_and_ignores_a_malformed_one() {
+        let r: HeartbeatResponse = serde_json::from_value(json!({
+            "policy_revision": 4, "server_time": "2026-11-02T20:00:00.000Z",
+            "used_elsewhere": {"local_date": "2026-11-02", "minutes": 95, "as_of": "2026-11-02T19:58:00.000Z"}
+        }))
+        .unwrap();
+        let u = r.used_elsewhere.expect("used_elsewhere");
+        assert_eq!((u.local_date.as_str(), u.minutes), ("2026-11-02", 95));
+        assert!(u.as_of.is_some());
+        let none: HeartbeatResponse =
+            serde_json::from_value(json!({"policy_revision": 4})).unwrap();
+        assert_eq!(none.used_elsewhere, None);
+        let bad: HeartbeatResponse = serde_json::from_value(
+            json!({"policy_revision": 4, "used_elsewhere": {"minutes": -1}}),
+        )
+        .unwrap();
+        assert_eq!(bad.used_elsewhere, None);
+    }
 
     #[test]
     fn connects_to_the_server_the_build_names_and_none_otherwise() {

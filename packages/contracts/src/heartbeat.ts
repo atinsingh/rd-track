@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { usedElsewhere } from './device-mirrors';
 import { deviceProtectionReport } from './removal-protection';
 
 /**
@@ -75,6 +76,8 @@ export const heartbeatV1Response = z.object({
   /** For this device's platform: an older client shows "Update Openkin" and keeps enforcing (§5.1 rule 3). */
   min_client_version: z.string(),
   category_map_version: z.int().min(0),
+  /** CCb-6 (OK-139): minutes the child used today on their other devices (absent from an older server). */
+  used_elsewhere: usedElsewhere.optional(),
 });
 export type HeartbeatV1Response = z.infer<typeof heartbeatV1Response>;
 

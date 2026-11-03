@@ -13,6 +13,7 @@ import { E1_METRICS, recordAlertWritten, runOpsGauges } from '../src/lib/ops-met
 import { emfDocuments, metrics } from '../src/lib/metrics';
 import { runRequestExpiry } from '../src/modules/requests';
 import { runRetention } from '../src/modules/retention/service';
+import { runPrivacyCheck } from '../src/modules/privacy/weekly-check';
 import { recordTriggerViolation } from '../src/modules/visibility';
 import { deviceInject, enrollDevice, makeFamily, nextSeq, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { TEST_DB, login, testEnv, type Client, type TestEnv } from './helpers';
@@ -208,6 +209,8 @@ describe('OK-151 AC4, CCb-11: the E1 metrics in EMF, each with an alarm', () => 
     await runRetention(env.deps);
     recordAlertWritten('extension_off', { latencySeconds: 42, tamperCase: 'b' });
     await runOpsGauges(env.deps);
+    // OK-152: the weekly privacy check's gauge.
+    await runPrivacyCheck(env.deps);
     docs = emfDocuments({ namespace: 'Openkin/API', at: env.clock.now() });
   });
 

@@ -399,7 +399,7 @@ function sameCode(given: string, expected: string): boolean {
 }
 
 /** Why a family device's lifecycle ended (the signed `lifecycle.reason`). */
-export type EndReason = 'child_removed' | 'device_removed' | 'aged_out';
+export type EndReason = 'child_removed' | 'device_removed' | 'aged_out' | 'reenrolled';
 
 /**
  * Ends a family's devices — one device, or every device of a child — **before** their

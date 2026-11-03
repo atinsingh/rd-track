@@ -72,6 +72,7 @@ import { endAccess } from '../org/service';
 import { jurisdictionRules } from './jurisdiction';
 import { assertTimezone, nextLocalMidnight } from './timezone';
 import { parentSummary, transparencyOf, youtubeTitlesOf } from '../facts';
+import { noticeHeldChange, rulesNoticeFor } from './downgrade';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1). A family is an organization of kind
@@ -324,7 +325,7 @@ export async function updateChild(
     `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (child_id) WHERE applied_at IS NULL AND cancelled_at IS NULL
      DO UPDATE SET changes = EXCLUDED.changes, requested_by = EXCLUDED.requested_by, requested_at = EXCLUDED.requested_at,
-                   delivered_at = NULL, acknowledged_at = NULL, effective_at = NULL
+                   delivered_at = NULL, acknowledged_at = NULL, effective_at = NULL, notice_revision = NULL
      RETURNING id, requested_at`,
     [actor.organizationId, id, JSON.stringify(changes), actor.userId, now.toISOString()],
   );
@@ -338,6 +339,8 @@ export async function updateChild(
     requestId,
     metadata: { fields: [...moved], change_id: row!.id },
   });
+  // OK-142b: the revision that carries the notice to the teen's devices (delivery reads it).
+  await noticeHeldChange(q, actor.organizationId, row!.id);
   const l = await readerLang(q, actor.userId, acceptLanguage);
   const child = await getChild(deps, q, actor, id);
   return {
@@ -851,6 +854,18 @@ const shiftDate = (date: string, n: number) => new Date(Date.parse(`${date}T12:0
  */
 export async function childDay(deps: Deps, q: Queryable, actor: UserActor, id: string, query: unknown, requestId?: string): Promise<ChildDayDTO> {
   await assertFamily(q, actor);
+  const day = await dayOf(deps, q, actor.organizationId, id, query);
+  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'day', actor, requestId });
+  return day;
+}
+
+/** `GET /v1/device/day?date=` (OK-139, FR-45): the parents' day for the credential's own child; no view is logged. */
+export async function deviceDay(deps: Deps, q: Queryable, device: DeviceActor, query: unknown): Promise<ChildDayDTO> {
+  return dayOf(deps, q, device.organizationId, device.userId, query);
+}
+
+/** The one builder of a child's day (the parents' and the device's read). */
+async function dayOf(deps: Deps, q: Queryable, orgId: string, id: string, query: unknown): Promise<ChildDayDTO> {
   const child = await childForTier(q, id);
   const parsed = childDayQuery.safeParse(query ?? {});
   if (!parsed.success) throw errors.validation('date must be a calendar date (YYYY-MM-DD)', { issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
@@ -859,13 +874,11 @@ export async function childDay(deps: Deps, q: Queryable, actor: UserActor, id: s
   const date = parsed.data.date ?? today;
   if (date > today) throw errors.validation('date is after the child’s local today', { path: 'date' });
   if (date < shiftDate(today, -CHILD_DAY_PAST_DAYS)) throw errors.validation(`date is more than ${CHILD_DAY_PAST_DAYS} days ago`, { path: 'date' });
-  const { rules } = await rulesForChild(q, actor.organizationId, id);
-  const devices = await deviceLines(q, actor.organizationId, id, now);
+  const { rules } = await rulesForChild(q, orgId, id);
+  const devices = await deviceLines(q, orgId, id, now);
   const platform = (await one<{ os: string }>(q, `SELECT os FROM devices WHERE user_id = $1 AND credential_status = 'active' ORDER BY enrolled_at, id LIMIT 1`, [id]))?.os ?? 'any';
-  const bonus = await bonusFor(q, actor.organizationId, id, date);
-  const day = await shapeDay(q, child, date, now, { rules, bonusMinutes: bonus.minutes, devices, platform });
-  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'day', actor, requestId });
-  return day;
+  const bonus = await bonusFor(q, orgId, id, date);
+  return shapeDay(q, child, date, now, { rules, bonusMinutes: bonus.minutes, devices, platform });
 }
 
 /**
@@ -875,14 +888,24 @@ export async function childDay(deps: Deps, q: Queryable, actor: UserActor, id: s
  */
 export async function childActivity(deps: Deps, q: Queryable, actor: UserActor, id: string, query: unknown, requestId?: string): Promise<ActivityDTO> {
   await assertFamily(q, actor);
+  const activity = await activityOf(deps, q, actor.organizationId, id, query);
+  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'activity', actor, requestId });
+  return activity;
+}
+
+/** `GET /v1/device/activity?range=` (OK-139, FR-45): the parents' activity for the credential's own child; no view is logged. */
+export async function deviceActivity(deps: Deps, q: Queryable, device: DeviceActor, query: unknown): Promise<ActivityDTO> {
+  return activityOf(deps, q, device.organizationId, device.userId, query);
+}
+
+/** The one builder of a child's activity (the parents' and the device's read). */
+async function activityOf(deps: Deps, q: Queryable, orgId: string, id: string, query: unknown): Promise<ActivityDTO> {
   const child = await childForTier(q, id);
   const parsed = activityQuery.safeParse(query ?? {});
   if (!parsed.success) throw errors.validation('range must be today or 7d', { issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
   const now = deps.now();
-  const { rules } = await rulesForChild(q, actor.organizationId, id);
-  const activity = await shapeActivity(q, child, parsed.data.range, now, { rules, devices: await deviceLines(q, actor.organizationId, id, now) });
-  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'activity', actor, requestId });
-  return activity;
+  const { rules } = await rulesForChild(q, orgId, id);
+  return shapeActivity(q, child, parsed.data.range, now, { rules, devices: await deviceLines(q, orgId, id, now) });
 }
 
 // ───────────── what the child is told ─────────────
@@ -991,20 +1014,6 @@ async function lifecycleOnly(
     removal_secret_version: dev.removal_secret_version ?? 0,
     ...(dev.protection_until ? { protection_until: dev.protection_until } : {}),
   });
-}
-
-/**
- * The notice the child's next signed rules carry (OK-142a AC3): a withdrawn downgrade, while it
- * is the child's latest profile change and younger than a signed document's life (8 days).
- */
-async function rulesNoticeFor(q: Queryable, childId: string, now: Date): Promise<RulesNotice | null> {
-  const last = await one<{ id: string; cancelled_at: string | null }>(
-    q,
-    `SELECT id, cancelled_at FROM pending_profile_changes WHERE child_id = $1 ORDER BY requested_at DESC, id DESC LIMIT 1`,
-    [childId],
-  );
-  if (!last?.cancelled_at || now.getTime() - new Date(last.cancelled_at).getTime() > RULES_VALID_MS) return null;
-  return { kind: 'downgrade_cancelled', change_id: last.id };
 }
 
 /** A child's bonus minutes for one local date (`daily_bonuses`, OK-123); 0 when none. */

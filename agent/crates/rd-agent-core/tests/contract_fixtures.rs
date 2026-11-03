@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use rd_agent_core::api::{
-    DeviceRequestCreated, DeviceRequestKind, DeviceRequestList, DeviceRequestV1,
-    FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat, HeartbeatResponse, LifecycleAck,
-    LifecycleAckResponse, LinkRequestCreate, LinkRequestCreated, Os, RequestDecision, RequestItem,
+    Acknowledgement, AcknowledgementResponse, DeviceRequestCreated, DeviceRequestKind,
+    DeviceRequestList, DeviceRequestV1, FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat,
+    HeartbeatResponse, LifecycleAck, LifecycleAckResponse, LinkRequestCreate, LinkRequestCreated,
+    Os, RequestDecision, RequestItem,
 };
 use rd_agent_core::contract::{
     chars, check, has_control, is_iso_date, is_iso_datetime, ContractError, Validate,
@@ -506,6 +507,347 @@ impl Validate for WhoLookedListT {
     }
 }
 
+/// A child's day (`child-day.v1`, OK-130) and activity (`activity.v1`, OK-136): the parents read
+/// them, and the child's device the same DTO (OK-139, `GET /v1/device/day`, `/activity`). Strict
+/// like zod: a teen's (category) variant has no app, site, title or blocked target at any depth.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum WeekdayT {
+    Mon,
+    Tue,
+    Wed,
+    Thu,
+    Fri,
+    Sat,
+    Sun,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct ChildDeviceLineT {
+    device_id: uuid::Uuid,
+    name: String,
+    os: String,
+    online: bool,
+    last_seen_at: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct DayBudgetT {
+    weekday: WeekdayT,
+    minutes: Option<u32>,
+    bonus_minutes: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct CategoryMinutesT {
+    category: ProductCategoryT,
+    minutes: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
+enum AppRuleNoteT {
+    Limit { minutes: u32 },
+    AlwaysAllowed,
+    Blocked,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct DayAppT {
+    app_id: String,
+    name: String,
+    category: ProductCategoryT,
+    minutes: u32,
+    rule_note: Option<AppRuleNoteT>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum AppLimitOnlyT {
+    AppLimit,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct TeenLimitT {
+    rule_kind: AppLimitOnlyT,
+    category: ProductCategoryT,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct TeenDayRulesT {
+    limits: Vec<TeenLimitT>,
+    blocked_count: u32,
+    always_allowed_count: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "tier", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
+enum ChildDayT {
+    Detail {
+        child_id: uuid::Uuid,
+        date: String,
+        screen_time: u32,
+        budget: DayBudgetT,
+        categories: Vec<CategoryMinutesT>,
+        devices: Vec<ChildDeviceLineT>,
+        apps: Vec<DayAppT>,
+    },
+    Category {
+        child_id: uuid::Uuid,
+        date: String,
+        screen_time: u32,
+        budget: DayBudgetT,
+        categories: Vec<CategoryMinutesT>,
+        devices: Vec<ChildDeviceLineT>,
+        rules: TeenDayRulesT,
+    },
+}
+
+fn check_devices(devices: &[ChildDeviceLineT]) -> Result<(), ContractError> {
+    check(devices.len() <= 20, "devices", "at most 20")?;
+    for (i, d) in devices.iter().enumerate() {
+        check(
+            (1..=200).contains(&chars(&d.name)),
+            format!("devices.{i}.name"),
+            "1 to 200 characters",
+        )?;
+        if let Some(t) = &d.last_seen_at {
+            check(
+                is_iso_datetime(t),
+                format!("devices.{i}.last_seen_at"),
+                "an RFC 3339 time",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+impl Validate for ChildDayT {
+    fn validate(&self) -> Result<(), ContractError> {
+        let (date, budget, categories, devices) = match self {
+            ChildDayT::Detail {
+                date,
+                budget,
+                categories,
+                devices,
+                apps,
+                ..
+            } => {
+                check(apps.len() <= 300, "apps", "at most 300")?;
+                for (i, a) in apps.iter().enumerate() {
+                    check(
+                        (1..=200).contains(&chars(&a.name)),
+                        format!("apps.{i}.name"),
+                        "1 to 200 characters",
+                    )?;
+                    if let Some(AppRuleNoteT::Limit { minutes }) = a.rule_note {
+                        check(
+                            minutes <= 1440,
+                            format!("apps.{i}.rule_note.minutes"),
+                            "at most 1440",
+                        )?;
+                    }
+                }
+                (date, budget, categories, devices)
+            }
+            ChildDayT::Category {
+                date,
+                budget,
+                categories,
+                devices,
+                rules,
+                ..
+            } => {
+                check(rules.limits.len() <= 8, "rules.limits", "at most 8")?;
+                (date, budget, categories, devices)
+            }
+        };
+        check(is_iso_date(date), "date", "a calendar date")?;
+        if let Some(m) = budget.minutes {
+            check(m <= 1440, "budget.minutes", "at most 1440")?;
+        }
+        check(categories.len() <= 8, "categories", "at most 8")?;
+        check_devices(devices)
+    }
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ActivityRangeT {
+    Today,
+    #[serde(rename = "7d")]
+    SevenDays,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum FooterFactT {
+    MessagesNeverShown,
+    IosTotalsOnly,
+    AndroidSitesWithoutMinutes,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct ActivitySiteT {
+    domain: String,
+    category: ProductCategoryT,
+    minutes: Option<u32>,
+    visits: u32,
+    blocked: bool,
+    attempts: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct ActivityAppT {
+    app_id: String,
+    name: String,
+    category: ProductCategoryT,
+    minutes: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct ActivityVideoT {
+    title: String,
+    category: ProductCategoryT,
+    minutes: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct TeenBadgeT {
+    age: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RangeBudgetT {
+    minutes: Option<u32>,
+    bonus_minutes: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct CategoryShareT {
+    category: ProductCategoryT,
+    minutes: u32,
+    pct: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "tier", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
+enum ActivityT {
+    Detail {
+        child_id: uuid::Uuid,
+        range: ActivityRangeT,
+        from: String,
+        to: String,
+        total: u32,
+        footer_facts: Vec<FooterFactT>,
+        sites: Vec<ActivitySiteT>,
+        apps: Vec<ActivityAppT>,
+        #[serde(default)]
+        videos: Option<Vec<ActivityVideoT>>,
+        devices: Vec<ChildDeviceLineT>,
+    },
+    Category {
+        child_id: uuid::Uuid,
+        range: ActivityRangeT,
+        from: String,
+        to: String,
+        total: u32,
+        footer_facts: Vec<FooterFactT>,
+        badge: TeenBadgeT,
+        teen_age: u32,
+        budget: RangeBudgetT,
+        categories: Vec<CategoryShareT>,
+        blocked_count: u32,
+    },
+}
+
+impl Validate for ActivityT {
+    fn validate(&self) -> Result<(), ContractError> {
+        let (from, to, facts) = match self {
+            ActivityT::Detail {
+                from,
+                to,
+                footer_facts,
+                sites,
+                apps,
+                videos,
+                devices,
+                ..
+            } => {
+                check(sites.len() <= 1000, "sites", "at most 1000")?;
+                for (i, s) in sites.iter().enumerate() {
+                    check(
+                        (1..=253).contains(&s.domain.len()),
+                        format!("sites.{i}.domain"),
+                        "1 to 253 characters",
+                    )?;
+                }
+                check(apps.len() <= 600, "apps", "at most 600")?;
+                for (i, v) in videos.iter().flatten().enumerate() {
+                    check(
+                        (1..=300).contains(&chars(&v.title)),
+                        format!("videos.{i}.title"),
+                        "1 to 300 characters",
+                    )?;
+                }
+                check_devices(devices)?;
+                (from, to, footer_facts)
+            }
+            ActivityT::Category {
+                from,
+                to,
+                footer_facts,
+                badge,
+                teen_age,
+                categories,
+                ..
+            } => {
+                check(badge.age <= 17, "badge.age", "0 to 17")?;
+                check((10..=17).contains(teen_age), "teen_age", "10 to 17")?;
+                check(categories.len() <= 8, "categories", "at most 8")?;
+                for (i, c) in categories.iter().enumerate() {
+                    check(c.pct <= 100, format!("categories.{i}.pct"), "0 to 100")?;
+                }
+                (from, to, footer_facts)
+            }
+        };
+        check(is_iso_date(from), "from", "a calendar date")?;
+        check(is_iso_date(to), "to", "a calendar date")?;
+        check(facts.len() <= 3, "footer_facts", "at most 3")
+    }
+}
+
 /// "What my parent can see" (`transparency.v1`, OK-129): `GET /v1/device/transparency`, the
 /// child's home screen. Rule facts (the parents' summary's), what each tier's parent sees, and
 /// the protection line of each device from its effective state.
@@ -775,11 +1117,14 @@ fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "link-request.create" => strict::<LinkRequestBody>(body),
         "enroll.family" => strict::<FamilyEnrollBody>(body),
         "lifecycle-ack.v1" => strict::<LifecycleAck>(body),
+        "acknowledgement.v1" => strict::<Acknowledgement>(body),
         // A server answer the agent reads (OK-160): unknown fields ignored, then validated.
         "device-request-list.v1" => strict::<DeviceRequestList>(body),
         "alert-list.v1" => strict::<AlertListT>(body),
         "who-looked.v1" => strict::<WhoLookedListT>(body),
         "transparency.v1" => strict::<TransparencyT>(body),
+        "child-day.v1" => strict::<ChildDayT>(body),
+        "activity.v1" => strict::<ActivityT>(body),
         _ => return None,
     })
 }
@@ -795,9 +1140,12 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "alert-list.v1" => lenient::<AlertListT>(body),
         "who-looked.v1" => lenient::<WhoLookedListT>(body),
         "transparency.v1" => lenient::<TransparencyT>(body),
+        "child-day.v1" => lenient::<ChildDayT>(body),
+        "activity.v1" => lenient::<ActivityT>(body),
         "link-request.create.response" => lenient::<LinkRequestCreated>(body),
         "enroll.family.response" => lenient::<FamilyEnrollResponse>(body),
         "lifecycle-ack.v1.response" => lenient::<LifecycleAckResponse>(body),
+        "acknowledgement.v1.response" => lenient::<AcknowledgementResponse>(body),
         _ => return None,
     })
 }
@@ -817,6 +1165,7 @@ fn round_trip(rust: &str, body: &Value) {
         "link-request.create" => rt::<LinkRequestCreate>(body),
         "enroll.family" => rt::<FamilyEnrollRequest>(body),
         "lifecycle-ack.v1" => rt::<LifecycleAck>(body),
+        "acknowledgement.v1" => rt::<Acknowledgement>(body),
         _ => {}
     }
 }

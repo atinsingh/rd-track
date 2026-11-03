@@ -5,6 +5,7 @@ import {
   EXTENSION_BROWSERS,
   LIMIT_RULE_KINDS,
   WEEKDAYS,
+  deviceAlertsQuery,
   familyAlertsQuery,
   type AlertKind,
   type AlertList,
@@ -16,7 +17,8 @@ import {
   type RequestOutcome,
   type UsageDayV1,
 } from '@openkin/contracts';
-import type { Deps, UserActor } from '../../context';
+import type { Deps, DeviceActor, UserActor } from '../../context';
+import { errors } from '../../lib/errors';
 import { many, one, type Queryable } from '../../db/pool';
 import { metrics } from '../../lib/metrics';
 import { recordAlertWritten } from '../../lib/ops-metrics';
@@ -337,12 +339,32 @@ const LIST_DAYS = 90;
 export async function listFamilyAlerts(deps: Deps, q: Queryable, actor: UserActor, query: unknown): Promise<AlertList> {
   await assertFamily(q, actor);
   const f = parse(familyAlertsQuery, query);
+  const { list, children } = await alertsOf(deps, q, actor.organizationId, f);
+  for (const childId of children) await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId, surface: 'alerts', actor });
+  return list;
+}
+
+/**
+ * `GET /v1/device/alerts?before=` (OK-139, FR-45): the parents' list for the credential's own
+ * child, by the same builder; a device read logs no view. A cursor of another child is 404.
+ */
+export async function deviceAlerts(deps: Deps, q: Queryable, device: DeviceActor, query: unknown): Promise<AlertList> {
+  const f = parse(deviceAlertsQuery, query);
+  await childForTier(q, device.userId);
+  if (f.before && !(await one(q, `SELECT 1 FROM family_alerts WHERE id = $1 AND organization_id = $2 AND child_id = $3`, [f.before, device.organizationId, device.userId]))) {
+    throw errors.notFound('Alert');
+  }
+  return (await alertsOf(deps, q, device.organizationId, { child: device.userId, before: f.before })).list;
+}
+
+/** The one builder of the list (parents and device): a page and the children it names. */
+async function alertsOf(deps: Deps, q: Queryable, orgId: string, f: { child?: string; before?: string }): Promise<{ list: AlertList; children: string[] }> {
   const now = await dbNow(deps, q);
   const cursor = f.before
-    ? await one<{ created_at: Date; id: string }>(q, `SELECT created_at, id FROM family_alerts WHERE id = $1 AND organization_id = $2`, [f.before, actor.organizationId])
+    ? await one<{ created_at: Date; id: string }>(q, `SELECT created_at, id FROM family_alerts WHERE id = $1 AND organization_id = $2`, [f.before, orgId])
     : null;
-  if (f.before && !cursor) return { items: [] };
-  const args: unknown[] = [actor.organizationId, now.toISOString()];
+  if (f.before && !cursor) return { list: { items: [] }, children: [] };
+  const args: unknown[] = [orgId, now.toISOString()];
   const where = [`a.organization_id = $1`, `a.created_at > $2::timestamptz - make_interval(days => ${LIST_DAYS})`];
   if (f.child) where.push(`a.child_id = $${args.push(f.child)}`);
   if (cursor) where.push(`(a.created_at, a.id) < ($${args.push(new Date(cursor.created_at).toISOString())}::timestamptz, $${args.push(cursor.id)}::uuid)`);
@@ -357,15 +379,14 @@ export async function listFamilyAlerts(deps: Deps, q: Queryable, actor: UserActo
     args,
   );
   const page = rows.slice(0, ALERTS_PAGE);
-  const children = await tierChildren(q, actor.organizationId, [...new Set(page.map((r) => r.child_id))]);
+  const children = await tierChildren(q, orgId, [...new Set(page.map((r) => r.child_id))]);
   const shields = new Map<string, ProtectedResource[]>();
   for (const j of new Set([...children.values()].map((c) => c.jurisdiction))) shields.set(j, await protectedFor(q, [j]));
   const items = page.flatMap((r) => {
     const c = children.get(r.child_id);
     return c ? [shapeAlert(r, tierAt(c, now), shields.get(c.jurisdiction) ?? [])] : [];
   });
-  for (const childId of children.keys()) await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId, surface: 'alerts', actor });
-  return { items, ...(rows.length > ALERTS_PAGE ? { next_before: page[page.length - 1]!.id } : {}) };
+  return { list: { items, ...(rows.length > ALERTS_PAGE ? { next_before: page[page.length - 1]!.id } : {}) }, children: [...children.keys()] };
 }
 
 /** What `tierAt` needs for several children of the current scope, in one query. */

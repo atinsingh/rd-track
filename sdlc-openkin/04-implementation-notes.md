@@ -2785,3 +2785,141 @@ A family parent's sidebar (and ⌘K palette, which reads the same groups) listed
 **Red → green.** Red: unit 2 of 9 failed, e2e 3 of 3. Green: unit 9/9; `track-routes` and `hig` 26/26.
 
 **Decisions.** A new capability `trackAdmin` (`isAdmin && !family`; family vs Track is `organization.kind`, as `accessFor` already reads it for the route guard) replaces `admin` on the two rows. The pages and their route-table entries are unchanged (the quality gate still visits them, and they answer a family as before).
+
+# OK-139 (Batch 2b, wave C)
+
+Child parity: device mirrors for every surface (FR-45, FR-2, NFR-26; ADR-0006; architecture §5.3; S2-14; code counsel CCb-6, CCb-19). Server lane, branch from `sdlc/parent-web` at `eaa94dd`. Private test database `openkin_test_2bcs`.
+
+**Tests added (written first)**
+- Shared fixtures `child-day.v1.json` (3 valid: an under-13 day, a teen's day, a day with no limit; 7 invalid: a teen's apps, a teen's limit naming the app or its minutes, a bad date, a limit note without minutes, viewer metadata, negative time) and `activity.v1.json` (3 valid; 7 invalid: a teen's sites, blocked targets, an app inside a category, a share over 100, an unknown range, a video without title, an unknown footer fact), registered in `contracts.json`.
+- `packages/contracts/test/device-mirrors.test.ts` (5): `DEVICE_MIRRORS` (six surfaces, device route beside the parents'), each mirror's contract in `FAMILY_WIRE_CONTRACTS` with a registered fixture and Rust type, `deviceAlertsQuery` (cursor only), `DEVICE_READ_LIMITS`, CCb-6 `usedElsewhere` on `heartbeat.v1.response`.
+- `apps/api/test/device-parity.test.ts` (11): AC1 for Maya (detail) and Sam (category), each device read deep-equals the parents' DTO: activity today/7d/default, day today/an earlier date, alerts, requests, who looked, transparency; a teen's mirrors carry no app, site, title or target; a device read logs no view. AC2: `?child=` is 400 on every mirror, another child's alert cursor or request 404, another family's device reads its own child, a parent session 401. AC4: no consent → 403 `consent_required` on all six. CCb-19: Sam's second computer, whose ask lost (409 `request_open`), reads the open request. CCb-6: the heartbeat's `used_elsewhere`.
+- `apps/api/test/device-read-rate.test.ts` (5, production limits, frozen clock): the 31st read in a minute across the mirrors is 429 `rate_limited` (another credential unaffected; a minute later fine); 11 reads a minute for 5 minutes → exactly one `data_access_log` row `{actor_type:'device', actor_id, organization_id, child_id, reason:'device_read_rate', surface:'device_reads', window_start}`, still one through a 6th minute; 10 sustained minutes → two rows 5 minutes apart; 10 a minute, or a quiet minute in between → none; `rd_app` has no SELECT or INSERT on the log.
+- Red: contracts 5 failed; Rust `contract_fixtures` 2 failed (no type for the new fixtures); API 16 of 18 failed (no routes).
+
+**What was built**
+- Contracts `device-mirrors.ts` (new): `DEVICE_MIRRORS`, `deviceAlertsQuery` (JSON schema `device-alerts.query`), `DEVICE_READ_LIMITS`, `DEVICE_READ_RATE_REASON`, `usedElsewhere`; `heartbeatV1Response.used_elsewhere` optional (snapshot `heartbeat.v1.response` updated, additive).
+- Rust: `ChildDayT` and `ActivityT` in `contract_fixtures.rs` (strict, tagged on `tier`, the category variants with no app/site/title field; `Validate` for dates, sizes, shares); `api::HeartbeatResponse.used_elsewhere: Option<UsedElsewhere>` (lenient: malformed → None) with a unit test.
+- Migration **100_device_reads.sql**: `device_read_minutes` (family table, FORCE RLS, composite FK to devices; in `DEVICE_ERASURE_TABLES`; retention 1 day); `data_access_log` gains actor `device`, `reason`, `window_start` and a unique `(actor_id, window_start)` for `device_read_rate`; definer `rd_log_device_read_rate(device, window_start)` (allow-list entry, rd_system, the caller's family scope only; no row whose window overlaps an earlier one).
+- `devices/limits.spendDeviceRead`: the shared `request_reads` token (30/min) and the minute counter in one committed transaction before the read; the 11th read of a minute after four such minutes calls the definer. Every mirror uses it (`/requests`, `/requests/:id`, `/views`, `/transparency` moved to it).
+- Routes `GET /v1/device/activity`, `/day`, `/alerts` (device, `vpc: true`). `family/service`: `dayOf` and `activityOf` are the one builder, the parents' routes add the view; `deviceDay`, `deviceActivity`. `alerts`: `alertsOf` (one builder), `deviceAlerts` (own child; a cursor of another child 404). Route-audience snapshot: three rows, `allowed` / `not_family`.
+- CCb-6 decided: `used_elsewhere {local_date, minutes, as_of}` on the heartbeat answer: `visibility.usedElsewhereOf` sums today's folded screen time of the child's other computers (fingerprint fold as Today's), `as_of` the newest upload counted (null when none).
+
+**Shared tests changed deliberately**
+- `heartbeat.test.ts` (OK-156 AC1): the answer's keys add `used_elsewhere`.
+
+**Deviations**
+- Parity is asserted with the child's and the parent's language equal (transparency is rendered in the reader's language: the only viewer metadata besides the view log).
+- "Another child's id is not addressable": the mirrors take no child id (`?child=` is 400 by the strict queries); the only ids a device can pass (an alert cursor, a request id) are 404 for another child.
+- The sustained-read row is per sliding window: a row is written for the 5 minutes ending with the read that makes the fifth minute exceed 10, and none while an earlier row's window overlaps.
+
+# OK-142b (Batch 2b, wave C)
+
+Downgrade protection: the signed notice, the acknowledgement and the apply job (FR-4, NFR-9, E14, ADR-0006, ADR-0008). Same branch and database.
+
+**Tests added (written first)**
+- `packages/contracts/test/downgrade-notice.test.ts` (2): `RULES_NOTICE_KINDS` `downgrade`, `downgrade_cancelled`, `downgrade_applied`; `downgrade` needs its `version`, `downgrade_applied` its `applied_at`, no value ever; `acknowledgementV1` `{kind:'downgrade', version ≥ 1}` strict and its response; both in `FAMILY_WIRE_CONTRACTS`.
+- Shared fixture `acknowledgement.v1.json` (1 valid, 4 invalid, a response), registered; Rust `Acknowledgement` / `AcknowledgementResponse` (`rd_agent_core::api`); Rust unit test `reads_the_open_and_the_applied_downgrade_notices` (`RulesNotice.version`, `applied_at`).
+- `apps/api/test/downgrade-notice.test.ts` (9), two computers for Sam (15):
+  - AC1: Sam `{birth_year: 2014}` → 202; the revision moves and is stored as `notice_revision`; the next signed rules carry `notice:{kind:'downgrade', version, change_id}`, tier still `category`. The acknowledgement → 200 `{kind, version, acknowledged_at}`, one `child_acknowledgements` row (device, `downgrade`, version as text), `acknowledged_at` set; a second one from the other computer keeps the first time and writes nothing; it never sets `effective_at`. Unknown version 404, bad body 400, another child's device 404.
+  - AC2: a heartbeat behind the revision delivers nothing; the first at it sets `delivered_at` and `effective_at = +7 days`; a later one from the other computer changes nothing; the parents' `pending_change.effective_at` shows it.
+  - AC3/AC4 (frozen clock): `SYSTEM_JOBS['profile.apply_pending']`; a minute before `effective_at` nothing applies; after it the profile is 2014 with `category_tier_from = 2027-03-01`, `applied_at`, the revision moved, one `profile.downgrade_applied {change_id, fields:['birth_year'], acknowledged:true}` (no value), the who-looked change item, the signed `notice:{kind:'downgrade_applied', change_id, applied_at}` with tier `detail`; a second run applies nothing and moves nothing; a change never delivered, or withdrawn, never applies.
+- Red: contracts 8 failed; Rust did not compile; API: the module was missing, and OK-142a AC3 (now expecting the open notice) failed.
+
+**What was built**
+- Contracts: `rulesNotice` is one strict object with optional `version` and `applied_at` and refinements tying them to the kind (a discriminated union would remove properties from the `family-rules.v1` JSON schema: not additive); `ACKNOWLEDGEMENT_KINDS`, `acknowledgementV1`, `acknowledgementV1Response` (JSON schema snapshots added; `family-rules.v1` snapshot additive).
+- Migration **101_downgrade_notice.sql**: `pending_profile_changes.notice_revision`; `child_profiles_tier_from()` gains the one override 047 announced: the boundary may move later only for the change named in the transaction-local `rd.downgrade_apply`, of this child, applied and effective.
+- `modules/family/downgrade.ts` (new): `noticeHeldChange` (bump + `notice_revision`, called by `updateChild` for a held change; a replacing edit clears it first), `rulesNoticeFor` (moved from the service: open → `downgrade`; withdrawn or applied within 8 days → that notice), `deliverDowngradeNotice` (heartbeat with `applied_policy_revision`), `acknowledgeNotice`, `runApplyPending` (system job `profile.apply_pending`, every 5 minutes, `forEachOrganization`; rows locked and stamped `applied_at` first, audit actor `system`).
+- Route `POST /v1/device/acknowledgements` (device, `vpc: true`); route-audience snapshot `allowed` / `not_family`. Registry: `profile.apply_pending` (system-scope reason, job), `JobKind`, runner, schedule.
+- Signed fixtures regenerated with `UPDATE_FIXTURES=1`: only random ids changed (no notice in them), so they were left as committed. The no-stealth allow-list entry `family-rules.v1 notice` still covers it.
+
+**Shared tests changed deliberately**
+- `downgrade.test.ts` (OK-142a AC3): while the change is open the signed rules carry `notice.kind = 'downgrade'` (was: no notice).
+- `packages/contracts/test/downgrade.test.ts`: the kinds now contain `downgrade_cancelled` among three.
+
+**Deviations**
+- `version` is the policy revision that first carried the notice: the delivery rule (AC2) and the acknowledgement name the same number; an edit that replaces the open change gets a new version (and starts over).
+- `applied_at` in the applied notice gives the device the date for OK-143's "Your settings changed on <date>".
+
+# OK-110b (Batch 2b, wave C)
+
+Re-enrolment across families and after a removal (FR-18, FR-78, FR-4, RK-15, ADR-0013, ADR-0014; review S2-3). Same branch and database.
+
+**Tests added (written first)** — `apps/api/test/reenrolment.test.ts` (7):
+- AC1: Ava's laptop (family A, fingerprint F) linked by family B for Bo: A's device then fetches a lifecycle-only signed document `{state:'ended', reason:'reenrolled'}` (no rules) and every other route is 401 `device_revoked`; after the jobs, A has one `device_reenrolled` alert `{child: Ava, device: the laptop, data: {device_name: 'Ava’s laptop'}}` and B one `{child: Bo, device: null, data: {device_name: 'Family PC'}}` (data keys asserted exactly); each family's alert list contains none of the other family's name, id, parent email or name, child id or name. A second drain writes nothing; a computer with no device elsewhere raises nothing; the definer is on the allow-list.
+- AC2: Tess (16) removed (tombstone), 10 days later Una (10) bound to Tess's computer: tier `category`, one open pending change `{birth_year: 2016}` with a `notice_revision`, the parents' `pending_change`, audit `profile.downgrade_requested {fields:['birth_year'], change_id, reason:'tombstone'}`.
+- AC3: Wes (16) removed, his tombstone aged to 91 days (by the owner: rd_system has no UPDATE on it), Vic (10) bound to it: `detail`, no pending change.
+- Red: 6 of 7 failed (AC3 already held).
+
+**What was built**
+- Migration **102_computer_rebound.sql**: definer `rd_computer_rebound(link_request, now) → (ended, tombstoned)` (allow-list): from an **approved link request of the caller's own family** it takes the fingerprint HMAC, ends every active device of another family with it as `endFamilyDevices` does (reason `reenrolled`, own `protection_until`, credential revoked), queues that family's `family.device_reenrolled` job, and reads whether a tombstone is younger than 90 days. It returns a count and a boolean only.
+- `modules/devices/rebound.ts`: `reboundComputer` (called by `approveLinkRequest` for a family with a fingerprint: this family's alert with its own request's device name; the tombstone hold, an open pending change of the child's own birth year when the child would be detail tier, audited and noticed as OK-142b's), `deviceReenrolledJob` (the other family's alert with its own device's name, and a revision bump so its held sync wakes). `JobKind` and runner `family.device_reenrolled` (an organization job, not a system one). `EndReason` adds `reenrolled`.
+
+**Deviations**
+- The end happens at B's approval (as the AC says), before B's computer enrols; one-active-per-fingerprint is per family (069), so the end is what keeps the computer in one family.
+- The tombstone hold reuses OK-142a/b: the pending change holds the category tier, the device is told (`notice: downgrade`), and the change (the same birth year) applies 7 days after delivery, which ends the hold.
+
+# Wave B finding: YouTube titles stored by the child's own flag (Batch 2b, wave C)
+
+The OK-136 finding, fixed test-first. Ingestion kept titles when the **jurisdiction's** flag was on (`jurisdictionRules(...).youtube_titles`), while the reads (OK-136 activity, OK-129 transparency) use the **child's** flag, stored at creation (OK-140): a child created before a jurisdiction turned titles on had titles stored that were never shown.
+
+- Red: `apps/api/test/youtube-titles-ingestion.test.ts` (2): jurisdiction on and child off → 0 `video_views` rows; child on and jurisdiction off → 1. Both failed.
+- Green: `usage/index.ts` reads `facts.youtubeTitlesOf(child)` (the same function the reads use); the jurisdiction lookup is gone from ingestion.
+- Shared tests changed deliberately: `usage-ingest.test.ts` (`withTitles` sets the child's flag too) and `usage-filter.test.ts` (the family's children have the flag on; OK-116b AC4 now toggles the child's flag, renamed "video titles follow the child's flag").
+
+# OK-147 (Batch 2b, wave C)
+
+Seed data v2: every state for every screen (FR-48, FR-77, FR-82, FR-81, FR-5). Additive to OK-119: the Morenos (Ana, Marc; Maya 12, Leo 9, Sam 15) and the Lees (Jin, Ada) are unchanged in who and what devices they have; `tests/e2e` `SEED` constants unchanged.
+
+**Tests added (written first)** — `apps/api/test/seed-v2.test.ts` (7):
+- AC1: Sam's unblock approved and more time expired, Maya's more time not now and open, and Ana's list has all four statuses; alerts of every R1 kind for Maya and Sam, every kind but `request_outcome` for Leo (he has no device and no request), Sam's limit stored in category form; the Okafors' `Kemi’s family PC` on an admin account with Edge's extension missing, last seen 2 h ago; Sam's pending downgrade (`{birth_year: 2014}`, still a teen, 2011 shown); titles stored for Maya (her flag on); view rows.
+- AC2: `assertSeedCoverage` passes, and fails naming the missing state when the expired request is reopened.
+- AC3: a family in each consent state (none, pending, rejected, verified), each with a child; the pending family's parent signs in.
+- Idempotent: a second run adds no request, alert, pending change or family.
+- Red: 6 of 7 failed (the idempotence case held trivially).
+
+**What was built** (`apps/api/src/seed/families.ts`)
+- `OTHERS`: the Garcias (consent `pending`), the Nguyens (`rejected`), the Patels (none), the Okafors (verified; Kemi's PC). `FamilySeed.consent`, `ChildSeed.titles` (Maya's YouTube titles flag; the seed refuses production); Maya's week now posts a video a day.
+- `seedStates` (first run only; dedupe keys and "exists" checks make a second run a no-op):
+  - the asks through `POST /v1/device/requests`, signed by the seeded devices: Sam `unblock_site code.org` (Ana allows), Maya `more_time 60` (Marc: not now) and `more_time 30` (open); Sam `more_time 15`, moved back 31 minutes and expired through `expireRequests` (the job's path, so its outcome alert exists);
+  - alerts of the other nine kinds for Maya, Leo and Sam through `alertsWriter.write` (the one writer; device kinds carry the child's device, none for Leo);
+  - Sam's pending downgrade through `updateChild` (the PATCH's service); views through `childDay` / `childActivity` (Ana: Maya's day; Marc: Sam's activity);
+  - the Okafors' heartbeat through `POST /v1/device/heartbeat` (admin account, Edge missing), then its `last_seen_at` set 2 h back;
+  - the seeded bell notices marked read but the open request's (see the finding below).
+- End of seed: `assertSeedPrivacy` now covers every seeded family; `assertSeedCoverage` (new) throws naming the first missing state. `seed.ts` prints the new sign-ins.
+
+**Deviations and findings**
+- The parents' answers, edit and views go through the services the routes call (the seed has no parent session; MFA may be required locally). Alerts whose real source is a device event the seed can't stage (silence, clock, age notice, a reinstall elsewhere) are written by the alerts writer.
+- Leo has no `request_outcome` alert: he has no device, so no request (and the e2e suite needs him deviceless).
+- The device states are on a new family's computer (the Okafors), not on Maya's or Sam's: the e2e suite reads the Morenos' devices and protection lines.
+- Seeded values were chosen not to collide with what e2e specs write (`code.org`, not `scratch.mit.edu`, and Sam's rather than Maya's, whose rules the web-rules spec compares with her document; 60 and 30 minutes, not 15; Roblox and Communication limits, not Minecraft and Games; the seeded alerts a day and more back, the silences oldest, so an alerts page is not all the seed's).
+- **Finding (web, not changed):** with more than 9 unread notifications the bell's visible badge is not part of its accessible name (`label-content-name-mismatch`, axe serious) — seen when the seed first left ~30 notices unread. The seed now leaves one unread; the bell should put its visible count in the label (or hide the badge text) — for the web lane.
+
+**Shared tests changed deliberately**
+- `today.test.ts` (OK-120/OK-121): the suite expires the seeded open request first, and its own expiries touch open requests only (the seeded answered ones keep their CHECKed status).
+- `tests/e2e/slice1/slice1-exit.spec.ts` (OK-126): step 5 ends Maya's open request (the seed's, OK-147) before the agent asks, as `tests/e2e/requests.ts` `openRequest` does (one open request per child, FR-34).
+
+**E2E** (final, after the wave): `pnpm e2e` 520 passed, 23 skipped, 0 failed; `pnpm e2e:slice1` 1 passed; `scripts/e2e-agent.sh` E2E OK. An earlier full run had `rules.spec.ts` "a stale save" time out at 30 s under load (it passed alone and in the final run), as the pre-wave baseline had one load failure (`pwa.spec.ts` offline Today).
+
+# OK-152 (Batch 2b, wave C)
+
+Weekly privacy check query (NFR-2, G-5, FR-5, FR-77; ADR-0006; S1-16, S2-11). Same branch and database.
+
+**Tests added (written first)** — `apps/api/test/privacy-weekly-check.test.ts` (10), two families, rows planted as a buggy writer would (the owner, guards off for the insert):
+- AC1: a clean database → `{violations:0, detail_rows:0, alert_keys:0, notification_text:0, protected_rows:0}` and the gauge 0; a teen's app row in each family counts 2 (an under-13's none); Zoe's detail on the day she switched is tolerated 3 h after the switch and counted 2 days later; alert data with `app`/`minutes` or `browser` for a teen written after the switch counts, a category-form alert or an under-13's browser does not; a notification titled "Sam reached his Discord limit" counts, a catalogue-key one does not; a protected site for an under-13 counts; the log line has no id, name, app or domain.
+- AC2: `SYSTEM_JOBS['privacy.weekly_check']`, its system-scope reason allowed in `modules/privacy/weekly-check.ts` only; an org-less queued job runs it; scheduled every 7 days.
+- AC3: `privacy_check_violations` is an E1 metric with a Terraform alarm `sev1`, `GreaterThanThreshold 0`, runbook `privacy-invariants.md`, which names it.
+- Red: the module did not exist (the file failed to import).
+
+**What was built**
+- `modules/privacy/weekly-check.ts`: `runPrivacyCheck` under `withSystemScope('privacy.weekly_check')`, four counts: detail rows (`usage_app_days`, `activity_sites`, `video_views`, a `blocked_attempts` target) of each category-tier child dated on or after the day they became category (their boundary, or the day an open pending downgrade began holding them), skipping a child whose switch was less than 24 h ago; alert data keys `app`/`domain`/`minutes`/`browser` of such a child created after the switch; family notifications whose title or body is not a catalogue key; protected domains and app ids in sites, apps and blocks for any child. Gauge `privacy_check_violations` (the total); one JSON log line with the counts only.
+- Registry (`privacy.weekly_check`, job), `JobKind`, runner, schedule (7 days); `E1_METRICS`; Terraform alarm (Sev-1, Maximum > 0, 1 h period); runbook `privacy-invariants.md` explains it; `metrics.gaugeValue` (read for tests).
+
+**Shared tests changed deliberately**
+- `observability.test.ts` (OK-151): the flow runs the privacy check, so the new E1 metric is emitted.
+
+**Deviations**
+- "Alert data keys for a category-tier child" counts alerts written after the child's switch: alerts from before it legitimately hold detail and are shaped at read (OK-133).
+- A detail row's date (not an insert time: usage tables have none) decides the 24 h tolerance.
+- Firing the alarm in staging and paging on-call stays the beta-gate check (E4 OK-412); the Terraform plan test here is the static check of the alarm's definition, as OK-151's.
+- The usage-table lint (OK-105a) lists `modules/privacy/weekly-check.ts` beside the seed's privacy assertions: it reads those tables only to count forbidden rows.

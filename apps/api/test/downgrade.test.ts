@@ -133,7 +133,8 @@ describe('OK-142a AC3 a parent cancels it before it applies', () => {
     const open = (await pendingRows(SAM())).find((x) => !x.cancelled_at)!;
     const rev = (await env.sys.query(`SELECT policy_revision FROM organizations WHERE id = $1`, [fam.orgId])).rows[0].policy_revision;
     const before = await signedRules(samDev);
-    expect(before).not.toHaveProperty('notice');
+    // OK-142b: while it is open, the signed rules carry the downgrade itself.
+    expect(before.notice).toMatchObject({ kind: 'downgrade', change_id: open.id });
     const del = await ana.req('DELETE', `/v1/family/children/${SAM()}/pending-change`);
     expect(del.status, JSON.stringify(del.body)).toBe(204);
     expect((await pendingRows(SAM())).find((x) => x.id === open.id)!.cancelled_at).not.toBeNull();
