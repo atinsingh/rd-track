@@ -2923,3 +2923,65 @@ Weekly privacy check query (NFR-2, G-5, FR-5, FR-77; ADR-0006; S1-16, S2-11). Sa
 - A detail row's date (not an insert time: usage tables have none) decides the 24 h tolerance.
 - Firing the alarm in staging and paging on-call stays the beta-gate check (E4 OK-412); the Terraform plan test here is the static check of the alarm's definition, as OK-151's.
 - The usage-table lint (OK-105a) lists `modules/privacy/weekly-check.ts` beside the seed's privacy assertions: it reads those tables only to count forbidden rows.
+
+# OK-144b (Batch 2b, wave D)
+
+Remove a child: the confirmation dialog (FR-14, NFR-15, NFR-16). Web lane, wave D, branch from `sdlc/parent-web` at `918d21b`. Wave C (OK-158) built the dialog on child settings; this item audits it against every AC and adds what was missing. No API or contract change (OK-144a's `DELETE /v1/family/children/:id {confirm_name}` as it is).
+
+**Audit of the wave C dialog**
+
+| AC | Built in wave C | Missing |
+|---|---|---|
+| 1 explanation and "type Maya" | the sentence (with "about Maya", below) as a paragraph, the field | the sentence was not the dialog's accessible description, so a screen reader heard only "Remove Maya" |
+| 2 wrong name disabled; right name calls OK-144a, Family tab "Maya was removed." | yes (exact compare after trim); the e2e answered the DELETE itself | Enter in the field did nothing; composed and decomposed accents compared unequal (the API compares NFC); no test removed a child for real |
+| 3 focus trapped, Escape returns focus, EN and FR, axe | Escape and focus return (native `<dialog>`), axe EN | focus opened on the close button, not the field; Tab past the last control left the dialog for the browser; FR untested |
+| 4 failure: nothing changed, dialog stays open | built ("That didn't work. Nothing changed. Try again in a moment.") | untested |
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/childSettings.test.ts` (+1): `removeNameMatches` (exact, case-sensitive, spaces around ignored, a Cyrillic look-alike refused, composed = decomposed).
+- E2E `tests/e2e/specs/remove-child.spec.ts` (4 per project): AC1–AC3 keyboard only: a throwaway child "Noa" added to the Lees (Jin) through the API under the rules lock, Remove Noa opened with Enter; the dialog's accessible description is the sentence; the field has focus; six Tab and six Shift+Tab presses stay inside the open dialog; "Noah" keeps Remove disabled, "Noa" enables it (≥ 44 × 44 on phones); axe; Enter in the field sends `DELETE {confirm_name:"Noa"}` → 204, the Family tab's status "Noa was removed.", Noa gone from the list and `GET /v1/family/children`, one `child.removed` audit row. AC4 ×2: a 503 and a network failure each leave the dialog open with the alert, the typed name and Remove enabled, the URL unchanged, axe. AC3 FR: "Retirer Maya", the French description, "Tapez Maya pour confirmer", axe, "Maya ne fait plus partie de la famille." on the Family tab, no raw key, no `[i18n]` warning.
+
+**Red → green.** Red (commit `OK-144b red`): unit 1 of 8 failed (NFC); e2e AC1–AC3 and FR failed on the three projects (no accessible description); AC4 passed already (built in wave C). Green: unit 8/8; `remove-child` and `child-settings` 39/39 on the three projects. Test correction in green: the removed child's `users` row is on OK-161's keep-list, so the e2e asserts the family list and the audit row instead of the row's absence.
+
+**What was built**
+- `ChildSettings.RemoveChild`: the sentence is the dialog's `description` (`aria-describedby`); the field sits in a form whose submit is Remove (`type="submit" form=…`), so Enter removes once the name matches; `removeNameMatches` (NFC, trimmed, non-empty) decides; the name sent is NFC-trimmed.
+- `ui/Dialog` (shared by every dialog and sheet): Tab and Shift+Tab wrap inside the dialog; after `showModal()` an element marked `data-autofocus` takes focus (else the browser's first control, as before).
+
+**Decisions**
+- "No gendered pronouns: Openkin stores no gender" stands: "… delete what it keeps about Maya." (EN) and "… au sujet de Maya." (FR), as wave C wrote them.
+
+# OK-150b (Batch 2b, wave D)
+
+Board checklists and screenshots for every E1 board (NFR-22; shared DoD 6). Web lane, wave D. No API, contract or app change: the review artifacts, the O-7 annotations on the boards, and two checks.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/quality/boards.test.ts` (36): the manifest `docs/design/review/boards.json` lists exactly the ten E1 boards (ParentToday, ChildDay, Rules, Requests, Activity, TeenActivity, AddChild, ConnectDevices, Protection, AllowRemoval; the child phone and computer boards are E2/E3), each with its board file; per board, `docs/design/review/<Board>.md` links the board, has the sections Section order, Copy, Tokens, States and Screenshots, at least 8 checked items and no unchecked one, and links a PNG per profile whose width is twice the profile's CSS width (scale 2: 2560, 780, 824); the fourteen O-7 annotations (`O-7.1` – `O-7.14`) are each on their board as `<p data-annotation="…">` outside the drawn `<x-dc>` frame.
+- E2E `tests/e2e/specs/board-review.spec.ts` (11 per project): the manifest and the spec name the same boards; per board, the screen in the board's state (Maya's request mocked on Today and Requests; the Protection device list mocked to the board's two states, so removal-protection.spec's writes don't change it; Add a child typed as on the board with the clock fixed), the board's copy that the checklist marks as matching (in the open sheet, else in `main`), axe 0 serious/critical, and the screenshot at device scale factor 2 (phones: the viewport the board frames; desktop: the full page; a sheet as it sits). `BOARD_SCREENSHOTS=1` writes them into `docs/design/review/screenshots/<Board>/<project>.png`; otherwise they are attached to the report. Requests checks its answers after the shot: in the card on desktop, in the sheet on phones.
+
+**Red → green.** Red (commit `OK-150b red`): unit 34 of 36 failed (no checklists, screenshots or annotations). The e2e's first run with each board's own copy failed 15 of 33: ChildDay ("of 3 h" on one line with the time, "Sites and videos", "Always allowed"), TeenActivity ("Blocked attempts still show."), Protection (the footer's "and Maya or Leo"), and on phones the copy looked for outside `main` and the Requests answers in the sheet. Those are the checklists' deviations (PRD wins or recorded); the spec now asserts the app's copy where it matches the board. Green: unit 36/36; `board-review` 33/33 on the three projects.
+
+**What was built**
+- `docs/design/review/`: `boards.json` (boards, routes, stories, projects, the O-7 annotation map), ten checklists (`<Board>.md`), thirty screenshots (4.5 MB).
+- Annotations on nine boards (`docs/design/screens/*.dc.html`, an `<aside data-annotations>` after `</x-dc>`, outside the canvas frame): TeenActivity O-7.1 – O-7.3, Activity O-7.4, Requests O-7.5 – O-7.6, Rules O-7.7, ChildDay O-7.8, ParentToday O-7.9 (the bell, Family tab, child settings and `/connect` not on boards), Protection O-7.10 – O-7.11, AllowRemoval O-7.12, CantRemove O-7.13 – O-7.14.
+
+**Deviations and findings for the designer**
+- O-7's v1.2.2 text says CantRemove on Android is an in-app screen; design system rev 3 (PRD v1.4.3, Q-19 closed; commit `acc8d01`) made it Openkin's guard sheet again, as the board draws it. O-7.14 records the later decision.
+- Still open on the boards (annotated, not drawn): the macOS "managed" notice on Protection (O-7.11), the step-up prompt on AllowRemoval (O-7.12; the bottom confirm button is drawn), the computer CantRemove sheet (O-7.13).
+- Recorded, not changed: the Protection footer ("we tell you." vs the board's "we tell you and Maya or Leo."); the AddChild and ConnectDevices boards' "she" (Openkin stores no gender); Rules' Pause section and save bar, not on the board; Connect lists computers first.
+- CantRemove is annotated but has no checklist or screenshot: it is a child device board (E2).
+
+# Bell a11y: more than nine unread (Batch 2b, wave D)
+
+With more than nine unread notifications the bell showed "9+" but was named "Notifications, 12 unread": axe `label-content-name-mismatch` (serious; WCAG 2.5.3 Label in Name) in `apps/web/src/components/shell/NotificationBell.tsx`. The seed leaves one unread to stay clear of it; the tests make the state themselves. Web lane, wave D; no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/notifications.test.ts` (+1): `bellLabel` for 9, 10 and 42 ("Notifications, 9 unread", "Notifications, 9+ unread"), French ("Notifications, 9+ non lues", "Notifications, 3 non lues"), and every label contains its badge.
+- E2E `tests/e2e/specs/bell.spec.ts` (+2 per project, EN and FR): under the requests lock, twelve unread rows for Marc written as `notify()` writes them (one Sam category alert as the reference); the button named "Notifications, 9+ unread" / "…9+ non lues", its text "9+", axe 0 serious; the panel's description is the exact count ("12 unread" / "12 non lues"). Marc's bell, so the specs running axe as Ana meanwhile never see the state.
+
+**Red → green.** Red (commit `Bell a11y red`): unit 1 failed; e2e 6 of 6 (no button named with 9+). Green: unit 18/18 (notifications, shell); `bell` 18/18; full suite below.
+
+**What was built.** `bellLabel(unread, tr = t)` names the bell with the badge's own words ("9+" past nine); the exact count stays in the panel's description. The translator argument lets the unit test check French.
+
+# Wave D (web lane) final runs
+
+`pnpm -r typecheck`, `pnpm lint`, web build (in the e2e setup), contracts 312, API 946 (+2 todo, 93 files, `openkin_test_2bdw`), web unit 569 (51 files); `pnpm e2e` 664 passed, 11 skipped (the `fixme` Batch 2 journeys), 0 failed, 0 flaky (desktop-chromium 222, iPhone 14 221, Pixel 7 221; `openkin_e2e_2bdw`, ports 4561/3561); `pnpm e2e:slice1` 1 passed.

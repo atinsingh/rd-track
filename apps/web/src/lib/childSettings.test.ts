@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChildDTO } from '@openkin/contracts';
 import { translate, type Translate } from './i18n';
-import { childRowDetail, changedFields, pendingChangeText, timezoneNote, whoLookedLine } from './childSettings';
+import { childRowDetail, changedFields, pendingChangeText, removeNameMatches, timezoneNote, whoLookedLine } from './childSettings';
 
 /**
  * OK-158 — the Family tab and child settings, the pure part (FR-14, FR-47, FR-4; review S1-3):
@@ -83,5 +83,18 @@ describe('who looked (AC4, OK-132)', () => {
     expect(whoLookedLine(en, 'Maya', { kind: 'change', field_names: ['birth_year'], at: '2026-11-02T15:00:00.000Z' }, TZ, NOW)).toBe('Birth year changed on 2 Nov');
     expect(whoLookedLine(en, 'Maya', { kind: 'change', field_names: ['display_name', 'color'], at: '2026-11-02T15:00:00.000Z' }, TZ, NOW)).toBe('Name and colour changed on 2 Nov');
     expect(whoLookedLine(fr, 'Maya', { kind: 'change', field_names: ['birth_year'], at: '2026-11-02T15:00:00.000Z' }, TZ, NOW)).toBe('Changement le 2 Nov : Année de naissance');
+  });
+});
+
+describe('the Remove dialog’s typed name (OK-144b AC2)', () => {
+  it('enables Remove only for the child’s name as written (spaces around it ignored)', () => {
+    expect(removeNameMatches('Maya', 'Maya')).toBe(true);
+    expect(removeNameMatches('  Maya ', 'Maya')).toBe(true);
+    expect(removeNameMatches('maya', 'Maya')).toBe(false);
+    expect(removeNameMatches('Mayа', 'Maya')).toBe(false); // a Cyrillic a
+    expect(removeNameMatches('Noah', 'Noa')).toBe(false);
+    expect(removeNameMatches('', 'Maya')).toBe(false);
+    // The same name typed composed or decomposed (a French keyboard, a pasted name).
+    expect(removeNameMatches('Léa', 'Léa')).toBe(true);
   });
 });

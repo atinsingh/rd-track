@@ -64,6 +64,15 @@ export function timezoneNote(t: Translate, name: string, from: TimezoneFromDTO |
   return t('fam.set.timezoneNote', { name, city });
 }
 
+/**
+ * OK-144b AC2: the name typed in the Remove dialog is the child's, as written (case and letters
+ * exact; spaces around it and composed or decomposed accents don't count), as the API compares it.
+ */
+export const removeNameMatches = (typed: string, name: string): boolean => {
+  const same = (s: string) => s.normalize('NFC').trim();
+  return same(typed) !== '' && same(typed) === same(name);
+};
+
 const fieldLabel = (t: Translate, f: string): string => {
   const key = `fam.set.field.${f}`;
   return key in EN ? t(key as MessageKey) : t('fam.set.field.other');
