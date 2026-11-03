@@ -103,6 +103,17 @@ describe('OK-161 AC1 the keep-list in the migration lint', () => {
       expect(g.rows, t).toEqual([]);
     }
   });
+
+  it('CR2b-8: the API can’t rewrite an attestation or an acknowledgement; it may only fill a device attestation’s device_id', async () => {
+    for (const t of ['device_attestations', 'guardian_attestations', 'child_acknowledgements']) {
+      const g = await owner.query(`SELECT grantee FROM information_schema.role_table_grants WHERE table_name = $1 AND privilege_type = 'UPDATE' AND grantee IN ('rd_app', 'rd_platform')`, [t]);
+      expect(g.rows, t).toEqual([]);
+    }
+    await expect(asA(`UPDATE device_attestations SET child_id = $1`, [a.children[1]!.id])).rejects.toMatchObject({ code: '42501' });
+    await expect(asA(`UPDATE device_attestations SET attested_at = now() - interval '1 year'`, [])).rejects.toMatchObject({ code: '42501' });
+    // Enrolment's own write (the attestation names its device) still works: a column grant.
+    await asA(`UPDATE device_attestations SET device_id = device_id WHERE child_id = $1`, [MAYA()]);
+  });
 });
 
 describe('OK-161 AC2 the same-organization trigger', () => {
