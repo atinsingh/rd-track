@@ -107,9 +107,18 @@ function rangeDates(range: ActivityRange, today: string): { from: string; to: st
  * rows of one computer — a reinstall re-enrolled for the same child, same fingerprint HMAC —
  * fold with max(), so a reinstall never doubles a day. Rows without a fingerprint stand alone.
  */
+const COMPUTER = 'coalesce(d.install_fingerprint_hmac, d.id::text)';
 const FOLDED_SCREEN_TIME = `SELECT t.child_id, t.local_date, max(t.minutes) AS minutes
   FROM screen_time_days t JOIN devices d ON d.id = t.device_id
-  GROUP BY t.child_id, t.local_date, coalesce(d.install_fingerprint_hmac, d.id::text)`;
+  GROUP BY t.child_id, t.local_date, ${COMPUTER}`;
+/** Category minutes per child, local date, category and computer, folded the same way (CR1b-7). */
+const FOLDED_CATEGORIES = `SELECT t.child_id, t.local_date, t.category, max(t.minutes) AS minutes
+  FROM usage_category_days t JOIN devices d ON d.id = t.device_id
+  GROUP BY t.child_id, t.local_date, t.category, ${COMPUTER}`;
+/** App minutes per child, local date, app and computer, folded the same way (CR1b-7). */
+const FOLDED_APPS = `SELECT t.child_id, t.local_date, t.app_id, max(t.app_name) AS app_name, max(t.category) AS category, max(t.minutes) AS minutes
+  FROM usage_app_days t JOIN devices d ON d.id = t.device_id
+  GROUP BY t.child_id, t.local_date, t.app_id, ${COMPUTER}`;
 
 async function totalMinutes(q: Queryable, childId: string, from: string, to: string): Promise<number> {
   const r = await one<{ n: number }>(
@@ -123,7 +132,7 @@ async function totalMinutes(q: Queryable, childId: string, from: string, to: str
 async function categoryMinutes(q: Queryable, childId: string, from: string, to: string): Promise<CategoryMinutes[]> {
   return many<CategoryMinutes>(
     q,
-    `SELECT category, sum(minutes)::int AS minutes FROM usage_category_days WHERE child_id = $1 AND local_date BETWEEN $2 AND $3
+    `SELECT category, sum(minutes)::int AS minutes FROM (${FOLDED_CATEGORIES}) s WHERE child_id = $1 AND local_date BETWEEN $2 AND $3
      GROUP BY category ORDER BY minutes DESC, category`,
     [childId, from, to],
   );
@@ -143,7 +152,7 @@ async function blockedCount(q: Queryable, childId: string, from: string, to: str
 async function appMinutes(q: Queryable, childId: string, from: string, to: string, limit?: number): Promise<AppMinutes[]> {
   return many<AppMinutes>(
     q,
-    `SELECT app_id, max(app_name) AS name, max(category) AS category, sum(minutes)::int AS minutes FROM usage_app_days
+    `SELECT app_id, max(app_name) AS name, max(category) AS category, sum(minutes)::int AS minutes FROM (${FOLDED_APPS}) s
      WHERE child_id = $1 AND local_date BETWEEN $2 AND $3 GROUP BY app_id ORDER BY minutes DESC, app_id${limit ? ` LIMIT ${Number(limit)}` : ''}`,
     [childId, from, to],
   );
@@ -229,7 +238,7 @@ export async function shapeTodayCards(q: Queryable, children: readonly WithId[],
     ? mine(
         await many<{ child_id: string; local_date: string; category: ProductCategory; minutes: number }>(
           q,
-          `SELECT child_id, local_date, category, sum(minutes)::int AS minutes FROM usage_category_days
+          `SELECT child_id, local_date, category, sum(minutes)::int AS minutes FROM (${FOLDED_CATEGORIES}) s
            WHERE child_id = ANY($1) AND local_date = ANY($2) GROUP BY child_id, local_date, category ORDER BY minutes DESC, category`,
           [category, allDates],
         ),
@@ -240,7 +249,7 @@ export async function shapeTodayCards(q: Queryable, children: readonly WithId[],
     ? mine(
         await many<AppMinutes & { child_id: string; local_date: string }>(
           q,
-          `SELECT child_id, local_date, app_id, max(app_name) AS name, max(category) AS category, sum(minutes)::int AS minutes FROM usage_app_days
+          `SELECT child_id, local_date, app_id, max(app_name) AS name, max(category) AS category, sum(minutes)::int AS minutes FROM (${FOLDED_APPS}) s
            WHERE child_id = ANY($1) AND local_date = ANY($2) GROUP BY child_id, local_date, app_id ORDER BY minutes DESC, app_id`,
           [detail, allDates],
         ),

@@ -243,6 +243,7 @@ export const en = {
   'error.step_up_required': 'For your security, sign in again to do this.',
   'error.requests_disabled': 'Asking from this device is turned off. Talk to your parent.',
   'error.request_open': 'You already asked. Your parent will answer soon.',
+  'error.request_stale': 'That was asked on another day. Ask again for today.',
   'error.already_answered': '{name} already answered: {answer}',
   'error.request_expired': 'This request expired before you answered.',
   'request.answer.minutes': '+{minutes} min',

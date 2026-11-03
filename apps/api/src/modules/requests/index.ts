@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  CLIENT_REQUEST_ID_DAYS,
   DEVICE_REQUEST_V1_MINOR,
   NEVER_COLLECTED_KEYS,
   REQUESTS_PER_CHILD_DAY,
@@ -82,6 +83,24 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
   // The child reads these messages on their device, in their language.
   const l = lang(child.locale ?? SERVER_DEFAULT_LOCALE);
 
+  // D2 (CR1b-6): a replayed ask (a 201 lost in transit, the offline queue) answers the original
+  // 201, with the same request id, whatever became of it; nothing is stored or notified again.
+  if (body.client_request_id) {
+    const seen = await one<CreatedRow>(
+      q,
+      `SELECT id, kind, minutes, target, created_at, expires_at FROM time_requests
+       WHERE organization_id = $1 AND device_id = $2 AND client_request_id = $3 AND created_at > $4 ORDER BY created_at DESC LIMIT 1`,
+      [device.organizationId, device.deviceId, body.client_request_id, new Date(now.getTime() - CLIENT_REQUEST_ID_DAYS * 86_400_000).toISOString()],
+    );
+    if (seen) return created(seen);
+  }
+  // D3 (CR1b-6): more time asked on an earlier local day (an offline queue's replay) would be
+  // credited to today: refused, and the device drops it.
+  const localDate = localDateOf(now, child.timezone);
+  if (body.kind === 'more_time' && body.local_date !== undefined && body.local_date < localDate) {
+    throw new AppError(422, 'request_stale', l.t('error.request_stale'), { message_key: 'error.request_stale' });
+  }
+
   // FR-28: asking can be turned off per child (the Rules row is stretch OK-175).
   const { rules } = await rulesForChild(q, device.organizationId, device.userId);
   if (!rules.allow_requests) throw new AppError(403, 'requests_disabled', l.t('error.requests_disabled'), { message_key: 'error.requests_disabled' });
@@ -103,7 +122,6 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
   );
   if (open) throw new AppError(409, 'request_open', l.t('error.request_open'), { message_key: 'error.request_open' });
   // FR-34: at most 10 a day, every kind counted, in the child's local day.
-  const localDate = localDateOf(now, child.timezone);
   const today = (await one<{ n: number }>(q, `SELECT count(*)::int AS n FROM time_requests WHERE organization_id = $1 AND child_id = $2 AND local_date = $3`, [
     device.organizationId,
     device.userId,
@@ -112,10 +130,10 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
   if (today >= REQUESTS_PER_CHILD_DAY) throw rateLimited('requests');
 
   const expires = requestExpiresAt(now, child.timezone);
-  const row = (await one<{ id: string; created_at: string; expires_at: string }>(
+  const row = (await one<CreatedRow>(
     q,
-    `INSERT INTO time_requests (organization_id, child_id, device_id, kind, minutes, target, note, status, local_date, created_at, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10) RETURNING id, created_at, expires_at`,
+    `INSERT INTO time_requests (organization_id, child_id, device_id, kind, minutes, target, note, status, local_date, created_at, expires_at, client_request_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10, $11) RETURNING id, kind, minutes, target, created_at, expires_at`,
     [
       device.organizationId,
       device.userId,
@@ -127,6 +145,7 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
       localDate,
       now.toISOString(),
       expires.toISOString(),
+      body.client_request_id ?? null,
     ],
   ))!;
 
@@ -151,11 +170,26 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
   );
   metrics.observe('request_to_notification_seconds', Math.max(0, ((await dbNow(deps, q)).getTime() - now.getTime()) / 1000));
 
+  return created(row);
+}
+
+interface CreatedRow {
+  id: string;
+  kind: 'more_time' | 'unblock_site';
+  minutes: number | null;
+  target: string | null;
+  created_at: string;
+  expires_at: string;
+}
+
+/** The 201 body of an ask, from its row: the same for the first answer and for a replay (D2). */
+function created(row: CreatedRow): DeviceRequestCreated {
   return {
     id: row.id,
-    kind: body.kind,
+    kind: row.kind,
     status: 'open',
-    ...(body.kind === 'more_time' ? { minutes: body.minutes } : { target: target! }),
+    ...(row.minutes !== null ? { minutes: row.minutes } : {}),
+    ...(row.target !== null ? { target: row.target } : {}),
     created_at: new Date(row.created_at).toISOString(),
     expires_at: new Date(row.expires_at).toISOString(),
   };

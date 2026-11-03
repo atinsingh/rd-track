@@ -30,7 +30,7 @@ let bo: EnrolledDevice;
 
 beforeAll(async () => {
   // The production limits (architecture §5.3): heartbeat 2/min, usage 1/min, sync 1 concurrent.
-  env = await testEnv({ syncHoldMs: 600, deviceRateLimits: { heartbeatPerMinute: 2, stateChangeHeartbeatsPerMinute: 10, usagePerMinute: 1 } });
+  env = await testEnv({ syncHoldMs: 600, deviceRateLimits: { heartbeatPerMinute: 2, stateChangeHeartbeatsPerMinute: 10, usagePerMinute: 1, requestsPerMinute: 10, requestReadsPerMinute: 30 } });
   a = await makeFamily(env.deps, {
     name: 'The Alpha family',
     parents: ['Ana', 'Marc'],
@@ -186,6 +186,8 @@ describe('OK-156 AC3 refusals', () => {
   });
 
   it('allows 2 interval heartbeats per minute per credential; the 3rd is 429 rate_limited and stores nothing', async () => {
+    // The stored state is `full` (D4: the next ones change nothing), and a fresh minute.
+    await beat(maya, full);
     nextMinute();
     expect((await beat(maya, full)).status).toBe(200);
     env.clock.advance(1_000);
@@ -198,17 +200,22 @@ describe('OK-156 AC3 refusals', () => {
     expect((await device(maya.id)).last_seen_at).toEqual(seen);
     // Another credential has its own bucket.
     expect((await beat(leo, full)).status).toBe(200);
-    // A state change is reported at once, outside the interval limit (FR-57, arch §6.7).
-    expect((await beat(maya, { ...full, trigger: 'state_change' })).status).toBe(200);
+    // A state change is reported at once, outside the interval limit (FR-57, arch §6.7)…
+    expect((await beat(maya, { ...full, trigger: 'state_change', account_type: 'admin' })).status).toBe(200);
+    // …but only a real one (D4): `trigger` alone does not make it so.
+    expect((await beat(maya, { ...full, trigger: 'state_change', account_type: 'admin' })).status).toBe(429);
     // The bucket refills: a minute later, two more.
     env.clock.advance(60_000);
+    expect((await beat(maya, full)).status).toBe(200);
     expect((await beat(maya, full)).status).toBe(200);
   });
 
   it('bounds state-change heartbeats too (10 per minute), so the exemption can’t be a flood', async () => {
+    await beat(leo, full);
     nextMinute();
     const codes: number[] = [];
-    for (let i = 0; i < 11; i++) codes.push((await beat(leo, { ...full, trigger: 'state_change' })).status);
+    // Each one a real change (D4): the account type flips every time.
+    for (let i = 0; i < 11; i++) codes.push((await beat(leo, { ...full, trigger: 'state_change', account_type: i % 2 ? 'standard' : 'admin' })).status);
     expect(codes.slice(0, 10).every((s) => s === 200)).toBe(true);
     expect(codes[10]).toBe(429);
   });

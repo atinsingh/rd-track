@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { DeviceActor } from '../../context';
-import { one, type Queryable } from '../../db/pool';
+import type { Deps, DeviceActor } from '../../context';
+import { one, withTx, type Queryable } from '../../db/pool';
+import { dbNow } from '../family/clock';
 import { AppError } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
 
@@ -11,10 +12,11 @@ import { metrics } from '../../lib/metrics';
  * `perMinute` per minute; a call takes one, or is refused with 429 `rate_limited`. The row
  * lock of the bucket serialises concurrent calls across tasks.
  *
- * The take runs in the caller's transaction: if the call fails afterwards (a 4xx or 5xx), the
- * token is given back with the rollback, so only calls that did something count.
+ * `takeDeviceToken` runs in the caller's transaction: if the call fails afterwards, the token is
+ * given back with the rollback (the heartbeat). `spendDeviceToken` commits the take on its own
+ * first, so a call refused later still costs its token (asks, reads, usage: CR2b-5).
  */
-export type DeviceBucket = 'heartbeat' | 'heartbeat_state_change' | 'usage';
+export type DeviceBucket = 'heartbeat' | 'heartbeat_state_change' | 'usage' | 'requests' | 'request_reads';
 
 export function rateLimited(route: string): AppError {
   metrics.inc('device_rate_limited_total', { route });
@@ -41,6 +43,11 @@ export async function takeDeviceToken(q: Queryable, device: DeviceActor, bucket:
     tokens - 1,
     new Date(Math.max(now.getTime(), Date.parse(b.updated_at))).toISOString(),
   ]);
+}
+
+/** Takes a token in its own committed transaction, before the call's work (CR2b-5). */
+export async function spendDeviceToken(deps: Pick<Deps, 'pool' | 'dbNow'>, device: DeviceActor, bucket: DeviceBucket, perMinute: number): Promise<void> {
+  await withTx(deps.pool, async (q) => takeDeviceToken(q, device, bucket, perMinute, await dbNow(deps, q)));
 }
 
 /**

@@ -60,7 +60,12 @@ export interface Config {
    * (architecture §5.3; OK-156 AC6): interval heartbeats, out-of-cycle (state-change)
    * heartbeats and usage uploads per minute. Sync is one concurrent call (a lease).
    */
-  deviceRateLimits: { heartbeatPerMinute: number; stateChangeHeartbeatsPerMinute: number; usagePerMinute: number };
+  /**
+   * Per-device token buckets in Postgres (architecture §5.3): heartbeats (the server picks the
+   * bucket, D4), usage uploads, asks (`POST /v1/device/requests`) and the device's reads of its
+   * requests (CR2b-5, OK-139).
+   */
+  deviceRateLimits: { heartbeatPerMinute: number; stateChangeHeartbeatsPerMinute: number; usagePerMinute: number; requestsPerMinute: number; requestReadsPerMinute: number };
   /**
    * The oldest family client each platform still supports (§5.1 rule 3), returned in the
    * heartbeat: an older one shows "Update Openkin" and keeps enforcing.
@@ -165,6 +170,8 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
       heartbeatPerMinute: Number(process.env.DEVICE_HEARTBEAT_PER_MINUTE ?? 2),
       stateChangeHeartbeatsPerMinute: Number(process.env.DEVICE_STATE_CHANGE_HEARTBEATS_PER_MINUTE ?? 10),
       usagePerMinute: Number(process.env.DEVICE_USAGE_PER_MINUTE ?? 1),
+      requestsPerMinute: Number(process.env.DEVICE_REQUESTS_PER_MINUTE ?? 10),
+      requestReadsPerMinute: Number(process.env.DEVICE_REQUEST_READS_PER_MINUTE ?? 30),
     },
     familyMinClientVersions: minClientVersions(process.env.FAMILY_MIN_CLIENT_VERSIONS),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),

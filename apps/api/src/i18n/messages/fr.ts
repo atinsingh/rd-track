@@ -243,6 +243,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'error.step_up_required': 'Pour votre sécurité, reconnectez-vous pour faire ceci.',
   'error.requests_disabled': 'Les demandes depuis cet appareil sont désactivées. Parle à ton parent.',
   'error.request_open': 'Tu as déjà demandé. Ton parent va bientôt répondre.',
+  'error.request_stale': 'Cette demande date d’un autre jour. Redemande pour aujourd’hui.',
   'error.already_answered': '{name} a déjà répondu : {answer}',
   'error.request_expired': 'Cette demande a expiré avant votre réponse.',
   'request.answer.minutes': '+{minutes} min',

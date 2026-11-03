@@ -19,8 +19,7 @@ import * as removal from './family/removal';
 import { closeChangeBus, deviceSync } from './family/sync';
 import { ingestUsage, parseUsage } from './usage';
 import { answerRequest, createDeviceRequest, deviceRequest, deviceRequests, etagOf, listFamilyRequests, parseDeviceRequest } from './requests';
-import { takeDeviceToken } from './devices/limits';
-import { dbNow } from './family/clock';
+import { spendDeviceToken } from './devices/limits';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1): parents manage children, rules and see today.
@@ -127,23 +126,29 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
 
   // A child's request from their device (OK-122): more time, or unblock a site. The note and
   // the target are never logged (no route logs a body) and never reach a notification.
+  // CR2b-5: 10 asks a minute per device, refused ones included (the token is spent first).
+  const limits = deps.config.deviceRateLimits;
   app.post('/v1/device/requests', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
-    const body = parseDeviceRequest(req.body);
     const device = deviceOf(req);
+    await spendDeviceToken(deps, device, 'requests', limits.requestsPerMinute);
+    const body = parseDeviceRequest(req.body);
     return reply.code(201).send(await withTx(pool, (tx) => createDeviceRequest(deps, tx, device, body)));
   });
   // The device's read of its own child's requests (OK-160): the parents' builder (FR-45), with
   // an ETag so the tray's poll after a sync wake is a 304 when nothing changed.
+  // Reads: 30 a minute per device across the list and one request (OK-139, CR2b-5).
   app.get('/v1/device/requests', { config: { auth: 'device', vpc: true } }, async (req, reply) => {
+    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
     const list = await withTx(pool, (tx) => deviceRequests(deps, tx, deviceOf(req)));
     const etag = etagOf(list);
     reply.header('etag', etag).header('cache-control', 'private, no-cache');
     if (req.headers['if-none-match'] === etag) return reply.code(304).send();
     return list;
   });
-  app.get<{ Params: { id: string } }>('/v1/device/requests/:id', { config: { auth: 'device', vpc: true } }, async (req) =>
-    withTx(pool, (tx) => deviceRequest(deps, tx, deviceOf(req), id(req))),
-  );
+  app.get<{ Params: { id: string } }>('/v1/device/requests/:id', { config: { auth: 'device', vpc: true } }, async (req) => {
+    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    return withTx(pool, (tx) => deviceRequest(deps, tx, deviceOf(req), id(req)));
+  });
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
   app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {
@@ -165,10 +170,9 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.post('/v1/device/usage', { bodyLimit: USAGE_LIMITS.body_bytes, config: { auth: 'device', vpc: true } }, async (req) => {
     const parsed = parseUsage(req.body);
     const device = deviceOf(req);
-    return withTx(pool, async (tx) => {
-      // 1 upload per minute per credential, in the bucket every API task shares (OK-156 AC6).
-      await takeDeviceToken(tx, device, 'usage', deps.config.deviceRateLimits.usagePerMinute, await dbNow(deps, tx));
-      return ingestUsage(deps, tx, device, parsed);
-    });
+    // 1 upload per minute per credential, in the bucket every API task shares (OK-156 AC6),
+    // spent before ingestion: an upload refused late still counts (CR2b-5).
+    await spendDeviceToken(deps, device, 'usage', limits.usagePerMinute);
+    return withTx(pool, (tx) => ingestUsage(deps, tx, device, parsed));
   });
 }

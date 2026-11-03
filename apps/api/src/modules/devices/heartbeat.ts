@@ -1,4 +1,4 @@
-import { HEARTBEAT_V1_MINOR, heartbeatV1, type ExtensionStatesV1, type HeartbeatV1, type HeartbeatV1Response } from '@openkin/contracts';
+import { CLOCK_SKEW_STORED_MAX_S, HEARTBEAT_V1_MINOR, heartbeatV1, type ExtensionStatesV1, type HeartbeatV1, type HeartbeatV1Response } from '@openkin/contracts';
 import type { Deps, DeviceActor } from '../../context';
 import { one, type Queryable } from '../../db/pool';
 import { AppError } from '../../lib/errors';
@@ -37,27 +37,48 @@ function canonical(s: ExtensionStatesV1): ExtensionStatesV1 {
 // jsonb doesn't keep key order, so both sides are rebuilt in one order before comparing.
 const same = (a: ExtensionStatesV1 | null, b: ExtensionStatesV1) => a !== null && JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
+/** What a heartbeat stores that makes the next one a state change when it differs (D4). */
+interface Stored {
+  extension_state: ExtensionStatesV1 | null;
+  applied_policy_revision: number | null;
+  protection_state: string | null;
+  protection_reason: string | null;
+  account_type: string | null;
+}
+
+/** Whether this heartbeat reports a state other than the stored one (D4). Protection left out is no change (CC-2). */
+function stateChanged(before: Stored, input: HeartbeatV1, extension: ExtensionStatesV1): boolean {
+  return (
+    before.applied_policy_revision !== input.applied_policy_revision ||
+    before.account_type !== input.account_type ||
+    !same(before.extension_state, extension) ||
+    (input.protection !== undefined && (before.protection_state !== input.protection.state || (before.protection_reason ?? null) !== (input.protection.reason ?? null)))
+  );
+}
+
 export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceActor, input: HeartbeatV1): Promise<HeartbeatV1Response> {
   // Server time: the database clock (CC-1), the same clock that stamps the rules save.
   const now = await dbNow(deps, q);
-  // AC3/AC6: 2 interval heartbeats per minute per credential, in the shared bucket; a state
-  // change is reported at once (FR-57), within its own, larger bucket.
-  const limits = deps.config.deviceRateLimits;
-  if (input.trigger === 'state_change') await takeDeviceToken(q, device, 'heartbeat_state_change', limits.stateChangeHeartbeatsPerMinute, now);
-  else await takeDeviceToken(q, device, 'heartbeat', limits.heartbeatPerMinute, now);
-
-  const before = (await one<{ os: string; extension_state: ExtensionStatesV1 | null }>(
+  const before = (await one<Stored & { os: string }>(
     q,
-    'SELECT os, extension_state FROM devices WHERE id = $1 FOR UPDATE',
+    'SELECT os, extension_state, applied_policy_revision, protection_state, protection_reason, account_type FROM devices WHERE id = $1 FOR UPDATE',
     [device.deviceId],
   ))!;
   const extension = canonical(input.extension_state);
+  // AC3/AC6: 2 interval heartbeats per minute per credential, in the shared bucket; a state
+  // change is reported at once (FR-57), within its own, larger bucket. D4 (CR2b-5): the server
+  // decides what a state change is (the applied revision, protection, extension state or account
+  // type differs from the last stored heartbeat), whatever `trigger` says.
+  const limits = deps.config.deviceRateLimits;
+  if (stateChanged(before, input, extension)) await takeDeviceToken(q, device, 'heartbeat_state_change', limits.stateChangeHeartbeatsPerMinute, now);
+  else await takeDeviceToken(q, device, 'heartbeat', limits.heartbeatPerMinute, now);
+  const skewS = Math.max(-CLOCK_SKEW_STORED_MAX_S, Math.min(CLOCK_SKEW_STORED_MAX_S, input.clock_skew_s ?? 0));
   await q.query(
     `UPDATE devices SET last_seen_at = $2, agent_version = $3, applied_policy_revision = $4, revision_floor = $5,
        account_type = $6, extension_state = $7, going_offline_at = CASE WHEN $8::boolean THEN $2::timestamptz END,
        protection_state = CASE WHEN $9::text IS NULL THEN protection_state ELSE $9::text END,
        protection_reason = CASE WHEN $9::text IS NULL THEN protection_reason ELSE $10::text END,
-       clock_offset_ms = $11::int, clock_skew_detected = ($11::int <> 0)
+       clock_offset_ms = $11::int, clock_skew_detected = ($11::int <> 0), clock_skew_s = $12::int
      WHERE id = $1`,
     [
       device.deviceId,
@@ -72,7 +93,9 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
       input.protection?.state ?? null,
       input.protection?.reason ?? null,
       // The agent reports a skew only when it is over 5 minutes (OK-115b): absent means none.
-      Math.max(-2_147_483_647, Math.min(2_147_483_647, Math.round((input.clock_skew_s ?? 0) * 1000))),
+      Math.max(-2_147_483_647, Math.min(2_147_483_647, Math.round(skewS * 1000))),
+      // D4: any finite skew is accepted and stored clamped to ±365 days.
+      input.clock_skew_s === undefined ? null : Math.round(skewS),
     ],
   );
 

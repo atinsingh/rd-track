@@ -86,13 +86,13 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
   await resetDatabase();
   const clock = new TestClock();
   const store = new MemoryObjectStore();
-  // Usage uploads are not limited here (the suites post many per frozen minute); heartbeat.test.ts
-  // runs the production limits (OK-156 AC6).
+  // Usage uploads, asks and request reads are not limited here (the suites make many per frozen
+  // minute); heartbeat.test.ts and device-limits.test.ts run the production limits.
   const config = loadConfig({
     databaseUrl: TEST_DB,
     mfaRequiredForAdmins: false,
     authRateLimitPerMinute: 10_000,
-    deviceRateLimits: { heartbeatPerMinute: 2, stateChangeHeartbeatsPerMinute: 10, usagePerMinute: 10_000 },
+    deviceRateLimits: { heartbeatPerMinute: 2, stateChangeHeartbeatsPerMinute: 10, usagePerMinute: 10_000, requestsPerMinute: 10_000, requestReadsPerMinute: 10_000 },
     ...overrides,
   });
   const email = new MemoryEmailSender();
