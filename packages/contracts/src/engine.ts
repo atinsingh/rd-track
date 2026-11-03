@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { NotificationShapedDTO } from './visibility';
 
 /**
  * The product engine (docs/design/07-product-review.md §3): domain events written in the
@@ -120,6 +121,12 @@ export interface NotificationDTO {
   link: string | null;
   created_at: string;
   read_at: string | null;
+  /**
+   * A family notice about a request or an alert (OK-134): rebuilt at read by
+   * `visibility.shapeNotification` from its reference, with the child's tier now. The client
+   * words it from `message_key` and `vars`; `title` and `body` stay the generic catalogue text.
+   */
+  shaped?: NotificationShapedDTO;
 }
 
 export interface NotificationsResponse {

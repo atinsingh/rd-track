@@ -188,14 +188,16 @@ describe('OK-123 AC1 approve more time', () => {
     expect((await signedRules(maya)).bonus).toEqual({ local_date: '2026-11-09', minutes: 30 });
   });
 
-  it('writes no email and no notification about the child (FR-39)', async () => {
+  it('writes no email and no notification text about the child (FR-39)', async () => {
     const id = await ask(maya, moreTime(15, 'Finishing my build'));
-    const count = async () =>
-      (await env.sys.query(`SELECT (SELECT count(*) FROM jobs WHERE organization_id = $1) + (SELECT count(*) FROM notifications WHERE organization_id = $1) AS n`, [a.orgId]))
-        .rows[0].n;
-    const n0 = await count();
+    const jobs = async () => (await env.sys.query(`SELECT count(*)::int AS n FROM jobs WHERE organization_id = $1`, [a.orgId])).rows[0].n;
+    const j0 = await jobs();
+    const since = (await env.sys.query(`SELECT now() AS t`)).rows[0].t;
     expect((await answer(ana, id, { decision: 'approve', minutes: 15, note: 'Then dinner!' })).status).toBe(200);
-    expect(await count()).toBe(n0);
+    expect(await jobs()).toBe(j0);
+    // OK-134 (CCb-4): the other parent's bell gets the outcome, as a reference and keys only.
+    const added = (await env.sys.query(`SELECT user_id, title, body, ref_type, email_template FROM notifications WHERE organization_id = $1 AND created_at >= $2`, [a.orgId, since])).rows;
+    expect(added).toEqual([{ user_id: a.parents[1]!.id, title: 'notify.family.needs_attention.title', body: 'notify.family.needs_attention.body', ref_type: 'family_alert', email_template: 'needs_attention' }]);
   });
 });
 

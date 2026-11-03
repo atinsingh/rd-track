@@ -1,6 +1,8 @@
-import type { NotificationDTO } from '@openkin/contracts';
-import { t } from './i18n';
+import type { NotificationDTO, NotificationShapedDTO } from '@openkin/contracts';
+import { t, type MessageKey, type Translate } from './i18n';
+import { durationText } from './rules';
 import { dateInTz, formatDayMonth } from './time';
+import { appName } from './webRules';
 
 /** "just now", "12 min ago", "3 h ago", "yesterday", or the date. */
 export function ago(iso: string, nowMs: number, tz: string): string {
@@ -25,4 +27,58 @@ export function groupNotifications(items: NotificationDTO[]): { label: string; i
 export function bellLabel(unread: number): { label: string; badge: string | null } {
   if (unread <= 0) return { label: t('notifications.title'), badge: null };
   return { label: t('notifications.unreadLabel', { n: unread }), badge: unread > 9 ? '9+' : String(unread) };
+}
+
+// ───────── the family bell (OK-134) ─────────
+
+const REQUEST_KEYS: Record<string, MessageKey> = {
+  'notify.request.more_time': 'bell.request.moreTime',
+  'notify.request.unblock_site': 'bell.request.unblockSite',
+  'notify.request.unblock_app': 'bell.request.unblockApp',
+  'notify.request.removal': 'bell.request.removal',
+  'notify.request.rule_change': 'bell.request.ruleChange',
+};
+const ALERT_KEYS: Record<string, MessageKey> = {
+  'notify.alert.limit_reached.daily_budget': 'bell.alert.limitBudget',
+  'notify.alert.device_silent': 'bell.alert.deviceSilent',
+  'notify.alert.device_back': 'bell.alert.deviceBack',
+  'notify.alert.extension_off': 'bell.alert.extensionOff',
+  'notify.alert.unsupported_browser': 'bell.alert.unsupportedBrowser',
+  'notify.alert.admin_account': 'bell.alert.adminAccount',
+  'notify.alert.clock_changed': 'bell.alert.clockChanged',
+  'notify.alert.age_notice': 'bell.alert.ageNotice',
+  'notify.alert.device_reenrolled': 'bell.alert.deviceReenrolled',
+  'notify.alert.request_outcome.not_now': 'bell.alert.outcomeNotNow',
+  'notify.alert.request_outcome.expired': 'bell.alert.outcomeExpired',
+};
+
+/** The title of a shaped item, or null for a key this client doesn't know. */
+function shapedTitle(tr: Translate, s: NotificationShapedDTO): string | null {
+  const name = s.vars.child_name ?? '';
+  const minutes = 'minutes' in s.vars ? s.vars.minutes : undefined;
+  const app = 'app' in s.vars ? s.vars.app : undefined;
+  const category = 'category' in s.vars ? s.vars.category : undefined;
+  if (s.message_key === 'notify.request.more_time' && minutes) return tr('bell.request.moreTimeMinutes', { name, minutes });
+  const request = REQUEST_KEYS[s.message_key];
+  if (request) return tr(request, { name });
+  if (s.message_key === 'notify.alert.limit_reached.app_limit') {
+    if (app) return minutes ? tr('bell.alert.limitApp', { name, app: appName(app), time: durationText(tr, minutes) }) : tr('bell.alert.limitAppNoTime', { name, app: appName(app) });
+    if (category) return tr('bell.alert.limitCategory', { name, category: tr(`fam.category.${category}`) });
+    return tr('bell.alert.limitAny', { name });
+  }
+  if (s.message_key === 'notify.alert.request_outcome.approve') return minutes ? tr('bell.alert.outcomeMinutes', { name, minutes }) : tr('bell.alert.outcomeAllowed', { name });
+  const alert = ALERT_KEYS[s.message_key];
+  return alert ? tr(alert, { name }) : null;
+}
+
+/**
+ * A bell item's words (OK-134). A family item about a request or an alert is worded from its
+ * shape (built by the server at read with the child's tier now): the child's name; an app or
+ * minutes only when the detail-tier shape carries them; a teen's category at most. Anything else
+ * (or a key this client doesn't know yet) keeps the server's own text.
+ */
+export function bellText(tr: Translate, n: NotificationDTO): { title: string; body: string } {
+  const title = n.shaped ? shapedTitle(tr, n.shaped) : null;
+  if (!n.shaped || title === null) return { title: n.title, body: n.body };
+  return { title, body: tr(n.shaped.message_key.startsWith('notify.request.') ? 'bell.request.body' : 'bell.alert.body') };
 }

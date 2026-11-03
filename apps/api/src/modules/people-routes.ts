@@ -26,6 +26,7 @@ import { createExport, getExport, listExports } from './exports/service';
 import { listProjects, projectsForUser } from './org/service';
 import { myPolicy, resolveFor } from './policy/service';
 import { requestDeletion } from './privacy/service';
+import { dbNow } from './family/clock';
 import { listNotifications, markAllRead, markRead, preferencesFor, unreadCount, updatePreferences } from './engine/notify';
 import { listScreenshots, viewUrl } from './screenshots/service';
 
@@ -66,7 +67,7 @@ export async function peopleRoutes(app: FastifyInstance, deps: Deps) {
   });
   // Engine: the person's own notifications and how they want to get them.
   app.get<{ Querystring: { unread?: string } }>('/v1/me/notifications', shared, async (req): Promise<NotificationsResponse> =>
-    listNotifications(pool, userOf(req).userId, { unreadOnly: req.query.unread === '1' || req.query.unread === 'true' }),
+    listNotifications(pool, userOf(req).userId, { unreadOnly: req.query.unread === '1' || req.query.unread === 'true', now: await dbNow(deps, pool) }),
   );
   app.get('/v1/me/notifications/unread-count', shared, async (req) => ({ unread: await unreadCount(pool, userOf(req).userId) }));
   app.post<{ Params: { id: string } }>('/v1/me/notifications/:id/read', shared, async (req) => {

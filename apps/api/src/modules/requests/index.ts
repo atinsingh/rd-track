@@ -317,6 +317,7 @@ export async function answerRequest(
     by: actor.userId,
     at: now,
   });
+  await resolveRequestNotices(q, actor.organizationId, [id], now);
   await notifyChildInbox(q, won.child_id);
   await audit(q, {
     organizationId: actor.organizationId,
@@ -425,6 +426,19 @@ export function etagOf(body: unknown): string {
  * answered", `request:<id>:outcome`) and the children's devices are woken. The expiry job and
  * `createDeviceRequest` both call it, so the outcome never depends on which path got there first.
  */
+/**
+ * OK-134 (CCb-4, CCb-15): once a request is answered or has expired, its `new_request` notice
+ * is resolved (read) in every parent's bell; the outcome alert is the new notice.
+ */
+async function resolveRequestNotices(q: Queryable, orgId: string, ids: string[], now: Date): Promise<void> {
+  if (!ids.length) return;
+  await q.query(`UPDATE notifications SET read_at = $3 WHERE organization_id = $1 AND ref_type = 'time_request' AND ref_id = ANY($2::uuid[]) AND read_at IS NULL`, [
+    orgId,
+    ids,
+    now.toISOString(),
+  ]);
+}
+
 export async function expireRequests(deps: Pick<Deps, 'now'>, q: Queryable, o: { orgId: string; childId?: string; now: Date }): Promise<number> {
   const rows = await many<{ id: string; child_id: string; kind: RequestRow['kind'] }>(
     q,
@@ -436,6 +450,7 @@ export async function expireRequests(deps: Pick<Deps, 'now'>, q: Queryable, o: {
   for (const r of rows) {
     await alertsWriter.requestOutcome(deps, q, { organizationId: o.orgId, childId: r.child_id, requestId: r.id, requestKind: r.kind, decision: 'expired', at: o.now });
   }
+  await resolveRequestNotices(q, o.orgId, rows.map((r) => r.id), o.now);
   for (const child of new Set(rows.map((r) => r.child_id))) await notifyChildInbox(q, child);
   return rows.length;
 }

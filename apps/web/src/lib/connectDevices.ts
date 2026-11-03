@@ -1,5 +1,38 @@
-import { CONNECT_PLATFORMS, type ConnectPlatform, type PlatformAvailability } from '@openkin/contracts';
+import { CONNECT_PLATFORMS, type ConnectPlatform, type FamilyHeaderDTO, type PlatformAvailability } from '@openkin/contracts';
 import type { MessageKey, Translate } from './i18n';
+
+// ───────── consent (OK-146; FR-79, NFR-17, ADR-0004) ─────────
+
+/** The consent methods a parent is offered, in this order; anything else (`seeded`: development only) is left out. */
+const CONSENT_METHODS: Record<string, MessageKey> = { stripe_card: 'fam.consent.card', signed_form: 'fam.consent.form' };
+
+export interface ConsentBlockContent {
+  heading: string;
+  body: string;
+  /** The ways to confirm (E3 flows; in E1 placeholders that say "Available in the beta"). */
+  methods: { key: string; label: string; note: string }[];
+}
+
+/**
+ * The state above the options (OK-146): none — confirm you're the parent, with the methods;
+ * pending — the form is being checked; rejected or revoked — we couldn't confirm, the methods
+ * again; verified — nothing (null). Until it is verified no device can connect.
+ */
+export function consentBlock(t: Translate, consent: FamilyHeaderDTO['consent'], childName: string): ConsentBlockContent | null {
+  const methods = () =>
+    consent.methods.filter((m) => m in CONSENT_METHODS).map((key) => ({ key, label: t(CONSENT_METHODS[key]!), note: t('fam.consent.beta') }));
+  switch (consent.status) {
+    case 'verified':
+      return null;
+    case 'pending':
+      return { heading: t('fam.consent.pending'), body: t('fam.consent.pendingBody'), methods: [] };
+    case 'rejected':
+    case 'revoked':
+      return { heading: t('fam.consent.failed', { name: childName }), body: t('fam.consent.failedBody'), methods: methods() };
+    default:
+      return { heading: t('fam.consent.none', { name: childName }), body: t('fam.consent.noneBody', { name: childName }), methods: methods() };
+  }
+}
 
 /**
  * The Connect devices screen (OK-145; PRD FR-17, FR-18; board ConnectDevices.dc.html): the four

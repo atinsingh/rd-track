@@ -121,7 +121,11 @@ export function answerLabel(t: Translate, a: NonNullable<RequestDTO['answer']>):
  * answered first (409; their name and answer, localised by the server), or it expired (410,
  * `late`, or found expired).
  */
-export type Outcome = { kind: 'mine'; request: RequestDTO } | { kind: 'other'; name: string; answer: string } | { kind: 'expired'; late?: boolean };
+export type Outcome =
+  | { kind: 'mine'; request: RequestDTO }
+  /** `unblock`: the answer is said as "Marc already allowed it." or "Marc said not now." (OK-135 AC8). */
+  | { kind: 'other'; name: string; answer: string; decision?: RequestAnswer['decision']; unblock?: boolean }
+  | { kind: 'expired'; late?: boolean };
 
 /** "You said yes: +15 min", "Marc already answered: +30 min", "Not answered" (AC2–AC4). */
 export function outcomeText(t: Translate, o: Outcome): string {
@@ -133,6 +137,7 @@ export function outcomeText(t: Translate, o: Outcome): string {
       return t('fam.requests.saidYes', { answer: answerLabel(t, a) });
     }
     case 'other':
+      if (o.unblock && o.decision) return t(o.decision === 'approve' ? 'fam.requests.otherAllowed' : 'fam.requests.otherNotNow', { name: o.name });
       return t('fam.requests.alreadyAnswered', { name: o.name, answer: o.answer });
     case 'expired':
       return t('fam.requests.notAnswered');
@@ -147,13 +152,17 @@ export const parentName = (displayName: string): string => displayName.trim().sp
 
 /**
  * A refused answer: 409 `already_answered` (with who and what) or 410 `request_expired` close
- * the card; anything else (the network, a 5xx) changed nothing, so the buttons stay (null).
+ * the card; anything else (the network, a 5xx) changed nothing, so the buttons stay (null). An
+ * unblock another parent answered reads "Marc already allowed it." (OK-135 AC8).
  */
-export function outcomeOfError(e: ApiError): Outcome | null {
+export function outcomeOfError(e: ApiError, kind?: RequestDTO['kind']): Outcome | null {
   if (e.status === 410 && e.code === 'request_expired') return { kind: 'expired', late: true };
   if (e.status === 409 && e.code === 'already_answered') {
     const d = e.details as Partial<AlreadyAnsweredDetails> | undefined;
-    if (d && typeof d.answered_by_name === 'string' && typeof d.answer === 'string') return { kind: 'other', name: parentName(d.answered_by_name), answer: d.answer };
+    if (d && typeof d.answered_by_name === 'string' && typeof d.answer === 'string') {
+      const unblock = kind === 'unblock_site' || kind === 'unblock_app';
+      return { kind: 'other', name: parentName(d.answered_by_name), answer: d.answer, ...(unblock && d.decision ? { decision: d.decision, unblock } : {}) };
+    }
   }
   return null;
 }

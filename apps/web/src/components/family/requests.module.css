@@ -337,3 +337,30 @@
   font-size: 17px;
   cursor: pointer;
 }
+
+/* ───── Alerts (OK-135): grouped by day, a time trailing each row ───── */
+.alertDay + .alertDay {
+  margin-top: 16px;
+}
+.dayHeader {
+  margin: 0 16px 7px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--label);
+}
+.rowTime {
+  flex: none;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.more {
+  margin: 8px 16px 0;
+}
+/* On the highlighted row (`aria-current`, opened from the bell) the secondary grey is too light. */
+.row[aria-current='true'] .rowDetail,
+.row[aria-current='true'] .rowTime {
+  color: var(--label);
+}

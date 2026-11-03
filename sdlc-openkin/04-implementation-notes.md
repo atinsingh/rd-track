@@ -2435,3 +2435,102 @@ The Connect devices screen (FR-17, FR-18, FR-1, NFR-15, NFR-16, NFR-21, NFR-22; 
 - Phone options that become available link to a short "from Google Play" step. Unavailable options open an HIG sheet with their coming-soon copy (the iPhone's is the PRD E3 copy).
 - Each option is named from its content. The comma is a zero-size inline span, because an absolutely positioned visually-hidden span made Chrome put a space before the comma. The status is shown visibly.
 - Consent states on this page are OK-146 (not built). Removal protection's row stays at the bottom (OK-164).
+
+
+# OK-134 (Batch 2b, wave B)
+
+In-app notifications (the bell), shaped at read (FR-37, FR-39, FR-5, NFR-21; ADR-0006, ADR-0009; architecture §5.6), with code counsel Batch 2 CCb-4 and CCb-15. Web lane, wave B, branch from `sdlc/parent-web` at `9e3ea1b`. Private test database `openkin_test_2bbw`; e2e `openkin_e2e_2bbw` (API 4491, web 3491).
+
+**Tests added (written first)**
+- API `apps/api/test/bell.test.ts` (10):
+  - AC1: Maya's request adds one to Ana's and Marc's count; the item is `shaped` `{tier:'detail', message_key:'notify.request.more_time', vars:{child_name:'Maya', minutes:15}}` and links to `/family/requests?request=<id>`; the note is nowhere.
+  - AC1: Sam's unblock request (a teen) has `vars` `{child_name}` only: no site, no note in the response.
+  - AC1: a limit alert adds one for each parent; Maya's names the app and minutes, Sam's the category only; it links to `/family/requests?alert=<id>`.
+  - Tier now: Zoe's detail alert reads in category form after her teen switch (the stored row unchanged).
+  - AC2: every row's `title`/`body` are `notify.family.*` keys; no child name, app, site or note in any column.
+  - AC3/CCb-4: Ana answers; both parents' `new_request` items are read, Marc gets the outcome ("+15 min"), Ana doesn't; marking an item read takes one off the count.
+  - CCb-15: a limit alert is in-app only; an extension-off alert is queued as `needs_attention` no sooner than 10 minutes later; a row read before then is not emailed.
+  - Erasure: a removed child's alert notices are deleted with the child.
+- Web unit: `apps/web/src/lib/bell.test.ts` (8): the words of every request and alert kind in EN and FR, the teen forms ("Sam asked to unblock a site", "Sam reached a Games limit"), a protected app left out, and the fallback to the server's text. `apps/web/src/components/shell/bell.test.tsx` (2): an item reads the shaped title, links to the request, has a `time` and "unread" in words.
+- E2E `tests/e2e/specs/bell.spec.ts` (3 per project): the count ("Notifications, 2 unread"), the shaped words for Maya's request and Sam's limit, the teen DOM sweep, axe, the request opened from the item and the count going down; keyboard only (Tab to the bell, Enter, Tab to an item, Enter opens the alert); French. The rows are inserted as `notify()` writes them (keys and a reference), and each test holds the requests write lock (Ana's bell is shared by the projects).
+
+**Red → green.** Red: API 9 of 10 failed (the read-path test passed); the web unit files failed on missing exports; e2e 3 of 3 failed on desktop (the web build needed the two unit files moved aside for that run). Green: API 81 files, 844 passed, 2 todo; web unit 36 files, 443 passed; `bell.spec` 9/9 on the three projects.
+
+**Decisions**
+- **Read path.** `listNotifications` (engine/notify) rebuilds each family row that references a `time_request` or a `family_alert` through `modules/engine/family-bell.ts` → `visibility.shapeNotification(row, tierAt(child, now), shield)` (unchanged). `now` is the API clock (`dbNow`), passed by the route. The item keeps the generic `title`/`body` (rendered from the catalogue as before) and gains `shaped` and a specific `link`. A reference that no longer resolves stays unshaped.
+- **Contract.** `NotificationDTO.shaped?: NotificationShapedDTO` (additive; a TypeScript interface, not a wire contract with a JSON schema, so no snapshot changes).
+- **`message_key`** names the event (`notify.request.<kind>`, `notify.alert.<kind>`, `notify.alert.limit_reached.<rule_kind>`, `notify.alert.request_outcome.<decision>`); the web words it (`bellText`, `bell.*` catalogue keys). An unknown key falls back to the server's text.
+- **A request's site never reaches the bell**, for any tier (CCb-15); minutes only for the detail tier (shapeNotification). The Requests screen shows the request as asked.
+- **Alerts notify.** `alertsWriter.write` (and a reopened alert in `once24h`) calls `bellForAlert`: every active parent except the answering one (`data.by`), template `needs_attention`, reference `family_alert`. Email (CCb-15): only the FR-38 tamper kinds (`device_silent`, `extension_off`), queued with `run_at = at + 10 min`; the family email send now skips a row already read. Other alerts are `inAppOnly`.
+- **Resolution (CCb-4).** An answer, and an expiry, mark the request's `new_request` notices read for every parent (`resolveRequestNotices`); the outcome alert is the other parents' new notice.
+- **Erasure.** `eraseChild` deletes the notices that reference the child's alerts too.
+
+**Updated deliberately.** `request-answers.test.ts` "writes no email and no notification about the child": an answer now writes the other parent's outcome notice (keys and a reference); the test checks that and that no job is queued.
+
+**Deviations and follow-ups**
+- No Web Push exists yet, so the push collapse key (CCb-15) has nothing to apply to; when push lands, the request id is the collapse key.
+- Request emails are not delayed (OK-107/OK-122 behaviour kept); only alert emails are coalesced. A read row is no longer emailed for any family template.
+- The bell items in-app read "Maya asked for 15 more minutes"; the device and site names stay out of the bell for every tier.
+
+# OK-141 (Batch 2b, wave B)
+
+The Add a child screen (FR-13, FR-4, NFR-15, NFR-16, NFR-22; board `AddChild.dc.html`), on the OK-140 API. Web lane, wave B.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/addChild.test.ts` (11): the places as ISO codes and their teen ages (Québec 14, the rest 13); AC1 (Maya, May 2014, Québec: both hints), AC2 (Ontario: 13), AC3 (Sam, 2011: "Sam is 15, so Sam has teen settings: you see time by category only."), AC4 (18 or older refused; the month they turn 18 still to come is not), a birth month still to come, no name yet ("Your child"), French; the language from the parent's (`fr-FR` → `fr-CA`); the body (jurisdiction and language, no region, no birth day).
+- Web unit `apps/web/src/components/family/add-child.test.tsx` (7): "Step 1 of 3" is the form's description; the board's intro line; six colour radios named by their colour in a fieldset "Colour"; the hints in a polite live region; the language offers English and Français with the parent's selected; Continue is the submit button; at five children "You can add up to 5 children." and Continue disabled.
+- E2E `tests/e2e/specs/add-child.spec.ts` (7 per project; the page clock fixed on 3 Nov 2026): the hints for Maya in Québec, then Ontario without a reload, then Sam already a teen, the swatches as radios, axe; 18 or older (the error linked to Year, Continue disabled); a sixth child (mocked list of five: the message, Continue disabled, no POST); an empty name (focus, `aria-invalid`, the linked error); the language; Continue saves (a real 201 for the Lees, `jurisdiction: CA-QC`, `language: en-CA`, `color: teal`) and lands on `/family/connect?child=<id>&setup=1` "Connect Noa’s devices", "Step 2 of 3", then the child is removed again (`DELETE` with `confirm_name`), all under the rules lock (the rules specs list the Lees' children under it); French.
+
+**Red → green.** Red: the unit files failed on missing modules; e2e 7 of 7 failed on desktop. Green: web unit 38 files, 461 passed; `add-child`, `connect-devices`, `today` 77/77 on the three projects; `quality-gate` green.
+
+**Decisions**
+- New `AddChildForm` (components/family) and `lib/addChild.ts`; the page `/family/children/new` now renders it (the old `ChildForm` stays for the child's Settings tab). Inset grouped cells as on the board: the name; Birth month, Year and "Where <Name> lives"; Language; the colour swatches; the age hint; Continue (filled, full width).
+- **Places** are ISO codes (OK-140): Québec `CA-QC`, Ontario `CA-ON`, elsewhere in Canada `CA`, `US`, `GB`, `FR`, elsewhere in Europe `EU`, somewhere else `ZZ`. The teen age shown mirrors `jurisdiction_rules` (036): 14 in Québec, 13 elsewhere; the server decides (and stores `CA-ON` as `CA`, OK-140). The default place is where the family's other children live, else `CA`.
+- **Copy without a pronoun.** AC1's "she gets teen settings … she can suggest" reads "Maya gets teen settings: you see less detail, and they can suggest rule changes" (Openkin stores no gender, as OK-145 decided). French: "Maya aura les réglages ado : moins de détails pour vous, et la possibilité de proposer des changements de règles" (the catalogue test needs the same placeholders in both languages; the unit test's French line was adjusted to it in the green commit).
+- **Errors linked to fields** (AC8): the name's error (`aria-invalid`, `aria-describedby`, focus on Continue); the under-18 or future-month error on Year (`role="alert"`). Five children (from the list) or a 409 `family_full` show "You can add up to 5 children." and disable Continue; 422 `adult` shows the under-18 line; anything else "That didn’t work. Nothing was saved."
+- `rd.family.addChild` accepts the new body (`NewChildBody`: `jurisdiction`, `language`); no API or contract change.
+- axe on the phones runs with the page scrolled to the top: scrolled half way, the sticky top bar overlays a field's 44 px row (as OK-128's Save bar).
+
+**Deviations.** The time zone is not asked for: the API defaults it to the family's (OK-140). The board's Plum swatch is the product's Violet (`CHILD_COLORS`).
+
+# OK-135 (Batch 2b, wave B)
+
+Requests and alerts: unblock requests and the alerts list (FR-36, FR-37, FR-35, NFR-15, NFR-16, NFR-22; board `Requests.dc.html`). Web lane, wave B; reads OK-133's `GET /v1/family/alerts`; no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/alerts.test.ts` (12): the title and body of each kind ("Leo’s tablet stopped checking in" / "It may be off or out of battery. Back online at 2:05 pm."; "Maya reached the Minecraft limit (1 h 30)"; "Sam reached a Games limit"; the extension with and without the browser; the outcomes "Ana gave Maya +15 min", "Ana allowed Leo’s request" / "It is on the always-allowed list now."); every kind in both languages; French; the time as the board writes it ("4:58 pm", "16 h 58"); the day groups ("Earlier today", "Yesterday", the date); an outcome whose request is listed is not repeated; AC8's "Marc already allowed it." / "Marc said not now." / French, and more time keeping "Marc already answered: +30 min".
+- Web unit `apps/web/src/components/family/alerts.test.tsx` (4): a region "Alerts" with "Earlier today"; list items with title, body, a `time` and a dot that is an image named by the child; `aria-current` on the alert the bell opened; "Show earlier" only when there is a next page; nothing at all renders nothing.
+- E2E `tests/e2e/specs/requests-alerts.spec.ts` (8 per project): Leo's unblock card with Allow and Not now, Allow → "You allowed it. It is on the always-allowed list now." (AC1); Allow fails (AC8); Marc answered first, approve and not now (AC8: the words, no buttons); real alerts written as the module stores them (Maya's MacBook silent and back, Maya's detail limit, Sam's category limit): "Earlier today", newest first, each item with a `time` and a named dot, `?alert=` marked current, the DOM tier sweep of the list, axe (AC3, AC7); 23 alerts over two pages with the `before=` cursor (AC4, mocked); "Nothing needs you right now." (AC5, mocked); French. The tests that write alerts hold the requests write lock.
+
+**Red → green.** Red: the unit files failed on missing modules; e2e 6 of 8 failed on desktop (Allow and its failure already passed from OK-124). Green: web unit 40 files, 476 passed; `requests-alerts` 24/24 on the three projects; `requests`, `bell`, `today`, `quality-gate` green alongside.
+
+**Decisions**
+- `AlertsList` (components/family) under the waiting cards, above OK-124's "Earlier" request history: a region "Alerts", grouped by day ("Earlier today", "Yesterday", then the date), newest first, 20 a page with "Show earlier" (`rd.family.alerts({before})`). Each row: the child's colour dot as `role="img"` named by the child (its text equivalent), the title and body from `lib/alerts.ts`, and a `time` ("4:58 pm" in English, as the board; the locale's own clock in French).
+- An outcome alert whose request is in the requests list is shown by that request's history row, not twice (the board's "Leo asked to unblock scratch.mit.edu — You allowed it…" row is that history row; OK-124's wording is kept).
+- The words come from the read-time shape (OK-133): a teen's alert has no app, minutes, browser or domain to show; device names come from the device row. App ids are named from the web catalogue (`KNOWN_APPS`), else the id.
+- AC5: "Nothing needs you right now." replaces "Nothing is waiting for you." when there is no request, no history and no alert.
+- AC8: `outcomeOfError(e, kind)` gives an unblock refused with 409 the decision, so the card reads "Marc already allowed it." or "Marc said not now."; more time keeps "Marc already answered: +30 min".
+- The bell's `?alert=<id>` (OK-134) marks that row `aria-current` and scrolls it into view; on that row the secondary text takes the primary colour (contrast on the tinted background).
+
+**Deviations, and work for later stories**
+- CCb-15's 5-second Undo, the "+60 (until midnight: 10 min)" label and the 10-minute cool-down after Not now need API support (an undo of an answer, `ask_cooldown`): not built here.
+- CCb-17 (consider), "It’s a new day for Maya", is not built.
+- The board's "Maya arrived at School" (Places, R2) and "Bedtime ended for both" have no alert kind in R1; not shown.
+- The unit test's `time` regex in `alerts.test.tsx` was loosened in the green commit to allow the element's class attribute.
+
+# OK-146 (Batch 2b, wave B)
+
+Connect devices: consent states (FR-79, NFR-17; ADR-0004; board `ConnectDevices.dc.html`, the state above the options). Web lane, wave B; reads `GET /v1/family` `consent` (OK-108); no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/components/family/consent.test.tsx` (8): the words per status (none: "Confirm you’re Maya’s parent." with the two methods as "Available in the beta" placeholders; pending: "We’re checking your consent form." / "This usually takes 1 business day."; rejected and revoked: "We couldn’t confirm you’re Maya’s parent." / "No device can connect until we do." with the methods again; verified: none); an unknown method and the development `seeded` method are never offered; French; the block is a region named by its heading; while blocked, every option is a disabled button whose name ends with why.
+- E2E `tests/e2e/specs/connect-consent.spec.ts` (6 per project; consent answered by `page.route` on `GET /v1/family`): none (the region, its methods, the four options disabled with the reason in their names, no link, axe); pending; rejected; revoked; verified (the seed: no block, the computer a link); French.
+
+**Red → green.** Red: the unit file failed on missing exports; e2e 5 of 6 failed on desktop (verified already passed). Green: web unit 41 files, 484 passed; `connect-consent`, `connect-devices`, `connect` 60/60 on the three projects.
+
+**Decisions**
+- `consentBlock(t, consent, childName)` (lib/connectDevices) and `ConsentBlock` (components/family/ConnectDevices): a section named by its `h2`, the line under it and the methods list. Methods are offered in the order `stripe_card`, `signed_form`; their E3 flows don't exist, so each reads "Available in the beta" and is not a link.
+- `DeviceOptions` takes `blocked` (the reason): every option becomes a disabled button (no link to the computer's steps; `&show=` steps are not rendered), and its name ends with ", you can connect it once you confirm you’re Maya’s parent" (zero-size text inside one inline span with the status, so Chrome reads no space before the comma). Disabled options are dimmed.
+- Until `GET /v1/family` answers, no block shows and the options behave as in OK-145 (verified is the common case).
+
+**Shared test file touched.** `connect-devices.spec.ts` (OK-145): the refetch test's route handler now ignores a poll still in flight when the test ends ("Response has been disposed" at teardown, seen once in a run).

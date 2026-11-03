@@ -100,8 +100,11 @@ test.describe('Connect devices (OK-145)', () => {
     let approved = false;
     await page.route('**/v1/family/devices', async (r) => {
       gets++;
-      const res = await r.fetch();
-      const body = await res.json();
+      // The 5 s poll can still be in flight when the test ends: then there is nothing to answer.
+      const res = await r.fetch().catch(() => null);
+      if (!res) return;
+      const body = await res.json().catch(() => null);
+      if (!body) return;
       const leoPc = {
         id: '00000000-0000-4000-8000-0000000000b1',
         child_id: leo,

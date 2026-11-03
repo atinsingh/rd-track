@@ -194,3 +194,49 @@
 .sheetBody p {
   margin: 0 0 10px;
 }
+
+/* ───── Consent (OK-146): the state above the options; the options disabled until verified ───── */
+.option:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.option:disabled:hover {
+  background: transparent;
+}
+.consent {
+  margin: 0 0 var(--section-gap);
+  padding: 14px 16px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+  border-inline-start: 4px solid var(--tint);
+}
+.consentHeading {
+  margin: 0 0 4px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.consentBody {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-secondary);
+}
+.methods {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.method {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: var(--hairline) solid var(--separator);
+  font-size: 15px;
+  line-height: 20px;
+}
+.methodNote {
+  color: var(--label-secondary);
+}
