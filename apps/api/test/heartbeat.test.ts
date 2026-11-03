@@ -4,7 +4,7 @@ import { heartbeatV1Response } from '@openkin/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { metrics } from '../src/lib/metrics';
 import { alertsWriter } from '../src/modules/alerts';
-import { connectChildDevice, enrollDevice, makeFamily, nextSeq, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, connectChildDevice, enrollDevice, makeFamily, nextSeq, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { login, testEnv, TEST_APP_DB, TEST_SYSTEM_DB, type Client, type TestEnv } from './helpers';
 
 /**
@@ -179,7 +179,7 @@ describe('OK-156 AC3 refusals', () => {
     const c = await makeFamily(env.deps, { children: [{ name: 'Kim', birthYear: 2015, birthMonth: 2 }] });
     const kim = await enrollDevice(env.deps, c.children[0]!);
     const before = await device(kim.id);
-    const res = await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: { authorization: `Device ${kim.credential}` }, payload: full });
+    const res = await deviceInject(env, kim, { method: 'POST', url: '/v1/device/heartbeat', payload: full });
     expect(res.statusCode).toBe(403);
     expect(JSON.parse(res.body).error.code).toBe('consent_required');
     expect(await device(kim.id)).toEqual(before);

@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { DEVICE_SIGNATURE_MAX_SKEW_S, deviceSignatureBase, parseDeviceSignatureHeader } from '@openkin/contracts';
-import { AppError } from '../../lib/errors';
+import { DeviceSignatureError } from '../../lib/errors';
 import { ED25519_SPKI_PREFIX } from './service';
 
 /** SHA-256 of the empty body (a GET, or a POST without one). */
@@ -10,14 +10,16 @@ export const EMPTY_BODY_SHA256 = createHash('sha256').update('').digest('hex');
  * `x-ok-sig` (OK-111 AC2, NFR-7; architecture §5.1): a device enrolled with a key signs every
  * `/v1/device/*` call — method, path with query, SHA-256 of the raw body, unix time — with it.
  * Refused unless the header is well formed, `t` is within ±300 s of the server clock and the
- * Ed25519 signature verifies with the device's stored key: 401 `unauthenticated`.
+ * Ed25519 signature verifies with the device's stored key: 401 `unauthenticated`, with the
+ * server's time (D1). The window stays ±300 s (`DEVICE_SIGNATURE_MAX_SKEW_S`); there is no replay
+ * cache inside it (CR2b-7, accepted and recorded in architecture §8.2).
  */
 export function assertDeviceSignature(
   now: Date,
   publicKeyB64: string,
   req: { method: string; url: string; header: string | undefined; bodySha256: string | undefined },
 ): void {
-  const refuse = () => new AppError(401, 'unauthenticated', 'Request signature missing or invalid');
+  const refuse = () => new DeviceSignatureError(401, 'unauthenticated', 'Request signature missing or invalid');
   const h = parseDeviceSignatureHeader(req.header);
   if (!h) throw refuse();
   if (Math.abs(Math.floor(now.getTime() / 1000) - h.t) > DEVICE_SIGNATURE_MAX_SKEW_S) throw refuse();

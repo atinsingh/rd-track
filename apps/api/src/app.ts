@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
+import { Transform } from 'node:stream';
 import { assertDeviceSignature } from './modules/devices/signature';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
@@ -7,7 +7,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Deps } from './context';
 import { NO_SCOPE, tenantScope } from './db/tenant-scope';
 import { AUDIENCES, CLIENT_COOKIE, PLATFORM_COOKIE, SESSION_COOKIE, defaultAudience, type Audience } from './http';
-import { AppError } from './lib/errors';
+import { AppError, DeviceSignatureError } from './lib/errors';
 import { adminRoutes } from './modules/admin-routes';
 import { agentRoutes } from './modules/agent-routes';
 import { commerceRoutes } from './modules/commerce-routes';
@@ -124,6 +124,9 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id);
     reply.header('cache-control', 'no-store');
+    // D1 (CR2b-1): the standard Date header, from the clock that checks device signatures, so a
+    // device can learn its offset from any response, a refusal included.
+    reply.header('date', deps.now().toUTCString());
   });
 
   // Authentication per route (`config.auth`); every route must declare one.
@@ -141,6 +144,10 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
       const d = await authenticateDevice(deps.pool, m[1]!, { lifecycleDelivery: cfg.lifecycleDelivery === true, now: deps.now() });
       if (d === 'revoked') throw new AppError(401, 'device_revoked', 'This device has been revoked');
       if (!d) throw new AppError(401, 'unauthenticated', 'Unknown device credential');
+      // CR2b-3: a family's device signs every call, so it must have a key; only a business
+      // (Track) device is served unsigned. A row without one (a restored Batch 1 row, a data fix)
+      // never brings back bearer-only auth for a child.
+      if (d.orgKind === 'family' && !d.publicKey) throw new DeviceSignatureError(401, 'device_key_required', 'This device must be connected again.');
       assertAudience(cfg.audience, d, req.headers['accept-language']);
       const { orgKind: _k, locale: _l, publicKey, ...device } = d;
       req.device = device;
@@ -178,17 +185,33 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
   });
 
   // Device request signatures (OK-111 AC2, NFR-7): the raw body of a device route is hashed as
-  // it arrives (the parsed JSON can't be re-serialised byte for byte), then a device enrolled
-  // with a key must have signed method, path, body hash and time (`x-ok-sig`). Devices without
-  // a key are Track agents and the test fixture's (`enrollDevice`); every family enrolment
-  // through OK-111 stores one.
+  // it streams to the parser (the parsed JSON can't be re-serialised byte for byte), then a device
+  // with a key must have signed method, path, body hash and time (`x-ok-sig`). Devices without a
+  // key are business (Track) agents only (CR2b-3). Nothing is buffered here, and the route's body
+  // limit holds while streaming (CR2b-2): a chunked body has no content-length to check first.
   app.addHook('preParsing', async (req, _reply, payload) => {
     if (req.routeOptions.config.auth !== 'device') return payload;
-    const chunks: Buffer[] = [];
-    for await (const c of payload) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c as string));
-    const raw = Buffer.concat(chunks);
-    req.bodySha256 = createHash('sha256').update(raw).digest('hex');
-    return Readable.from(raw);
+    const limit = req.routeOptions.bodyLimit ?? app.initialConfig.bodyLimit ?? 256 * 1024;
+    const hash = createHash('sha256');
+    let seen = 0;
+    const hashed = new Transform({
+      transform(chunk: Buffer, _enc, done) {
+        seen += chunk.length;
+        if (seen > limit) return done(Object.assign(new Error('Request body too large'), { statusCode: 413, code: 'FST_ERR_CTP_BODY_TOO_LARGE' }));
+        hash.update(chunk);
+        done(null, chunk);
+      },
+      flush(done) {
+        req.bodySha256 = hash.digest('hex');
+        done();
+      },
+    });
+    // A client gone mid-body ends the hashed stream too. Over the cap, the pipe stops pulling and
+    // Fastify answers 413 from the error. The no-op listener: when Fastify refused on
+    // content-length and never reads this stream, its error is still handled.
+    payload.on('error', (e) => hashed.destroy(e));
+    hashed.on('error', () => undefined);
+    return payload.pipe(hashed);
   });
   app.addHook('preValidation', async (req) => {
     if (!req.device || !req.deviceKey) return;
@@ -216,6 +239,9 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
   });
 
   app.setErrorHandler((err, req, reply) => {
+    if (err instanceof DeviceSignatureError) {
+      return reply.code(err.status).send({ error: err.code, code: err.code, message: err.message, request_id: req.id, server_time: deps.now().toISOString() });
+    }
     if (err instanceof AppError) {
       return reply.code(err.status).send({ error: { code: err.code, message: err.message, request_id: req.id, details: err.details } });
     }

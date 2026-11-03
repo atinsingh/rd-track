@@ -6,7 +6,7 @@ import { deviceRequestCreated } from '@openkin/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { metrics } from '../src/lib/metrics';
-import { connectChildDevice, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, connectChildDevice, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { login, testEnv, TEST_DB, type Client, type TestEnv } from './helpers';
 
 /**
@@ -224,7 +224,7 @@ describe('OK-122 AC6 consent', () => {
   it('a family without verified consent is refused with 403 consent_required, and nothing is stored', async () => {
     const c = await makeFamily(env.deps, { consent: 'pending', children: [{ name: 'Kim', birthYear: 2015, birthMonth: 2 }] });
     const kim = await enrollDevice(env.deps, c.children[0]!);
-    const res = await env.app.inject({ method: 'POST', url: '/v1/device/requests', headers: { authorization: `Device ${kim.credential}` }, payload: moreTime(15) });
+    const res = await deviceInject(env, kim, { method: 'POST', url: '/v1/device/requests', payload: moreTime(15) });
     expect(res.statusCode).toBe(403);
     expect(JSON.parse(res.body).error.code).toBe('consent_required');
     expect(await rows()).toHaveLength(0);

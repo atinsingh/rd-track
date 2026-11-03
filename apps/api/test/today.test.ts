@@ -7,7 +7,7 @@ import { withScope } from '../src/db/tenant-scope';
 import { familyToday } from '../src/modules/family/service';
 import { shapeOpenRequest } from '../src/modules/visibility';
 import { seedFamilies, type SeededFamilies } from '../src/seed/families';
-import { enrollDevice, makeFamily, nextSeq } from './fixtures';
+import { deviceInject, enrollDevice, makeFamily, nextSeq } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -68,10 +68,9 @@ describe('OK-120 AC2 one shared budget across a child’s devices', () => {
     expect((await parent.put('/v1/family/rules', { rules: { daily_budget: { mon: 120 } }, version: v })).status).toBe(200);
     for (const [name, minutes] of [['MacBook', 50], ['iPad', 30]] as const) {
       const d = await enrollDevice(env.deps, f.children[0]!, undefined, { name });
-      const res = await env.app.inject({
+      const res = await deviceInject(env, d, {
         method: 'POST',
         url: '/v1/device/usage',
-        headers: { authorization: `Device ${d.credential}` },
         payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: minutes, categories: [] }] },
       });
       expect(res.statusCode, res.body).toBe(200);
@@ -130,10 +129,9 @@ describe('OK-120 states', () => {
     };
     await put({ routines: [], daily_budget: { mon: 30 } });
     expect(await state()).toBe('normal');
-    await env.app.inject({
+    await deviceInject(env, d, {
       method: 'POST',
       url: '/v1/device/usage',
-      headers: { authorization: `Device ${d.credential}` },
       payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 45, categories: [] }] },
     });
     expect(await state()).toBe('limit_reached');

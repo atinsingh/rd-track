@@ -132,7 +132,11 @@ export interface EnrolledDevice {
   removalSecret: Buffer;
 }
 
-/** An active device with a credential for `child`, made without the link flow (OK-101a AC6). */
+/**
+ * An active device with a credential for `child`, made without the link flow (OK-101a AC6). It
+ * holds a device key like every family device (CR2b-3), so its calls are signed
+ * (`signedHeaders`).
+ */
 export async function enrollDevice(
   deps: Pick<Deps, 'pool' | 'now' | 'config'>,
   child: { id: string; orgId?: string },
@@ -144,10 +148,10 @@ export async function enrollDevice(
   const deviceKey = generateKeyPairSync('ed25519');
   const id = await withSystemScope('test.fixture', async () => {
     const r = await deps.pool.query<{ id: string; organization_id: string }>(
-      `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, credential_status, enrolled_at, last_seen_at)
-       SELECT organization_id, id, $2, $3, '15.6', '0.2.0', $4, 'active', $5, $5 FROM users WHERE id = $1 AND org_role = 'child'
+      `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, credential_status, enrolled_at, last_seen_at, device_public_key)
+       SELECT organization_id, id, $2, $3, '15.6', '0.2.0', $4, 'active', $5, $5, $6 FROM users WHERE id = $1 AND org_role = 'child'
        RETURNING id, organization_id`,
-      [child.id, opts.name ?? 'Test laptop', opts.os ?? 'macos', sha256Hex(credential), deps.now().toISOString()],
+      [child.id, opts.name ?? 'Test laptop', opts.os ?? 'macos', sha256Hex(credential), deps.now().toISOString(), devicePublicKeyB64(deviceKey.publicKey)],
     );
     if (!r.rows[0]) throw new Error('enrollDevice: no such child');
     return r.rows[0];
@@ -259,6 +263,24 @@ export function signedHeaders(
   const base = deviceSignatureBase(opts.method ?? method, opts.path ?? url, createHash('sha256').update(raw).digest('hex'), t);
   const sig = sign(null, Buffer.from(base), opts.key ?? dev.deviceKey.privateKey).toString('base64');
   return { ...headers, [DEVICE_SIGNATURE_HEADER]: deviceSignatureHeader(t, sig) };
+}
+
+/**
+ * `app.inject` as a family device makes the call: signed with its key (OK-111 AC2), which every
+ * family device must have (CR2b-3). `payload` is sent as JSON, the bytes that were signed.
+ */
+export function deviceInject(
+  env: AppEnv & { clock: { t: number } },
+  dev: Pick<EnrolledDevice, 'credential' | 'deviceKey'>,
+  opts: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; url: string; payload?: unknown; headers?: Record<string, string> },
+) {
+  const raw = opts.payload === undefined ? undefined : JSON.stringify(opts.payload);
+  return env.app.inject({
+    method: opts.method,
+    url: opts.url,
+    ...(raw === undefined ? {} : { payload: raw }),
+    headers: { ...(raw === undefined ? {} : { 'content-type': 'application/json' }), ...signedHeaders(env, dev, opts.method, opts.url, opts.payload), ...opts.headers },
+  });
 }
 
 /**

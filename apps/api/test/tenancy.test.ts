@@ -5,7 +5,7 @@ import { createPool, withTx } from '../src/db/pool';
 import { NO_SCOPE, currentScope, withScope, withSystemScope } from '../src/db/tenant-scope';
 import { GLOBAL_TABLES } from '../src/db/family-table-lint';
 import { metrics } from '../src/lib/metrics';
-import { enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
+import { deviceInject, enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
 import { TEST_APP_DB, TEST_PLATFORM_DB, TEST_SYSTEM_DB, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -174,7 +174,7 @@ describe('OK-101a fixture factory', () => {
     const d = await enrollDevice(env.deps, { id: a.children[0]!.id });
     expect(d.orgId).toBe(a.orgId);
     expect(d.deviceKey.publicKey.asymmetricKeyType).toBe('ed25519');
-    const res = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: { authorization: `Device ${d.credential}` } });
+    const res = await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' });
     expect(res.statusCode).toBe(200);
   });
 

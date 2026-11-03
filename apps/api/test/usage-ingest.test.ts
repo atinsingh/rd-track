@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { routeTable } from '../src/app';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { TEST_DB, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -36,7 +36,7 @@ beforeAll(async () => {
 });
 
 async function post(d: EnrolledDevice, body: unknown) {
-  const r = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${d.credential}` }, payload: body as object });
+  const r = await deviceInject(env, d, { method: 'POST', url: '/v1/device/usage', payload: body as object });
   return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
 }
 
@@ -168,7 +168,7 @@ describe('OK-116a AC3 never-collected fields', () => {
     const payload = { url: 'https://example.com/a?b', content: 'x', message: 'x', keystrokes: 1, schema: 'usage.v1', sent_at: '2026-10-26T13:00:00Z', days: [] };
     for (const r of routes) {
       const before = await countAll();
-      const res = await env.app.inject({ method: 'POST', url: r.url, headers: { authorization: `Device ${maya.credential}` }, payload });
+      const res = await deviceInject(env, maya, { method: 'POST', url: r.url, payload });
       expect(res.statusCode, `${r.url} ${res.body}`).toBe(400);
       if (r.url === '/v1/device/usage') expect(JSON.parse(res.body).error.code).toBe('forbidden_field');
       expect(await countAll()).toBe(before);

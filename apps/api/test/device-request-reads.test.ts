@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { metrics } from '../src/lib/metrics';
 import { runRequestExpiry } from '../src/modules/requests';
-import { connectChildDevice, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, connectChildDevice, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { login, testEnv, type Client, type TestEnv } from './helpers';
 
 /**
@@ -181,7 +181,7 @@ describe('OK-160 AC3 refusals', () => {
   it('no consent is 403 consent_required; a revoked credential is 401 device_revoked', async () => {
     const noConsent = await makeFamily(env.deps, { children: [{ name: 'Kim', birthYear: 2015, birthMonth: 2 }] });
     const kim = await enrollDevice(env.deps, noConsent.children[0]!);
-    const r = await env.app.inject({ method: 'GET', url: '/v1/device/requests', headers: { authorization: `Device ${kim.credential}` } });
+    const r = await deviceInject(env, kim, { method: 'GET', url: '/v1/device/requests' });
     expect(r.statusCode).toBe(403);
     expect(JSON.parse(r.body).error.code).toBe('consent_required');
     const gone = await connectChildDevice(env, a, MAYA(), { name: 'Old laptop' });

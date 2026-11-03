@@ -8,7 +8,7 @@ import { familyEmail } from '../../src/email/templates';
 import { lang } from '../../src/i18n';
 import { MORENO_USAGE, seedFamilies, type SeededFamilies } from '../../src/seed/families';
 import { CI_KEY_SET, CI_SIGNING_KEY } from '../fixtures/ci-keys';
-import { approveBody, enrollDevice, makeFamily, nextSeq } from '../fixtures';
+import { deviceInject, approveBody, enrollDevice, makeFamily, nextSeq } from '../fixtures';
 import { Client, login, testEnv, type TestEnv } from '../helpers';
 
 /**
@@ -38,16 +38,18 @@ beforeAll(async () => {
   ana = await login(env.app, seeded.morenos.parents.ana.email, seeded.morenos.parents.ana.password);
 });
 
+/** Unsigned: refused before any signature check (consent gate, route audience). */
 const device = (credential: string) => ({ authorization: `Device ${credential}` });
-const usage = (credential: string, days: object[]) =>
-  env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: device(credential), payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days } });
+/** A seeded family device's call, signed with its key (OK-111, CR2b-3). */
+type Dev = Parameters<typeof deviceInject>[1];
+const usage = (d: Dev, days: object[]) => deviceInject(env, d, { method: 'POST', url: '/v1/device/usage', payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days } });
 const count = async (sql: string, args: unknown[]) => (await env.sys.query(sql, args)).rows[0].n as number;
 
 describe('Batch 1 exit (§10.4)', () => {
   it('1. rules to the device channel: a parent PUT wakes a held sync within 2 s; the fetched document is signed for the Rust verifier', async () => {
     const maya = seeded.morenos.devices.maya!;
     const rev = (await ana.get('/v1/family/rules')).body.revision;
-    const held = env.app.inject({ method: 'GET', url: `/v1/device/sync?revision=${rev}`, headers: device(maya.credential) });
+    const held = deviceInject(env, maya, { method: 'GET', url: `/v1/device/sync?revision=${rev}` });
     await new Promise((r) => setTimeout(r, 100));
     const t0 = Date.now();
     const v = (await ana.get(`/v1/family/children/${seeded.morenos.children.maya}/rules`)).body.version;
@@ -58,7 +60,7 @@ describe('Batch 1 exit (§10.4)', () => {
     expect(woke.statusCode).toBe(200);
     expect(JSON.parse(woke.body)).toEqual({ policy_revision: put.body.revision, inbox: false });
 
-    const fetched = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: device(maya.credential) });
+    const fetched = await deviceInject(env, maya, { method: 'GET', url: '/v1/device/family-rules' });
     expect(fetched.statusCode).toBe(200);
     const envelope = JSON.parse(fetched.body);
     const payload = JSON.parse(Buffer.from(envelope.payload_b64, 'base64').toString('utf8'));
@@ -80,7 +82,7 @@ describe('Batch 1 exit (§10.4)', () => {
 
   it('2. teen category-only at ingestion: usage.v1 with apps and sites for Sam stores 0 detail rows', async () => {
     const sam = seeded.morenos.devices.sam!;
-    const r = await usage(sam.credential, [
+    const r = await usage(sam, [
       { local_date: '2026-10-26', total_minutes: 200, categories: [{ category: 'games', minutes: 120 }], apps: [{ app_id: 'com.epicgames.fortnite', name: 'Fortnite', minutes: 120 }], sites: [{ domain: 'reddit.com', minutes: 40, visits: 9 }], blocked: [{ kind: 'site', target: 'adult.example', count: 2 }] },
     ]);
     expect(r.statusCode, r.body).toBe(200);
@@ -93,7 +95,7 @@ describe('Batch 1 exit (§10.4)', () => {
   it('3. crisis/health exclusion: kidshelpphone.ca and the seeded sexual-health site store 0 rows; blocking kidshelpphone.ca → 422', async () => {
     const maya = seeded.morenos.devices.maya!;
     expect(MORENO_USAGE.maya.flatMap((d) => (d.sites ?? []).map((s) => s.domain))).toEqual(expect.arrayContaining(['kidshelpphone.ca', 'sexandu.ca']));
-    const r = await usage(maya.credential, [
+    const r = await usage(maya, [
       // A whole-day snapshot (it replaces the seeded day): Minecraft stays on Today.
       { local_date: '2026-10-26', total_minutes: 150, categories: [], apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 60 }], sites: [{ domain: 'kidshelpphone.ca', minutes: 15, visits: 1 }, { domain: 'sexandu.ca', minutes: 5, visits: 1 }, { domain: 'khanacademy.org', minutes: 20, visits: 2 }] },
     ]);

@@ -8,7 +8,7 @@ import { withTx } from '../src/db/pool';
 import { withScope } from '../src/db/tenant-scope';
 import { notifyChildInbox } from '../src/modules/family/sync';
 import { CI_KEY_SET, CI_SIGNING_KEY } from './fixtures/ci-keys';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { signedHeaders, deviceInject, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -45,10 +45,9 @@ beforeAll(async () => {
   dev = await enrollDevice(env.deps, f.children[0]!, CI_KEY_SET);
 });
 
-const auth = (d: EnrolledDevice) => ({ authorization: `Device ${d.credential}` });
 
 async function fetchRules(d = dev) {
-  const r = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) });
+  const r = await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' });
   expect(r.statusCode, r.body).toBe(200);
   const envelope = JSON.parse(r.body) as { payload_b64: string; signature_b64: string; key_id: string };
   return { envelope, payload: JSON.parse(Buffer.from(envelope.payload_b64, 'base64').toString('utf8')) };
@@ -68,7 +67,7 @@ async function putMaya(rules: object) {
 
 function sync(revision: number, d = dev) {
   const started = Date.now();
-  return env.app.inject({ method: 'GET', url: `/v1/device/sync?revision=${revision}&inbox=0`, headers: auth(d) }).then((r) => ({ ...r, ms: Date.now() - started }));
+  return deviceInject(env, d, { method: 'GET', url: `/v1/device/sync?revision=${revision}&inbox=0` }).then((r) => ({ ...r, ms: Date.now() - started }));
 }
 
 describe('OK-113 AC1/AC2 the signed payload', () => {
@@ -291,7 +290,8 @@ describe('CR1-6 over a real socket', () => {
     const address = await env.app.listen({ port: 0, host: '127.0.0.1' });
     const rev = (await env.sys.query('SELECT policy_revision FROM organizations WHERE id = $1', [f.orgId])).rows[0].policy_revision;
     const started = Date.now();
-    const r = await fetch(`${address}/v1/device/sync?revision=${rev}&inbox=0`, { headers: auth(dev) });
+    const url = `/v1/device/sync?revision=${rev}&inbox=0`;
+    const r = await fetch(`${address}${url}`, { headers: signedHeaders(env, dev, 'GET', url) });
     expect(r.status).toBe(304);
     expect(Date.now() - started).toBeGreaterThanOrEqual(HOLD_MS - 50);
   });

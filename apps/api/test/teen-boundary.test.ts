@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withScope } from '../src/db/tenant-scope';
 import { childForTier, tierAt } from '../src/modules/visibility';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, nextSeq } from './fixtures';
+import { deviceInject, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, nextSeq } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -58,10 +58,9 @@ describe('counsel F2 a teen stays a teen whatever the edit', () => {
   });
 
   it('the next upload stores no detail, and the database guard still refuses Sam’s detail', async () => {
-    const r = await env.app.inject({
+    const r = await deviceInject(env, samDevice, {
       method: 'POST',
       url: '/v1/device/usage',
-      headers: { authorization: `Device ${samDevice.credential}` },
       payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days: [{ local_date: '2026-11-02', total_minutes: 30, categories: [], apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 30 }] }] },
     });
     expect(r.statusCode, r.body).toBe(200);

@@ -7,7 +7,7 @@ import { decryptSecret, removalCode, removalCounter } from '../src/lib/crypto';
 import { setConsentStatus } from '../src/modules/consent';
 import { revokeDevice } from '../src/modules/devices/service';
 import { containIncident, suspendForMisuse } from '../src/modules/family/removal';
-import { approveBody, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, approveBody, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { Client, login, newDeviceKey, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -48,10 +48,9 @@ beforeAll(async () => {
 });
 
 const ana = () => login(env.app, f.parents[0]!.email, f.parents[0]!.password);
-const auth = (d: EnrolledDevice) => ({ authorization: `Device ${d.credential}` });
 
 async function rules(d: EnrolledDevice) {
-  const r = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) });
+  const r = await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' });
   expect(r.statusCode, r.body).toBe(200);
   const envelope = JSON.parse(r.body) as { payload_b64: string };
   const payload = JSON.parse(Buffer.from(envelope.payload_b64, 'base64').toString('utf8'));
@@ -217,7 +216,7 @@ describe('OK-163a AC5 approval', () => {
   it('wakes the held sync of the family’s devices', async () => {
     const c = await ana();
     const rev = await revision(c);
-    const held = env.app.inject({ method: 'GET', url: `/v1/device/sync?revision=${rev}&inbox=0`, headers: auth(pc) });
+    const held = deviceInject(env, pc, { method: 'GET', url: `/v1/device/sync?revision=${rev}&inbox=0` });
     await new Promise((r) => setTimeout(r, 100));
     expect((await c.post(`/v1/family/devices/${pc.id}/removal-approvals`)).status).toBe(201);
     const s = await held;
@@ -367,12 +366,12 @@ describe('OK-163a AC9 release states', () => {
     expect(BigInt(released[0].id)).toBeLessThan(BigInt(suspended[0].id));
     // The suspended credential still fetches its signed lifecycle, and nothing else.
     expect((await rules(d)).lifecycle).toEqual({ state: 'released', reason: 'misuse' });
-    const s = await env.app.inject({ method: 'GET', url: '/v1/device/sync?revision=0', headers: auth(d) });
+    const s = await deviceInject(env, d, { method: 'GET', url: '/v1/device/sync?revision=0' });
     expect(s.statusCode).toBe(401);
     expect(JSON.parse(s.body).error.code).toBe('device_revoked');
     // After 7 days the credential gets nothing at all.
     env.clock.advance(7 * 86_400_000 + 1000);
-    expect((await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) })).statusCode).toBe(401);
+    expect((await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' })).statusCode).toBe(401);
   });
 
   it('incident containment (a family, or *): signed paused, never released', async () => {
@@ -390,7 +389,7 @@ describe('OK-163a AC9 release states', () => {
     expect(states).toEqual(['paused']);
     expect((await env.sys.query(`SELECT count(*)::int AS n FROM devices WHERE lifecycle_state = 'released'`)).rows[0].n).toBe(releasedBefore);
     expect((await rules(d2)).lifecycle.state).toBe('paused');
-    const s = await env.app.inject({ method: 'GET', url: '/v1/device/sync?revision=0', headers: auth(d2) });
+    const s = await deviceInject(env, d2, { method: 'GET', url: '/v1/device/sync?revision=0' });
     expect(JSON.parse(s.body).error.code).toBe('device_revoked');
   });
 });
@@ -401,7 +400,7 @@ describe('OK-163a AC8 removal-started (RC14-7)', () => {
   beforeAll(async () => {
     fam = await makeFamily(env.deps, { parents: ['Ana', 'Marc'], consent: 'verified', children: [{ name: 'Ed', birthYear: 2013, birthMonth: 3 }] });
   });
-  const started = (d: EnrolledDevice, body: object) => env.app.inject({ method: 'POST', url: '/v1/device/removal-started', headers: auth(d), payload: body });
+  const started = (d: EnrolledDevice, body: object) => deviceInject(env, d, { method: 'POST', url: '/v1/device/removal-started', payload: body });
 
   it('with an open approval: ended (removed_with_approval), revoked, and the next rules are a signed ended', async () => {
     const d = await enrollDevice(env.deps, fam.children[0]!);
@@ -472,7 +471,7 @@ describe('OK-163a AC8 removal-started (RC14-7)', () => {
 });
 
 describe('OK-163a AC10 device events: removal_attempt', () => {
-  const post = (d: EnrolledDevice, body: object) => env.app.inject({ method: 'POST', url: '/v1/device/events', headers: auth(d), payload: body });
+  const post = (d: EnrolledDevice, body: object) => deviceInject(env, d, { method: 'POST', url: '/v1/device/events', payload: body });
 
   it('stores kind and time in device_removal_events', async () => {
     const d = await freshDevice();
@@ -512,7 +511,7 @@ describe('OK-163a AC10 device events: removal_attempt', () => {
 
 /** The signed payload as served, whichever variant (full rules or lifecycle-only). */
 async function signed(d: EnrolledDevice) {
-  const r = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) });
+  const r = await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' });
   expect(r.statusCode, r.body).toBe(200);
   const envelope = JSON.parse(r.body) as { payload_b64: string; signature_b64: string; key_id: string };
   return { envelope, payload: JSON.parse(Buffer.from(envelope.payload_b64, 'base64').toString('utf8')) };
@@ -572,9 +571,9 @@ describe('CR2v-3 / CR2v-6 a signed lifecycle-only ended on child or device remov
     // The release table says off (the Rust verifier reads such a document: family_rules_fixture.rs).
     expect(protectionState(payload, env.clock.now())).toEqual({ state: 'off', reason: 'ended' });
     // Every other route: 401; after 7 days, family-rules too.
-    expect((await env.app.inject({ method: 'GET', url: '/v1/device/sync?revision=0', headers: auth(d) })).statusCode).toBe(401);
+    expect((await deviceInject(env, d, { method: 'GET', url: '/v1/device/sync?revision=0' })).statusCode).toBe(401);
     env.clock.advance(7 * 86_400_000 + 1000);
-    expect((await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) })).statusCode).toBe(401);
+    expect((await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' })).statusCode).toBe(401);
   });
 
   it('revoking a device: the same signed lifecycle-only ended', async () => {
@@ -609,7 +608,7 @@ describe('CR2v-3 / CR2v-6 a signed lifecycle-only ended on child or device remov
     const d = await enrollDevice(env.deps, fam.children[0]!);
     const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
     expect((await c.post(`/v1/family/devices/${d.id}/removal-approvals`)).status).toBe(201);
-    expect((await env.app.inject({ method: 'POST', url: '/v1/device/removal-started', headers: auth(d), payload: { via: 'approval' } })).statusCode).toBe(200);
+    expect((await deviceInject(env, d, { method: 'POST', url: '/v1/device/removal-started', payload: { via: 'approval' } })).statusCode).toBe(200);
     const { payload } = await signed(d);
     expect(familyRulesLifecycleV1.parse(payload).lifecycle).toEqual({ state: 'ended', reason: 'removed_with_approval' });
   });
@@ -629,7 +628,7 @@ describe('CR2v-4 removal-started {via: code} carries the code itself', () => {
   beforeAll(async () => {
     fam = await makeFamily(env.deps, { parents: ['Ana', 'Marc'], consent: 'verified', children: [{ name: 'Iv', birthYear: 2013, birthMonth: 3 }] });
   });
-  const started = (d: EnrolledDevice, body: object) => env.app.inject({ method: 'POST', url: '/v1/device/removal-started', headers: auth(d), payload: body });
+  const started = (d: EnrolledDevice, body: object) => deviceInject(env, d, { method: 'POST', url: '/v1/device/removal-started', payload: body });
   const showCode = async (d: EnrolledDevice) => {
     const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
     const r = await c.post(`/v1/family/devices/${d.id}/removal-code`);
@@ -785,7 +784,7 @@ describe('CR2v-9 the device events route is limited per device', () => {
     const d = await freshDevice();
     const other = await freshDevice();
     const post = (x: EnrolledDevice) =>
-      env.app.inject({ method: 'POST', url: '/v1/device/events', headers: auth(x), payload: { events: [{ type: 'removal_attempt', kind: 'vpn', at: env.clock.iso() }] } });
+      deviceInject(env, x, { method: 'POST', url: '/v1/device/events', payload: { events: [{ type: 'removal_attempt', kind: 'vpn', at: env.clock.iso() }] } });
     const statuses: number[] = [];
     for (let i = 0; i < env.deps.config.deviceEventsRateLimitPerMinute + 1; i++) statuses.push((await post(d)).statusCode);
     expect(statuses.slice(0, -1).every((s) => s === 200)).toBe(true);

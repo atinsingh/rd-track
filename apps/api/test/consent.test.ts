@@ -5,7 +5,7 @@ import { RULE_DELIVERY_ROUTES, assertConsentMethodAllowed, recordConsent, setCon
 import { withScope } from '../src/db/tenant-scope';
 import { withTx } from '../src/db/pool';
 import { lang } from '../src/i18n';
-import { approveBody, enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
+import { deviceInject, approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -45,18 +45,13 @@ async function openLink(): Promise<string> {
 }
 
 /** Calls one [VPC] route the way its caller would; the gate runs before any body is read. */
-async function callVpc(route: { method: string; url: string; auth: string | undefined }, f: FamilyFixture, credential: string, parent: Client) {
+async function callVpc(route: { method: string; url: string; auth: string | undefined }, f: FamilyFixture, d: EnrolledDevice, parent: Client) {
   if (route.auth === 'user') {
     const url = route.url.replace(':id', await openLink());
     return parent.req(route.method as 'POST', url, { child_id: f.children[0]!.id });
   }
   const url = route.url.replace(':name', 'gambling');
-  const res = await env.app.inject({
-    method: route.method as 'GET' | 'POST',
-    url,
-    headers: { authorization: `Device ${credential}` },
-    payload: route.method === 'GET' ? undefined : url === '/v1/device/heartbeat' ? heartbeat : {},
-  });
+  const res = await deviceInject(env, d, { method: route.method as 'GET' | 'POST', url, payload: route.method === 'GET' ? undefined : url === '/v1/device/heartbeat' ? heartbeat : {} });
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
 }
 
@@ -99,7 +94,7 @@ describe('OK-108 AC1/AC3 without verified consent', () => {
       const before = metrics.get('consent_gate_refusals_total');
       const routes = vpcRoutes();
       for (const r of routes) {
-        const res = await callVpc(r, f, d.credential, parent);
+        const res = await callVpc(r, f, d, parent);
         expect(res.status, `${r.method} ${r.url} ${JSON.stringify(res.body)}`).toBe(403);
         expect(res.body.error.code, `${r.method} ${r.url}`).toBe('consent_required');
       }
@@ -114,9 +109,9 @@ describe('OK-108 AC2 with verified consent', () => {
     const f = await family('verified');
     const d = await enrollDevice(env.deps, f.children[0]!);
     const parent = await parentOf(f);
-    const hb = await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: { authorization: `Device ${d.credential}` }, payload: heartbeat });
+    const hb = await deviceInject(env, d, { method: 'POST', url: '/v1/device/heartbeat', payload: heartbeat });
     expect(hb.statusCode, hb.body).toBe(200);
-    const rules = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: { authorization: `Device ${d.credential}` } });
+    const rules = await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' });
     expect(rules.statusCode, rules.body).toBe(200);
     const linkId = await openLink();
     const approve = await parent.post(`/v1/devices/link-requests/${linkId}/approve`, approveBody(env.deps, linkId, f.children[0]!.id));
@@ -185,7 +180,7 @@ describe('OK-108 AC6 audit', () => {
     ]);
     // And now the gate opens.
     const d = await enrollDevice(env.deps, f.children[0]!);
-    const hb = await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: { authorization: `Device ${d.credential}` }, payload: heartbeat });
+    const hb = await deviceInject(env, d, { method: 'POST', url: '/v1/device/heartbeat', payload: heartbeat });
     expect(hb.statusCode).toBe(200);
   });
 });
@@ -194,7 +189,7 @@ describe('OK-108 AC7 the refusal', () => {
   it('carries consent_required and a catalogue key, in EN and FR', async () => {
     const f = await family(null);
     const d = await enrollDevice(env.deps, f.children[0]!);
-    const r = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: { authorization: `Device ${d.credential}`, 'accept-language': 'fr-CA' } });
+    const r = await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules', headers: { 'accept-language': 'fr-CA' } });
     const body = JSON.parse(r.body);
     expect(body.error).toMatchObject({ code: 'consent_required', details: { message_key: 'error.consent_required' } });
     expect(lang('en-CA').t('error.consent_required')).toBe('We couldn’t confirm you’re the parent. No device can connect until we do.');
@@ -205,17 +200,17 @@ describe('OK-108 AC7 the refusal', () => {
 
 describe('CR2-3 the family’s consent state: the latest decision wins; transitions are legal only', () => {
   const tx = <T>(f: FamilyFixture, fn: (q: import('pg').PoolClient) => Promise<T>) => withScope(f.orgId, () => withTx(env.deps.pool, fn));
-  const usage = (credential: string) =>
-    env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${credential}` }, payload: { schema: 'usage.v1', seq: 1, sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 1 }] } });
+  const usage = (d: EnrolledDevice) =>
+    deviceInject(env, d, { method: 'POST', url: '/v1/device/usage', payload: { schema: 'usage.v1', seq: 1, sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 1 }] } });
 
   it('a newer revoked record closes the gate although an older one is verified', async () => {
     const f = await family('verified');
     const d = await enrollDevice(env.deps, f.children[0]!);
-    expect((await usage(d.credential)).statusCode).toBe(200);
+    expect((await usage(d)).statusCode).toBe(200);
     env.clock.advance(60_000);
     await tx(f, (q) => recordConsent(env.deps, q, { organizationId: f.orgId, parentId: f.parents[0]!.id, method: 'stripe_card', status: 'revoked', actor: { kind: 'system' } }));
     expect((await (await parentOf(f)).get('/v1/family')).body.consent.status).toBe('revoked');
-    const r = await usage(d.credential);
+    const r = await usage(d);
     expect(r.statusCode).toBe(403);
     expect(JSON.parse(r.body).error.code).toBe('consent_required');
   });
@@ -225,10 +220,10 @@ describe('CR2-3 the family’s consent state: the latest decision wins; transiti
     env.clock.advance(60_000);
     const second = await tx(f, (q) => recordConsent(env.deps, q, { organizationId: f.orgId, parentId: f.parents[1]!.id, method: 'stripe_card', status: 'verified', actor: { kind: 'system' } }));
     const d = await enrollDevice(env.deps, f.children[0]!);
-    expect((await usage(d.credential)).statusCode).toBe(200);
+    expect((await usage(d)).statusCode).toBe(200);
     env.clock.advance(60_000);
     await tx(f, (q) => setConsentStatus(env.deps, q, { organizationId: f.orgId, id: second, status: 'revoked', actor: { kind: 'system' } }));
-    expect((await usage(d.credential)).statusCode).toBe(403);
+    expect((await usage(d)).statusCode).toBe(403);
   });
 
   it('the database allows pending → verified|rejected and verified → revoked only, and keeps method, parent and created_at', async () => {
@@ -257,11 +252,10 @@ describe('CR2-4 after a revocation, connected devices keep receiving signed rule
     expect((await parent.req('PATCH', `/v1/family/children/${f.children[0]!.id}`, { color: 'teal' })).status).toBe(200);
     env.clock.advance(60_000);
     await withScope(f.orgId, () => withTx(env.deps.pool, (q) => setConsentStatus(env.deps, q, { organizationId: f.orgId, id: rec, status: 'revoked', actor: { kind: 'system' } })));
-    const auth = { authorization: `Device ${d.credential}` };
-    expect((await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth })).statusCode).toBe(200);
-    expect((await env.app.inject({ method: 'GET', url: '/v1/device/sync?revision=0&inbox=0', headers: auth })).statusCode).toBe(200);
-    expect((await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: auth, payload: heartbeat })).statusCode).toBe(200);
-    const u = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: auth, payload: { schema: 'usage.v1', seq: 1, sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 1 }] } });
+    expect((await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' })).statusCode).toBe(200);
+    expect((await deviceInject(env, d, { method: 'GET', url: '/v1/device/sync?revision=0&inbox=0' })).statusCode).toBe(200);
+    expect((await deviceInject(env, d, { method: 'POST', url: '/v1/device/heartbeat', payload: heartbeat })).statusCode).toBe(200);
+    const u = await deviceInject(env, d, { method: 'POST', url: '/v1/device/usage', payload: { schema: 'usage.v1', seq: 1, sent_at: env.clock.iso(), days: [{ local_date: '2026-10-26', total_minutes: 1 }] } });
     expect(u.statusCode).toBe(403);
     const linkId = await openLink();
     expect((await parent.post(`/v1/devices/link-requests/${linkId}/approve`, approveBody(env.deps, linkId, f.children[0]!.id))).status).toBe(403);

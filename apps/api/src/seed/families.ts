@@ -1,4 +1,5 @@
-import { localDateOf, type UsageDayV1 } from '@openkin/contracts';
+import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
+import { DEVICE_SIGNATURE_HEADER, deviceSignatureBase, deviceSignatureHeader, localDateOf, type UsageDayV1 } from '@openkin/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../context';
 import { one, withTx } from '../db/pool';
@@ -90,7 +91,8 @@ export const MORENO_USAGE: { maya: DayTemplate[]; sam: DayTemplate[]; ada: DayTe
 export interface SeededFamily {
   orgId: string;
   children: Record<string, string>;
-  devices: Record<string, { id: string; credential: string }>;
+  /** Each seeded computer, with a fresh credential and device key per run (CR2b-3: it signs). */
+  devices: Record<string, { id: string; credential: string; deviceKey: { publicKey: KeyObject; privateKey: KeyObject } }>;
 }
 export interface SeededFamilies {
   morenos: SeededFamily & { parents: { ana: { email: string; password: string }; marc: { email: string; password: string } } };
@@ -206,20 +208,23 @@ async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily>
         }
         out.children[c.key] = child!.id;
         if (c.device) {
-          // A fresh credential each run (only its hash is stored), as the fixture does (OK-101a).
+          // A fresh credential and device key each run (only the hash and the public key are
+          // stored), as the fixture does (OK-101a, OK-111): a family device signs every call.
           const credential = randomToken(32);
+          const key = generateKeyPairSync('ed25519');
+          const publicKey = key.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
           const now = deps.now().toISOString();
           const dev =
             (await one<{ id: string }>(
               tx,
-              `UPDATE devices SET credential_hash = $3, credential_status = 'active', last_seen_at = $4 WHERE user_id = $1 AND name = $2 RETURNING id`,
-              [child!.id, c.device.name, sha256Hex(credential), now],
+              `UPDATE devices SET credential_hash = $3, credential_status = 'active', last_seen_at = $4, device_public_key = $5 WHERE user_id = $1 AND name = $2 RETURNING id`,
+              [child!.id, c.device.name, sha256Hex(credential), now, publicKey],
             )) ??
             (await one<{ id: string }>(
               tx,
-              `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, credential_status, enrolled_at, last_seen_at)
-               VALUES ($1, $2, $3, $4, $5, '0.2.0', $6, 'active', $7, $7) RETURNING id`,
-              [orgId, child!.id, c.device.name, c.device.os, c.device.os === 'macos' ? '15.6' : 'Windows 11 24H2', sha256Hex(credential), now],
+              `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, credential_status, enrolled_at, last_seen_at, device_public_key)
+               VALUES ($1, $2, $3, $4, $5, '0.2.0', $6, 'active', $7, $7, $8) RETURNING id`,
+              [orgId, child!.id, c.device.name, c.device.os, c.device.os === 'macos' ? '15.6' : 'Windows 11 24H2', sha256Hex(credential), now, publicKey],
             ));
           // OK-164: enrolled as the enrolment route does (CC-3): REMOVAL_PROTECTION_DEFAULT with
           // its audit row, and a removal secret (OK-163a) so the parent can be shown a one-time
@@ -227,7 +232,7 @@ async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily>
           if ((await one<{ missing: boolean }>(tx, 'SELECT removal_secret_enc IS NULL AS missing FROM devices WHERE id = $1', [dev!.id]))!.missing) {
             await enrolFamilyDevice(deps, tx, { id: dev!.id, organizationId: orgId, userId: child!.id });
           }
-          out.devices[c.key] = { id: dev!.id, credential };
+          out.devices[c.key] = { id: dev!.id, credential, deviceKey: key };
         }
       }
       if (spec.rules && !(await one(tx, 'SELECT 1 FROM family_rules WHERE organization_id = $1', [orgId]))) {
@@ -242,14 +247,22 @@ async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily>
   );
 }
 
-/** Posts a week of usage for one device through the real route. */
-async function postWeek(deps: Deps, app: FastifyInstance, credential: string, days: DayTemplate[]): Promise<void> {
+/** Posts a week of usage for one device through the real route, signed as the device would. */
+async function postWeek(deps: Deps, app: FastifyInstance, device: { credential: string; deviceKey: { privateKey: KeyObject } }, days: DayTemplate[]): Promise<void> {
   const now = deps.now();
   const today = localDateOf(now, TZ);
   const date = (i: number) => new Date(Date.parse(`${today}T12:00:00Z`) - (6 - i) * 86_400_000).toISOString().slice(0, 10);
   // seq: the clock, so a second seed run is a newer snapshot of the same days.
   const body = { schema: 'usage.v1', seq: now.getTime(), sent_at: now.toISOString(), days: days.map((d, i) => ({ ...d, categories: d.categories ?? [], local_date: date(i) })) };
-  const r = await app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${credential}` }, payload: body });
+  const raw = JSON.stringify(body);
+  const t = Math.floor(now.getTime() / 1000);
+  const sig = sign(null, Buffer.from(deviceSignatureBase('POST', '/v1/device/usage', createHash('sha256').update(raw).digest('hex'), t)), device.deviceKey.privateKey).toString('base64');
+  const r = await app.inject({
+    method: 'POST',
+    url: '/v1/device/usage',
+    headers: { authorization: `Device ${device.credential}`, 'content-type': 'application/json', [DEVICE_SIGNATURE_HEADER]: deviceSignatureHeader(t, sig) },
+    payload: raw,
+  });
   if (r.statusCode !== 200) throw new Error(`seed: usage upload refused (${r.statusCode} ${r.body})`);
 }
 
@@ -288,9 +301,9 @@ export async function seedFamilies(deps: Deps, app: FastifyInstance): Promise<Se
   if (process.env.NODE_ENV === 'production') throw new Error('The seed refuses to run in production');
   const m = await upsertFamily(deps, MORENOS);
   const l = await upsertFamily(deps, LEES);
-  await postWeek(deps, app, m.devices.maya!.credential, MORENO_USAGE.maya);
-  await postWeek(deps, app, m.devices.sam!.credential, MORENO_USAGE.sam);
-  await postWeek(deps, app, l.devices.ada!.credential, MORENO_USAGE.ada);
+  await postWeek(deps, app, m.devices.maya!, MORENO_USAGE.maya);
+  await postWeek(deps, app, m.devices.sam!, MORENO_USAGE.sam);
+  await postWeek(deps, app, l.devices.ada!, MORENO_USAGE.ada);
   const seeded: SeededFamilies = {
     morenos: {
       ...m,

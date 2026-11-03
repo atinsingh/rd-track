@@ -102,7 +102,8 @@ describe('OK-111 AC2 every /v1/device/* call is signed by the device key', () =>
   ] as const)('%s → 401 unauthenticated', async (_name, opts) => {
     const r = await call(dev, 'GET', '/v1/device/family-rules', undefined, opts);
     expect(r.status).toBe(401);
-    expect(r.body.error.code).toBe('unauthenticated');
+    // D1: a signature refusal is `{error: '<code>', server_time}` (device-auth-hardening.test.ts).
+    expect(r.body.error).toBe('unauthenticated');
   });
 
   it('a body other than the one signed → 401', async () => {

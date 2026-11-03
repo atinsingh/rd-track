@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, routeTable } from '../src/app';
 import { withScope } from '../src/db/tenant-scope';
 import { resolveFor } from '../src/modules/policy/service';
-import { approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { bucket, enrollDevice as enrollBusinessDevice, login, makeOrg, newDeviceKey, testEnv, type Client, type Device, type Org, type TestEnv } from './helpers';
 
 /**
@@ -119,7 +119,7 @@ describe('OK-102 route audiences', () => {
     expect(await count()).toBe(before);
     expect(before).toBe(0);
     // The family's own device routes still work.
-    const rules = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: { authorization: `Device ${famDevice.credential}` } });
+    const rules = await deviceInject(env, famDevice, { method: 'GET', url: '/v1/device/family-rules' });
     expect(rules.statusCode).toBe(200);
   });
 

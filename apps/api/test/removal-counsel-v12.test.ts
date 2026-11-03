@@ -8,7 +8,7 @@ import { metrics } from '../src/lib/metrics';
 import { recordConsent, setConsentStatus } from '../src/modules/consent';
 import { issueRemovalSecret } from '../src/modules/family/removal';
 import { MAX_SIGNER_CLOCK_SKEW_MS } from '../src/modules/family/clock';
-import { approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { approveBody, deviceInject, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { login, newDeviceKey, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -29,12 +29,11 @@ beforeAll(async () => {
 });
 
 const ana = () => login(env.app, f.parents[0]!.email, f.parents[0]!.password);
-const auth = (d: EnrolledDevice) => ({ authorization: `Device ${d.credential}` });
 const fresh = (fam = f) => enrollDevice(env.deps, fam.children[0]!);
 const device = async (id: string) => (await env.sys.query(`SELECT * FROM devices WHERE id = $1`, [id])).rows[0];
 
 async function rulesVia(app: TestEnv['app'], d: EnrolledDevice) {
-  const r = await app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: auth(d) });
+  const r = await app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: signedHeaders({ clock: { t: env.deps.now().getTime() } }, d, 'GET', '/v1/device/family-rules') });
   return { status: r.statusCode, body: r.body, payload: r.statusCode === 200 ? familyRulesDocumentV1.parse(JSON.parse(Buffer.from(JSON.parse(r.body).payload_b64, 'base64').toString('utf8'))) : null };
 }
 
@@ -50,7 +49,7 @@ const heartbeat = (protection?: object) => ({
   account_type: 'standard',
   ...(protection ? { protection } : {}),
 });
-const beat = (d: EnrolledDevice, protection?: object) => env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', headers: auth(d), payload: heartbeat(protection) });
+const beat = (d: EnrolledDevice, protection?: object) => deviceInject(env, d, { method: 'POST', url: '/v1/device/heartbeat', payload: heartbeat(protection) });
 
 // ───────────── CC-1 one clock for everything the server signs ─────────────
 
@@ -215,7 +214,7 @@ describe('CC-3 REMOVAL_PROTECTION_DEFAULT applies only when a device is enrolled
 // ───────────── CC-4 the server accepts the same ±1-step window as the device ─────────────
 
 describe('CC-4 the shown-step rule and removal-started accept the device’s window', () => {
-  const started = (d: EnrolledDevice, body: object) => env.app.inject({ method: 'POST', url: '/v1/device/removal-started', headers: auth(d), payload: body });
+  const started = (d: EnrolledDevice, body: object) => deviceInject(env, d, { method: 'POST', url: '/v1/device/removal-started', payload: body });
 
   it('with exactly 2 minutes left in a step the next code is shown (the device accepts it from then)', async () => {
     const d = await fresh();
@@ -257,7 +256,7 @@ describe('DEF-UAT-2G-01 revoking or restoring consent bumps the rules revision a
     const first = (await rulesVia(env.app, d)).payload as { revision: number; removal_protection: string };
     expect(first.removal_protection).toBe('on');
     // A held sync at the current revision: the revoke must wake it.
-    const held = env.app.inject({ method: 'GET', url: `/v1/device/sync?revision=${first.revision}&inbox=0`, headers: auth(d) });
+    const held = deviceInject(env, d, { method: 'GET', url: `/v1/device/sync?revision=${first.revision}&inbox=0` });
     await new Promise((r) => setTimeout(r, 100));
     const id = (await env.sys.query(`SELECT id FROM consent_records WHERE organization_id = $1`, [fam.orgId])).rows[0].id;
     await withScope(fam.orgId, () => withTx(env.deps.pool, (tx) => setConsentStatus(env.deps, tx, { organizationId: fam.orgId, id, status: 'revoked', actor: { kind: 'system' } })));

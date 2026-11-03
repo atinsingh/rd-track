@@ -7,7 +7,7 @@ import { withTx } from '../src/db/pool';
 import { withScope } from '../src/db/tenant-scope';
 import { fingerprintHmac } from '../src/modules/devices/links';
 import { childForTier, shapeDay } from '../src/modules/visibility';
-import { approveBody, enrollBody, linkChild, makeFamily, type FamilyFixture } from './fixtures';
+import { approveBody, connectChildDevice, enrollBody, linkChild, makeFamily, signedHeaders, type FamilyFixture } from './fixtures';
 import { login, testEnv, type Client, type TestEnv } from './helpers';
 
 /**
@@ -40,12 +40,10 @@ afterAll(() => env.close());
 
 const fp = (c: string) => c.repeat(64);
 
-/** The real flow, from the app's request to its enrolment. */
+/** The real flow, from the app's request to its enrolment (with a device key, OK-111). */
 async function connect(childId: string, fingerprint: string, name = 'Maya’s laptop') {
-  const l = await linkChild(env, fam, childId, { fingerprint, name });
-  const res = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: await enrollBody(l.enrollmentCode!, { name }) });
-  expect(res.statusCode, res.body).toBe(201);
-  return JSON.parse(res.body) as { device_id: string; device_credential: string };
+  const d = await connectChildDevice(env, fam, childId, { fingerprint, name });
+  return { device_id: d.id, device_credential: d.credential, device: d };
 }
 
 async function openFor(fingerprint: string) {
@@ -192,7 +190,7 @@ describe('OK-110a AC3 the fingerprint and its HMAC are never returned', () => {
       const url = r.url.replace(/:([a-z_]+)/g, (_m, p: string) => (p === 'id' && /devices/.test(r.url) ? dev.device_id : (ids[p] ?? maya)));
       const res =
         r.auth === 'device'
-          ? await env.app.inject({ method: 'GET', url, headers: { authorization: `Device ${dev.device_credential}` } })
+          ? await env.app.inject({ method: 'GET', url, headers: signedHeaders(env, dev.device, 'GET', url) })
           : r.auth === 'user'
             ? await env.app.inject({ method: 'GET', url, headers: { cookie: ana.cookie } })
             : null;
@@ -204,6 +202,8 @@ describe('OK-110a AC3 the fingerprint and its HMAC are never returned', () => {
       expect(body.toLowerCase(), url).not.toContain('fingerprint');
     }
     expect(seen.filter((s) => s.startsWith('200')).length).toBeGreaterThan(10);
+    // The device routes were read as the device reads them (signed, CR2b-3), not refused.
+    expect(seen).toContain('200 /v1/device/family-rules');
   });
 
   it('no contract response type names a fingerprint; only the link request input does', () => {

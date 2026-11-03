@@ -4,7 +4,7 @@ import { withScope } from '../src/db/tenant-scope';
 import { signedRulesForDevice } from '../src/modules/family/service';
 import { runTeenSwitch } from '../src/modules/family/revision';
 import { CI_KEY_SET, CI_SIGNING_KEY } from './fixtures/ci-keys';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { Client, TEST_APP_DB, TEST_DB, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -52,7 +52,7 @@ beforeAll(async () => {
 const revision = async (org = f.orgId) => (await env.sys.query('SELECT policy_revision FROM organizations WHERE id = $1', [org])).rows[0].policy_revision as number;
 
 async function fetchPayload(d = dev) {
-  const r = await env.app.inject({ method: 'GET', url: '/v1/device/family-rules', headers: { authorization: `Device ${d.credential}` } });
+  const r = await deviceInject(env, d, { method: 'GET', url: '/v1/device/family-rules' });
   expect(r.statusCode, r.body).toBe(200);
   return JSON.parse(Buffer.from(JSON.parse(r.body).payload_b64, 'base64').toString('utf8'));
 }

@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { metrics } from '../src/lib/metrics';
-import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, nextSeq } from './fixtures';
+import { deviceInject, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, nextSeq } from './fixtures';
 import { TEST_DB, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -49,7 +49,7 @@ beforeAll(async () => {
 });
 
 async function post(d: EnrolledDevice, days: object[]) {
-  const r = await env.app.inject({ method: 'POST', url: '/v1/device/usage', headers: { authorization: `Device ${d.credential}` }, payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days } });
+  const r = await deviceInject(env, d, { method: 'POST', url: '/v1/device/usage', payload: { schema: 'usage.v1', seq: nextSeq(), sent_at: env.clock.iso(), days } });
   return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null, raw: r.body };
 }
 
