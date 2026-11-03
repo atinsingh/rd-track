@@ -22,4 +22,6 @@ export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose:
   { name: 'rd_link_request_set', owner: 'OK-109a', purpose: 'link request status change, bound to the approver organization' },
   // The named definer WRITE function for the one public write that needs no organization yet.
   { name: 'rd_signup_create_org', owner: 'OK-155', purpose: 'signup token → consumed, a new organization id' },
+  // OK-144a: the one writer of the global erasure_ledger and child_tombstones, in the caller's own family scope.
+  { name: 'rd_record_child_erasure', owner: 'OK-144a', purpose: "a removed child of the caller's family → ledger row and certificate id, a teen's tombstones" },
 ];

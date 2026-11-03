@@ -548,7 +548,7 @@ describe('CR2v-3 / CR2v-6 a signed lifecycle-only ended on child or device remov
     const d = await enrollDevice(env.deps, fam.children[0]!);
     expect((await rules(d)).lifecycle.state).toBe('active');
     const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
-    expect((await c.req('DELETE', `/v1/family/children/${fam.children[0]!.id}`)).status).toBe(200);
+    expect((await c.req('DELETE', `/v1/family/children/${fam.children[0]!.id}`, { confirm_name: 'Lu' })).status).toBe(204);
     expect(await device(d.id)).toMatchObject({ lifecycle_state: 'ended', lifecycle_reason: 'child_removed', credential_status: 'revoked' });
     const { envelope, payload } = await signed(d);
     expect(familyRulesLifecycleV1.parse(payload)).toEqual({

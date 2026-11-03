@@ -261,12 +261,15 @@ export async function authenticateDevice(
     lifecycle_state: string;
     lifecycle_at: Date | null;
     device_public_key: string | null;
+    lifecycle_acked_at: Date | null;
   }>(q, 'SELECT * FROM rd_auth_device($1)', [sha256Hex(credential)]);
   if (!r) return null;
   const delivered =
     opts.lifecycleDelivery === true &&
     DELIVERED_STATES.includes(r.lifecycle_state) &&
     r.lifecycle_at !== null &&
+    // OK-144a AC3: once the device acknowledged its signed state, nothing more is delivered.
+    r.lifecycle_acked_at === null &&
     (opts.now ?? new Date()).getTime() - new Date(r.lifecycle_at).getTime() <= LIFECYCLE_DELIVERY_MS;
   // A delivered lifecycle needs no active user: a removed child's device must still learn it
   // ended (v1.2 review CR2v-3). Anything else needs an active credential and an active user.

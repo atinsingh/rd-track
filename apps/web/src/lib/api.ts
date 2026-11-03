@@ -541,7 +541,8 @@ export const rd = {
     children: (signal?: AbortSignal) => list<ChildDTO>('/v1/family/children', { signal }),
     addChild: (body: ChildInput) => post<ChildDTO>('/v1/family/children', body),
     updateChild: (id: string, body: Partial<ChildInput>) => patch<ChildDTO>(`/v1/family/children/${enc(id)}`, body),
-    removeChild: (id: string) => ok(del(`/v1/family/children/${enc(id)}`)),
+    // OK-144a: the server checks the name the parent typed (422 `confirmation_mismatch`).
+    removeChild: (id: string, confirmName: string) => ok(del(`/v1/family/children/${enc(id)}`, { body: { confirm_name: confirmName } })),
     rules: (signal?: AbortSignal) => get<FamilyRulesDTO>('/v1/family/rules', { signal }),
     setRules: (rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>('/v1/family/rules', { rules, version }),
     childRules: (id: string, signal?: AbortSignal) => get<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { signal }),

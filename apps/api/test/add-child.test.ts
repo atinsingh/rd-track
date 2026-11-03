@@ -40,7 +40,7 @@ const auditOf = async (orgId: string, action: string) =>
 
 async function removeAll(c: Client) {
   for (const k of (await c.get('/v1/family/children')).body.items as { id: string; display_name: string }[]) {
-    expect([200, 204]).toContain((await c.req("DELETE", `/v1/family/children/${k.id}`, { confirm_name: k.display_name })).status);
+    expect((await c.req("DELETE", `/v1/family/children/${k.id}`, { confirm_name: k.display_name })).status).toBe(204);
   }
 }
 

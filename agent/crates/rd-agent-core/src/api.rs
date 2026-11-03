@@ -305,6 +305,49 @@ fn whole_seconds<S: serde::Serializer>(v: &Option<f64>, s: S) -> Result<S::Ok, S
     }
 }
 
+/// The signed state a device acknowledges (`lifecycle-ack.v1`, OK-144a; architecture §6.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AckedLifecycleState {
+    /// Child or device removed, aged out, or an approved removal.
+    Ended,
+    /// A misuse suspension (FR-9).
+    Released,
+}
+
+/// `POST /v1/device/lifecycle-ack` as `lifecycle-ack.v1` (OK-144a AC3, `lifecycleAckV1` in
+/// `packages/contracts/src/family-lifecycle.ts`): the device verified a signed `ended` or
+/// `released` and stopped. After it, the credential answers 401 `device_revoked` everywhere.
+/// The agent sends it from OK-314; the type is here for the cross-language check (OK-118).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LifecycleAck {
+    /// Always `lifecycle-ack.v1`.
+    pub schema: String,
+    /// The state the device verified.
+    pub state: AckedLifecycleState,
+    /// The revision of the signed document that carried it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+}
+
+impl crate::contract::Validate for LifecycleAck {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        use crate::contract::check;
+        check(self.schema == "lifecycle-ack.v1", "schema", "lifecycle-ack.v1")?;
+        check(self.revision.is_none_or(|r| r >= 0), "revision", "≥ 0")
+    }
+}
+
+/// The answer to `lifecycle-ack.v1` (unknown fields ignored).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleAckResponse {
+    /// Always true.
+    pub acknowledged: bool,
+    /// The state acknowledged.
+    pub state: AckedLifecycleState,
+}
+
 /// `POST /v1/device/heartbeat` as `heartbeat.v1` (OK-156 AC1, OK-115b AC2; architecture §5.3):
 /// the whole contract (`heartbeatV1` in `packages/contracts/src/heartbeat.ts`), strict like
 /// the server, so the shared fixture round-trips (OK-118).

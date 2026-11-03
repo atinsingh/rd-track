@@ -81,7 +81,7 @@ describe('counsel F1: every family input of the payload bumps the revision', () 
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     expect(await revision()).toBe(before + 1);
     before = await revision();
-    expect((await ana.req('DELETE', `/v1/family/children/${added.body.id}`)).status).toBe(200);
+    expect((await ana.req('DELETE', `/v1/family/children/${added.body.id}`, { confirm_name: 'Leo' })).status).toBe(204);
     expect(await revision()).toBe(before + 1);
   });
 

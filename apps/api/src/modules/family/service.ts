@@ -48,7 +48,7 @@ import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
 import { childForTier, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
-import { erasePerson } from '../lifecycle/person';
+import { eraseChild } from './erasure';
 import { endAccess } from '../org/service';
 import { jurisdictionRules } from './jurisdiction';
 import { assertTimezone, nextLocalMidnight } from './timezone';
@@ -243,28 +243,33 @@ export async function updateChild(
 }
 
 /**
- * Removes a child for good: their computers are disconnected and everything recorded about them
- * is erased now, through the same erasure as an employee's (run inline, not queued). Their
- * rules and profile go too; the account stays only as an anonymous "Erased person" row.
+ * Removes a child for good (OK-144a, FR-14; arch §6.6): the parent typed the child's name
+ * (422 `confirmation_mismatch` otherwise, nothing changed). Then, in one transaction: the audit
+ * row `child.removed` (actor and child id only) **before** anything is erased; the child's
+ * devices get a signed `ended` before their credentials are revoked (`endAccess` →
+ * `endFamilyDevices`); and `eraseChild` deletes every family table's rows for the child except
+ * the keep-list (OK-161) and writes the erasure ledger (and a teen's tombstones).
  */
-export async function removeChild(deps: Deps, q: Queryable, actor: UserActor, id: string, requestId?: string): Promise<{ removed: true }> {
+export async function removeChild(
+  deps: Deps,
+  q: Queryable,
+  actor: UserActor,
+  id: string,
+  confirmName: string,
+  requestId?: string,
+): Promise<{ certificateId: string }> {
   await assertFamily(q, actor);
-  await childRow(q, actor.organizationId, id);
+  const row = await childRow(q, actor.organizationId, id);
+  const same = (s: string) => s.normalize('NFC').trim();
+  if (same(confirmName) !== same(row.display_name)) {
+    throw new AppError(422, 'confirmation_mismatch', "That isn't this child's name.", { message_key: 'error.confirmation_mismatch' });
+  }
+  const teen = tierAt(await childForTier(q, id), deps.now()) === 'category';
+  await audit(q, { organizationId: actor.organizationId, actor, action: 'child.removed', targetType: 'user', targetId: id, targetUserId: id, requestId });
   await endAccess(deps, q, actor, id, requestId);
-  const req = await one<{ id: string }>(
-    q,
-    `INSERT INTO erasure_requests (organization_id, user_id, reason, status, decided_by, decided_at) VALUES ($1, $2, $3, 'approved', $4, $5) RETURNING id`,
-    [actor.organizationId, id, 'Child removed from the family', actor.userId, deps.now().toISOString()],
-  );
-  // The confirmation email it returns is for the child's reserved address: never sent.
-  await erasePerson(deps, q, req!.id);
-  // Unlike an employee's hours, a child's sessions are nobody's record: they go too.
-  await q.query('DELETE FROM work_sessions WHERE user_id = $1', [id]);
-  await q.query('DELETE FROM family_rules WHERE child_user_id = $1', [id]);
-  await q.query('DELETE FROM child_profiles WHERE user_id = $1', [id]);
-  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.child_removed', targetType: 'user', targetId: id, targetUserId: id, requestId });
+  const erased = await eraseChild(deps, q, actor, id, teen);
   await bumpRevision(q, actor.organizationId, 'child');
-  return { removed: true };
+  return erased;
 }
 
 /** `GET /v1/family` (architecture §5.2): the family header, with its consent state (OK-108 AC4). */
