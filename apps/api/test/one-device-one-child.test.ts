@@ -49,9 +49,26 @@ async function connect(childId: string, fingerprint: string, name = 'Maya’s la
 }
 
 async function openFor(fingerprint: string) {
-  const r = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', remoteAddress: `127.0.0.${addr++}`, payload: { device_name: 'Laptop', os: 'macos', install_fingerprint: fingerprint } });
-  return JSON.parse(r.body).request_id as string;
+  return (await open(fingerprint)).request_id;
 }
+async function open(fingerprint: string): Promise<{ request_id: string; poll_secret: string }> {
+  const r = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', remoteAddress: `127.0.0.${addr++}`, payload: { device_name: 'Laptop', os: 'macos', install_fingerprint: fingerprint } });
+  return JSON.parse(r.body);
+}
+async function token(id: string, pollSecret: string): Promise<string> {
+  const r = await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${id}/token`, payload: { poll_secret: pollSecret } });
+  expect(r.statusCode, r.body).toBe(200);
+  return JSON.parse(r.body).enrollment_code as string;
+}
+const enrol = async (code: string) => env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: await enrollBody(code, { name: 'Laptop' }) });
+/** The children of this family with an active device on the computer `fingerprint`. */
+const activeChildren = async (fingerprint: string) =>
+  (
+    await env.sys.query(`SELECT DISTINCT user_id FROM devices WHERE organization_id = $1 AND install_fingerprint_hmac = $2 AND credential_status = 'active'`, [
+      fam.orgId,
+      fingerprintHmac(env.deps, fingerprint),
+    ])
+  ).rows.map((r: { user_id: string }) => r.user_id);
 
 describe('OK-110a AC1 one computer, one child', () => {
   it('approving a computer already bound to Maya for Leo is 409 device_bound, worded in the parent’s language', async () => {
@@ -74,6 +91,66 @@ describe('OK-110a AC1 one computer, one child', () => {
   it('another computer for Leo, or no fingerprint at all, is fine', async () => {
     const id = await openFor(fp('2'));
     expect((await ana.post(`/v1/devices/link-requests/${id}/approve`, approveBody(env.deps, id, leo))).status).toBe(200);
+  });
+});
+
+describe('CR1b-1 one computer, one child, before either request enrols', () => {
+  it('two link requests from one computer, approved for Maya and then Leo: the second is 409 device_bound; only Maya’s enrols', async () => {
+    const first = await linkChild(env, fam, maya, { fingerprint: fp('5'), stopBefore: 'token' });
+    const second = await openFor(fp('5'));
+    const res = await ana.post(`/v1/devices/link-requests/${second}/approve`, approveBody(env.deps, second, leo));
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({ code: 'device_bound', details: { message_key: 'error.device_bound' } });
+    expect((await enrol(await token(first.requestId, first.pollSecret))).statusCode).toBe(201);
+    expect(await activeChildren(fp('5'))).toEqual([maya]);
+  });
+
+  it('also while the first request’s code is collected but not yet used', async () => {
+    const first = await linkChild(env, fam, maya, { fingerprint: fp('6') });
+    const second = await openFor(fp('6'));
+    expect((await ana.post(`/v1/devices/link-requests/${second}/approve`, approveBody(env.deps, second, leo))).status).toBe(409);
+    expect((await enrol(first.enrollmentCode!)).statusCode).toBe(201);
+    expect(await activeChildren(fp('6'))).toEqual([maya]);
+  });
+
+  it('two approvals at once, for Maya and for Leo: exactly one is approved', async () => {
+    const [a, b] = [await openFor(fp('7')), await openFor(fp('7'))];
+    const statuses = (
+      await Promise.all([ana.post(`/v1/devices/link-requests/${a}/approve`, approveBody(env.deps, a, maya)), ana.post(`/v1/devices/link-requests/${b}/approve`, approveBody(env.deps, b, leo))])
+    ).map((r) => r.status);
+    expect(statuses.sort()).toEqual([200, 409]);
+  });
+
+  it('enrolment re-checks: an approval for Leo that got through anyway (a race, a row from before the fix) is refused at enrolment, and its code stays unused', async () => {
+    const forMaya = await linkChild(env, fam, maya, { fingerprint: fp('8') });
+    const other = await open(fp('8'));
+    // The second approval, written as the old approve did, behind the new check's back.
+    await env.sys.query(`UPDATE device_link_requests SET status = 'approved', organization_id = $2, user_id = $3, approved_by = $4, approved_at = now() WHERE id = $1`, [
+      other.request_id,
+      fam.orgId,
+      leo,
+      fam.parents[0]!.id,
+    ]);
+    const forLeo = await token(other.request_id, other.poll_secret);
+    expect((await enrol(forMaya.enrollmentCode!)).statusCode).toBe(201);
+    const refused = await enrol(forLeo);
+    expect(refused.statusCode).toBe(409);
+    expect(JSON.parse(refused.body).error).toMatchObject({ code: 'device_bound', details: { message_key: 'error.device_bound' } });
+    expect(await activeChildren(fp('8'))).toEqual([maya]);
+    const code = await env.sys.query(`SELECT used_at FROM enrollment_codes WHERE link_request_id = $1`, [other.request_id]);
+    expect(code.rows).toEqual([{ used_at: null }]);
+  });
+
+  it('the database keeps one active device per computer in a family (partial unique index)', async () => {
+    const hmac = fingerprintHmac(env.deps, fp('9'));
+    const insert = (child: string) =>
+      env.sys.query(
+        `INSERT INTO devices (organization_id, user_id, name, os, os_version, agent_version, credential_hash, credential_status, install_fingerprint_hmac)
+         VALUES ($1, $2, 'Laptop', 'macos', '15', '0.4.0', md5(random()::text), 'active', $3)`,
+        [fam.orgId, child, hmac],
+      );
+    await insert(maya);
+    await expect(insert(leo)).rejects.toMatchObject({ code: '23505' });
   });
 });
 
