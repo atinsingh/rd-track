@@ -26,6 +26,7 @@ export type JobKind =
   | 'audit.purge'
   | 'family.teen_switch'
   | 'requests.expire'
+  | 'family.timezone_change'
   | 'person.erase';
 
 export interface Job {
