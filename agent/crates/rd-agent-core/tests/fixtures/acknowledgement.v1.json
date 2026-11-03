@@ -1,0 +1,13 @@
+{
+  "note": "OK-142b (FR-4, E14, ADR-0006): the teen's device says the child read a downgrade notice. `POST /v1/device/acknowledgements` with the `version` the signed `family-rules.v1` notice carried (`notice: {kind: 'downgrade', version, change_id}`); recorded in `child_acknowledgements` (keep-list, OK-161). It never shortens the 7 days. Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    { "name": "the downgrade notice of revision 42", "body": { "kind": "downgrade", "version": 42 } }
+  ],
+  "invalid": [
+    { "name": "an unknown kind", "path": "kind", "body": { "kind": "teen_switch", "version": 42 } },
+    { "name": "no version", "path": "version", "body": { "kind": "downgrade" } },
+    { "name": "a version that is no revision", "path": "version", "body": { "kind": "downgrade", "version": 0 } },
+    { "name": "free text beside it", "path": "note", "body": { "kind": "downgrade", "version": 42, "note": "ok fine" } }
+  ],
+  "response": { "kind": "downgrade", "version": 42, "acknowledged_at": "2026-11-03T10:00:00.000Z" }
+}

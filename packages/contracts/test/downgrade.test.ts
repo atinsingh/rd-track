@@ -10,7 +10,8 @@ describe('OK-142a the pending change and the signed notice', () => {
   });
 
   it('family-rules.v1 may carry `notice: {kind: downgrade_cancelled, change_id}` (additive)', () => {
-    expect([...RULES_NOTICE_KINDS]).toEqual(['downgrade_cancelled']);
+    // OK-142b adds `downgrade` and `downgrade_applied`.
+    expect(RULES_NOTICE_KINDS).toContain('downgrade_cancelled');
     const id = '6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b';
     expect(rulesNotice.safeParse({ kind: 'downgrade_cancelled', change_id: id }).success).toBe(true);
     expect(rulesNotice.safeParse({ kind: 'silence', change_id: id }).success).toBe(false);

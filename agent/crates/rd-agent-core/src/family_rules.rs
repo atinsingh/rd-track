@@ -952,6 +952,26 @@ mod tests {
         assert_eq!(old.notice, None);
     }
 
+    // ── OK-142b: the open downgrade (with its version) and the applied one ──
+    #[test]
+    fn reads_the_open_and_the_applied_downgrade_notices() {
+        let mut p = payload(41, at(2, 12));
+        p["notice"] = json!({ "kind": "downgrade", "version": 41, "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b" });
+        let mut s = store();
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
+            .unwrap()
+            .clone();
+        let n = doc.notice.expect("notice");
+        assert_eq!((n.kind.as_str(), n.version, n.applied_at), ("downgrade", Some(41), None));
+        let mut p = payload(42, at(2, 14));
+        p["notice"] = json!({ "kind": "downgrade_applied", "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "applied_at": "2026-11-10T20:00:00.000Z" });
+        let doc: FamilyRulesDocument = serde_json::from_value(p).unwrap();
+        let n = doc.notice.expect("notice");
+        assert_eq!(n.kind, "downgrade_applied");
+        assert_eq!(n.applied_at.as_deref(), Some("2026-11-10T20:00:00.000Z"));
+    }
+
     // ── OK-128: the web categories (minor 1) ──
     #[test]
     fn reads_the_web_categories_of_minor_1_and_blocks_them_when_absent() {

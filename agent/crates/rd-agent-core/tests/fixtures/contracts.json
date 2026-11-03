@@ -14,6 +14,7 @@
     { "fixture": "link-request.v1.json", "kind": "cases", "story": "OK-109a, OK-110a, OK-157", "zod": "linkRequestCreate", "zod_response": null, "rust": "link-request.create", "rust_response": "link-request.create.response" },
     { "fixture": "enroll.v1.json", "kind": "cases", "story": "OK-111, OK-157", "zod": "familyEnrollRequest", "zod_response": null, "rust": "enroll.family", "rust_response": "enroll.family.response" },
     { "fixture": "lifecycle-ack.v1.json", "kind": "cases", "story": "OK-144a, OK-314", "zod": "lifecycleAckV1", "zod_response": "lifecycleAckV1Response", "rust": "lifecycle-ack.v1", "rust_response": "lifecycle-ack.v1.response" },
+    { "fixture": "acknowledgement.v1.json", "kind": "cases", "story": "OK-142b", "zod": "acknowledgementV1", "zod_response": "acknowledgementV1Response", "rust": "acknowledgement.v1", "rust_response": "acknowledgement.v1.response" },
     { "fixture": "family-rules.v1.json", "kind": "signed-envelope", "story": "OK-113, OK-115a", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
     { "fixture": "family-rules-ended.v1.json", "kind": "signed-envelope", "story": "OK-115a, CR2v-3", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
     { "fixture": "removal-protection.v1.json", "kind": "vectors", "story": "OK-163a", "ts_test": "packages/contracts/test/removal-protection.test.ts", "rust_test": "agent/crates/rd-agent-core/tests/removal_vectors.rs" },
