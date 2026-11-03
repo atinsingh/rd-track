@@ -155,13 +155,15 @@ export async function sendNotificationEmail(deps: Deps, q: Queryable, notificati
  * A family notification's email (OK-107): only the template and the recipient are read, never
  * the stored text. A family row without a template is refused, counted and never sent. A row
  * the parent has already read in the bell is not emailed (CCb-15: the email is for what is
- * still unread when it is due).
+ * still unread when it is due), nor one about an alert that has closed by then (CCc-7: the
+ * extension came back after 2 minutes).
  */
 async function sendFamilyNotificationEmail(deps: Deps, q: Queryable, notificationId: string): Promise<void> {
   const n = await one<{ email_template: FamilyNotificationTemplate | null; email: string; user_id: string }>(
     q,
     `SELECT n.email_template, u.email, u.id AS user_id FROM notifications n JOIN users u ON u.id = n.user_id
-     WHERE n.id = $1 AND n.emailed_at IS NULL AND n.read_at IS NULL AND NOT n.email_refused AND u.status = 'active'`,
+     WHERE n.id = $1 AND n.emailed_at IS NULL AND n.read_at IS NULL AND NOT n.email_refused AND u.status = 'active'
+       AND NOT EXISTS (SELECT 1 FROM family_alerts f WHERE n.ref_type = 'family_alert' AND f.id = n.ref_id AND f.organization_id = n.organization_id AND f.closed_at IS NOT NULL)`,
     [notificationId],
   );
   if (!n) return;

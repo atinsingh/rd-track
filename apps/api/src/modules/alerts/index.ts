@@ -44,7 +44,8 @@ import { recordView } from '../who-looked';
  *   database CHECK refuses app, domain, browser or minutes in a category-tier row (072).
  * - **Dedupe.** `dedupe_key` is unique per family: a second alert with the same key is not
  *   written. Device alerts of FR-38 (a)–(c) are one per device and kind within 24 h: a repeat
- *   while one is open is nothing, a repeat after it closed reopens it (`once24h`).
+ *   while one is open is nothing, a repeat after it closed reopens it (`once24h`) and notifies
+ *   no one again (CCc-7: its bell item is unread again).
  * - **Closure.** A heartbeat closes the device's open `device_silent` ("Back online at 2:05 pm",
  *   `closed_reason: device_back`); the extension back on every browser closes `extension_off`.
  * - **Reads** go through `visibility.shapeAlert` with the tier now (`listFamilyAlerts`).
@@ -184,7 +185,8 @@ export const alertsWriter = {
 
   /**
    * One alert per device and kind within 24 h (FR-38 (a)–(c)): nothing while one is open; a
-   * closed one younger than 24 h is reopened; else a new one. Serialised per device and kind.
+   * closed one younger than 24 h is reopened (no new notice or email, CCc-7); else a new one.
+   * Serialised per device and kind.
    */
   async once24h(deps: Pick<Deps, 'now'>, q: Queryable, kind: 'extension_off' | 'device_silent', e: DeviceEvent, data: Record<string, unknown> = {}): Promise<boolean> {
     await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`alert:${kind}:${e.deviceId}`]);
@@ -196,7 +198,9 @@ export const alertsWriter = {
     if (last && last.closed_at === null) return false;
     if (last && e.at.getTime() - new Date(last.created_at).getTime() < REPEAT_WINDOW_MS) {
       await q.query(`UPDATE family_alerts SET closed_at = NULL, closed_reason = NULL WHERE id = $1`, [last.id]);
-      await bellForAlert(q, { organizationId: e.organizationId, alertId: last.id, kind, at: e.at, emailed: emailed(kind, last.data ?? {}, e.deviceId) });
+      // CCc-7: a repeat within 24 h is suppressed (FR-38): no new notice and no new email; the
+      // parents' item about it is unread again (a flapping extension notifies once per 24 h).
+      await q.query(`UPDATE notifications SET read_at = NULL WHERE organization_id = $1 AND ref_type = 'family_alert' AND ref_id = $2`, [e.organizationId, last.id]);
       await notifyChildInbox(q, e.childId);
       return true;
     }
