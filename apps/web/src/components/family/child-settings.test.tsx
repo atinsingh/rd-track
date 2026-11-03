@@ -38,6 +38,22 @@ describe('the downgrade banner (AC3)', () => {
     expect(words).toContain('Waiting for Sam’s device to show this change.');
     expect(out).toMatch(/<button[^>]*>Cancel the change<\/button>/);
   });
+
+  it('CCc-2: a tombstone hold reads what is true and has no Cancel button', () => {
+    const out = html(
+      <PendingChangeBanner
+        name="Una"
+        pending={{ id: 'p2', fields: ['birth_year'], requested_at: '2026-11-03T21:00:00.000Z', effective_at: null, reason: 'tombstone' }}
+        tz={TZ}
+        busy={false}
+        onCancel={() => undefined}
+      />,
+    );
+    const words = text(out);
+    expect(words).toContain('This computer was recently used for an older child, so Una’s settings stay more private for now. They change 7 days after Una’s device shows this. This can’t be cancelled.');
+    expect(words).not.toContain('This change makes');
+    expect(out).not.toMatch(/<button/);
+  });
 });
 
 describe('who looked (AC4, AC7)', () => {
