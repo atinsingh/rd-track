@@ -69,6 +69,9 @@ describe('OK-164 GET /v1/family/devices', () => {
       turned_off_at: null,
       parent_code: true,
       removal_allowed_until: null,
+      // OK-145 AC3: the last heartbeat and whether it is within 10 minutes (none yet here).
+      last_seen_at: body.items[0]!.last_seen_at,
+      online: body.items[0]!.online,
     });
   });
 

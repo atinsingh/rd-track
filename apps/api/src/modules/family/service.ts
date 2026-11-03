@@ -1,4 +1,9 @@
 import {
+  CONNECT_PLATFORMS,
+  PLATFORM_STATES,
+  type ConnectPlatform,
+  type PlatformAvailability,
+  type PlatformState,
   ADULT_AGE,
   FAMILY_RULES_V1_MINOR,
   USAGE_V1_MINOR,
@@ -291,7 +296,29 @@ export async function familyHeader(q: Queryable, actor: UserActor): Promise<Fami
     // NFR-18 (e): nothing stored means the private defaults (web push off; email for requests
     // and alerts only). A parent's own choices are a later story; "who looked" has no setting.
     preferences: { web_push: FAMILY_PREFERENCE_DEFAULTS.web_push, email: { ...FAMILY_PREFERENCE_DEFAULTS.email } },
+    platforms: await platformAvailability(q),
   };
+}
+
+/** Before a flag is set (or a value is unknown), what R1 ships: computers now (FR-17). */
+const PLATFORM_DEFAULTS: PlatformAvailability = { computer: 'available', android: 'coming_soon', ios: 'coming_soon', chromebook: 'coming_later' };
+
+/**
+ * Which kinds of device can connect (OK-145 AC1), from `config_flags` `platform_availability`
+ * (the `ZZ` rows: one release everywhere), so an operator turns a platform on with no deploy.
+ */
+export async function platformAvailability(q: Queryable): Promise<PlatformAvailability> {
+  const rows = await many<{ platform: string; value: unknown }>(
+    q,
+    `SELECT platform, value FROM config_flags WHERE key = 'platform_availability' AND jurisdiction = 'ZZ'`,
+  );
+  const out = { ...PLATFORM_DEFAULTS };
+  for (const r of rows) {
+    if ((CONNECT_PLATFORMS as readonly string[]).includes(r.platform) && (PLATFORM_STATES as readonly unknown[]).includes(r.value)) {
+      out[r.platform as ConnectPlatform] = r.value as PlatformState;
+    }
+  }
+  return out;
 }
 
 // ───────────── rules ─────────────
@@ -449,6 +476,36 @@ async function limitsOfChildren(q: Queryable, orgId: string, childId: string | n
   return out;
 }
 
+/**
+ * Removes a child's grant from an approved request (OK-128 AC6): the grant stops applying (it is
+ * revoked, not deleted, so the request keeps its history), the family's revision moves so devices
+ * drop it, and the audit row names the grant and its kind, never the site or app (NFR-1).
+ * An unknown, already removed, other child's or other family's grant is 404.
+ */
+export async function removeGrant(deps: Deps, q: Queryable, actor: UserActor, childId: string, grantId: string, requestId?: string): Promise<void> {
+  await assertFamily(q, actor);
+  await childRow(q, actor.organizationId, childId);
+  if (!/^[0-9a-f-]{36}$/i.test(grantId)) throw errors.notFound('Grant');
+  const row = await one<{ id: string; kind: string }>(
+    q,
+    `UPDATE rule_grants SET revoked_at = clock_timestamp()
+     WHERE id = $3 AND organization_id = $1 AND child_id = $2 AND revoked_at IS NULL RETURNING id, kind`,
+    [actor.organizationId, childId, grantId],
+  );
+  if (!row) throw errors.notFound('Grant');
+  await bumpRevision(q, actor.organizationId, 'rules', await dbNow(deps, q));
+  await audit(q, {
+    organizationId: actor.organizationId,
+    actor,
+    action: 'family.grant_removed',
+    targetType: 'user',
+    targetId: childId,
+    targetUserId: childId,
+    requestId,
+    metadata: { grant_id: row.id, kind: row.kind },
+  });
+}
+
 /** The jurisdictions a document reaches: the child's, or (family document) every child's. */
 async function jurisdictionsOf(q: Queryable, orgId: string, childId: string | null): Promise<string[]> {
   const rows = await many<{ jurisdiction: string }>(
@@ -523,6 +580,17 @@ export function routineAt(routines: readonly Routine[], date: string, weekday: W
     }
   }
   return null;
+}
+
+/**
+ * The routine in force at the instant `at` in the child's profile zone `tz` (F7), and the instant
+ * it ends (OK-127). Across a DST change the end is the local end time on that day's clock, so a
+ * bedtime to 07:00 ends at 07:00 EDT on the spring-forward morning and 07:00 EST after fall-back.
+ */
+export function routineNow(routines: readonly Routine[], at: Date, tz: string): { routine: Routine; until: string } | null {
+  const local = localParts(at, tz);
+  const r = routineAt(routines, local.date, local.weekday, local.minutes);
+  return r ? { routine: r.routine, until: instantOf(r.endDate, r.endMinutes, tz).toISOString() } : null;
 }
 
 interface TodayHead {

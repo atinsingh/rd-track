@@ -66,15 +66,5 @@ test.describe('Add a child (OK-141, slice 2e)', () => {
   });
 });
 
-test.describe('Connect devices (OK-145, slice 2f)', () => {
-  test.fixme('four device options with their status in the name', async ({ page }) => {
-    // OK-145 AC1–AC2: "Mac or Windows computer", "Android phone or tablet, coming soon", "iPhone or iPad,
-    // coming soon", "Chromebook, coming later"; "One device belongs to one child".
-    await signIn(page, SEED.ana);
-    await page.goto('/family/connect');
-    await expect(page.getByRole('link', { name: /Mac or Windows computer/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Android phone or tablet, coming soon' })).toBeVisible();
-    await expect(page.getByText('One device belongs to one child')).toBeVisible();
-  });
-  // OK-109b's approval on /connect (keyboard only, with the attestation) is in connect.spec.ts.
-});
+// OK-145's Connect devices journeys (the four options, the lines, polling, setup) are in connect-devices.spec.ts;
+// OK-109b's approval on /connect (keyboard only, with the attestation) is in connect.spec.ts.

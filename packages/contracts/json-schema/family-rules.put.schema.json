@@ -227,6 +227,15 @@
                 "type": "string",
                 "maxLength": 300
               }
+            },
+            "block_malware": {
+              "type": "boolean"
+            },
+            "block_phishing": {
+              "type": "boolean"
+            },
+            "block_gambling": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false

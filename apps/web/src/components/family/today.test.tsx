@@ -153,7 +153,8 @@ describe('a child with no devices (AC5)', () => {
   const out = card(html(<TodayView today={TODAY} ages={AGES} timezone={TZ} />), 'Leo');
   it('reads "No devices yet. Add Leo’s computer to see today here." with a link to Connect devices', () => {
     expect(text(out)).toContain('No devices yet. Add Leo’s computer to see today here.');
-    expect(out).toMatch(/<a[^>]*href="\/family\/connect"[^>]*>Connect devices<\/a>/);
+    // OK-145: Connect devices is one page per child.
+    expect(out).toMatch(/<a[^>]*href="\/family\/connect\?child=[^"]+"[^>]*>Connect devices<\/a>/);
   });
   it('has no meter (nothing to measure yet)', () => {
     expect(out).not.toContain('role="meter"');

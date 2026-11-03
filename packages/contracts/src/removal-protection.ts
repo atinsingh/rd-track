@@ -173,6 +173,10 @@ export interface FamilyDeviceDTO {
   parent_code: boolean;
   /** An open parent approval's end, else null. */
   removal_allowed_until: string | null;
+  /** The last heartbeat (OK-145 AC3, FR-57); null before the first. */
+  last_seen_at: string | null;
+  /** A heartbeat within 10 minutes, twice the interval (FR-17, R1-28). */
+  online: boolean;
 }
 
 /** `GET /v1/family/devices`. `protection_locked: 'consent'` while consent is revoked or rejected. */

@@ -68,6 +68,12 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     const { rules, version } = parse(familyRulesPut, req.body);
     return withTx(pool, (tx) => f.putRules(deps, tx, userOf(req), id(req), rules, version, req.id, req.headers['accept-language']));
   });
+  // OK-128 AC6: remove a grant from an approved request ("Allowed after Maya asked" › Remove).
+  app.delete<{ Params: { id: string; grantId: string } }>('/v1/family/children/:id/grants/:grantId', user, async (req, reply) => {
+    const grantId = parse(z.object({ grantId: z.string().max(64) }), req.params).grantId;
+    await withTx(pool, (tx) => f.removeGrant(deps, tx, userOf(req), id(req), grantId, req.id));
+    return reply.code(204).send();
+  });
   app.get('/v1/family/protected-resources', user, async (req) => f.protectedResources(pool, userOf(req), req.headers['accept-language']));
   // OK-120: one call for every child; `/v1/family/children/:id/today` is gone (no alias).
   app.get('/v1/family/today', user, async (req) => withTx(pool, (tx) => f.familyToday(deps, tx, userOf(req))));

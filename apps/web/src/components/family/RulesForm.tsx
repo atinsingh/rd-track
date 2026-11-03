@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { FAMILY_RULE_DEFAULTS, type FamilyRules, type FamilyRulesDTO, type PartialFamilyRules } from '@openkin/contracts';
 import { Button } from '@/components/ui/Button';
 import { ActionError } from '@/components/ui/DataState';
 import { sameDoc } from '@/lib/family';
 import { useT, type Translate } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
+import { routineProblem } from '@/lib/routines';
 import { rulesSaveProblem, staleSaver } from '@/lib/rules';
 import { useAction } from '@/lib/useApi';
 import { RulesEditor } from './RulesEditor';
@@ -41,6 +42,8 @@ export function RulesForm({
   save,
   onSaved,
   onReload,
+  protectedDomains,
+  afterWeb,
 }: {
   dto: FamilyRulesDTO;
   base?: FamilyRules;
@@ -50,6 +53,10 @@ export function RulesForm({
   onSaved?: (dto: FamilyRulesDTO) => void;
   /** Loads the latest document again (after a stale save); the page reloads without it. */
   onReload?: () => void;
+  /** Help lines the Websites editor refuses inline (FR-77). */
+  protectedDomains?: readonly string[];
+  /** A child's grants, after Websites (OK-128 AC6). */
+  afterWeb?: ReactNode;
 }) {
   const t = useT();
   const { timezone } = useMe();
@@ -60,7 +67,13 @@ export function RulesForm({
   const action = useAction();
   const dirty = !sameDoc(doc, saved);
   const problem = rulesSaveProblem(action.error);
+  const editor = useRef<HTMLDivElement>(null);
   const submit = async () => {
+    // OK-127 AC3: a routine whose end equals its start is never sent; its field shows why.
+    if ((doc.routines ?? base.routines).some((x) => routineProblem(x) !== null)) {
+      editor.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     const r = await action.run(() => save(doc, version));
     if (r) {
       setVersion(r.version);
@@ -71,7 +84,7 @@ export function RulesForm({
     }
   };
   return (
-    <>
+    <div ref={editor}>
       <RulesEditor
         doc={doc}
         base={base}
@@ -79,6 +92,8 @@ export function RulesForm({
         childName={childName}
         tz={timezone}
         disabled={action.busy}
+        protectedDomains={protectedDomains}
+        afterWeb={afterWeb}
         onChange={(d) => {
           setDoc(d);
           setJustSaved(false);
@@ -104,6 +119,6 @@ export function RulesForm({
           </Button>
         </div>
       </div>
-    </>
+    </div>
   );
 }

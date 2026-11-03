@@ -73,6 +73,12 @@ beforeAll(async () => {
     [b.orgId, b.children[0]!.id],
   );
   ids['requests/:id'] = req.rows[0]!.id;
+  // A grant Bo has from an approved request (OK-128 AC6: DELETE …/grants/:grantId).
+  const g = await env.sys.query<{ id: string }>(
+    `INSERT INTO rule_grants (organization_id, child_id, kind, target) VALUES ($1, $2, 'domain', 'code.org') RETURNING id`,
+    [b.orgId, b.children[0]!.id],
+  );
+  ids['grants/:grantId'] = g.rows[0]!.id;
 });
 afterAll(() => env.close());
 

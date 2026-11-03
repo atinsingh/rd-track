@@ -59,8 +59,12 @@ export interface SigningKeyEntry {
   status: 'current' | 'next';
 }
 
-/** The minor version of `family-rules.v1` this server signs (F6). */
-export const FAMILY_RULES_V1_MINOR = 0;
+/**
+ * The minor version of `family-rules.v1` this server signs (F6). Minor 1 (OK-128): the web
+ * categories `block_malware`, `block_phishing` and `block_gambling` (an older agent reads
+ * `block_adult` as all four, which only ever blocks more).
+ */
+export const FAMILY_RULES_V1_MINOR = 1;
 const localDate = z.iso.date();
 
 /** Device lifecycle states in the signed document (arch §6.6; `released` since v1.2.1). */

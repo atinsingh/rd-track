@@ -2325,3 +2325,113 @@ Log scrubbing (app and Postgres) and the E1 metrics (NFR-23, NFR-4, FR-6; CCb-11
 - The Postgres log test is local-only; CI needs `PG_LOG_FILE` from a container with a mounted log.
 - Found, not fixed: `device.link_approved` audit metadata holds `device_name` (e.g. "Maya laptop"), which outlives the child's erasure in the append-only audit log (1 year). For OK-148 / a privacy follow-up.
 - For OK-148: `erasure_ledger` (35 days past the last backup), `child_tombstones` (90 days), and ended device rows (after 7 days) need retention.
+
+# OK-128 (Batch 2b, wave A)
+
+Rules: web rules and always-allowed apps (FR-25, FR-26, FR-77, NFR-15, NFR-16, NFR-21; board `Rules.dc.html` "Websites", "Apps"). Web lane, with the server and contract work the ACs need.
+
+**Tests added (written first)**
+- Contracts: `packages/contracts/test/web-rules.test.ts` (8): the four categories default to blocked; a minor-0 document reads as all blocked; a document can set one category alone; per-category sources; `FAMILY_RULES_V1_MINOR` is 1; ≤ 500 sites; "khan academy" refused.
+- API: `apps/api/test/web-rules-api.test.ts` (9): categories saved and resolved; the signed `family-rules.v1` carries them at minor 1; 400 for a non-domain and for 501 sites (nothing saved); 422 `protected_resource` with the help-line words; always-allowed Khan Academy; 422 `rule_conflict`; `DELETE …/grants/:grantId` → 204 (revoked, revision bumped, audit without the target); 404 for a removed, another child's, another family's or a malformed grant id. The isolation tests (`isolation.test.ts`, `batch1-exit.test.ts`) gained the grant id; the route-audience snapshot gained the route.
+- Rust: `family_rules::tests::reads_the_web_categories_of_minor_1_and_blocks_them_when_absent`.
+- Web unit: `apps/web/src/lib/webRules.test.ts` (13) and `apps/web/src/components/family/web-rules.test.tsx` (11): link → domain, non-domain, paste of several, 500/501, help lines (and their pages and subdomains), app names ↔ ids, the blocked conflict, the row summaries in EN and FR, per-setting child override and Reset; the list editor's named list, per-item Remove, live region and `aria-describedby`; the rows, the categories with their source, "Maya differs", the grants list.
+- E2E: `tests/e2e/specs/rules-web.spec.ts` (6 per project): categories, pasted link, non-domain, 501 sites, Remove and Reset (axe); the help line inline; keyboard only (focus ring, 44 px on phones); Khan Academy always allowed and the Roblox conflict; "Allowed after <child> asked" › Remove (204); French. `rules-protected.spec.ts` now reaches the server's 422 by answering the help-line list empty.
+
+**Red → green.** Red: contracts 5 of 8 failed; API 4 of 9 (the rest already held by OK-112's validation); the web unit files failed on missing modules; e2e 7 of 7 failed on desktop (no "Edit websites"). Green: contracts 225/225 (all files); API 756 + 2 todo; web unit 401/401; Rust `rd-agent-core` all green; `rules-web` 18/18, with `rules`, `rules-protected` and `pwa` green on the three projects.
+
+**Contract changes (OK-118 gate)**
+- `family-rules.v1` **minor 1** (`FAMILY_RULES_V1_MINOR`): `rules.web` gains `block_malware`, `block_phishing`, `block_gambling` (optional on input, default `true`). Additive: the JSON Schema snapshots (`family-rules.v1`, `family-rules.put`, the resolver's input and output) were updated with `UPDATE_JSON_SCHEMA=1`, and the breaking-change check passes. The partial (stored) document may set each one alone.
+- `WEB_CATEGORIES` (key and source: `resolver` or `openkin_list`) and `MAX_DOMAINS` are exported for the screen and, later, the facts (OK-129).
+- Rust `WebRules` gains the three fields with `serde(default = true)`; the signed fixtures were regenerated with `UPDATE_FIXTURES=1` (`family-rules.v1.json`, `family-rules-ended.v1.json`).
+- New route `DELETE /v1/family/children/:id/grants/:grantId` (204). No new wire shape.
+
+**Decisions and deviations**
+- **Categories vs ADR-0005:** CIRA's family tier decides adult, malware and phishing together, so turning one of those off alone can only take effect when the agent picks a resolver tier (Family / Protected / none). The setting is stored and signed per category as the AC asks; the agent's tier choice is agent-lane work (noted for OK-115b's follow-up). An older agent reads `block_adult` as all four, which only blocks more.
+- `block_adult: false` on its own no longer turns gambling, malware and phishing off (they default to blocked). No family had saved it in production.
+- No `requires` list was added to the payload: none exists yet, and these fields fail safe.
+- The protected list is checked inline (from `GET /v1/family/protected-resources`) before anything is sent; the server still refuses with 422, and `rules-protected.spec` proves the screen shows that refusal.
+- AC2's URL normalisation is the client's (`https://khanacademy.org/x` → `khanacademy.org` on add); the API keeps refusing a URL (400), as OK-112 decided.
+- App names come from a short web catalogue (`KNOWN_APPS`, none of them a string seeded for Sam); an unknown app shows its id.
+- AC5's second half ("Maya's day later shows Always allowed") needs the child's day screen (OK-131, slice 2b): not built here.
+- Grant removal revokes the row (keeps the request's history) and bumps the revision with reason `rules`.
+- The e2e specs that save rules hold one advisory lock (`tests/e2e/rules.ts`, `holdRules`); OK-114's writing tests in `rules.spec.ts` take it too, so the three projects never 409 each other. axe runs with the page scrolled to its end (`seriousViolationsAtEnd`): mid-page the sticky Save bar overlays a row's 44 px controls and axe counts them as obscured.
+- Offline: every new control is inside the shell's disabled fieldset (OK-149); `pwa.spec` stays green.
+
+# OK-127 (Batch 2b, wave A)
+
+Rules: bedtime and school routines (FR-23, Q-16, NFR-15, NFR-16, NFR-21; board `Rules.dc.html` "Bedtime — Every day, 8:30 pm – 7:00 am", "School — Mon – Fri, 8:30 am – 3:00 pm · Khan Academy allowed").
+
+**Tests added (written first)**
+- Contracts: `packages/contracts/test/routines.test.ts` (2): 20:30–07:00 accepted; an end equal to the start refused at `routines.0.end` with `ROUTINE_SAME_TIMES`.
+- API: `apps/api/test/routines.test.ts` (8): `routineAt` at 20:29, 20:30, 06:59 and 07:00, a school day's edges, a night that starts on an unlisted day; `routineNow` on both DST days in `America/Toronto` (8 Mar 2026: on at 06:59 EDT, over at 07:00 EDT, ending 11:00Z; 1 Nov 2026: on through both 01:30s, over at 07:00 EST, ending 12:00Z, and that evening's night); 400 for an equal end (nothing saved); a child's own bedtime resolved.
+- Web unit: `apps/web/src/lib/routines.test.ts` (9) and `apps/web/src/components/family/routines.test.tsx` (8): the rows in EN ("Every day, 8:30 pm – 7:00 am" under en-US and en-CA) and FR (the fr-CA formatter's "20 h 30"), the days ("Every day", "Mon – Fri", lists), the same-time problem, a child's routine that differs, Reset (back to the family's, or the field dropped), a child-only routine, the day toggles; the row and its editor (native `type="time"` inputs, the day group with `aria-pressed`, the calls line, the allowed-apps list, the inline error with `aria-describedby`, French).
+- E2E: `tests/e2e/specs/rules-routines.spec.ts` (4 per project): the bedtime row; the same-time error, with Save sending nothing and focusing the field; a child's own bedtime (21:30, school nights) with "<child> differs", saved and reloaded, axe, Reset; keyboard only (Space on a day toggle, focus ring, 44 px on phones); the School row (the Lees add one, unsaved); French against the fr-CA formatter's output.
+
+**Red → green.** Red: contracts 1 of 2; API 3 of 8 (`routineNow` missing, the equal end saved with 200); the web unit files failed on missing modules; e2e 4 of 4 failed on desktop. Green: contracts 227/227; web unit 418/418; `rules-routines` 12/12 with `quality-gate` and `pwa` (235 passed, 2 skipped); `rules`, `rules-web`, `rules-protected` green.
+
+**Contract changes.** `routineSchema` gains a refinement (end ≠ start) and `ROUTINE_SAME_TIMES` is exported. A refinement isn't expressible in JSON Schema, so the snapshots are unchanged; the signed shape is unchanged (no Rust change). `family-rules.v1` already carried routines (OK-112/OK-113).
+
+**Decisions and deviations**
+- The Routines section became one row per routine (the board's rows), each with Edit; the old "Uses the family rule / Set for Maya" switch is gone for routines. On a child's tab, editing a routine makes the routines the child's; a routine differs when it isn't equal to the family's routine of the same id; Reset puts the family's back, and the field is dropped once nothing differs.
+- An equal start and end used to mean a 24-hour routine (`end ≤ start` crossed midnight). It is now refused (API 400, inline on the screen, never sent).
+- English times are written as the board does ("8:30 pm"): the locale's day period, lower case without dots (en-CA's "p.m." too). French uses the fr-CA formatter as is.
+- Day toggles are named by their content (a visually hidden full day name, the short name shown `aria-hidden`), not by `aria-label`: axe's label-in-name check failed in French ("lun." is not part of "lundi"). The unit test was adjusted to that.
+- A routine that can't be saved stays open, so its error is in view; Save focuses the field instead of sending.
+- `routineNow(routines, at, tz)` is exported from the family service for the tests; Today keeps its own (identical) path.
+
+# OK-145 (Batch 2b, wave A)
+
+The Connect devices screen (FR-17, FR-18, FR-1, NFR-15, NFR-16, NFR-21, NFR-22; board `ConnectDevices.dc.html`).
+
+**Tests added (written first)**
+- API: `apps/api/test/connect-devices.test.ts` (5):
+  - `GET /v1/family` `platforms` holds the R1 values: computer available, Android and iPhone coming soon, Chromebook coming later;
+  - turning the `config_flags` Android flag on changes the answer with no deploy, and back;
+  - `rd_app` can read `config_flags` but can't update or insert into it;
+  - `GET /v1/family/devices` gives `last_seen_at` and `online`, where online means a heartbeat within 10 min on the API clock;
+  - a device that has never sent a heartbeat is not online and has a null last seen.
+  - The exact-shape assertion in `family-devices.test.ts` (OK-164) gained the two fields.
+- Web unit: `apps/web/src/lib/connectDevices.test.ts` (9) and `apps/web/src/components/family/connect-devices.test.tsx` (6):
+  - the devices line "MacBook online · Windows laptop last seen 2 h ago", the time-ago wording, and FR;
+  - the four option names with their status, and a flag turned on;
+  - an Android device counts for Android, not for the computer;
+  - the 5 s poll;
+  - the computer is a link and the others are buttons; each is named from its content (no `aria-label`), with its detail as the description;
+  - the lines, and the setup footer.
+- E2E: `tests/e2e/specs/connect-devices.spec.ts` (8 per project). It replaces the Batch 2 `test.fixme` (removed from `batch2.fixme.spec.ts`):
+  - the four options and the lines, with axe and 44 px on phones;
+  - keyboard only into the iPhone's coming-soon sheet with the PRD E3 Screen Time copy; Escape returns focus;
+  - a flag turned on (answered by `page.route`);
+  - "MacBook online · Windows laptop last seen 2 h ago" (mocked list), and Sam's real seeded laptop, with the teen sweep;
+  - the computer's steps; a refetch on focus shows "Connected", then a poll follows within 5 s;
+  - setup: "Step 2 of 3" → "I’ll do this later" → Rules "Step 3 of 3", and Today's no-devices state;
+  - French.
+
+**Red → green**
+- Red: API 5 of 5 failed; the web unit files failed on missing modules; e2e 8 of 8 failed on desktop.
+- Green:
+  - API 769 passed, 2 todo (full suite);
+  - web unit 433/433;
+  - contracts 227/227;
+  - full `pnpm e2e`: **448 passed, 0 failed, 23 skipped**. By project: desktop-chromium 150 passed and 7 skipped; iPhone 14 149 and 8; Pixel 7 149 and 8;
+  - `pnpm e2e:slice1`: 1/1 passed;
+  - workspace typecheck, lint, the web build (`next build`) and the API build are green.
+
+**Server, migration and contracts**
+- Migration **086_config_flags.sql**: the global `config_flags` table, as in architecture §4.3 (`(key, jurisdiction, platform)` primary key, `value jsonb`, `changed_by`, `approved_by`).
+  - `rd_app` and `rd_system` can SELECT it; only `rd_platform` can write it.
+  - It is already on `GLOBAL_TABLES`.
+  - It is seeded with the four `platform_availability` rows for `ZZ`.
+  - It uses `CREATE TABLE IF NOT EXISTS` in case another lane creates the same table.
+- `FamilyHeaderDTO.platforms` is new. `CONNECT_PLATFORMS`, `PLATFORM_STATES` and `PlatformAvailability` are exported. When a row is missing or unknown, the server's defaults are R1's values.
+- `FamilyDeviceDTO` gains `last_seen_at` and `online` (additive).
+- Neither DTO is in `FAMILY_WIRE_CONTRACTS` and no device reads them, so the JSON Schema snapshots, the fixtures and the Rust code are unchanged.
+
+**Decisions and deviations**
+- The page is one per child: `/family/connect?child=<id>`, and without the parameter the first child. Today's no-devices link now names the child, and `today.spec` follows.
+- `&setup=1` gives the step header, the "Add a child" back link, and Continue / "I’ll do this later". Both lead to `/family/rules?child=<id>&setup=1`, which reads "Step 3 of 3". OK-141 should link into this page with `setup=1`.
+- **Copy:** the notice line says "and they can always open it", not "she": Openkin stores no gender. The French line needs no pronoun.
+- "Connected" means the child has an active device of that kind. A device row exists only after enrolment, which follows approval within seconds. While visible, the page refetches on focus and every 5 s, and only when online.
+- Phone options that become available link to a short "from Google Play" step. Unavailable options open an HIG sheet with their coming-soon copy (the iPhone's is the PRD E3 copy).
+- Each option is named from its content. The comma is a zero-size inline span, because an absolutely positioned visually-hidden span made Chrome put a space before the comma. The status is shown visibly.
+- Consent states on this page are OK-146 (not built). Removal protection's row stays at the bottom (OK-164).

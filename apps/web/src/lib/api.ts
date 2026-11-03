@@ -9,6 +9,8 @@ import type {
   RequestDTO,
   RequestList,
   FamilyRulesDTO,
+  ProtectedResourceDTO,
+  FamilyHeaderDTO,
   FamilyDevicesResponse,
   RemovalApprovalResponse,
   RemovalCodeResponse,
@@ -538,6 +540,8 @@ export const rd = {
   },
   /** Family (doc 08): children, rules, today, what each child can see. */
   family: {
+    /** The family header (OK-108): parents, children, consent, and which platforms can connect (OK-145). */
+    header: (signal?: AbortSignal) => get<FamilyHeaderDTO>('/v1/family', { signal }),
     children: (signal?: AbortSignal) => list<ChildDTO>('/v1/family/children', { signal }),
     addChild: (body: ChildInput) => post<ChildDTO>('/v1/family/children', body),
     updateChild: (id: string, body: Partial<ChildInput>) => patch<ChildDTO>(`/v1/family/children/${enc(id)}`, body),
@@ -545,6 +549,10 @@ export const rd = {
     removeChild: (id: string, confirmName: string) => ok(del(`/v1/family/children/${enc(id)}`, { body: { confirm_name: confirmName } })),
     rules: (signal?: AbortSignal) => get<FamilyRulesDTO>('/v1/family/rules', { signal }),
     setRules: (rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>('/v1/family/rules', { rules, version }),
+    /** Help lines and health sites that stay open (FR-77): the Websites editor refuses them inline (OK-128). */
+    protectedResources: (signal?: AbortSignal) => get<{ items: ProtectedResourceDTO[] }>('/v1/family/protected-resources', { signal }),
+    /** Removes a grant from an approved request (OK-128 AC6): 204. */
+    removeGrant: (childId: string, grantId: string) => ok(del(`/v1/family/children/${enc(childId)}/grants/${enc(grantId)}`)),
     childRules: (id: string, signal?: AbortSignal) => get<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { signal }),
     setChildRules: (id: string, rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { rules, version }),
     /** Every child's Today card in one call (OK-120); the screen moves to it in OK-121. */

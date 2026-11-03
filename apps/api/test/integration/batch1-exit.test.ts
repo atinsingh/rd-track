@@ -153,7 +153,13 @@ describe('Batch 1 exit (§10.4)', () => {
        VALUES ($1, $2, 'more_time', 15, '2026-10-26', now(), now() + interval '1 day') RETURNING id`,
       [lees.orgId, lees.children.ada],
     );
+    // OK-128 AC6: a grant Ada has from an approved request (DELETE …/grants/:grantId).
+    const g = await env.sys.query(`INSERT INTO rule_grants (organization_id, child_id, kind, target) VALUES ($1, $2, 'domain', 'code.org') RETURNING id`, [
+      lees.orgId,
+      lees.children.ada,
+    ]);
     const ids: Record<string, string> = {
+      'grants/:grantId': g.rows[0].id,
       'requests/:id': req.rows[0].id,
       'children/:id': lees.children.ada!,
       'link-requests/:id': open.request_id,

@@ -186,10 +186,16 @@ pub struct AppLimit {
     pub minutes: u32,
 }
 
+/// A web category a document written before minor 1 doesn't name is blocked (OK-128).
+fn blocked_by_default() -> bool {
+    true
+}
+
 /// Web rules.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebRules {
-    /// Adult, gambling, malware and phishing blocked by the family resolver.
+    /// Adult sites, blocked by the family resolver. Before minor 1 it stood for all four
+    /// categories; an agent that doesn't know the others still blocks them with it.
     pub block_adult: bool,
     /// SafeSearch and YouTube Restricted Mode.
     pub safe_search: bool,
@@ -197,6 +203,15 @@ pub struct WebRules {
     pub blocked_domains: Vec<String>,
     /// Always allowed (grants included).
     pub allowed_domains: Vec<String>,
+    /// Malware sites, blocked by the family resolver (minor 1, OK-128).
+    #[serde(default = "blocked_by_default")]
+    pub block_malware: bool,
+    /// Phishing sites, blocked by the family resolver (minor 1, OK-128).
+    #[serde(default = "blocked_by_default")]
+    pub block_phishing: bool,
+    /// Gambling sites, from Openkin's signed `gambling` list (minor 1, OK-128; ADR-0005 R1-13).
+    #[serde(default = "blocked_by_default")]
+    pub block_gambling: bool,
 }
 
 /// The resolved rules (grants unioned on the server).
@@ -901,6 +916,28 @@ mod tests {
         assert!(s
             .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
             .is_ok());
+    }
+
+    // ── OK-128: the web categories (minor 1) ──
+    #[test]
+    fn reads_the_web_categories_of_minor_1_and_blocks_them_when_absent() {
+        let mut p = payload(41, at(2, 12));
+        p["minor"] = json!(1);
+        p["rules"]["web"]["block_malware"] = json!(true);
+        p["rules"]["web"]["block_phishing"] = json!(false);
+        p["rules"]["web"]["block_gambling"] = json!(false);
+        let mut s = store();
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
+            .unwrap()
+            .clone();
+        let web = &doc.rules.as_ref().unwrap().web;
+        assert!(web.block_adult && web.block_malware);
+        assert!(!web.block_phishing && !web.block_gambling);
+        // A minor-0 document names none of them: every category stays blocked.
+        let old: FamilyRulesDocument = serde_json::from_value(payload(42, at(2, 12))).unwrap();
+        let web = &old.rules.as_ref().unwrap().web;
+        assert!(web.block_malware && web.block_phishing && web.block_gambling);
     }
 
     // ── OK-163a: the removal-protection fields and `released` ──

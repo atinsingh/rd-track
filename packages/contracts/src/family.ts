@@ -48,33 +48,57 @@ const appId = normalized(normalizeAppId, 'an app id such as com.example.app', 22
 const hostname = normalized(normalizeDomain, 'a domain such as example.com', 300);
 
 export const ROUTINE_KINDS = ['bedtime', 'school', 'homework', 'custom'] as const;
+/** OK-127 AC3: the refusal of a routine whose end equals its start (the screen says it in the reader's language). */
+export const ROUTINE_SAME_TIMES = 'The routine needs an end time different from its start.';
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];
 
 /**
  * A routine: on these days between `start` and `end` (crossing midnight when end ≤ start),
  * only `allow_apps` may be used (and calls, which no rule ever blocks).
  */
-export const routineSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
-  kind: z.enum(ROUTINE_KINDS),
-  name: z.string().trim().min(1).max(60),
-  days: z.array(z.enum(WEEKDAYS)).min(1).max(7),
-  start: hhmm,
-  end: hhmm,
-  allow_apps: z.array(appId).max(50).default([]),
-});
+export const routineSchema = z
+  .strictObject({
+    id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+    kind: z.enum(ROUTINE_KINDS),
+    name: z.string().trim().min(1).max(60),
+    days: z.array(z.enum(WEEKDAYS)).min(1).max(7),
+    start: hhmm,
+    end: hhmm,
+    allow_apps: z.array(appId).max(50).default([]),
+  })
+  // OK-127 AC3: a routine of no length (or of a whole day) is a mistake, never a rule.
+  .refine((r) => r.start !== r.end, { path: ['end'], message: ROUTINE_SAME_TIMES });
 export type Routine = z.infer<typeof routineSchema>;
 
 const dailyBudgetShape = Object.fromEntries(WEEKDAYS.map((d) => [d, budget])) as Record<Weekday, typeof budget>;
+/** Sites a parent can list as blocked, and as always allowed (FR-26). */
+export const MAX_DOMAINS = 500;
 const webShape = {
-  /** Adult, gambling, malware and phishing sites (a family DNS resolver's categories). */
+  /** Adult sites (the family DNS resolver's category, ADR-0005). */
   block_adult: z.boolean(),
   /** Forces SafeSearch and YouTube Restricted Mode. */
   safe_search: z.boolean(),
-  blocked_domains: z.array(hostname).max(500),
+  blocked_domains: z.array(hostname).max(MAX_DOMAINS),
   /** Always allowed, even when a category would block them (school sites). */
-  allowed_domains: z.array(hostname).max(500),
+  allowed_domains: z.array(hostname).max(MAX_DOMAINS),
+  // OK-128 (FR-26, ADR-0005 R1-13): each category on its own; `family-rules.v1` minor 1.
+  /** Malware sites (the family resolver). */
+  block_malware: z.boolean(),
+  /** Phishing sites (the family resolver). */
+  block_phishing: z.boolean(),
+  /** Gambling sites (Openkin's signed `gambling` list: the resolver has no such category). */
+  block_gambling: z.boolean(),
 };
+/** The categories added in minor 1: a document written before them reads as "blocked". */
+const WEB_CATEGORY_DEFAULTS = { block_malware: z.boolean().default(true), block_phishing: z.boolean().default(true), block_gambling: z.boolean().default(true) };
+/** The web categories a parent toggles, and where each is enforced (the rules facts name the source). */
+export const WEB_CATEGORIES = [
+  { key: 'block_adult', source: 'resolver' },
+  { key: 'block_malware', source: 'resolver' },
+  { key: 'block_phishing', source: 'resolver' },
+  { key: 'block_gambling', source: 'openkin_list' },
+] as const;
+export type WebCategoryKey = (typeof WEB_CATEGORIES)[number]['key'];
 
 export const familyRulesSchema = z.strictObject({
   /** Screen time a day across all devices. */
@@ -86,7 +110,7 @@ export const familyRulesSchema = z.strictObject({
   always_allowed_apps: z.array(appId).max(200),
   /** Minutes a day per app, within the daily budget. */
   app_limits: z.array(z.strictObject({ app: appId, minutes: z.int().min(0).max(1440) })).max(100),
-  web: z.strictObject(webShape),
+  web: z.strictObject({ ...webShape, ...WEB_CATEGORY_DEFAULTS }),
   /** Everything but calls is paused until then. */
   pause_until: z.iso.datetime({ offset: true }).nullable(),
   /** The child may ask for more time from their device. */
@@ -112,7 +136,7 @@ export const FAMILY_RULE_DEFAULTS: FamilyRules = {
   blocked_apps: [],
   always_allowed_apps: [],
   app_limits: [],
-  web: { block_adult: true, safe_search: true, blocked_domains: [], allowed_domains: [] },
+  web: { block_adult: true, safe_search: true, blocked_domains: [], allowed_domains: [], block_malware: true, block_phishing: true, block_gambling: true },
   pause_until: null,
   allow_requests: true,
 };
@@ -309,6 +333,14 @@ export interface ChildDTO {
   privacy: ChildPrivacyDTO;
 }
 
+/** The kinds of device a parent can connect (OK-145, FR-17), in the board's order of the screen. */
+export const CONNECT_PLATFORMS = ['computer', 'android', 'ios', 'chromebook'] as const;
+export type ConnectPlatform = (typeof CONNECT_PLATFORMS)[number];
+/** From `config_flags` `platform_availability`: "Coming soon" and "Coming later" are labels, not a release. */
+export const PLATFORM_STATES = ['available', 'coming_soon', 'coming_later'] as const;
+export type PlatformState = (typeof PLATFORM_STATES)[number];
+export type PlatformAvailability = Record<ConnectPlatform, PlatformState>;
+
 /** `GET /v1/family` (OK-108 AC4): the family header. Parents by name only. */
 export interface FamilyHeaderDTO {
   name: string;
@@ -318,6 +350,8 @@ export interface FamilyHeaderDTO {
   consent: { status: 'none' | 'pending' | 'verified' | 'rejected' | 'revoked'; methods: string[] };
   /** The reading parent's notification preferences (NFR-18 (e), OK-140 AC5): web push off, email for requests and alerts only. */
   preferences: FamilyPreferencesDTO;
+  /** Which kinds of device can connect now (OK-145 AC1): `config_flags`, so no deploy changes it. */
+  platforms: PlatformAvailability;
 }
 
 /** A help line or health site that stays open and private for the family's children (FR-77). */

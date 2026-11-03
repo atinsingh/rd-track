@@ -25,7 +25,7 @@ import { consentStatus } from '../consent';
 import { readerLang } from './service';
 import { dbNow, signingNow } from './clock';
 import { notify } from '../engine/notify';
-import { assertFamily } from './service';
+import { ONLINE_WINDOW_MS, assertFamily } from './service';
 import { bumpRevision } from './revision';
 
 /**
@@ -187,11 +187,12 @@ export async function listFamilyDevices(deps: Pick<Deps, 'now' | 'dbNow'>, q: Qu
     protection_state: DeviceProtectionReport | null;
     has_secret: boolean;
     allowed_until: Date | null;
+    last_seen_at: Date | null;
     last_to: string | null;
     last_at: Date | null;
   }>(
     q,
-    `SELECT d.id, u.id AS child_id, u.display_name AS child_name, d.name, d.os, d.removal_protection, d.protection_state,
+    `SELECT d.id, u.id AS child_id, u.display_name AS child_name, d.name, d.os, d.removal_protection, d.protection_state, d.last_seen_at,
             d.removal_secret_enc IS NOT NULL AS has_secret,
             (SELECT max(a.expires_at) FROM device_removal_approvals a
               WHERE a.device_id = d.id AND a.via = 'app' AND a.started_at IS NULL AND a.expires_at > $2) AS allowed_until,
@@ -227,6 +228,9 @@ export async function listFamilyDevices(deps: Pick<Deps, 'now' | 'dbNow'>, q: Qu
         // iOS has no code entry (FR-7b); `devices.os` admits no iOS device yet (E8).
         parent_code: r.has_secret && r.os !== 'ios',
         removal_allowed_until: r.allowed_until ? new Date(r.allowed_until).toISOString() : null,
+        // OK-145 AC3: online is a heartbeat within 10 minutes, on the database clock.
+        last_seen_at: r.last_seen_at ? new Date(r.last_seen_at).toISOString() : null,
+        online: Boolean(r.last_seen_at && now.getTime() - new Date(r.last_seen_at).getTime() < ONLINE_WINDOW_MS),
       };
     }),
   };
