@@ -2309,6 +2309,51 @@ mod tests {
         assert_eq!(sig_t(&reqs[1]), server.timestamp());
     }
 
+    /// D2/D3 against a server from before them (its `device-request.v1` is strict): only its
+    /// explicit refusal of exactly the new keys sends this one request again without them.
+    #[test]
+    fn d2_d3_a_server_that_refuses_only_the_new_keys_gets_the_request_without_them() {
+        let t = FakeTransport::new();
+        let api = ApiClient::new("http://s.test", t.clone()).with_credential("c");
+        let req = DeviceRequestV1 {
+            client_request_id: Some(Uuid::new_v4()),
+            local_date: Some("2026-11-02".into()),
+            ..crate::family_requests::more_time(15, None)
+        };
+        let refusal = |keys: &str| {
+            json!({"error": {"code": "validation_failed", "message": "Request validation failed",
+                "details": [{"path": "", "message": format!("Unrecognized keys: {keys}")}]}})
+        };
+        let created = json!({"id": "11111111-2222-4333-8444-555555555555", "kind": "more_time",
+            "status": "open", "minutes": 15});
+        t.push(400, refusal("\"client_request_id\", \"local_date\""));
+        t.push(201, created.clone());
+        assert!(api.create_device_request(&req).is_ok());
+        let bodies: Vec<serde_json::Value> = t
+            .requests()
+            .iter()
+            .map(|r| serde_json::from_slice(r.body.as_deref().unwrap()).unwrap())
+            .collect();
+        assert_eq!(bodies.len(), 2);
+        assert!(bodies[0].get("client_request_id").is_some());
+        assert_eq!(
+            bodies[1],
+            json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15})
+        );
+        // Not sticky: the next request carries them again.
+        t.push(201, created);
+        api.create_device_request(&req).unwrap();
+        let last: serde_json::Value =
+            serde_json::from_slice(t.requests()[2].body.as_deref().unwrap()).unwrap();
+        assert!(last.get("local_date").is_some());
+        // Any other refusal is the answer, never a resend.
+        t.push(400, refusal("\"client_request_id\", \"url\""));
+        assert!(api.create_device_request(&req).is_err());
+        t.push(400, json!({"error": {"code": "validation_failed"}}));
+        assert!(api.create_device_request(&req).is_err());
+        assert_eq!(t.requests().len(), 5);
+    }
+
     #[test]
     fn d1_the_offset_survives_a_restart() {
         use crate::clock::Clock;
