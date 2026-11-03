@@ -1,0 +1,32 @@
+{
+  "about": "OK-150b: the E1 boards reviewed against the parent web app (NFR-22), each with its checklist (<board>.md) and a screenshot per Playwright project (screenshots/<board>/<project>.png, device scale factor 2). The O-7 annotations (stories §9) are on the boards as data-annotation elements. Checked by apps/web/src/lib/board-review.test.ts; the screenshots come from tests/e2e/specs/board-review.spec.ts with BOARD_SCREENSHOTS=1.",
+  "projects": ["desktop-chromium", "iPhone-14", "Pixel-7"],
+  "boards": [
+    { "board": "ParentToday", "route": "/family", "stories": ["OK-120", "OK-121", "OK-149", "OK-158"] },
+    { "board": "ChildDay", "route": "/family/children/:id", "stories": ["OK-130", "OK-131", "OK-128"] },
+    { "board": "Rules", "route": "/family/rules", "stories": ["OK-114", "OK-127", "OK-128", "OK-129", "OK-164"] },
+    { "board": "Requests", "route": "/family/requests", "stories": ["OK-123", "OK-124", "OK-133", "OK-135"] },
+    { "board": "Activity", "route": "/family/children/:id/activity", "stories": ["OK-136", "OK-137"] },
+    { "board": "TeenActivity", "route": "/family/children/:id/activity", "stories": ["OK-136", "OK-138"] },
+    { "board": "AddChild", "route": "/family/children/new", "stories": ["OK-140", "OK-141"] },
+    { "board": "ConnectDevices", "route": "/family/connect?child=:id&setup=1", "stories": ["OK-145", "OK-146", "OK-110a"] },
+    { "board": "Protection", "route": "/family/protection", "stories": ["OK-164"] },
+    { "board": "AllowRemoval", "route": "/family/protection (Allow removal sheet)", "stories": ["OK-164"] }
+  ],
+  "annotations": [
+    { "id": "O-7.1", "board": "TeenActivity", "about": "blocked attempts as a total count only (FR-44)" },
+    { "id": "O-7.2", "board": "TeenActivity", "about": "no apps field for a teen (FR-44, v1.1)" },
+    { "id": "O-7.3", "board": "TeenActivity", "about": "the Talk about it link waits for OK-182" },
+    { "id": "O-7.4", "board": "Activity", "about": "tabs Websites | Apps and social (FR-43)" },
+    { "id": "O-7.5", "board": "Requests", "about": "+60 min (FR-36)" },
+    { "id": "O-7.6", "board": "Requests", "about": "the Places alert is R2" },
+    { "id": "O-7.7", "board": "Rules", "about": "word for word (FR-2, OK-129)" },
+    { "id": "O-7.8", "board": "ChildDay", "about": "stretch controls are later" },
+    { "id": "O-7.9", "board": "ParentToday", "about": "the bell, the Family tab, child settings and /connect are not on boards" },
+    { "id": "O-7.10", "board": "Protection", "about": "A Mac admin can still remove it (fixed in 0c0ce23)" },
+    { "id": "O-7.11", "board": "Protection", "about": "the macOS managed notice explanation (RC14-8)" },
+    { "id": "O-7.12", "board": "AllowRemoval", "about": "the step-up prompt and the bottom confirm button" },
+    { "id": "O-7.13", "board": "CantRemove", "about": "the computer sheet line (RC14-6)" },
+    { "id": "O-7.14", "board": "CantRemove", "about": "Android: Openkin's guard sheet (design system rev 3, Q-19 closed)" }
+  ]
+}
