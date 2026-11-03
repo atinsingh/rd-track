@@ -1,0 +1,1706 @@
+{
+  "note": "OK-129 (FR-2, FR-7, FR-30, FR-82, FR-77; architecture §3.3 `facts`, §5.2, §5.5 RuleFactsDTO, §16.1): what the child's home screen shows, \"What my parent can see\". `GET /v1/family/children/:id/transparency` (the parent's preview, in the parent's language) and `GET /v1/device/transparency` (the child's device, in the child's language) return it from one builder; the rule `facts` are the same structured facts as the parent's rules summary, and the protection line of each device comes from its effective state (signed switch and heartbeat report). Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    {
+      "name": "an under-13 child, in French, a protected computer",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": false,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "openkin_list"
+              },
+              "browsers": [
+                "chrome",
+                "edge"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.computer",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    },
+    {
+      "name": "a teen on an admin account, protection not confirmed",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "category",
+        "teen": true,
+        "adults": [
+          {
+            "name": "Ana"
+          }
+        ],
+        "title": "What Ana can see",
+        "parent_sees": [
+          "time_by_category",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "blocked_count"
+        ],
+        "never_seen": [
+          "apps_sites_videos",
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": true,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "openkin_list"
+              },
+              "browsers": [
+                "chrome",
+                "edge"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "Windows laptop",
+            "os": "windows",
+            "effective": "waiting",
+            "line": "child.protection.told",
+            "admin": true,
+            "lines": [
+              "Your parent is told if Openkin is removed.",
+              "An adult with this computer’s admin password can remove Openkin."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "a websites coverage that names the wrong source",
+      "path": "facts.groups.5.coverage.gambling",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": false,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "resolver"
+              },
+              "browsers": [
+                "chrome",
+                "edge"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.computer",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    },
+    {
+      "name": "an unknown rule group",
+      "path": "facts.groups.8.group",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": false,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "openkin_list"
+              },
+              "browsers": [
+                "chrome",
+                "edge"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            },
+            {
+              "group": "location",
+              "shared": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.computer",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    },
+    {
+      "name": "an unknown protection line",
+      "path": "devices.0.line",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": false,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "openkin_list"
+              },
+              "browsers": [
+                "chrome",
+                "edge"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.always",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    },
+    {
+      "name": "an activity list in the transparency document",
+      "path": "apps",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": false,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "openkin_list"
+              },
+              "browsers": [
+                "chrome",
+                "edge"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.computer",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        },
+        "apps": [
+          {
+            "name": "Minecraft",
+            "minutes": 70
+          }
+        ]
+      }
+    },
+    {
+      "name": "no rule facts",
+      "path": "facts",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.computer",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    },
+    {
+      "name": "a browser the extension does not exist for",
+      "path": "facts.groups.5.browsers.0",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": false,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "openkin_list"
+              },
+              "browsers": [
+                "firefox"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.computer",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    },
+    {
+      "name": "an activity the parent can never see",
+      "path": "parent_sees.8",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "tier": "detail",
+        "teen": false,
+        "adults": [
+          {
+            "name": "Ana Moreno"
+          },
+          {
+            "name": "Marc Moreno"
+          }
+        ],
+        "title": "Ce qu’Ana et Marc Moreno peuvent voir",
+        "parent_sees": [
+          "time_by_app",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts",
+          "screenshots"
+        ],
+        "never_seen": [
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ],
+        "can_see": [
+          "Les applications que tu utilises et combien de temps chaque jour."
+        ],
+        "never_sees": [
+          "Tes messages, tes discussions ou tes courriels."
+        ],
+        "facts": {
+          "admin_account": false,
+          "groups": [
+            {
+              "group": "daily_budget",
+              "minutes": {
+                "mon": 120,
+                "tue": 120,
+                "wed": 120,
+                "thu": 120,
+                "fri": 180,
+                "sat": 240,
+                "sun": 240
+              }
+            },
+            {
+              "group": "bedtime",
+              "routines": [
+                {
+                  "name": "Coucher",
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "start": "21:00",
+                  "end": "07:00"
+                }
+              ]
+            },
+            {
+              "group": "school",
+              "routines": []
+            },
+            {
+              "group": "apps",
+              "blocked": [],
+              "limits": [
+                {
+                  "app": "com.mojang.minecraft",
+                  "minutes": 90
+                }
+              ]
+            },
+            {
+              "group": "apps_always",
+              "apps": [
+                "org.khanacademy.app"
+              ]
+            },
+            {
+              "group": "websites",
+              "blocked_categories": [
+                "adult",
+                "malware",
+                "phishing",
+                "gambling"
+              ],
+              "coverage": {
+                "adult": "resolver",
+                "malware": "resolver",
+                "phishing": "resolver",
+                "gambling": "openkin_list"
+              },
+              "browsers": [
+                "chrome",
+                "edge"
+              ],
+              "safe_search": true,
+              "blocked_domains": [],
+              "allowed_domains": [
+                "khanacademy.org"
+              ]
+            },
+            {
+              "group": "asking",
+              "allowed": true
+            },
+            {
+              "group": "protected",
+              "always_open": true
+            }
+          ]
+        },
+        "summary": [
+          "Les sites pour adultes sont bloqués dans Chrome et Edge"
+        ],
+        "devices": [
+          {
+            "device_id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "MacBook",
+            "os": "macos",
+            "effective": "on",
+            "line": "child.protection.computer",
+            "admin": false,
+            "lines": [
+              "Seul un parent peut retirer Openkin de ton compte."
+            ]
+          }
+        ],
+        "rules": {
+          "daily_budget": {
+            "mon": 120,
+            "tue": 120,
+            "wed": 120,
+            "thu": 120,
+            "fri": 180,
+            "sat": 240,
+            "sun": 240
+          },
+          "routines": [
+            {
+              "id": "bedtime",
+              "kind": "bedtime",
+              "name": "Coucher",
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "start": "21:00",
+              "end": "07:00",
+              "allow_apps": []
+            }
+          ],
+          "blocked_apps": [],
+          "always_allowed_apps": [
+            "org.khanacademy.app"
+          ],
+          "app_limits": [
+            {
+              "app": "com.mojang.minecraft",
+              "minutes": 90
+            }
+          ],
+          "web": {
+            "block_adult": true,
+            "safe_search": true,
+            "blocked_domains": [],
+            "allowed_domains": [
+              "khanacademy.org"
+            ],
+            "block_malware": true,
+            "block_phishing": true,
+            "block_gambling": true
+          },
+          "pause_until": null,
+          "allow_requests": true
+        }
+      }
+    }
+  ]
+}
