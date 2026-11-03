@@ -2470,3 +2470,33 @@ Rules summary facts and the child transparency DTO (FR-2, FR-7, FR-30, FR-82, FR
 - **The signed payload's `facts`** still carry the budget only; the device reads the full facts from `GET /v1/device/transparency`. Moving them into the signed document is left for OK-206 (a signed-shape change).
 - **AC8** (definition list with group headings) is the web's (Rules summary and child home screens); no web screen was changed here.
 - The rule facts include the parent's app ids and domains for a teen too: they are rules the parent set (the teen sees all rules, FR-4), not activity.
+
+# OK-130 (Batch 2b, wave B)
+
+A child's day API (FR-32, FR-5, FR-47; architecture §5.2). Same branch and database as OK-129.
+
+**Tests added (written first)**
+- `packages/contracts/test/child-day.test.ts` (3): the detail variant (apps with `rule_note`), the category variant (refuses `apps`, an `app` or `minutes` inside a teen's rule), the query (a calendar date or nothing; strict) and `CHILD_DAY_PAST_DAYS = 30`.
+- `apps/api/test/child-day.test.ts` (7), usage uploaded through `POST /v1/device/usage`:
+  - AC1, AC2: Maya's day is `{tier:'detail', screen_time:155, budget:{weekday:'mon', minutes:120, bonus_minutes:0}, apps, devices}`, apps most used first: Minecraft `{kind:'limit', minutes:90}` 70 min, Chrome no note 45 min, Khan Academy `{kind:'always_allowed'}` 40 min; the devices line. An earlier date reads that day with that weekday's budget (Sunday 240).
+  - AC3: Sam's day has categories and `rules: {limits:[{rule_kind:'app_limit', category:'communication'}], blocked_count:1, always_allowed_count:1}`, no `apps` key, and no `discord`, `roblox`, `khan`, `minecraft` or limit minutes anywhere in the JSON.
+  - AC4: another family's child and a non-uuid are 404.
+  - AC6: `2026-13-01`, `yesterday`, tomorrow (local), 31 days ago and an unknown query key are 400 `validation_failed`; 30 days ago is 200; at 22:30 in Toronto (03:30Z) no date is 2 Nov and 3 Nov is 400.
+  - AC5: two reads write one `day` row for the parent; a refused read writes none.
+- Red: contracts 3 failed (no exports); API 6 of 7 failed (no route).
+
+**What was built**
+- `packages/contracts/src/child-activity.ts` (new): `childDeviceLine`, `dayBudget`, `categoryMinutes`, `appRuleNote`, `childDayDetailDTO`, `teenDayRules`, `childDayCategoryDTO`, `childDayDTO`, `childDayQuery`, `CHILD_DAY_PAST_DAYS`. The old `ChildDay*DTO` interfaces in `visibility.ts` are replaced by these (same names); the OK-105a type-level test still holds (`limits`, `blocked_count`, `always_allowed_count`, `rule_kind`, `category` only). JSON-schema snapshots `child-day.v1` and `child-day.query`.
+- `visibility.shapeDay(q, child, date, now, ctx)`: `ctx` is the child's resolved rules, that day's bonus, the devices line and the platform (`DayContext`; defaults when absent). The budget is the date's weekday. Detail: the day's apps (folded per computer, protected apps left out) with the rule note (blocked > always allowed > limit). Category: the app limits mapped through `category_map` (the device's platform, then `any`, else `other`), unique and sorted, and two counts; no app table is read for a teen.
+- `family/service.childDay` and `GET /v1/family/children/:id/day?date=`: 404 for another family's child (`childForTier` in scope), 400 for a bad, future or > 30-day-old date (the child's timezone), then `recordView(…, 'day')` in the same transaction. Route-audience snapshot: `allowed` / `not_family` (reviewed); `isolation.test.ts` covers the route from the table.
+
+**Shared tests changed deliberately**
+- `visibility.test.ts`: the teen day asserts `screen_time` (the blocked count is the activity's); Maya's sites, titles and blocked targets are asserted on the activity builder.
+- `db-guard.test.ts` (OK-105b AC4): the protected-domain read check uses the activity builder (a day no longer lists sites).
+- `one-device-one-child.test.ts`: `total_minutes` → `screen_time`.
+- The OK-129 snapshot `transparency.v1` was regenerated (the fact `blocked_attempts` renamed `blocked_targets`, so the usage-table lint, which matches the table's name, passes); unreleased, so not a breaking change for any client.
+
+**Deviations**
+- The day DTO also carries `categories` for the detail tier (§5.9 allows it); no blocked attempts on the day (they are the activity's, OK-136).
+- No device route reads the day yet (OK-139); the contract has a JSON-schema snapshot but no shared fixture or Rust type until then.
+- App names come from the usage rows (`app_name`); the rule note is structured, and OK-131 renders "Limit 1 h 30 a day".

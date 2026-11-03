@@ -121,27 +121,7 @@ export interface TodayDTO {
 
 // ───────── A child's day ─────────
 
-export interface ChildDayDetailDTO {
-  tier: 'detail';
-  child_id: string;
-  date: string;
-  total_minutes: number;
-  categories: CategoryMinutes[];
-  apps: AppMinutes[];
-  sites: SiteVisits[];
-  videos: VideoView[];
-  blocked: BlockedTarget[];
-}
-export interface ChildDayCategoryDTO {
-  tier: 'category';
-  child_id: string;
-  date: string;
-  total_minutes: number;
-  categories: CategoryMinutes[];
-  /** Blocked attempts are a count only for a teen (FR-44). */
-  blocked_count: number;
-}
-export type ChildDayDTO = ChildDayDetailDTO | ChildDayCategoryDTO;
+// The day DTOs (OK-130) are zod contracts in `child-activity.ts`: `ChildDayDetailDTO`, `ChildDayCategoryDTO`, `ChildDayDTO`.
 
 // ───────── Activity ─────────
 

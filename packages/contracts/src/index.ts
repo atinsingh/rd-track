@@ -31,3 +31,4 @@ export * from './who-looked';
 export * from './family-children';
 export * from './family-lifecycle';
 export * from './transparency';
+export * from './child-activity';

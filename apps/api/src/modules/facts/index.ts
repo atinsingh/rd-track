@@ -233,7 +233,7 @@ const SEES_KEYS: Record<Tier, Partial<Record<ParentSees, ServerMessageKey>>> = {
     requests: 'family.see.requests',
     sites: 'family.see.sites',
     youtube_titles: 'family.see.videos',
-    blocked_attempts: 'family.see.web',
+    blocked_targets: 'family.see.web',
   },
   category: {
     time_by_category: 'family.see.categories.teen',

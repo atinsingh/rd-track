@@ -54,7 +54,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts",
+          "blocked_targets",
           "blocked_count"
         ]
       }

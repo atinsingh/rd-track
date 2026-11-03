@@ -186,7 +186,7 @@ describe('OK-129 AC6, AC7 the adults, what they see and what is never seen', () 
     const t = (await device(sam)).body;
     expect(t.tier).toBe('category');
     expect(t.parent_sees).toContain('time_by_category');
-    for (const k of ['time_by_app', 'sites', 'youtube_titles', 'blocked_attempts']) expect(t.parent_sees).not.toContain(k);
+    for (const k of ['time_by_app', 'sites', 'youtube_titles', 'blocked_targets']) expect(t.parent_sees).not.toContain(k);
     expect(t.never_seen).toContain('apps_sites_videos');
     expect(t.can_see.join(' ')).not.toMatch(/\bapps?\b|websites?|videos?/i);
   });

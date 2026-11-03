@@ -64,11 +64,11 @@ export const ruleFactsDTO = z.strictObject({
 export type RuleFactsDTO = z.infer<typeof ruleFactsDTO>;
 
 /** What a parent sees of the child's activity, per tier (PRD §5.9; FR-2, FR-5). */
-export const PARENT_SEES = ['time_by_app', 'time_by_category', 'screen_time', 'rules', 'devices', 'requests', 'sites', 'youtube_titles', 'blocked_attempts', 'blocked_count'] as const;
+export const PARENT_SEES = ['time_by_app', 'time_by_category', 'screen_time', 'rules', 'devices', 'requests', 'sites', 'youtube_titles', 'blocked_targets', 'blocked_count'] as const;
 export type ParentSees = (typeof PARENT_SEES)[number];
 /** Every fact a tier may list (`youtube_titles` only where the child's flag is on; `requests` only when asking is on). */
 export const CHILD_PARENT_SEES: Record<'detail' | 'category', readonly ParentSees[]> = {
-  detail: ['time_by_app', 'screen_time', 'rules', 'devices', 'requests', 'sites', 'youtube_titles', 'blocked_attempts'],
+  detail: ['time_by_app', 'screen_time', 'rules', 'devices', 'requests', 'sites', 'youtube_titles', 'blocked_targets'],
   category: ['time_by_category', 'screen_time', 'rules', 'devices', 'requests', 'blocked_count'],
 };
 /** What no parent ever sees (FR-2); a teen's list starts with apps, sites and videos. */

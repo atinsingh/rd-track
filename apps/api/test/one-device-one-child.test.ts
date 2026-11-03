@@ -173,7 +173,7 @@ describe('OK-110a AC2 a reinstall in the same family, for the same child, folds 
     expect(card.used_minutes - before).toBe(30);
     // The day and activity builders (their routes come later) fold the same way.
     const total = await withScope(fam.orgId, () =>
-      withTx(env.deps.pool, async (tx) => (await shapeDay(tx, await childForTier(tx, maya), day, env.clock.now())).total_minutes),
+      withTx(env.deps.pool, async (tx) => (await shapeDay(tx, await childForTier(tx, maya), day, env.clock.now())).screen_time),
     );
     expect(total - before).toBe(30);
   });

@@ -122,15 +122,22 @@ describe('OK-105a AC3 category-tier builders read only counts', () => {
       expect(JSON.stringify(dto)).not.toMatch(/Minecraft|roblox|redstone/);
     }
     expect(out[0]).toMatchObject({ tier: 'category', used_minutes: 155, categories: [{ category: 'games', minutes: 70 }, { category: 'video', minutes: 45 }] });
-    expect(out[1]).toMatchObject({ tier: 'category', total_minutes: 155, blocked_count: 3 });
+    expect(out[1]).toMatchObject({ tier: 'category', screen_time: 155 });
+    expect(out[2]).toMatchObject({ tier: 'category', total_minutes: 155, blocked_count: 3 });
   });
 
   it('for Maya, the detail builders return apps, sites, titles and blocked targets', async () => {
     const maya = await withScope(fam.orgId, () => childForTier(env.deps.pool, kid('Maya').id));
     const now = env.deps.now();
-    const [today, day] = await withScope(fam.orgId, async () => [await shapeToday(env.deps.pool, maya, now), await shapeDay(env.deps.pool, maya, '2026-11-02', now)]);
+    const [today, day, activity] = await withScope(fam.orgId, async () => [
+      await shapeToday(env.deps.pool, maya, now),
+      await shapeDay(env.deps.pool, maya, '2026-11-02', now),
+      await shapeActivity(env.deps.pool, maya, 'today', now),
+    ]);
     expect(today).toMatchObject({ tier: 'detail', used_minutes: 155, top_apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 70 }] });
-    expect(day).toMatchObject({
+    // OK-130: the day lists apps; sites, titles and blocked targets are the activity's.
+    expect(day).toMatchObject({ tier: 'detail', apps: [{ app_id: 'com.mojang.minecraft', name: 'Minecraft', minutes: 70 }] });
+    expect(activity).toMatchObject({
       tier: 'detail',
       sites: [{ domain: 'roblox.com', visits: 2 }],
       videos: [{ title: 'How to build a redstone door', minutes: 14 }],

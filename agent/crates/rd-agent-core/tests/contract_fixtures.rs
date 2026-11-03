@@ -648,7 +648,7 @@ enum ParentSeesT {
     Requests,
     Sites,
     YoutubeTitles,
-    BlockedAttempts,
+    BlockedTargets,
     BlockedCount,
 }
 

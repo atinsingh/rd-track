@@ -39,6 +39,10 @@ import {
   type childCreate,
   type childUpdate,
   FAMILY_PREFERENCE_DEFAULTS,
+  CHILD_DAY_PAST_DAYS,
+  childDayQuery,
+  type ChildDayDTO,
+  type ChildDeviceLine,
 } from '@openkin/contracts';
 import type { z } from 'zod';
 import type { DeviceActor, Deps, UserActor } from '../../context';
@@ -53,7 +57,8 @@ import { recordLimitHistory } from '../alerts';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
-import { childForTier, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
+import { childForTier, shapeDay, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
+import { recordView } from '../who-looked';
 import { eraseChild } from './erasure';
 import { endAccess } from '../org/service';
 import { jurisdictionRules } from './jurisdiction';
@@ -692,6 +697,52 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
       : { ...card, ...common, open_requests: requests.map((r) => shapeOpenRequest(r, 'detail')) };
   });
   return { date: localDateOf(now, head.parent_tz || 'UTC'), family_name: head.name, children };
+}
+
+// ───────────── a child's day ─────────────
+
+/** One child's devices line (as Today's): online when seen within 10 minutes. */
+async function deviceLines(q: Queryable, orgId: string, childId: string, now: Date): Promise<ChildDeviceLine[]> {
+  const rows = await many<{ id: string; name: string; os: string; last_seen_at: string | null }>(
+    q,
+    `SELECT id, name, os, last_seen_at FROM devices WHERE organization_id = $1 AND user_id = $2 AND credential_status = 'active' ORDER BY enrolled_at, id`,
+    [orgId, childId],
+  );
+  return rows.map((d) => ({
+    device_id: d.id,
+    name: d.name,
+    os: d.os,
+    online: Boolean(d.last_seen_at && now.getTime() - Date.parse(d.last_seen_at) < ONLINE_WINDOW_MS),
+    last_seen_at: d.last_seen_at ? new Date(d.last_seen_at).toISOString() : null,
+  }));
+}
+
+/** A local date `n` days from `date`. */
+const shiftDate = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * `GET /v1/family/children/:id/day?date=` (OK-130, FR-32): the `ChildDayDTO` union, shaped by the
+ * child's tier now (`visibility.shapeDay`). No `date` is the child's local today; a date after it,
+ * or more than 30 days before it (usage is kept 30 days, FR-8), is 400. Each read logs a `day`
+ * view (OK-132); a refused read logs nothing.
+ */
+export async function childDay(deps: Deps, q: Queryable, actor: UserActor, id: string, query: unknown, requestId?: string): Promise<ChildDayDTO> {
+  await assertFamily(q, actor);
+  const child = await childForTier(q, id);
+  const parsed = childDayQuery.safeParse(query ?? {});
+  if (!parsed.success) throw errors.validation('date must be a calendar date (YYYY-MM-DD)', { issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+  const now = deps.now();
+  const today = localDateOf(now, child.timezone || 'UTC');
+  const date = parsed.data.date ?? today;
+  if (date > today) throw errors.validation('date is after the child’s local today', { path: 'date' });
+  if (date < shiftDate(today, -CHILD_DAY_PAST_DAYS)) throw errors.validation(`date is more than ${CHILD_DAY_PAST_DAYS} days ago`, { path: 'date' });
+  const { rules } = await rulesForChild(q, actor.organizationId, id);
+  const devices = await deviceLines(q, actor.organizationId, id, now);
+  const platform = (await one<{ os: string }>(q, `SELECT os FROM devices WHERE user_id = $1 AND credential_status = 'active' ORDER BY enrolled_at, id LIMIT 1`, [id]))?.os ?? 'any';
+  const bonus = await bonusFor(q, actor.organizationId, id, date);
+  const day = await shapeDay(q, child, date, now, { rules, bonusMinutes: bonus.minutes, devices, platform });
+  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'day', actor, requestId });
+  return day;
 }
 
 // ───────────── what the child is told ─────────────

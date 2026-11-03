@@ -37,7 +37,7 @@ describe('OK-129 AC1 RuleFactsDTO', () => {
 describe('OK-129 AC6, AC7 what the parent sees, by tier', () => {
   it('lists time by category for a teen, never apps, sites or videos', () => {
     expect(CHILD_PARENT_SEES.category).toContain('time_by_category');
-    for (const k of ['time_by_app', 'sites', 'youtube_titles', 'blocked_attempts']) expect(CHILD_PARENT_SEES.category).not.toContain(k);
+    for (const k of ['time_by_app', 'sites', 'youtube_titles', 'blocked_targets']) expect(CHILD_PARENT_SEES.category).not.toContain(k);
     for (const k of ['time_by_app', 'sites', 'youtube_titles']) expect(CHILD_PARENT_SEES.detail).toContain(k);
   });
 });

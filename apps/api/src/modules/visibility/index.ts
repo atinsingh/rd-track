@@ -1,6 +1,12 @@
 import {
   ALERT_CATEGORY_KEYS,
+  FAMILY_RULE_DEFAULTS,
+  WEEKDAYS,
   localDateOf,
+  type AppRuleNote,
+  type ChildDeviceLine,
+  type FamilyRules,
+  type Weekday,
   type AlertClosedReason,
   type AlertKind,
   type ActivityCategoryDTO,
@@ -292,22 +298,75 @@ export async function shapeToday(q: Queryable, child: WithId, now: Date): Promis
   return (await shapeTodayCards(q, [child], now))[0]!;
 }
 
-/** A child's day (FR-32). The tier is the child's tier now, whatever the day's date (FR-16). */
-export async function shapeDay(q: Queryable, child: WithId, date: string, now: Date): Promise<ChildDayDTO> {
-  const total = await totalMinutes(q, child.child_id, date, date);
+/**
+ * What a day's view needs besides usage (OK-130): the child's resolved rules, that day's bonus,
+ * the devices line and the platform for `category_map`. None of it depends on who reads.
+ */
+export interface DayContext {
+  rules: Pick<FamilyRules, 'daily_budget' | 'app_limits' | 'always_allowed_apps' | 'blocked_apps'>;
+  bonusMinutes: number;
+  devices: ChildDeviceLine[];
+  /** The child's first device's platform, for `category_map` (else `any`). */
+  platform: string;
+}
+
+const NO_CONTEXT: DayContext = { rules: FAMILY_RULE_DEFAULTS, bonusMinutes: 0, devices: [], platform: 'any' };
+
+/** The weekday of a calendar date. */
+const weekdayOf = (date: string): Weekday => WEEKDAYS[(new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7]!;
+
+/** How the rules apply to an app (FR-32): blocked, always allowed, a daily limit, or none. */
+function ruleNote(rules: DayContext['rules'], appId: string): AppRuleNote | null {
+  if (rules.blocked_apps.includes(appId)) return { kind: 'blocked' };
+  if (rules.always_allowed_apps.includes(appId)) return { kind: 'always_allowed' };
+  const limit = rules.app_limits.find((l) => l.app === appId);
+  return limit ? { kind: 'limit', minutes: limit.minutes } : null;
+}
+
+/** Apps mapped to their category (`category_map`: the platform first, then `any`, else `other`). */
+async function appCategories(q: Queryable, apps: readonly string[], platform: string): Promise<Map<string, ProductCategory>> {
+  if (!apps.length) return new Map();
+  const rows = await many<{ key: string; category: ProductCategory }>(
+    q,
+    `SELECT DISTINCT ON (key) key, category FROM category_map WHERE key_type = 'app' AND key = ANY($1) AND platform IN ($2, 'any')
+     ORDER BY key, (platform = 'any')`,
+    [apps, platform],
+  );
+  return new Map(rows.map((r) => [r.key, r.category]));
+}
+
+/**
+ * A child's day (FR-32, OK-130). The tier is the child's tier now, whatever the day's date
+ * (FR-16). Under-13: the apps that day with their rule note and time. A teen: the categories and
+ * the rules as categories and counts — no app, and no per-app minutes, at any depth.
+ */
+export async function shapeDay(q: Queryable, child: WithId, date: string, now: Date, ctx: DayContext = NO_CONTEXT): Promise<ChildDayDTO> {
+  const screen_time = await totalMinutes(q, child.child_id, date, date);
   const categories = await categoryMinutes(q, child.child_id, date, date);
-  if (tierAt(child, now) === 'category') {
-    return { tier: 'category', child_id: child.child_id, date, total_minutes: total, categories, blocked_count: await blockedCount(q, child.child_id, date, date) };
-  }
-  const shield = await protectedList(q, child);
-  return {
-    tier: 'detail',
+  const weekday = weekdayOf(date);
+  const base = {
     child_id: child.child_id,
     date,
-    total_minutes: total,
+    screen_time,
+    budget: { weekday, minutes: ctx.rules.daily_budget[weekday], bonus_minutes: ctx.bonusMinutes },
     categories,
-    ...(await detail(q, child.child_id, date, date, shield)),
+    devices: ctx.devices,
   };
+  if (tierAt(child, now) === 'category') {
+    const limited = ctx.rules.app_limits.map((l) => l.app);
+    const cats = await appCategories(q, limited, ctx.platform);
+    const limits = [...new Set(limited.map((a) => cats.get(a) ?? 'other'))].sort().map((category) => ({ rule_kind: 'app_limit' as const, category }));
+    return {
+      tier: 'category',
+      ...base,
+      rules: { limits, blocked_count: ctx.rules.blocked_apps.length, always_allowed_count: ctx.rules.always_allowed_apps.length },
+    };
+  }
+  const shield = await protectedList(q, child);
+  const apps = (await appMinutes(q, child.child_id, date, date))
+    .filter((a) => !isProtectedApp(a.app_id, shield))
+    .map((a) => ({ app_id: a.app_id, name: a.name, category: a.category, minutes: a.minutes, rule_note: ruleNote(ctx.rules, a.app_id) }));
+  return { tier: 'detail', ...base, apps };
 }
 
 /** Activity, today or the last 7 days (FR-43, FR-44). */

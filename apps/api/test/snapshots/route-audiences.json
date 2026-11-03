@@ -281,6 +281,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/family/children/:id/day": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/family/children/:id/rules": {
   "audience": "family",
   "auth": "user",

@@ -24,7 +24,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts"
+          "blocked_targets"
         ],
         "never_seen": [
           "messages",
@@ -418,7 +418,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts"
+          "blocked_targets"
         ],
         "never_seen": [
           "messages",
@@ -616,7 +616,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts"
+          "blocked_targets"
         ],
         "never_seen": [
           "messages",
@@ -814,7 +814,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts"
+          "blocked_targets"
         ],
         "never_seen": [
           "messages",
@@ -1012,7 +1012,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts"
+          "blocked_targets"
         ],
         "never_seen": [
           "messages",
@@ -1216,7 +1216,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts"
+          "blocked_targets"
         ],
         "never_seen": [
           "messages",
@@ -1326,7 +1326,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts"
+          "blocked_targets"
         ],
         "never_seen": [
           "messages",
@@ -1523,7 +1523,7 @@
           "requests",
           "sites",
           "youtube_titles",
-          "blocked_attempts",
+          "blocked_targets",
           "screenshots"
         ],
         "never_seen": [

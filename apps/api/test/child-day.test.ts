@@ -45,7 +45,7 @@ beforeAll(async () => {
   await env.sys.query(`UPDATE devices SET last_seen_at = $2 WHERE id = $1`, [maya.id, '2026-11-02T19:58:00Z']);
   for (const [child, rules] of [
     [MAYA(), { app_limits: [{ app: 'com.mojang.minecraft', minutes: 90 }], always_allowed_apps: ['org.khanacademy.app'] }],
-    [SAM(), { app_limits: [{ app: 'com.discord', minutes: 60 }], blocked_apps: ['com.roblox.client'], always_allowed_apps: ['org.khanacademy.app'] }],
+    [SAM(), { app_limits: [{ app: 'com.discord', minutes: 45 }], blocked_apps: ['com.roblox.client'], always_allowed_apps: ['org.khanacademy.app'] }],
   ] as const) {
     const put = await ana.put(`/v1/family/children/${child}/rules`, { rules, version: 0 });
     expect(put.status, JSON.stringify(put.body)).toBe(200);
@@ -123,7 +123,7 @@ describe('OK-130 AC3 a teen’s day', () => {
       rules: { limits: [{ rule_kind: 'app_limit', category: 'communication' }], blocked_count: 1, always_allowed_count: 1 },
     });
     expect(r.body).not.toHaveProperty('apps');
-    expect(JSON.stringify(r.body)).not.toMatch(/discord|roblox|khan|minecraft|"minutes":60/i);
+    expect(JSON.stringify(r.body)).not.toMatch(/discord|roblox|khan|minecraft|"minutes":45/i);
   });
 });
 
