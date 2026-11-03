@@ -77,6 +77,15 @@ function categoryForm(kind: AlertKind, data: Record<string, unknown>): Record<st
   return out;
 }
 
+/**
+ * The stored form of an alert's data: the child's tier at `at` decides it (a teen's keeps only
+ * the kind's category keys), validated against the kind's schema (`ALERT_DATA`).
+ */
+async function tierForm(q: Queryable, childId: string, kind: AlertKind, raw: Record<string, unknown>, at: Date): Promise<{ tier: 'detail' | 'category'; data: Record<string, unknown> }> {
+  const tier = tierAt(await childForTier(q, childId), at);
+  return { tier, data: ALERT_DATA[kind][tier].parse(tier === 'category' ? categoryForm(kind, raw) : raw) as Record<string, unknown> };
+}
+
 /** A device's change of extension state, as the heartbeat reports it (OK-156 AC5). */
 export interface ExtensionStateChange {
   organizationId: string;
@@ -159,9 +168,7 @@ const emailed = (kind: AlertKind, data: Record<string, unknown>, deviceId: strin
 export const alertsWriter = {
   /** Writes one alert unless its dedupe key exists. True when a row was written. */
   async write(deps: Pick<Deps, 'now'>, q: Queryable, w: AlertWrite): Promise<boolean> {
-    const child = await childForTier(q, w.childId);
-    const tier = tierAt(child, w.at);
-    const data = ALERT_DATA[w.kind][tier].parse(tier === 'category' ? categoryForm(w.kind, w.data) : w.data) as Record<string, unknown>;
+    const { tier, data } = await tierForm(q, w.childId, w.kind, w.data, w.at);
     const r = await one<{ id: string }>(
       q,
       `INSERT INTO family_alerts (organization_id, child_id, device_id, kind, data, tier_at_write, dedupe_key, created_at)
@@ -197,10 +204,18 @@ export const alertsWriter = {
     );
     if (last && last.closed_at === null) return false;
     if (last && e.at.getTime() - new Date(last.created_at).getTime() < REPEAT_WINDOW_MS) {
-      await q.query(`UPDATE family_alerts SET closed_at = NULL, closed_reason = NULL WHERE id = $1`, [last.id]);
-      // CCc-7: a repeat within 24 h is suppressed (FR-38): no new notice and no new email; the
-      // parents' item about it is unread again (a flapping extension notifies once per 24 h).
-      await q.query(`UPDATE notifications SET read_at = NULL WHERE organization_id = $1 AND ref_type = 'family_alert' AND ref_id = $2`, [e.organizationId, last.id]);
+      // CR1c-1: the reopened alert says what happened this time (a silence after an approval is
+      // `after` and informational; another browser is named), in the child's tier form now.
+      const next = await tierForm(q, e.childId, kind, data, e.at);
+      await q.query(`UPDATE family_alerts SET closed_at = NULL, closed_reason = NULL, data = $2, tier_at_write = $3 WHERE id = $1`, [last.id, JSON.stringify(next.data), next.tier]);
+      if (emailed(kind, next.data, e.deviceId) && !emailed(kind, last.data ?? {}, e.deviceId)) {
+        // It was informational (never emailed) and is a tamper case now: tell the parents as new.
+        await bellForAlert(q, { organizationId: e.organizationId, alertId: last.id, kind, at: e.at, emailed: true });
+      } else {
+        // CCc-7: a repeat within 24 h is suppressed (FR-38): no new notice and no new email; the
+        // parents' item about it is unread again (a flapping extension notifies once per 24 h).
+        await q.query(`UPDATE notifications SET read_at = NULL WHERE organization_id = $1 AND ref_type = 'family_alert' AND ref_id = $2`, [e.organizationId, last.id]);
+      }
       await notifyChildInbox(q, e.childId);
       return true;
     }

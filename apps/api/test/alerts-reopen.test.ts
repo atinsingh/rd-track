@@ -35,7 +35,9 @@ beforeEach(async () => {
 });
 
 const MAYA = () => a.children[0]!.id;
-const ext = (state: 'enabled' | 'missing', browser: 'chrome' | 'edge' = 'chrome'): ExtensionStatesV1 => ({ [browser]: { state } }) as ExtensionStatesV1;
+type State = 'installed_enabled' | 'installed_disabled' | 'missing';
+const ext = (state: 'enabled' | 'missing'): ExtensionStatesV1 => ({ chrome: { state: state === 'enabled' ? 'installed_enabled' : state, alive: true } });
+const both = (chrome: State, edge: State): ExtensionStatesV1 => ({ chrome: { state: chrome, alive: true }, edge: { state: edge, alive: true } });
 let last: ExtensionStatesV1 | null = null;
 async function report(after: ExtensionStatesV1) {
   const before = last;
@@ -146,12 +148,12 @@ describe('CR1c-1 a reopened alert takes the new event’s data', () => {
   });
 
   it('the extension off in Chrome, back, then off in Edge: the reopened alert names Edge', async () => {
-    last = { chrome: { state: 'enabled' }, edge: { state: 'enabled' } } as ExtensionStatesV1;
-    await report({ chrome: { state: 'missing' }, edge: { state: 'enabled' } } as ExtensionStatesV1);
+    last = both('installed_enabled', 'installed_enabled');
+    await report(both('missing', 'installed_enabled'));
     env.clock.t = START + 10 * MIN;
-    await report({ chrome: { state: 'enabled' }, edge: { state: 'enabled' } } as ExtensionStatesV1);
+    await report(both('installed_enabled', 'installed_enabled'));
     env.clock.t = START + 20 * MIN;
-    await report({ chrome: { state: 'enabled' }, edge: { state: 'installed_disabled' } } as ExtensionStatesV1);
+    await report(both('installed_enabled', 'installed_disabled'));
     const rows = (await env.sys.query(`SELECT data, closed_at FROM family_alerts WHERE device_id = $1 AND kind = 'extension_off'`, [maya.id])).rows;
     expect(rows).toEqual([{ data: { browser: 'edge', state: 'installed_disabled' }, closed_at: null }]);
   });
