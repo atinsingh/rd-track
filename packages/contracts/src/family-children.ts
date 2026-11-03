@@ -84,3 +84,30 @@ export const CHILD_LOCATION_SHARING_DEFAULT = false;
 
 /** A key that would let someone turn "who looked" off: never allowed in a family or child shape (OK-140 AC5). */
 export const WHO_LOOKED_SETTING = /who_?looked|view_?log|views?_(enabled|off|visible|hidden)|hide_views/i;
+
+// ───────── Downgrade protection (OK-142a, FR-4, E14) ─────────
+
+/** The fields that move a child's teen boundary: an edit of one that would make a teen detail tier waits. */
+export const PENDING_CHANGE_FIELDS = ['birth_year', 'birth_month', 'jurisdiction'] as const;
+export type PendingChangeField = (typeof PENDING_CHANGE_FIELDS)[number];
+
+/** The catalogue key of "This change makes Sam's settings less private. Sam will be told, and it takes effect 7 days after Sam's device shows it." */
+export const DOWNGRADE_PENDING_KEY = 'family.downgrade.pending';
+
+/** A change waiting to apply: which fields, never their values. `effective_at` is null until a device shows the notice (OK-142b). */
+export interface PendingChangeDTO {
+  id: string;
+  fields: PendingChangeField[];
+  requested_at: string;
+  effective_at: string | null;
+}
+
+/** `PATCH /v1/family/children/:id` → 202 when the edit would make a teen detail tier: nothing in the tier changed. */
+export interface ChildPendingResponse<Child = unknown> {
+  pending_change: PendingChangeDTO;
+  message_key: typeof DOWNGRADE_PENDING_KEY;
+  /** The sentence, in the parent's language. */
+  message: string;
+  /** The child as it is now (any other field of the edit applied). */
+  child: Child;
+}

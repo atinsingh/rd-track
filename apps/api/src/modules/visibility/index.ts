@@ -1,6 +1,14 @@
 import {
   ALERT_CATEGORY_KEYS,
+  ageOn,
+  type ActivityFooterFact,
+  FAMILY_RULE_DEFAULTS,
+  WEEKDAYS,
   localDateOf,
+  type AppRuleNote,
+  type ChildDeviceLine,
+  type FamilyRules,
+  type Weekday,
   type AlertClosedReason,
   type AlertKind,
   type ActivityCategoryDTO,
@@ -49,8 +57,11 @@ export interface TierChild {
   jurisdiction?: string;
   category_tier_from: string;
   timezone: string;
-  /** A change that would make a teen detail tier, waiting to apply (OK-142a). */
-  pending_downgrade: { effective_at: string } | null;
+  /**
+   * A change that would make a teen detail tier, waiting to apply (OK-142a): `effective_at` is null
+   * until one of the child's devices has shown the notice (OK-142b), and the tier holds until then.
+   */
+  pending_downgrade: { effective_at: string | null } | null;
 }
 
 /**
@@ -61,16 +72,17 @@ export interface TierChild {
  * the trigger stays the backstop, CR1-7); tests keep away from boundaries.
  */
 export function tierAt(child: TierChild, instant: Date): Tier {
-  if (child.pending_downgrade && instant.getTime() < Date.parse(child.pending_downgrade.effective_at)) return 'category';
+  const pending = child.pending_downgrade;
+  if (pending && (pending.effective_at === null || instant.getTime() < Date.parse(pending.effective_at))) return 'category';
   return localDateOf(instant, child.timezone || 'UTC') >= child.category_tier_from ? 'category' : 'detail';
 }
 
 /** Loads what tierAt needs for one child of the current scope (404 if not this family's). */
 export async function childForTier(q: Queryable, childId: string): Promise<WithId> {
   if (!/^[0-9a-f-]{36}$/i.test(childId)) throw errors.notFound('Child');
-  const r = await one<{ child_id: string; jurisdiction: string; category_tier_from: string; timezone: string }>(
+  const r = await one<TierRow>(
     q,
-    `SELECT c.user_id AS child_id, c.jurisdiction, c.category_tier_from::text AS category_tier_from, u.timezone
+    `SELECT c.user_id AS child_id, c.jurisdiction, c.category_tier_from::text AS category_tier_from, u.timezone, ${pendingDowngradeSql('c.user_id')} AS pending
      FROM child_profiles c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`,
     [childId],
   );
@@ -78,13 +90,29 @@ export async function childForTier(q: Queryable, childId: string): Promise<WithI
   return tierChildOf(r);
 }
 
+/** A child's open downgrade (OK-142a) as `{effective_at}` JSON, or NULL: for the queries `tierChildOf` reads. */
+export function pendingDowngradeSql(childCol: string): string {
+  return `(SELECT json_build_object('effective_at', p.effective_at) FROM pending_profile_changes p
+    WHERE p.child_id = ${childCol} AND p.applied_at IS NULL AND p.cancelled_at IS NULL)`;
+}
+
+interface TierRow {
+  child_id: string;
+  jurisdiction: string;
+  category_tier_from: string;
+  timezone: string;
+  /** From `pendingDowngradeSql`; a caller that didn't select it gets none. */
+  pending?: { effective_at: string | null } | null;
+}
+
 /**
  * A child row as the tier rule needs it (CR1-8): the one place that fills
  * `pending_downgrade`, for `childForTier` and for callers that read children in bulk
- * (`familyToday`). pending_profile_changes arrives with OK-142a, which changes only this.
+ * (`familyToday`, the alerts list), which select `pendingDowngradeSql(…) AS pending`.
  */
-export function tierChildOf<T extends { child_id: string; jurisdiction: string; category_tier_from: string; timezone: string }>(row: T): T & WithId {
-  return { ...row, pending_downgrade: null };
+export function tierChildOf<T extends TierRow>(row: T): T & WithId {
+  const effective = row.pending ? row.pending.effective_at : undefined;
+  return { ...row, pending_downgrade: effective === undefined ? null : { effective_at: effective === null ? null : new Date(effective).toISOString() } };
 }
 
 export type WithId = TierChild & { child_id: string; jurisdiction: string };
@@ -292,43 +320,157 @@ export async function shapeToday(q: Queryable, child: WithId, now: Date): Promis
   return (await shapeTodayCards(q, [child], now))[0]!;
 }
 
-/** A child's day (FR-32). The tier is the child's tier now, whatever the day's date (FR-16). */
-export async function shapeDay(q: Queryable, child: WithId, date: string, now: Date): Promise<ChildDayDTO> {
-  const total = await totalMinutes(q, child.child_id, date, date);
+/**
+ * What a day's view needs besides usage (OK-130): the child's resolved rules, that day's bonus,
+ * the devices line and the platform for `category_map`. None of it depends on who reads.
+ */
+export interface DayContext {
+  rules: Pick<FamilyRules, 'daily_budget' | 'app_limits' | 'always_allowed_apps' | 'blocked_apps'>;
+  bonusMinutes: number;
+  devices: ChildDeviceLine[];
+  /** The child's first device's platform, for `category_map` (else `any`). */
+  platform: string;
+}
+
+const NO_CONTEXT: DayContext = { rules: FAMILY_RULE_DEFAULTS, bonusMinutes: 0, devices: [], platform: 'any' };
+
+/** The weekday of a calendar date. */
+const weekdayOf = (date: string): Weekday => WEEKDAYS[(new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7]!;
+
+/** How the rules apply to an app (FR-32): blocked, always allowed, a daily limit, or none. */
+function ruleNote(rules: DayContext['rules'], appId: string): AppRuleNote | null {
+  if (rules.blocked_apps.includes(appId)) return { kind: 'blocked' };
+  if (rules.always_allowed_apps.includes(appId)) return { kind: 'always_allowed' };
+  const limit = rules.app_limits.find((l) => l.app === appId);
+  return limit ? { kind: 'limit', minutes: limit.minutes } : null;
+}
+
+/** Apps mapped to their category (`category_map`: the platform first, then `any`, else `other`). */
+async function appCategories(q: Queryable, apps: readonly string[], platform: string): Promise<Map<string, ProductCategory>> {
+  if (!apps.length) return new Map();
+  const rows = await many<{ key: string; category: ProductCategory }>(
+    q,
+    `SELECT DISTINCT ON (key) key, category FROM category_map WHERE key_type = 'app' AND key = ANY($1) AND platform IN ($2, 'any')
+     ORDER BY key, (platform = 'any')`,
+    [apps, platform],
+  );
+  return new Map(rows.map((r) => [r.key, r.category]));
+}
+
+/**
+ * A child's day (FR-32, OK-130). The tier is the child's tier now, whatever the day's date
+ * (FR-16). Under-13: the apps that day with their rule note and time. A teen: the categories and
+ * the rules as categories and counts — no app, and no per-app minutes, at any depth.
+ */
+export async function shapeDay(q: Queryable, child: WithId, date: string, now: Date, ctx: DayContext = NO_CONTEXT): Promise<ChildDayDTO> {
+  const screen_time = await totalMinutes(q, child.child_id, date, date);
   const categories = await categoryMinutes(q, child.child_id, date, date);
-  if (tierAt(child, now) === 'category') {
-    return { tier: 'category', child_id: child.child_id, date, total_minutes: total, categories, blocked_count: await blockedCount(q, child.child_id, date, date) };
-  }
-  const shield = await protectedList(q, child);
-  return {
-    tier: 'detail',
+  const weekday = weekdayOf(date);
+  const base = {
     child_id: child.child_id,
     date,
-    total_minutes: total,
+    screen_time,
+    budget: { weekday, minutes: ctx.rules.daily_budget[weekday], bonus_minutes: ctx.bonusMinutes },
     categories,
-    ...(await detail(q, child.child_id, date, date, shield)),
+    devices: ctx.devices,
+  };
+  if (tierAt(child, now) === 'category') {
+    const limited = ctx.rules.app_limits.map((l) => l.app);
+    const cats = await appCategories(q, limited, ctx.platform);
+    const limits = [...new Set(limited.map((a) => cats.get(a) ?? 'other'))].sort().map((category) => ({ rule_kind: 'app_limit' as const, category }));
+    return {
+      tier: 'category',
+      ...base,
+      rules: { limits, blocked_count: ctx.rules.blocked_apps.length, always_allowed_count: ctx.rules.always_allowed_apps.length },
+    };
+  }
+  const shield = await protectedList(q, child);
+  const apps = (await appMinutes(q, child.child_id, date, date))
+    .filter((a) => !isProtectedApp(a.app_id, shield))
+    .map((a) => ({ app_id: a.app_id, name: a.name, category: a.category, minutes: a.minutes, rule_note: ruleNote(ctx.rules, a.app_id) }));
+  return { tier: 'detail', ...base, apps };
+}
+
+/** What an activity view needs besides usage (OK-136): the child's rules (the budget) and devices. */
+export type ActivityContext = Pick<DayContext, 'rules' | 'devices'>;
+
+/** FR-46: what the child's platforms can't provide, said plainly; every view ends with the messages line. */
+function footerFacts(devices: readonly ChildDeviceLine[]): ActivityFooterFact[] {
+  return [
+    'messages_never_shown',
+    ...(devices.some((d) => d.os === 'ios') ? (['ios_totals_only'] as const) : []),
+    ...(devices.some((d) => d.os === 'android') ? (['android_sites_without_minutes'] as const) : []),
+  ];
+}
+
+/** The dates from `from` to `to`, inclusive. */
+function datesBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/**
+ * Activity, today or the last 7 local dates in the child's timezone (FR-43, FR-44, FR-46; OK-136).
+ * Under-13: sites (with the blocked ones and their tries), apps and — only where the child's
+ * YouTube titles flag is on — titles, most time first, with protected entries left out; the
+ * devices; the footer facts. A teen: the "TEEN · <age>" badge and teen age, the total against the
+ * range's budget, the categories with their share, and a blocked count — counts only.
+ */
+export async function shapeActivity(q: Queryable, child: WithId, range: ActivityRange, now: Date, ctx: ActivityContext = NO_CONTEXT): Promise<ActivityDTO> {
+  const { from, to } = rangeDates(range, localDateOf(now, child.timezone || 'UTC'));
+  const total = await totalMinutes(q, child.child_id, from, to);
+  const profile = await one<{ birth_year: number; birth_month: number; youtube_titles: boolean; teen_age: number }>(
+    q,
+    `SELECT birth_year, birth_month, youtube_titles, jurisdiction_teen_age(jurisdiction) AS teen_age FROM child_profiles WHERE user_id = $1`,
+    [child.child_id],
+  );
+  const base = { child_id: child.child_id, range, from, to, total, footer_facts: footerFacts(ctx.devices) };
+  if (tierAt(child, now) === 'category') {
+    const cats = await categoryMinutes(q, child.child_id, from, to);
+    const sum = cats.reduce((n, c) => n + c.minutes, 0);
+    const days = datesBetween(from, to).map((d) => ctx.rules.daily_budget[weekdayOf(d)]);
+    const bonus = await one<{ n: number }>(q, `SELECT coalesce(sum(minutes), 0)::int AS n FROM daily_bonuses WHERE child_id = $1 AND local_date BETWEEN $2 AND $3`, [child.child_id, from, to]);
+    return {
+      tier: 'category',
+      ...base,
+      badge: { age: ageOn(profile!.birth_year, profile!.birth_month, now) },
+      teen_age: profile!.teen_age,
+      budget: { minutes: days.some((m) => m === null) ? null : days.reduce<number>((n, m) => n + (m ?? 0), 0), bonus_minutes: bonus?.n ?? 0 },
+      categories: cats.map((c) => ({ ...c, pct: sum ? Math.round((c.minutes * 100) / sum) : 0 })),
+      blocked_count: await blockedCount(q, child.child_id, from, to),
+    };
+  }
+  const shield = await protectedList(q, child);
+  const d = await detail(q, child.child_id, from, to, shield);
+  // A site's row, and its blocked tries: one entry per domain.
+  const byDomain = new Map(d.sites.map((s) => [s.domain, { domain: s.domain, category: s.category, minutes: s.minutes, visits: s.visits, blocked: false, attempts: 0 }]));
+  const blockedSites = d.blocked.filter((b) => b.kind === 'site');
+  const cats = await domainCategories(
+    q,
+    blockedSites.map((b) => b.target).filter((t) => !byDomain.has(t)),
+  );
+  for (const b of blockedSites) {
+    const row = byDomain.get(b.target) ?? { domain: b.target, category: cats.get(b.target) ?? 'other', minutes: null, visits: 0, blocked: false, attempts: 0 };
+    byDomain.set(b.target, { ...row, blocked: true, attempts: row.attempts + b.count });
+  }
+  const sites = [...byDomain.values()].sort((a, b) => (b.minutes ?? 0) - (a.minutes ?? 0) || b.attempts - a.attempts || a.domain.localeCompare(b.domain));
+  const apps = d.apps.map(({ app_id, name, category, minutes }) => ({ app_id, name, category, minutes }));
+  return {
+    tier: 'detail',
+    ...base,
+    sites,
+    apps,
+    ...(profile?.youtube_titles ? { videos: d.videos.map(({ title, category, minutes }) => ({ title, category, minutes })).sort((a, b) => b.minutes - a.minutes) } : {}),
+    devices: ctx.devices,
   };
 }
 
-/** Activity, today or the last 7 days (FR-43, FR-44). */
-export async function shapeActivity(q: Queryable, child: WithId, range: ActivityRange, now: Date): Promise<ActivityDTO> {
-  const { from, to } = rangeDates(range, localDateOf(now, child.timezone || 'UTC'));
-  const total = await totalMinutes(q, child.child_id, from, to);
-  const categories = await categoryMinutes(q, child.child_id, from, to);
-  if (tierAt(child, now) === 'category') {
-    return { tier: 'category', child_id: child.child_id, range, from, to, total_minutes: total, categories, blocked_count: await blockedCount(q, child.child_id, from, to) };
-  }
-  const shield = await protectedList(q, child);
-  return {
-    tier: 'detail',
-    child_id: child.child_id,
-    range,
-    from,
-    to,
-    total_minutes: total,
-    categories,
-    ...(await detail(q, child.child_id, from, to, shield)),
-  };
+/** Domains mapped to their category (`category_map`, `any`), else `other`. */
+async function domainCategories(q: Queryable, domains: readonly string[]): Promise<Map<string, ProductCategory>> {
+  if (!domains.length) return new Map();
+  const rows = await many<{ key: string; category: ProductCategory }>(q, `SELECT key, category FROM category_map WHERE key_type = 'domain' AND platform = 'any' AND key = ANY($1)`, [domains]);
+  return new Map(rows.map((r) => [r.key, r.category]));
 }
 
 /** A stored alert row (OK-133 writes them), with the names read at read time. */
@@ -507,10 +649,12 @@ const NAMES_TO_REFUSE = ['modules/lifecycle/tables.ts'];
 const PRIVACY_ASSERTIONS = ['seed/families.ts'];
 /** The family erasure branch names them only to delete a removed child's rows (OK-144a); it reads none. */
 const ERASURE = ['modules/family/erasure.ts'];
+/** Retention (OK-148) names them only to delete rows older than 30 days; it reads none. */
+const RETENTION = ['modules/retention/service.ts'];
 
 /** One message per source line outside visibility and usage that names a usage table (OK-105a). */
 export function lintUsageTableUse(file: string, source: string): string[] {
-  if (ALLOWED_DIRS.some((d) => file.startsWith(d)) || NAMES_TO_REFUSE.includes(file) || PRIVACY_ASSERTIONS.includes(file) || ERASURE.includes(file)) return [];
+  if (ALLOWED_DIRS.some((d) => file.startsWith(d)) || NAMES_TO_REFUSE.includes(file) || PRIVACY_ASSERTIONS.includes(file) || ERASURE.includes(file) || RETENTION.includes(file)) return [];
   return source.split('\n').flatMap((line, i) => {
     const m = USAGE_RE.exec(line);
     return m ? [`${file}:${i + 1}: ${m[1]} is read outside the visibility and usage modules`] : [];

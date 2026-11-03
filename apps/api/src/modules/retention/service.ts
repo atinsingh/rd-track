@@ -1,6 +1,7 @@
-import { withSystemScope } from '../../db/tenant-scope';
+import { withScope, withSystemScope } from '../../db/tenant-scope';
+import { KEEP_LIST } from '../../db/family-table-lint';
 import type { Deps } from '../../context';
-import { many } from '../../db/pool';
+import { many, withTx } from '../../db/pool';
 import { audit } from '../audit/service';
 import { metrics } from '../../lib/metrics';
 import { resolveFor } from '../policy/service';
@@ -77,9 +78,99 @@ async function retention(deps: Deps): Promise<Record<string, number>> {
     counts.exports++;
   }
 
-  await audit(pool, { organizationId: null, actor: { kind: 'system' }, action: 'retention.run', metadata: counts });
+  // 5. The family tables (OK-148), one transaction per family in its own scope.
+  const family = await familyRetention(deps, now);
+  const all: Record<string, number> = { ...counts, ...family.counts };
+
+  // Counts only: never a domain, a title or a note (NFR-4).
+  await audit(pool, { organizationId: null, actor: { kind: 'system' }, action: 'retention.run', metadata: { ...all, failed_families: family.failed } });
   // OK-151 (arch §9, NFR-3): rows deleted per table, and when the job last succeeded (unix s).
-  for (const [table, n] of Object.entries(counts)) metrics.inc('retention_rows_deleted_total', { table }, n);
+  for (const [table, n] of Object.entries(all)) metrics.inc('retention_rows_deleted_total', { table }, n);
+  // A family that failed is retried by the next run (every delete is by age, so a rerun is
+  // idempotent); the job fails so the queue retries it, and only a full run counts as success.
+  if (family.failed) throw new Error(`retention failed for ${family.failed} family(ies); the next run retries them`);
   metrics.gauge('retention_last_success_timestamp', now.getTime() / 1000);
-  return counts;
+  return all;
+}
+
+// ───────── the family tables (OK-148; FR-8, NFR-3, ADR-0007; architecture §4.4) ─────────
+
+const DAY_MS = 86_400_000;
+
+/**
+ * What `retention.run` deletes in each family, by age (architecture §4.4). `local_date` rows go
+ * when their date is more than `days` before today (UTC; the job's lag is ≤ 24 h); the others
+ * when their timestamp is more than `days` old.
+ */
+export const FAMILY_RETENTION: readonly { table: string; days: number; where: string }[] = [
+  // Usage, sites, titles, categories, blocked attempts and bonuses: 30 days (FR-8).
+  ...['screen_time_days', 'usage_category_days', 'usage_app_days', 'activity_sites', 'video_views', 'blocked_attempts', 'daily_bonuses'].map((table) => ({
+    table,
+    days: 30,
+    where: 'local_date < $2::date',
+  })),
+  // Requests (with their notes), alerts, notifications and who looked: 90 days (FR-8, FR-37, FR-47).
+  { table: 'time_requests', days: 90, where: 'created_at < $2' },
+  { table: 'family_alerts', days: 90, where: 'created_at < $2' },
+  { table: 'notifications', days: 90, where: 'created_at < $2' },
+  { table: 'view_log', days: 90, where: 'first_at < $2' },
+  // A downgrade 90 days after it was applied or withdrawn (an open one is never deleted).
+  { table: 'pending_profile_changes', days: 90, where: 'coalesce(applied_at, cancelled_at) < $2' },
+  // Limits by revision (OK-133): a superseded revision after 8 days (the signed document's life); each child's latest stays.
+  {
+    table: 'rules_limit_history',
+    days: 8,
+    where: `created_at < $2 AND revision < (SELECT max(h.revision) FROM rules_limit_history h WHERE h.organization_id = rules_limit_history.organization_id AND h.child_id = rules_limit_history.child_id)`,
+  },
+];
+
+/** Removal tombstones (FR-4, R2-9): 90 days. */
+const TOMBSTONE_DAYS = 90;
+/** The keep-list (OK-161): kept after a child's erasure, deleted 3 years after the account closed. */
+const KEEP_LIST_YEARS = 3;
+
+/**
+ * The family part of `retention.run` (OK-148 AC3): the family ids are selected in the system
+ * scope, then each family's deletes run in one transaction in `withScope(org)` (OK-101b). A
+ * family that fails is rolled back alone and counted; the others are done. Then, in the system
+ * scope, the global tombstones and the keep-list rows of accounts closed more than 3 years ago.
+ */
+async function familyRetention(deps: Deps, now: Date): Promise<{ counts: Record<string, number>; failed: number }> {
+  const counts: Record<string, number> = Object.fromEntries([...FAMILY_RETENTION.map((r) => [r.table, 0]), ['child_tombstones', 0], ...KEEP_LIST.map((t) => [t, 0])]);
+  const families = await withSystemScope('retention.run', () => many<{ id: string }>(deps.pool, `SELECT id FROM organizations WHERE kind = 'family' ORDER BY id`));
+  let failed = 0;
+  for (const { id } of families) {
+    try {
+      const deleted = await withScope(id, () =>
+        withTx(deps.pool, async (tx) => {
+          const out: Record<string, number> = {};
+          for (const r of FAMILY_RETENTION) {
+            const cutoff = r.where.startsWith('local_date') ? new Date(now.getTime() - r.days * DAY_MS).toISOString().slice(0, 10) : new Date(now.getTime() - r.days * DAY_MS).toISOString();
+            out[r.table] = (await tx.query(`DELETE FROM ${r.table} WHERE organization_id = $1 AND ${r.where}`, [id, cutoff])).rowCount ?? 0;
+          }
+          return out;
+        }),
+      );
+      for (const [t, n] of Object.entries(deleted)) counts[t]! += n;
+    } catch {
+      // No id, table content or message in the log: the family is retried by the next run.
+      failed++;
+    }
+  }
+  await withSystemScope('retention.run', async () => {
+    counts.child_tombstones = (await deps.pool.query(`DELETE FROM child_tombstones WHERE deleted_at < $1`, [new Date(now.getTime() - TOMBSTONE_DAYS * DAY_MS).toISOString()])).rowCount ?? 0;
+    // Only for an account that no longer exists and whose deletion certificate is old enough.
+    const closedBefore = new Date(now.getTime() - KEEP_LIST_YEARS * 365 * DAY_MS).toISOString();
+    for (const t of KEEP_LIST) {
+      counts[t] =
+        (
+          await deps.pool.query(
+            `DELETE FROM ${t} k WHERE NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = k.organization_id)
+               AND EXISTS (SELECT 1 FROM deletion_certificates c WHERE c.organization_id = k.organization_id AND c.deleted_at < $1)`,
+            [closedBefore],
+          )
+        ).rowCount ?? 0;
+    }
+  });
+  return { counts, failed };
 }

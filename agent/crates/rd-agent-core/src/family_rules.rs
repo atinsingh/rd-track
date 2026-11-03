@@ -367,6 +367,19 @@ pub struct FamilyRulesDocument {
     /// The first day of the month of the child's 18th birthday.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protection_until: Option<chrono::NaiveDate>,
+    /// A notice to show the child (OK-142a): a parent withdrew a change that would have made
+    /// their settings less private. Shown, never hidden; absent before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<RulesNotice>,
+}
+
+/// A profile notice carried by the signed rules (OK-142a; OK-142b adds the downgrade itself).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RulesNotice {
+    /// `downgrade_cancelled` (a later minor may add kinds; unknown ones are still shown generically).
+    pub kind: String,
+    /// The change it is about, by id only.
+    pub change_id: String,
 }
 
 impl FamilyRulesDocument {
@@ -916,6 +929,27 @@ mod tests {
         assert!(s
             .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
             .is_ok());
+    }
+
+    // ── OK-142a: the downgrade notice ──
+    #[test]
+    fn reads_the_withdrawn_downgrade_notice_and_none_when_absent() {
+        let mut p = payload(41, at(2, 12));
+        p["notice"] = json!({ "kind": "downgrade_cancelled", "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b" });
+        let mut s = store();
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
+            .unwrap()
+            .clone();
+        assert_eq!(
+            doc.notice,
+            Some(RulesNotice {
+                kind: "downgrade_cancelled".into(),
+                change_id: "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b".into()
+            })
+        );
+        let old: FamilyRulesDocument = serde_json::from_value(payload(42, at(2, 12))).unwrap();
+        assert_eq!(old.notice, None);
     }
 
     // ── OK-128: the web categories (minor 1) ──

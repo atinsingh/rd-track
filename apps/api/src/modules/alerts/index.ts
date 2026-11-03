@@ -26,7 +26,7 @@ import { notify } from '../engine/notify';
 import { assertFamily, rulesForChild } from '../family/service';
 import { notifyChildInbox } from '../family/sync';
 import { protectedFor, type ProtectedResource } from '../protected';
-import { childForTier, shapeAlert, tierAt, tierChildOf, type AlertRow, type WithId } from '../visibility';
+import { childForTier, pendingDowngradeSql, shapeAlert, tierAt, tierChildOf, type AlertRow, type WithId } from '../visibility';
 import { recordView } from '../who-looked';
 
 /**
@@ -373,7 +373,7 @@ async function tierChildren(q: Queryable, orgId: string, ids: string[]): Promise
   if (!ids.length) return new Map();
   const rows = await many<{ child_id: string; jurisdiction: string; category_tier_from: string; timezone: string }>(
     q,
-    `SELECT c.user_id AS child_id, c.jurisdiction, c.category_tier_from::text AS category_tier_from, u.timezone
+    `SELECT c.user_id AS child_id, c.jurisdiction, c.category_tier_from::text AS category_tier_from, u.timezone, ${pendingDowngradeSql('c.user_id')} AS pending
      FROM child_profiles c JOIN users u ON u.id = c.user_id WHERE c.organization_id = $1 AND c.user_id = ANY($2::uuid[])`,
     [orgId, ids],
   );

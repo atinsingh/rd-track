@@ -41,6 +41,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "DELETE /v1/family/children/:id/pending-change": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/admin/agent-updates": {
   "audience": "business",
   "auth": "user",
@@ -215,6 +221,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/device/transparency": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/device/update": {
   "audience": "business",
   "auth": "device",
@@ -270,6 +282,18 @@
   "business": "not_family"
  },
  "GET /v1/family/children/:id": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/children/:id/activity": {
+  "audience": "family",
+  "auth": "user",
+  "family": "allowed",
+  "business": "not_family"
+ },
+ "GET /v1/family/children/:id/day": {
   "audience": "family",
   "auth": "user",
   "family": "allowed",

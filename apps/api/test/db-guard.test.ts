@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withScope } from '../src/db/tenant-scope';
 import { metrics } from '../src/lib/metrics';
 import { tableCsv } from '../src/modules/lifecycle/tables';
-import { childForTier, recordTriggerViolation, shapeDay } from '../src/modules/visibility';
+import { childForTier, recordTriggerViolation, shapeActivity } from '../src/modules/visibility';
 import { enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
 import { TEST_DB, testEnv, type TestEnv } from './helpers';
 
@@ -167,11 +167,12 @@ describe('OK-105b AC4 defence in depth at read', () => {
     await owner.query('ALTER TABLE activity_sites ENABLE TRIGGER family_detail_guard');
     await owner.query('ALTER TABLE blocked_attempts ENABLE TRIGGER family_detail_guard');
     const child = await withScope(fam.orgId, () => childForTier(env.deps.pool, maya.childId));
-    const day = await withScope(fam.orgId, () => shapeDay(env.deps.pool, child, DAY, env.deps.now()));
+    // OK-130: sites and blocked targets are the activity's (a day lists apps); `now` is DAY.
+    const day = await withScope(fam.orgId, () => shapeActivity(env.deps.pool, child, 'today', new Date(`${DAY}T17:00:00Z`)));
     expect(day.tier).toBe('detail');
     if (day.tier !== 'detail') return;
     expect(day.sites.map((s) => s.domain)).toEqual(['roblox.com']);
-    expect(day.blocked.map((b) => b.target)).toEqual(['roblox.com']);
+    expect(day.sites.filter((s) => s.blocked).map((s) => s.domain)).toEqual(['roblox.com']);
     expect(JSON.stringify(day)).not.toMatch(/kidshelpphone|988/);
   });
 });

@@ -45,9 +45,15 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     return reply.code(201).send(await withTx(pool, (tx) => f.createChild(deps, tx, userOf(req), body, req.id)));
   });
   app.get<{ Params: { id: string } }>('/v1/family/children/:id', user, async (req) => f.getChild(deps, pool, userOf(req), id(req)));
-  app.patch<{ Params: { id: string } }>('/v1/family/children/:id', user, async (req) => {
+  // OK-142a: an edit that would make a teen detail tier is held (202 `{pending_change}`).
+  app.patch<{ Params: { id: string } }>('/v1/family/children/:id', user, async (req, reply) => {
     const body = parse(childUpdate, req.body);
-    return withTx(pool, (tx) => f.updateChild(deps, tx, userOf(req), id(req), body, req.id));
+    const r = await withTx(pool, (tx) => f.updateChild(deps, tx, userOf(req), id(req), body, req.id, req.headers['accept-language']));
+    return 'pending_change' in r && r.pending_change && 'message_key' in r ? reply.code(202).send(r) : r;
+  });
+  app.delete<{ Params: { id: string } }>('/v1/family/children/:id/pending-change', user, async (req, reply) => {
+    await withTx(pool, (tx) => f.cancelPendingChange(deps, tx, userOf(req), id(req), req.id));
+    return reply.code(204).send();
   });
   // OK-144a: removal needs the child's name typed (`child.remove`); 204, the erasure done.
   app.delete<{ Params: { id: string } }>('/v1/family/children/:id', user, async (req, reply) => {
@@ -77,6 +83,14 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/v1/family/protected-resources', user, async (req) => f.protectedResources(pool, userOf(req), req.headers['accept-language']));
   // OK-120: one call for every child; `/v1/family/children/:id/today` is gone (no alias).
   app.get('/v1/family/today', user, async (req) => withTx(pool, (tx) => f.familyToday(deps, tx, userOf(req))));
+  // A child's day (OK-130): shaped by tier now; each read is a `day` view (OK-132).
+  app.get<{ Params: { id: string } }>('/v1/family/children/:id/day', user, async (req) =>
+    withTx(pool, (tx) => f.childDay(deps, tx, userOf(req), id(req), req.query, req.id)),
+  );
+  // Activity (OK-136): today or 7 days, shaped by tier now; each read is an `activity` view.
+  app.get<{ Params: { id: string } }>('/v1/family/children/:id/activity', user, async (req) =>
+    withTx(pool, (tx) => f.childActivity(deps, tx, userOf(req), id(req), req.query, req.id)),
+  );
   app.get<{ Params: { id: string } }>('/v1/family/children/:id/transparency', user, async (req) =>
     f.transparency(deps, pool, userOf(req), id(req), req.headers['accept-language']),
   );
@@ -191,6 +205,13 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/v1/device/views', { config: { auth: 'device', vpc: true } }, async (req) => {
     await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
     return withTx(pool, (tx) => deviceViews(deps, tx, deviceOf(req)));
+  });
+
+  // "What my parent can see" (OK-129, FR-2): the parents' preview's builder, in the child's
+  // language, for the credential's own child. Reads share the 30-a-minute budget (OK-139).
+  app.get('/v1/device/transparency', { config: { auth: 'device', vpc: true } }, async (req) => {
+    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    return withTx(pool, (tx) => f.deviceTransparency(deps, tx, deviceOf(req)));
   });
 
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.

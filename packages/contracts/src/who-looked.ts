@@ -32,7 +32,7 @@ export const whoLookedView = z.strictObject({
   at: instant,
 });
 
-/** A profile change (`family.child_updated`, `profile.downgrade_applied`): which fields, never the values. */
+/** A profile change (`child.edited`, `profile.downgrade_applied`): which fields, never the values. */
 export const whoLookedChange = z.strictObject({
   kind: z.literal('change'),
   field_names: z.array(z.string().regex(/^[a-z_]{1,40}$/)).max(20),

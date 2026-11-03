@@ -112,7 +112,7 @@ describe('OK-132 AC3 the parents’ list: views and profile changes, newest firs
     expect(edit.status, JSON.stringify(edit.body)).toBe(200);
     // The audit row carries the database's time (audit_logs.created_at), not the test clock.
     const changedAt = new Date(
-      (await env.sys.query(`SELECT max(created_at) AS at FROM audit_logs WHERE action = 'family.child_updated' AND target_user_id = $1`, [MAYA()])).rows[0].at,
+      (await env.sys.query(`SELECT max(created_at) AS at FROM audit_logs WHERE action = 'child.edited' AND target_user_id = $1`, [MAYA()])).rows[0].at,
     ).toISOString();
     env.clock.t = START;
     await view(ANA(), MAYA(), 'day');

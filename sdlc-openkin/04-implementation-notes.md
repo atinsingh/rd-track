@@ -2534,3 +2534,164 @@ Connect devices: consent states (FR-79, NFR-17; ADR-0004; board `ConnectDevices.
 - Until `GET /v1/family` answers, no block shows and the options behave as in OK-145 (verified is the common case).
 
 **Shared test file touched.** `connect-devices.spec.ts` (OK-145): the refetch test's route handler now ignores a poll still in flight when the test ends ("Response has been disposed" at teardown, seen once in a run).
+
+# OK-129 (Batch 2b, wave B)
+
+Rules summary facts and the child transparency DTO (FR-2, FR-7, FR-30, FR-82, FR-77; architecture §3.3 `facts`, §5.2, §5.5 `RuleFactsDTO`, §16.1). Server lane, branch from `sdlc/parent-web` at `9e3ea1b`. Private test database `openkin_test_2bbs`.
+
+**Tests added (written first)**
+- Shared fixture `agent/crates/rd-agent-core/tests/fixtures/transparency.v1.json` (registered in `contracts.json`, Rust `transparency.v1`): 2 valid documents (an under-13 child in French on a protected computer; a teen on an admin account) and 7 invalid ones (a coverage naming the wrong source, an unknown rule group, an unknown protection line, an activity list in the document, no facts, a browser with no extension, an activity no parent ever sees).
+- `packages/contracts/test/transparency.test.ts` (6): the eight groups in order (AC1), `WEB_COVERAGE` and the two browsers, refusals, what each tier's parent sees (AC7), the fixture cases.
+- `apps/api/test/transparency.test.ts` (14):
+  - AC1: the child's rules carry `facts` with the eight groups, `apps_always` (Khan Academy) and the web coverage.
+  - AC2: the child rules summary, the parents' preview and `GET /v1/device/transparency` have deep-equal facts; Ana's lines are English and parent-register ("Help lines and health sites are always open and private.", "com.mojang.minecraft: 1 h 30 a day"), Maya's French and child-register.
+  - AC3: Chrome and Edge on every computer → "Adult sites blocked in Chrome and Edge", never the unqualified line; Chrome only → "… in Chrome"; no extension → "Adult sites aren’t blocked yet: no browser has the Openkin extension on."
+  - AC4: an admin account → "Some rules can be turned off on this computer" on both sides and the admin line on the child's; standard + on + confirmed → "Only a parent …" (EN, FR); a standard computer reporting `unsupported`, `off` or nothing → "Your parent is told …", never "Only a parent"; the parent's switch off → told; iOS → Family Sharing; Android → "Only a parent can remove Openkin."; the parents' preview shows the same lines.
+  - AC5: the help-lines line on both sides; AC6: "What Ana and Marc Moreno can see" / "Ce qu’Ana et Marc Moreno peuvent voir"; AC7: teen `time_by_category` only, under-13 `time_by_app` and `sites`, and `youtube_titles` only with the child's flag.
+  - Isolation: another family's child 404 either way; a parent session on the device route 401.
+- Red: contracts 10 failed (no exports, the fixture unregistered on the zod side); API 14 of 14 failed; Rust `every_wire_shape_fixture_has_a_rust_type` failed.
+
+**What was built**
+- `packages/contracts/src/transparency.ts` (new): `RULE_FACT_GROUPS`, `WEB_COVERAGE`, `WEB_COVERAGE_BROWSERS`, `ruleFactGroup`/`ruleFactsDTO` (strict, discriminated on `group`), `PARENT_SEES`, `CHILD_PARENT_SEES`, `NEVER_SEEN`, `deviceProtectionFact`, `childTransparencyV1`. `ChildTransparencyDTO` is now that type (it replaces the strings-only interface in `family.ts`; `teen`, `can_see`, `never_sees` and `rules` keep their meaning, so the web's preview card is unchanged). `FamilyRulesDTO` gains optional `facts` and `summary` (child documents only).
+- JSON-schema snapshot `transparency.v1` in `FAMILY_WIRE_CONTRACTS`; Rust `TransparencyT` in `contract_fixtures.rs` (strict, tagged groups, single-variant source enums so a wrong coverage fails, `Validate` for `always_open`, lines, title); it reuses the agent's `FamilyRules`.
+- `apps/api/src/modules/facts` (new, the architecture's `facts` module):
+  - `ruleFactsOf(rules, devices)`: the eight groups; school holds every non-bedtime routine (homework, custom) with its allowed apps; `browsers` is the extension browsers that are `installed_enabled` on **every** active computer of the child (none without a computer); `admin_account` when any active computer reports `account_type = 'admin'`.
+  - `renderFacts(facts, l, 'parent' | 'child')`: one line per rule; the asking and help-lines lines differ by register; never an unqualified web line.
+  - `protectionFacts`: per active device, `effectiveProtection(signed, reported)` (signed is `off` while consent is revoked or rejected) then the existing `childProtectionLine`, with the lines in the reader's language.
+  - `transparencyOf`: adults by name ("Ana and Marc Moreno" when they share a last name), the title (French elision "Ce qu’…"), `parent_sees` / `never_seen` by tier (YouTube titles only with the child's stored flag, requests only when asking is on), `can_see` / `never_sees` rendered from them, the facts, the child-register summary, the device lines and the rules.
+- `family/service.ts`: `transparency()` (the parents' preview, the parent's language) and the new `deviceTransparency()` (the credential's child, the child's language) call one builder; `rulesDTO` adds `facts` + `summary` (parent register) for a child's document (GET and PUT).
+- Route `GET /v1/device/transparency` (device, `vpc: true`, the `request_reads` budget like `/v1/device/views`). Route-audience snapshot: family `allowed`, business `not_family` (reviewed).
+- Server catalogue (EN, FR): `facts.*`, `child.protection.*` (the EN text equals `CHILD_PROTECTION_LINES_EN`), `family.see.sites`, `family.see.videos`.
+
+**Deviations and notes**
+- **Android.** The story's AC4 lists an Android device under "Your parent is told"; PRD v1.4.3 (FR-7, Q-19 closed) gives Android on "Only a parent can remove Openkin." The code follows the PRD (as `childProtectionLine` already did).
+- **Rendering.** The server renders the lines in the reader's language (as `can_see` already was), and also returns the facts; the web may render the facts itself later. App ids are shown as ids (no server-side app-name catalogue).
+- **The signed payload's `facts`** still carry the budget only; the device reads the full facts from `GET /v1/device/transparency`. Moving them into the signed document is left for OK-206 (a signed-shape change).
+- **AC8** (definition list with group headings) is the web's (Rules summary and child home screens); no web screen was changed here.
+- The rule facts include the parent's app ids and domains for a teen too: they are rules the parent set (the teen sees all rules, FR-4), not activity.
+
+# OK-130 (Batch 2b, wave B)
+
+A child's day API (FR-32, FR-5, FR-47; architecture §5.2). Same branch and database as OK-129.
+
+**Tests added (written first)**
+- `packages/contracts/test/child-day.test.ts` (3): the detail variant (apps with `rule_note`), the category variant (refuses `apps`, an `app` or `minutes` inside a teen's rule), the query (a calendar date or nothing; strict) and `CHILD_DAY_PAST_DAYS = 30`.
+- `apps/api/test/child-day.test.ts` (7), usage uploaded through `POST /v1/device/usage`:
+  - AC1, AC2: Maya's day is `{tier:'detail', screen_time:155, budget:{weekday:'mon', minutes:120, bonus_minutes:0}, apps, devices}`, apps most used first: Minecraft `{kind:'limit', minutes:90}` 70 min, Chrome no note 45 min, Khan Academy `{kind:'always_allowed'}` 40 min; the devices line. An earlier date reads that day with that weekday's budget (Sunday 240).
+  - AC3: Sam's day has categories and `rules: {limits:[{rule_kind:'app_limit', category:'communication'}], blocked_count:1, always_allowed_count:1}`, no `apps` key, and no `discord`, `roblox`, `khan`, `minecraft` or limit minutes anywhere in the JSON.
+  - AC4: another family's child and a non-uuid are 404.
+  - AC6: `2026-13-01`, `yesterday`, tomorrow (local), 31 days ago and an unknown query key are 400 `validation_failed`; 30 days ago is 200; at 22:30 in Toronto (03:30Z) no date is 2 Nov and 3 Nov is 400.
+  - AC5: two reads write one `day` row for the parent; a refused read writes none.
+- Red: contracts 3 failed (no exports); API 6 of 7 failed (no route).
+
+**What was built**
+- `packages/contracts/src/child-activity.ts` (new): `childDeviceLine`, `dayBudget`, `categoryMinutes`, `appRuleNote`, `childDayDetailDTO`, `teenDayRules`, `childDayCategoryDTO`, `childDayDTO`, `childDayQuery`, `CHILD_DAY_PAST_DAYS`. The old `ChildDay*DTO` interfaces in `visibility.ts` are replaced by these (same names); the OK-105a type-level test still holds (`limits`, `blocked_count`, `always_allowed_count`, `rule_kind`, `category` only). JSON-schema snapshots `child-day.v1` and `child-day.query`.
+- `visibility.shapeDay(q, child, date, now, ctx)`: `ctx` is the child's resolved rules, that day's bonus, the devices line and the platform (`DayContext`; defaults when absent). The budget is the date's weekday. Detail: the day's apps (folded per computer, protected apps left out) with the rule note (blocked > always allowed > limit). Category: the app limits mapped through `category_map` (the device's platform, then `any`, else `other`), unique and sorted, and two counts; no app table is read for a teen.
+- `family/service.childDay` and `GET /v1/family/children/:id/day?date=`: 404 for another family's child (`childForTier` in scope), 400 for a bad, future or > 30-day-old date (the child's timezone), then `recordView(…, 'day')` in the same transaction. Route-audience snapshot: `allowed` / `not_family` (reviewed); `isolation.test.ts` covers the route from the table.
+
+**Shared tests changed deliberately**
+- `visibility.test.ts`: the teen day asserts `screen_time` (the blocked count is the activity's); Maya's sites, titles and blocked targets are asserted on the activity builder.
+- `db-guard.test.ts` (OK-105b AC4): the protected-domain read check uses the activity builder (a day no longer lists sites).
+- `one-device-one-child.test.ts`: `total_minutes` → `screen_time`.
+- The OK-129 snapshot `transparency.v1` was regenerated (the fact `blocked_attempts` renamed `blocked_targets`, so the usage-table lint, which matches the table's name, passes); unreleased, so not a breaking change for any client.
+
+**Deviations**
+- The day DTO also carries `categories` for the detail tier (§5.9 allows it); no blocked attempts on the day (they are the activity's, OK-136).
+- No device route reads the day yet (OK-139); the contract has a JSON-schema snapshot but no shared fixture or Rust type until then.
+- App names come from the usage rows (`app_name`); the rule note is structured, and OK-131 renders "Limit 1 h 30 a day".
+
+# OK-136 (Batch 2b, wave B)
+
+Activity API: detail and category variants (FR-43, FR-44, FR-46, FR-47, FR-5; ADR-0006, ADR-0007; architecture §5.2). Same branch and database.
+
+**Tests added (written first)**
+- `packages/contracts/test/child-activity.test.ts` (4): the detail variant (sites with `blocked` and `attempts`, apps, optional videos, devices, `ACTIVITY_FOOTER_FACTS`); the category variant refuses `sites`, `apps`, `videos`, `blocked` and an `app` inside a category; the range (`today` by default, or `7d`).
+- `apps/api/test/child-activity.test.ts` (8), usage through `POST /v1/device/usage`:
+  - AC1: Maya today: `total:155`; sites youtube.com 30, khanacademy.org 25, then roblox.com `{minutes:null, visits:0, blocked:true, attempts:2}` (a blocked-only site takes its category from `category_map`); apps Minecraft 70, Chrome 45, Khan Academy 40; the title (flag on); the MacBook; `footer_facts: ['messages_never_shown']`. With the child's flag off there is no `videos` key; an iPhone adds `ios_totals_only`.
+  - AC2: Sam today deep-equals `{tier:'category', badge:{age:15}, teen_age:13, total:95, budget:{minutes:120, bonus_minutes:0}, categories:[games 60 (63 percent), communication 35 (37 percent)], blocked_count:2, footer_facts}`; no `sites`, `apps`, `videos`, `blocked` or `target` key, no `discord`.
+  - AC3: `7d` is 27 Oct – 2 Nov (26 Oct's 500 minutes left out): Maya 215, Minecraft 130, youtube.com 50 min / 5 visits; Sam 125, budget 1140 (the seven weekdays' budgets), games 72, communication 28 percent.
+  - AC4: kidshelpphone.ca, uploaded (ingestion drops it) and stored with the trigger off (the read drops it): 0 occurrences, today and 7d.
+  - AC5: one `activity` view row; AC6: `range=week`, `range=` and an unknown key are 400 `validation_failed`, another family's child 404, and nothing is logged.
+- Red: contracts 3 failed; API 6 of 8 failed (no route; the two that passed check only absence).
+
+**What was built**
+- `child-activity.ts`: `ACTIVITY_RANGES`, `ACTIVITY_FOOTER_FACTS`, `activitySite`, `activityDetailDTO`, `activityCategoryDTO`, `activityDTO`, `activityQuery`; the old `Activity*DTO` interfaces in `visibility.ts` are replaced (same names; `FamilyExportDTO` follows). JSON-schema snapshots `activity.v1`, `activity.query`.
+- `visibility.shapeActivity(q, child, range, now, ctx)` (`ctx`: the child's rules and devices line; still four required parameters, no reader input):
+  - detail: the sites and blocked site targets merged per domain, sorted by minutes (null as 0), tries, domain; apps by minutes; videos only when `child_profiles.youtube_titles` is on; protected entries dropped (the existing shield); devices; footer facts from the devices' platforms;
+  - category: age from birth month and year, `jurisdiction_teen_age`, the range's budget (the sum of each date's weekday budget, null if a day has none) and bonuses, categories with their share of the categories' total (rounded), the blocked count.
+- `family/service.childActivity` and `GET /v1/family/children/:id/activity?range=` (404 another family, 400 bad range, then `recordView(…, 'activity')`). Route-audience snapshot `allowed` / `not_family`.
+
+**Shared tests changed deliberately**
+- `visibility.test.ts`: the teen builders' table list adds `child_profiles` and `daily_bonuses` (no usage content); `total_minutes` → `total`; Maya's activity asserts the merged site (`blocked`, `attempts`) and sets her titles flag.
+- `db-guard.test.ts`: the blocked target is read from `sites[].blocked`.
+
+**Deviations and findings**
+- `footer_facts` are on both variants (FR-46: every activity view ends with "Messages and posts are never shown."); `total` is on both.
+- **Finding (not changed):** ingestion keeps titles when the *jurisdiction's* flag is on (`usage/index.ts`, `jurisdictionRules(...).youtube_titles`), while OK-140 stores the flag on the child at creation and the activity read uses the child's flag. A child created before a jurisdiction turned titles on has titles stored but not shown; the ingestion check should read the child's flag (follow-up).
+- Blocked apps (`kind = 'app'`) are not listed per app on the activity (the AC lists apps by time only); they stay counted for the teen.
+
+# OK-142a (Batch 2b, wave B)
+
+Downgrade protection: the pending change and the tier hold (FR-4, NFR-9, E14, ADR-0006; architecture §4.3 `pending_profile_changes`, §5.2). Same branch and database.
+
+**Tests added (written first)**
+- `packages/contracts/test/downgrade.test.ts` (2): `PENDING_CHANGE_FIELDS` (birth year, birth month, jurisdiction), `DOWNGRADE_PENDING_KEY`; `rulesNotice` (`{kind:'downgrade_cancelled', change_id}`, strict) and `family-rules.v1` accepting the CI-signed fixture with and without it.
+- `apps/api/test/downgrade.test.ts` (8):
+  - AC1: Sam (15) `{birth_year: 2014}` → 202 `{pending_change:{id, fields:['birth_year'], effective_at:null}}`; the stored profile and `GET` unchanged (2011, teen); one row `{changes:{birth_year:2014}, requested_by: Ana}`; audit `profile.downgrade_requested` `{fields, change_id}` with no value; no `child.edited`. Zoe (13, CA) moved to CA-QC (teen at 14) → 202 `['jurisdiction']`. `{birth_year, color}` → 202 with the colour applied (`child.edited {fields:['color']}`) and the year held; the new change replaces the open one.
+  - AC2: `childForTier(Sam).pending_downgrade = {effective_at: null}`, `tierAt` is category now and in 30 days; an upload with apps and sites stores 0 rows in `usage_app_days`, `activity_sites`, `video_views`.
+  - AC4: `message_key: 'family.downgrade.pending'` and the sentence in English; in French with the parent's locale.
+  - AC3: `DELETE …/pending-change` → 204; `cancelled_at` set; audit `profile.downgrade_cancelled {change_id}`; the revision moved; the next signed rules carry `notice:{kind:'downgrade_cancelled', change_id}` (none before); the profile unchanged; a second DELETE 404; nine days later no notice. Another family's child or a non-uuid 404.
+  - AC5: Sam `{birth_year: 2010}` (still a teen) and Maya (under 13) `{birth_year, display_name}` → 200, applied, `child.edited` with field names only, no pending row.
+- `child-erasure.test.ts` seeds a (withdrawn) pending change for each child.
+- Red: contracts 2 failed; API 7 of 8 failed and the erasure file failed in setup (no table).
+
+**What was built**
+- Migration **090_pending_profile_changes.sql**: a family table (organization_id NOT NULL, FORCE RLS, tenant policy, composite FK to `child_profiles` with cascade); `changes` CHECKed to the three tier fields; `requested_by`/`cancelled_by` → users (SET NULL); `delivered_at`, `acknowledged_at`, `effective_at`, `applied_at` (OK-142b), `cancelled_at`; one open change per child (partial unique index). Added to `CHILD_ERASURE_TABLES`. Lint and erasure registry pass.
+- `visibility`: `pending_downgrade.effective_at` may be null (not yet delivered): `tierAt` keeps `category` while a change is open and not yet effective. `pendingDowngradeSql(col)` is selected by `childForTier`, `familyToday` and the alerts list, and `tierChildOf` fills it.
+- `family/service.updateChild`: computes the new boundary (`make_date(year + jurisdiction_teen_age(j), month, 1)`) for a child who is category tier now; when it is after the child's local today, the tier fields stay, the row is upserted (`ON CONFLICT` on the open index: a new edit replaces and restarts it), `profile.downgrade_requested` is audited, and the route answers 202 `ChildPendingResponse {pending_change, message_key, message, child}`. Other fields apply at once. Every applied edit is audited `child.edited` with the edit's own keys (sorted, less the held ones), then the revision moves.
+- `cancelPendingChange` + `DELETE /v1/family/children/:id/pending-change` (204; 404 when none); the revision moves; `signedRules` adds `notice` while the child's latest change is a withdrawn one younger than 8 days (`RULES_VALID_MS`).
+- `ChildDTO.pending_change` (optional; field names, `requested_at`, `effective_at`) for OK-158.
+- Contracts: `rulesNotice`, `RULES_NOTICE_KINDS` and the optional `notice` in `familyRulesPayloadV1` (additive; the JSON-schema snapshot `family-rules.v1` updated); `PENDING_CHANGE_FIELDS`, `DOWNGRADE_PENDING_KEY`, `PendingChangeDTO`, `ChildPendingResponse`. The no-stealth allow-list has one reviewed entry: `family-rules.v1 notice` (a notice to show, not a suppression).
+- Rust: `FamilyRulesDocument.notice: Option<RulesNotice>` (serde default) and a unit test reading it; `cargo test -p rd-agent-core` 327 + 17 passed, clippy `-D warnings` and fmt clean. The signed fixtures are unchanged (no notice in them).
+- Catalogue (EN, FR): `family.downgrade.pending`.
+
+**Shared tests changed deliberately**
+- `teen-boundary.test.ts` (counsel F2): Sam's CA-QC move and the +1 birth year are now 202 (held), the boundary and tier still unchanged, as F2 wanted.
+- The audit action `family.child_updated` is now `child.edited` (the AC's name): `family.test.ts`, `add-child.test.ts`, `who-looked.test.ts` read the new name; `who-looked` lists both actions, so older rows still show.
+
+**Deviations**
+- `PATCH` 202's body also carries `child` (the child as it is now), so the screen needn't refetch.
+- The signed `notice` for the cancellation stops after 8 days, or as soon as a newer change exists; the acknowledgement (`child_acknowledgements`) and the `downgrade` notice are OK-142b.
+- `retention.run` deletes applied or withdrawn rows after 90 days (OK-148).
+- Red → green test corrections (no code change for them): audit rows carry `actor_role` too, so the downgrade tests compare `fields`/`change_id` rather than the whole metadata; the erasure seed's pending change is a withdrawn one (an open change holds the child in the category tier, so the under-13 Maya got a teen tombstone).
+
+# OK-148 (Batch 2b, wave B)
+
+Retention for the new family tables (FR-8, NFR-3, ADR-0007; architecture §4.4). Same branch and database.
+
+**Tests added (written first)** — `apps/api/test/family-retention.test.ts` (11), two families with rows at N−1 and N+1 days:
+- AC3, AC4: with a probe trigger making family B's `family_alerts` delete fail, `runRetention` rejects ("retention failed for 1 family"), family A is done, none of B's rows went (one transaction per family), and `retention_last_success_timestamp` is not set. The rerun finishes B, counts `retention_rows_deleted_total{table}` and sets the success time; a third run deletes nothing. A probe trigger on `view_log` records `rd.org_id` for every deleted row: always that row's own family (never `*`); `retention.run` is a registered system job.
+- AC1: 30 days — `screen_time_days`, `usage_category_days`, `usage_app_days`, `activity_sites`, `video_views`, `blocked_attempts`, `daily_bonuses` (29 days kept, 31 deleted, both families); 90 days — `time_requests` (notes), `family_alerts`, `notifications`, `view_log`, finished `pending_profile_changes` (89 kept, 91 deleted); `rules_limit_history` keeps each child's latest revision whatever its age and drops superseded ones older than 8 days; `child_tombstones` after 90 days.
+- No log line during a run names a seeded domain, title or note; the `retention.run` audit row holds counts only.
+- AC2: `rd_audit_purge()` deletes the 13-month-old audit row, keeps the 11-month one, and logs `audit.purged {rows}`.
+- AC5: three families each with a consent record, a device attestation and an acknowledgement; each child removed (OK-144a) — the rows stay; accounts closed (`organizations.purge`) 3 years + 2 days ago and 2 years ago: only the first's keep-list rows are deleted; the open account's stay.
+- Red: 9 of 11 failed (AC2 and the log line test already held).
+
+**What was built** (`modules/retention/service.ts`)
+- `FAMILY_RETENTION`: table, days and the age condition. `runRetention` (system job `retention.run`, hourly) now ends with `familyRetention`:
+  - family ids selected in `withSystemScope('retention.run')`, then for each family one transaction in `withScope(org)` deleting by age (local dates against the UTC date, lag ≤ 24 h); a failing family is rolled back alone and counted, the rest continue;
+  - in the system scope: `child_tombstones` older than 90 days, and each keep-list table's rows whose organization no longer exists and whose deletion certificate is older than 3 years.
+- Counts per table go to the audit row (with `failed_families`) and `retention_rows_deleted_total{table}`; on any failure the job throws (the queue retries) and `retention_last_success_timestamp` is not set.
+- The usage-table lint (OK-105a) lists `modules/retention/service.ts` beside the erasure branch: it names those tables only to delete old rows.
+
+**Deviations and follow-ups**
+- `rd_audit_purge()` stays its own daily system job (`audit.purge`, already scheduled); this story tests it, unchanged.
+- Not deleted yet: `erasure_ledger` (35 days past the last backup, tied to the backup replay), and ended device rows after the 7-day lifecycle delivery (`devices` is an inherited Track table whose delete cascades into Track data; OK-404 / E3).
+- Usage dates are compared with the UTC date: a row can live up to a day longer in a timezone west of UTC (the schedule's lag allowance).
+
+# OK-142a follow-up (Batch 2b, wave B): superseded changes and two shared tests
+
+- Red → green (`downgrade.test.ts`, 1 test): an applied edit of a tier field (a teen's older birth year, an under-13's edit) withdraws the open downgrade it supersedes, audited `profile.downgrade_cancelled {change_id, superseded: true}`; otherwise OK-142b would later apply stale values.
+- The full suite found two shared tests that relied on the old immediate edit, changed deliberately:
+  - `family-schema.test.ts` (OK-104 AC3): the "edit keeps the boundary in step" edit is made at 23:59 the night before Dec's boundary (once Dec is a teen, the same edit waits). It passed before only because the database clock (real time) had not reached the test clock's boundary.
+  - `removal-protection.test.ts` (CR2v-1): the `protection_until` monotonicity test uses an under-13 (born 2015-06, `2033-06-01`): a teen's younger birth date no longer reaches the profile.

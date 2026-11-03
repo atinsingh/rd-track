@@ -39,6 +39,18 @@ import {
   type childCreate,
   type childUpdate,
   FAMILY_PREFERENCE_DEFAULTS,
+  CHILD_DAY_PAST_DAYS,
+  childDayQuery,
+  activityQuery,
+  type ActivityDTO,
+  DOWNGRADE_PENDING_KEY,
+  PENDING_CHANGE_FIELDS,
+  type ChildPendingResponse,
+  type PendingChangeDTO,
+  type PendingChangeField,
+  type RulesNotice,
+  type ChildDayDTO,
+  type ChildDeviceLine,
 } from '@openkin/contracts';
 import type { z } from 'zod';
 import type { DeviceActor, Deps, UserActor } from '../../context';
@@ -46,18 +58,20 @@ import { many, one, withTx, type Queryable } from '../../db/pool';
 import { dbNow, signingNow } from './clock';
 import { bumpRevision } from './revision';
 import { childEmail } from '../../email/sender';
-import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang, type ServerMessageKey } from '../../i18n';
+import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang } from '../../i18n';
 import { signEd25519 } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { recordLimitHistory } from '../alerts';
 import { audit } from '../audit/service';
 import { assertNotBlocked, protectedFor } from '../protected';
 import { consentMethods, consentStatus } from '../consent';
-import { childForTier, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
+import { childForTier, pendingDowngradeSql, shapeActivity, shapeDay, shapeOpenRequest, shapeTodayCards, tierAt, tierChildOf, type OpenRequestRow } from '../visibility';
+import { recordView } from '../who-looked';
 import { eraseChild } from './erasure';
 import { endAccess } from '../org/service';
 import { jurisdictionRules } from './jurisdiction';
 import { assertTimezone, nextLocalMidnight } from './timezone';
+import { parentSummary, transparencyOf, youtubeTitlesOf } from '../facts';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1). A family is an organization of kind
@@ -95,13 +109,16 @@ interface ChildRow {
   youtube_titles: boolean;
   timezone_pending: string | null;
   timezone_effective_at: string | null;
+  pending_change: { id: string; fields: PendingChangeField[]; requested_at: string; effective_at: string | null } | null;
 }
 
 /** Children in the order they were added to the family (OK-114 AC1, CR1b-9): tabs, cards, lists. */
 export const CHILD_ORDER = 'c.created_at, c.user_id';
 const CHILD_SELECT = `
   SELECT u.id, u.display_name, u.timezone, u.locale, c.location_sharing, c.youtube_titles, c.timezone_pending, c.timezone_effective_at, c.birth_year, c.birth_month, c.jurisdiction, c.category_tier_from::text AS category_tier_from, c.color, c.created_at,
-         (SELECT count(*)::int FROM devices d WHERE d.user_id = u.id AND d.credential_status = 'active') AS devices
+         (SELECT count(*)::int FROM devices d WHERE d.user_id = u.id AND d.credential_status = 'active') AS devices,
+         (SELECT json_build_object('id', p.id, 'fields', (SELECT json_agg(k ORDER BY k) FROM jsonb_object_keys(p.changes) k), 'requested_at', p.requested_at, 'effective_at', p.effective_at)
+            FROM pending_profile_changes p WHERE p.child_id = u.id AND p.applied_at IS NULL AND p.cancelled_at IS NULL) AS pending_change
   FROM users u JOIN child_profiles c ON c.user_id = u.id
   WHERE u.organization_id = $1 AND u.org_role = 'child' AND u.status = 'active'`;
 
@@ -126,7 +143,13 @@ function toDTO(r: ChildRow, now: Date): ChildDTO {
     timezone: r.timezone || 'UTC',
     timezone_from: r.timezone_pending && r.timezone_effective_at ? { tz: r.timezone_pending, effective_at: new Date(r.timezone_effective_at).toISOString() } : null,
     privacy: { location_sharing: r.location_sharing, youtube_titles: r.youtube_titles },
+    pending_change: r.pending_change ? pendingDTO(r.pending_change) : null,
   };
+}
+
+const iso = (v: string | null) => (v === null ? null : new Date(v).toISOString());
+function pendingDTO(p: { id: string; fields: PendingChangeField[]; requested_at: string; effective_at: string | null }): PendingChangeDTO {
+  return { id: p.id, fields: [...p.fields].sort((a, b) => PENDING_CHANGE_FIELDS.indexOf(a) - PENDING_CHANGE_FIELDS.indexOf(b)), requested_at: iso(p.requested_at)!, effective_at: iso(p.effective_at) };
 }
 
 async function childRow(q: Queryable, orgId: string, id: string): Promise<ChildRow> {
@@ -203,6 +226,14 @@ export async function createChild(deps: Deps, q: Queryable, actor: UserActor, in
   return getChild(deps, q, actor, u!.id);
 }
 
+/**
+ * `PATCH /v1/family/children/:id` (OK-142a, FR-4, E14). An edit of the birth year, birth month or
+ * jurisdiction that would make a teen detail tier is **not applied**: it is held as the child's
+ * one open `pending_profile_changes` row (a new one replaces it), the profile and its tier
+ * boundary stay, and the parent is told what happens next (202). Every other field of the edit,
+ * and any edit that keeps a teen a teen or of an under-13, applies at once (200), audited as
+ * `child.edited` with field names only.
+ */
 export async function updateChild(
   deps: Deps,
   q: Queryable,
@@ -210,21 +241,37 @@ export async function updateChild(
   id: string,
   patch: z.infer<typeof childUpdate>,
   requestId?: string,
-): Promise<ChildDTO> {
+  acceptLanguage?: string,
+): Promise<ChildDTO | ChildPendingResponse<ChildDTO>> {
   await assertFamily(q, actor);
   const cur = await childRow(q, actor.organizationId, id);
+  const now = deps.now();
   const year = patch.birth_year ?? cur.birth_year;
   const month = patch.birth_month ?? cur.birth_month;
-  assertMinor(year, month, deps.now());
-  if (patch.display_name !== undefined) await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, patch.display_name]);
-  if (patch.language !== undefined) await q.query('UPDATE users SET locale = $2 WHERE id = $1', [id, patch.language]);
+  assertMinor(year, month, now);
   const where = patch.jurisdiction ?? (patch.region ? regionToJurisdiction(patch.region) : null);
   const jurisdiction = where ? (await jurisdictionRules(q, where)).code : cur.jurisdiction;
+  const next = { birth_year: year, birth_month: month, jurisdiction };
+  const moved = PENDING_CHANGE_FIELDS.filter((f) => next[f] !== cur[f]);
+  // A teen now whom the new values would put back below the teen age: the tier fields wait.
+  const teenNow = tierAt(await childForTier(q, id), now) === 'category';
+  let downgrade = false;
+  if (teenNow && moved.length) {
+    const from = await one<{ d: string }>(q, `SELECT make_date($1::int + jurisdiction_teen_age($3), $2::int, 1)::text AS d`, [year, month, jurisdiction]);
+    downgrade = localDateOf(now, cur.timezone || 'UTC') < from!.d;
+  }
+  if (patch.display_name !== undefined) {
+    await q.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, patch.display_name]);
+  }
+  if (patch.language !== undefined) {
+    await q.query('UPDATE users SET locale = $2 WHERE id = $1', [id, patch.language]);
+  }
+  const tierFields = downgrade ? { birth_year: cur.birth_year, birth_month: cur.birth_month, jurisdiction: cur.jurisdiction } : next;
   await q.query('UPDATE child_profiles SET birth_year = $2, birth_month = $3, jurisdiction = $4, color = $5 WHERE user_id = $1', [
     id,
-    year,
-    month,
-    jurisdiction,
+    tierFields.birth_year,
+    tierFields.birth_month,
+    tierFields.jurisdiction,
     patch.color ?? cur.color,
   ]);
   if (patch.timezone !== undefined) {
@@ -234,18 +281,100 @@ export async function updateChild(
     const current = cur.timezone || 'UTC';
     if (patch.timezone === current) await q.query('UPDATE child_profiles SET timezone_pending = NULL, timezone_effective_at = NULL WHERE user_id = $1', [id]);
     else if (patch.timezone !== cur.timezone_pending) {
-      await q.query('UPDATE child_profiles SET timezone_pending = $2, timezone_effective_at = $3 WHERE user_id = $1', [
-        id,
-        patch.timezone,
-        nextLocalMidnight(deps.now(), current).toISOString(),
-      ]);
+      await q.query('UPDATE child_profiles SET timezone_pending = $2, timezone_effective_at = $3 WHERE user_id = $1', [id, patch.timezone, nextLocalMidnight(now, current).toISOString()]);
     }
   }
-  const fields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
-  await audit(q, { organizationId: actor.organizationId, actor, action: 'family.child_updated', targetType: 'user', targetId: id, targetUserId: id, requestId, metadata: { fields } });
-  // The payload carries the tier, timezone and language: the child's devices re-fetch (F1).
+  // Field names only, never their values (NFR-9): the edit's own keys, less those held.
+  const held = new Set(downgrade ? ['birth_year', 'birth_month', 'jurisdiction', 'region'] : []);
+  const fields = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined && !held.has(k)).sort();
+  if (fields.length) {
+    await audit(q, { organizationId: actor.organizationId, actor, action: 'child.edited', targetType: 'user', targetId: id, targetUserId: id, requestId, metadata: { fields } });
+    // The payload carries the tier, timezone and language: the child's devices re-fetch (F1).
+    await bumpRevision(q, actor.organizationId, 'child');
+  }
+  if (!downgrade) {
+    // An applied edit of a tier field supersedes an open downgrade (it would apply stale values later).
+    if (patch.birth_year !== undefined || patch.birth_month !== undefined || patch.jurisdiction !== undefined || patch.region !== undefined) {
+      const withdrawn = await one<{ id: string }>(
+        q,
+        `UPDATE pending_profile_changes SET cancelled_at = $3, cancelled_by = $4
+         WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL RETURNING id`,
+        [actor.organizationId, id, now.toISOString(), actor.userId],
+      );
+      if (withdrawn) {
+        await audit(q, {
+          organizationId: actor.organizationId,
+          actor,
+          action: 'profile.downgrade_cancelled',
+          targetType: 'user',
+          targetId: id,
+          targetUserId: id,
+          requestId,
+          metadata: { change_id: withdrawn.id, superseded: true },
+        });
+      }
+    }
+    return getChild(deps, q, actor, id);
+  }
+
+  const changes = Object.fromEntries(moved.map((f) => [f, next[f]]));
+  // One open change per child: a new downgrading edit replaces the earlier one and starts over.
+  const row = await one<{ id: string; requested_at: string }>(
+    q,
+    `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (child_id) WHERE applied_at IS NULL AND cancelled_at IS NULL
+     DO UPDATE SET changes = EXCLUDED.changes, requested_by = EXCLUDED.requested_by, requested_at = EXCLUDED.requested_at,
+                   delivered_at = NULL, acknowledged_at = NULL, effective_at = NULL
+     RETURNING id, requested_at`,
+    [actor.organizationId, id, JSON.stringify(changes), actor.userId, now.toISOString()],
+  );
+  await audit(q, {
+    organizationId: actor.organizationId,
+    actor,
+    action: 'profile.downgrade_requested',
+    targetType: 'user',
+    targetId: id,
+    targetUserId: id,
+    requestId,
+    metadata: { fields: [...moved], change_id: row!.id },
+  });
+  const l = await readerLang(q, actor.userId, acceptLanguage);
+  const child = await getChild(deps, q, actor, id);
+  return {
+    pending_change: pendingDTO({ id: row!.id, fields: [...moved], requested_at: row!.requested_at, effective_at: null }),
+    message_key: DOWNGRADE_PENDING_KEY,
+    message: l.t(DOWNGRADE_PENDING_KEY, { name: child.display_name }),
+    child,
+  };
+}
+
+/**
+ * `DELETE /v1/family/children/:id/pending-change` (OK-142a AC3): a parent withdraws the open
+ * downgrade before it applies. Audited as `profile.downgrade_cancelled`; the revision moves, so the
+ * child's devices fetch rules that carry `notice: {kind: 'downgrade_cancelled'}`. 404 when there
+ * is none (or the child is another family's).
+ */
+export async function cancelPendingChange(deps: Deps, q: Queryable, actor: UserActor, id: string, requestId?: string): Promise<void> {
+  await assertFamily(q, actor);
+  await childRow(q, actor.organizationId, id);
+  const row = await one<{ id: string }>(
+    q,
+    `UPDATE pending_profile_changes SET cancelled_at = $3, cancelled_by = $4
+     WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL RETURNING id`,
+    [actor.organizationId, id, deps.now().toISOString(), actor.userId],
+  );
+  if (!row) throw errors.notFound('Pending change');
+  await audit(q, {
+    organizationId: actor.organizationId,
+    actor,
+    action: 'profile.downgrade_cancelled',
+    targetType: 'user',
+    targetId: id,
+    targetUserId: id,
+    requestId,
+    metadata: { change_id: row.id },
+  });
   await bumpRevision(q, actor.organizationId, 'child');
-  return getChild(deps, q, actor, id);
 }
 
 /**
@@ -379,6 +508,8 @@ async function rulesDTO(q: Queryable, orgId: string, childId: string | null, l?:
     revision: await revisionOf(q, orgId),
     updated_at: own?.updated_at ?? null,
     updated_by_name: own?.updated_by_name ?? null,
+    // OK-129 (FR-30): a child's summary, the same facts as the child's device shows.
+    ...(childId && l ? await parentSummary(q, orgId, childId, resolved.rules, l) : {}),
   };
 }
 
@@ -625,7 +756,7 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
     q,
     `SELECT o.kind, o.name, (SELECT timezone FROM users WHERE id = $2) AS parent_tz,
        coalesce((SELECT json_agg(json_build_object('child_id', u.id, 'display_name', u.display_name, 'color', c.color, 'timezone', u.timezone,
-                  'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text, 'birth_year', c.birth_year, 'birth_month', c.birth_month) ORDER BY ${CHILD_ORDER})
+                  'jurisdiction', c.jurisdiction, 'category_tier_from', c.category_tier_from::text, 'birth_year', c.birth_year, 'birth_month', c.birth_month, 'pending', ${pendingDowngradeSql('u.id')}) ORDER BY ${CHILD_ORDER})
                  FROM users u JOIN child_profiles c ON c.user_id = u.id
                  WHERE u.organization_id = o.id AND u.org_role = 'child' AND u.status = 'active'), '[]'::json) AS children,
        coalesce((SELECT json_agg(json_build_object('child_id', r.child_user_id, 'document', r.document)) FROM family_rules r WHERE r.organization_id = o.id), '[]'::json) AS docs,
@@ -691,6 +822,69 @@ export async function familyToday(deps: Deps, q: Queryable, actor: UserActor): P
   return { date: localDateOf(now, head.parent_tz || 'UTC'), family_name: head.name, children };
 }
 
+// ───────────── a child's day ─────────────
+
+/** One child's devices line (as Today's): online when seen within 10 minutes. */
+async function deviceLines(q: Queryable, orgId: string, childId: string, now: Date): Promise<ChildDeviceLine[]> {
+  const rows = await many<{ id: string; name: string; os: string; last_seen_at: string | null }>(
+    q,
+    `SELECT id, name, os, last_seen_at FROM devices WHERE organization_id = $1 AND user_id = $2 AND credential_status = 'active' ORDER BY enrolled_at, id`,
+    [orgId, childId],
+  );
+  return rows.map((d) => ({
+    device_id: d.id,
+    name: d.name,
+    os: d.os,
+    online: Boolean(d.last_seen_at && now.getTime() - Date.parse(d.last_seen_at) < ONLINE_WINDOW_MS),
+    last_seen_at: d.last_seen_at ? new Date(d.last_seen_at).toISOString() : null,
+  }));
+}
+
+/** A local date `n` days from `date`. */
+const shiftDate = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * `GET /v1/family/children/:id/day?date=` (OK-130, FR-32): the `ChildDayDTO` union, shaped by the
+ * child's tier now (`visibility.shapeDay`). No `date` is the child's local today; a date after it,
+ * or more than 30 days before it (usage is kept 30 days, FR-8), is 400. Each read logs a `day`
+ * view (OK-132); a refused read logs nothing.
+ */
+export async function childDay(deps: Deps, q: Queryable, actor: UserActor, id: string, query: unknown, requestId?: string): Promise<ChildDayDTO> {
+  await assertFamily(q, actor);
+  const child = await childForTier(q, id);
+  const parsed = childDayQuery.safeParse(query ?? {});
+  if (!parsed.success) throw errors.validation('date must be a calendar date (YYYY-MM-DD)', { issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+  const now = deps.now();
+  const today = localDateOf(now, child.timezone || 'UTC');
+  const date = parsed.data.date ?? today;
+  if (date > today) throw errors.validation('date is after the child’s local today', { path: 'date' });
+  if (date < shiftDate(today, -CHILD_DAY_PAST_DAYS)) throw errors.validation(`date is more than ${CHILD_DAY_PAST_DAYS} days ago`, { path: 'date' });
+  const { rules } = await rulesForChild(q, actor.organizationId, id);
+  const devices = await deviceLines(q, actor.organizationId, id, now);
+  const platform = (await one<{ os: string }>(q, `SELECT os FROM devices WHERE user_id = $1 AND credential_status = 'active' ORDER BY enrolled_at, id LIMIT 1`, [id]))?.os ?? 'any';
+  const bonus = await bonusFor(q, actor.organizationId, id, date);
+  const day = await shapeDay(q, child, date, now, { rules, bonusMinutes: bonus.minutes, devices, platform });
+  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'day', actor, requestId });
+  return day;
+}
+
+/**
+ * `GET /v1/family/children/:id/activity?range=today|7d` (OK-136; FR-43, FR-44, FR-46): the
+ * `ActivityDTO` union, shaped by the child's tier now (`visibility.shapeActivity`). An invalid
+ * range is 400; each read logs an `activity` view (OK-132); a refused read logs nothing.
+ */
+export async function childActivity(deps: Deps, q: Queryable, actor: UserActor, id: string, query: unknown, requestId?: string): Promise<ActivityDTO> {
+  await assertFamily(q, actor);
+  const child = await childForTier(q, id);
+  const parsed = activityQuery.safeParse(query ?? {});
+  if (!parsed.success) throw errors.validation('range must be today or 7d', { issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+  const now = deps.now();
+  const { rules } = await rulesForChild(q, actor.organizationId, id);
+  const activity = await shapeActivity(q, child, parsed.data.range, now, { rules, devices: await deviceLines(q, actor.organizationId, id, now) });
+  await recordView(deps, q, { organizationId: actor.organizationId, viewerId: actor.userId, childId: id, surface: 'activity', actor, requestId });
+  return activity;
+}
+
 // ───────────── what the child is told ─────────────
 
 /** The reader's language: their own or their family's choice, else their browser's, else English. */
@@ -713,31 +907,32 @@ function localizeDefaults(rules: FamilyRules, l: Lang): FamilyRules {
   };
 }
 
+/**
+ * What the child is told (OK-129, FR-2): the one builder (`facts.transparencyOf`) for a child of
+ * the reader's family, in the reader's language. Exactly what the parent sees: for a teen, time
+ * and blocks by category, never apps, sites or videos (PRD §5.9, FR-5; DEF-UAT-01).
+ */
+async function childTransparency(deps: Deps, q: Queryable, orgId: string, childId: string, l: Lang): Promise<ChildTransparencyDTO> {
+  const tierChild = await childForTier(q, childId);
+  const { rules } = await rulesForChild(q, orgId, childId);
+  return transparencyOf(
+    q,
+    { orgId, childId, tier: tierAt(tierChild, deps.now()), youtubeTitles: await youtubeTitlesOf(q, childId), rules, shownRules: localizeDefaults(rules, l) },
+    l,
+  );
+}
+
+/** `GET /v1/family/children/:id/transparency`: the parents' preview, in the parent's language. */
 export async function transparency(deps: Deps, q: Queryable, actor: UserActor, id: string, acceptLanguage?: string): Promise<ChildTransparencyDTO> {
   await assertFamily(q, actor);
-  const child = toDTO(await childRow(q, actor.organizationId, id), deps.now());
-  // In the reader's language: the parent previewing it now, the child's own app later.
-  const l = await readerLang(q, actor.userId, acceptLanguage);
-  const { rules } = await rulesForChild(q, actor.organizationId, id);
-  // Exactly what the parent sees. For a teen that is time and blocks by category: never apps,
-  // sites or videos, which aren't stored for a teen (PRD §5.9, FR-5; DEF-UAT-01).
-  const see: ServerMessageKey[] = [
-    child.teen ? 'family.see.categories.teen' : 'family.see.apps',
-    'family.see.budget',
-    child.teen ? 'family.see.rules.teen' : 'family.see.rules',
-    'family.see.devices',
-    ...(rules.allow_requests ? (['family.see.requests'] as const) : []),
-    child.teen ? 'family.see.web.teen' : 'family.see.web',
-  ];
-  const never: ServerMessageKey[] = [
-    ...(child.teen ? (['family.never.apps.teen'] as const) : []),
-    'family.never.messages',
-    'family.never.screens',
-    'family.never.typing',
-    'family.never.pages',
-    'family.never.contacts',
-  ];
-  return { child_id: id, teen: child.teen, can_see: see.map((k) => l.t(k)), never_sees: never.map((k) => l.t(k)), rules: localizeDefaults(rules, l) };
+  await childRow(q, actor.organizationId, id);
+  return childTransparency(deps, q, actor.organizationId, id, await readerLang(q, actor.userId, acceptLanguage));
+}
+
+/** `GET /v1/device/transparency`: the device's own child (from the credential), in the child's language. */
+export async function deviceTransparency(deps: Deps, q: Queryable, device: DeviceActor): Promise<ChildTransparencyDTO> {
+  await childRow(q, device.organizationId, device.userId);
+  return childTransparency(deps, q, device.organizationId, device.userId, await readerLang(q, device.userId));
 }
 
 // ───────────── signed delivery to the child's devices ─────────────
@@ -796,6 +991,20 @@ async function lifecycleOnly(
     removal_secret_version: dev.removal_secret_version ?? 0,
     ...(dev.protection_until ? { protection_until: dev.protection_until } : {}),
   });
+}
+
+/**
+ * The notice the child's next signed rules carry (OK-142a AC3): a withdrawn downgrade, while it
+ * is the child's latest profile change and younger than a signed document's life (8 days).
+ */
+async function rulesNoticeFor(q: Queryable, childId: string, now: Date): Promise<RulesNotice | null> {
+  const last = await one<{ id: string; cancelled_at: string | null }>(
+    q,
+    `SELECT id, cancelled_at FROM pending_profile_changes WHERE child_id = $1 ORDER BY requested_at DESC, id DESC LIMIT 1`,
+    [childId],
+  );
+  if (!last?.cancelled_at || now.getTime() - new Date(last.cancelled_at).getTime() > RULES_VALID_MS) return null;
+  return { kind: 'downgrade_cancelled', change_id: last.id };
 }
 
 /** A child's bonus minutes for one local date (`daily_bonuses`, OK-123); 0 when none. */
@@ -857,6 +1066,7 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
   const now = approval && new Date(approval.approved_at) > dbTime ? new Date(approval.approved_at) : dbTime;
   // RC14-1 (ADR-0004, ADR-0016 rev 2): consent revoked or rejected keeps the rules, protection off.
   const consentLost = ['revoked', 'rejected'].includes(await consentStatus(q, device.organizationId));
+  const notice = await rulesNoticeFor(q, device.userId, now);
   const payload: FamilyRulesPayloadV1 = {
     type: 'family-rules',
     schema: 'family-rules.v1',
@@ -885,6 +1095,7 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     ...(approval ? { removal_allowed_until: new Date(approval.until).toISOString(), removal_allowed_issued_at: new Date(approval.approved_at).toISOString() } : {}),
     removal_secret_version: dev.removal_secret_version ?? 0,
     protection_until: dev.protection_until,
+    ...(notice ? { notice } : {}),
   };
   return sign(deps, payload);
 }

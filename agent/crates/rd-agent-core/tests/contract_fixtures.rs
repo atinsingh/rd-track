@@ -506,6 +506,265 @@ impl Validate for WhoLookedListT {
     }
 }
 
+/// "What my parent can see" (`transparency.v1`, OK-129): `GET /v1/device/transparency`, the
+/// child's home screen. Rule facts (the parents' summary's), what each tier's parent sees, and
+/// the protection line of each device from its effective state.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct DailyMinutesT {
+    mon: Option<u32>,
+    tue: Option<u32>,
+    wed: Option<u32>,
+    thu: Option<u32>,
+    fri: Option<u32>,
+    sat: Option<u32>,
+    sun: Option<u32>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RoutineFactT {
+    name: String,
+    days: Vec<String>,
+    start: String,
+    end: String,
+    #[serde(default)]
+    allow_apps: Option<Vec<String>>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AppLimitFactT {
+    app: String,
+    minutes: u32,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum WebCategoryT {
+    Adult,
+    Malware,
+    Phishing,
+    Gambling,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ResolverSourceT {
+    Resolver,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ListSourceT {
+    OpenkinList,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct WebCoverageT {
+    adult: ResolverSourceT,
+    malware: ResolverSourceT,
+    phishing: ResolverSourceT,
+    gambling: ListSourceT,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum BrowserT {
+    Chrome,
+    Edge,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "group", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
+enum RuleFactGroupT {
+    DailyBudget {
+        minutes: DailyMinutesT,
+    },
+    Bedtime {
+        routines: Vec<RoutineFactT>,
+    },
+    School {
+        routines: Vec<RoutineFactT>,
+    },
+    Apps {
+        blocked: Vec<String>,
+        limits: Vec<AppLimitFactT>,
+    },
+    AppsAlways {
+        apps: Vec<String>,
+    },
+    Websites {
+        blocked_categories: Vec<WebCategoryT>,
+        coverage: WebCoverageT,
+        browsers: Vec<BrowserT>,
+        safe_search: bool,
+        blocked_domains: Vec<String>,
+        allowed_domains: Vec<String>,
+    },
+    Asking {
+        allowed: bool,
+    },
+    Protected {
+        always_open: bool,
+    },
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct RuleFactsT {
+    groups: Vec<RuleFactGroupT>,
+    admin_account: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum TierT {
+    Detail,
+    Category,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ParentSeesT {
+    TimeByApp,
+    TimeByCategory,
+    ScreenTime,
+    Rules,
+    Devices,
+    Requests,
+    Sites,
+    YoutubeTitles,
+    BlockedTargets,
+    BlockedCount,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum NeverSeenT {
+    AppsSitesVideos,
+    Messages,
+    Screens,
+    Typing,
+    Pages,
+    Contacts,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum DeviceOsT {
+    Windows,
+    Macos,
+    Linux,
+    Android,
+    Ios,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum EffectiveProtectionT {
+    On,
+    Waiting,
+    Off,
+    Unsupported,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[allow(dead_code)]
+enum ProtectionLineT {
+    #[serde(rename = "child.protection.computer")]
+    Computer,
+    #[serde(rename = "child.protection.android")]
+    Android,
+    #[serde(rename = "child.protection.ios")]
+    Ios,
+    #[serde(rename = "child.protection.told")]
+    Told,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct DeviceProtectionT {
+    device_id: uuid::Uuid,
+    name: String,
+    os: DeviceOsT,
+    effective: EffectiveProtectionT,
+    line: ProtectionLineT,
+    admin: bool,
+    lines: Vec<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct AdultT {
+    name: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct TransparencyT {
+    child_id: uuid::Uuid,
+    tier: TierT,
+    teen: bool,
+    adults: Vec<AdultT>,
+    title: String,
+    parent_sees: Vec<ParentSeesT>,
+    never_seen: Vec<NeverSeenT>,
+    can_see: Vec<String>,
+    never_sees: Vec<String>,
+    facts: RuleFactsT,
+    summary: Vec<String>,
+    devices: Vec<DeviceProtectionT>,
+    rules: rd_agent_core::family_rules::FamilyRules,
+}
+
+impl Validate for TransparencyT {
+    fn validate(&self) -> Result<(), ContractError> {
+        check(
+            (1..=300).contains(&chars(&self.title)),
+            "title",
+            "1 to 300 characters",
+        )?;
+        check(self.facts.groups.len() <= 8, "facts.groups", "at most 8")?;
+        for (i, g) in self.facts.groups.iter().enumerate() {
+            if let RuleFactGroupT::Protected { always_open } = g {
+                check(
+                    *always_open,
+                    format!("facts.groups.{i}.always_open"),
+                    "true",
+                )?;
+            }
+        }
+        for (i, d) in self.devices.iter().enumerate() {
+            check(
+                (1..=2).contains(&d.lines.len()),
+                format!("devices.{i}.lines"),
+                "one or two lines",
+            )?;
+        }
+        Ok(())
+    }
+}
+
 /// The Rust type registered for a request contract. `None`: no Rust type for this name.
 fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
     Some(match rust {
@@ -520,6 +779,7 @@ fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "device-request-list.v1" => strict::<DeviceRequestList>(body),
         "alert-list.v1" => strict::<AlertListT>(body),
         "who-looked.v1" => strict::<WhoLookedListT>(body),
+        "transparency.v1" => strict::<TransparencyT>(body),
         _ => return None,
     })
 }
@@ -534,6 +794,7 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "device-request-list.v1" => lenient::<DeviceRequestList>(body),
         "alert-list.v1" => lenient::<AlertListT>(body),
         "who-looked.v1" => lenient::<WhoLookedListT>(body),
+        "transparency.v1" => lenient::<TransparencyT>(body),
         "link-request.create.response" => lenient::<LinkRequestCreated>(body),
         "enroll.family.response" => lenient::<FamilyEnrollResponse>(body),
         "lifecycle-ack.v1.response" => lenient::<LifecycleAckResponse>(body),

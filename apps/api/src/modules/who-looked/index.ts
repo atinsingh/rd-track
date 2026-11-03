@@ -61,8 +61,8 @@ export async function recordView(deps: Pick<Deps, 'dbNow'>, q: Queryable, v: Vie
   return true;
 }
 
-/** The profile changes the child sees (OK-132 AC3): an edit, and an applied downgrade (OK-142a). */
-const CHANGE_ACTIONS = ['family.child_updated', 'profile.downgrade_applied'];
+/** The profile changes the child sees (OK-132 AC3): an edit (`child.edited` since OK-142a; `family.child_updated` before), and an applied downgrade (OK-142b). */
+const CHANGE_ACTIONS = ['child.edited', 'family.child_updated', 'profile.downgrade_applied'];
 const FIELD = /^[a-z_]{1,40}$/;
 
 /** The list for one child of the current scope, newest first, the last 90 days. */

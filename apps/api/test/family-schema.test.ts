@@ -100,7 +100,9 @@ describe('OK-104 the one tier boundary', () => {
     expect((await ana.get(`/v1/family/children/${dec}`)).body).toMatchObject({ teen: false, jurisdiction: 'CA', category_tier_from: '2026-12-01' });
     env.clock.t = new Date('2026-12-01T05:00:00Z').getTime(); // 00:00 on 1 Dec
     expect((await ana.get(`/v1/family/children/${dec}`)).body.teen).toBe(true);
-    // A parent's edit through the API keeps the boundary in step.
+    // A parent's edit through the API keeps the boundary in step — before it is reached (once
+    // Dec is a teen, the same edit is a downgrade and waits, OK-142a).
+    env.clock.t = new Date('2026-12-01T04:59:00Z').getTime();
     const r = await ana.req('PATCH', `/v1/family/children/${dec}`, { region: 'CA-QC' });
     expect(r.body).toMatchObject({ teen: false, region: 'CA-QC', jurisdiction: 'CA-QC', category_tier_from: '2027-12-01' });
   });

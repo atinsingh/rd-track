@@ -73,6 +73,8 @@ async function seed(orgId: string, child: string, dev: string) {
   await q(`INSERT INTO family_alerts (organization_id, child_id, device_id, kind, tier_at_write, dedupe_key) VALUES ($1, $2, $3, 'extension_off', 'detail', $4)`, [`k-${child}`]);
   await q(`INSERT INTO rules_limit_history (organization_id, child_id, revision, app_limits, daily_budget) VALUES ($1, $2, 1, '[]', '{}') RETURNING $3::uuid`);
   await q(`INSERT INTO view_log (organization_id, child_id, surface, first_at) VALUES ($1, $2, 'day', now()) RETURNING $3::uuid`);
+  // A withdrawn downgrade (an open one would hold an under-13 in the category tier, OK-142a).
+  await q(`INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_at, cancelled_at) VALUES ($1, $2, '{"birth_year": 2014}', now(), now()) RETURNING $3::uuid`);
   await q(`INSERT INTO family_rules (organization_id, child_user_id, document) VALUES ($1, $2, '{"allow_requests": false}') RETURNING $3::uuid`);
   await q(`INSERT INTO policy_receipts (organization_id, device_id, revision) SELECT $1, $3, 7 WHERE $2::uuid IS NOT NULL`);
   await q(`INSERT INTO device_removal_events (organization_id, device_id, kind, at) SELECT $1, $3, 'uninstall', now() WHERE $2::uuid IS NOT NULL`);

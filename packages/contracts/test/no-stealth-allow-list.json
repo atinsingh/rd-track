@@ -1,4 +1,10 @@
 {
   "note": "OK-118 AC6 (FR-1): reviewed false positives of the no-stealth schema test (test/no-stealth.test.ts). Each entry names the contract (as the test names it), the property path in its exported JSON Schema, and why the field cannot hide, rename or silence Openkin or suppress a device notice. Keep it short; a stale entry fails the test.",
-  "entries": []
+  "entries": [
+    {
+      "contract": "family-rules.v1",
+      "path": "notice",
+      "reason": "OK-142a (FR-4): a notice the device must SHOW the child (a downgrading profile change was withdrawn; OK-142b adds the downgrade itself). It adds a notice and has no value that turns off, delays or quietens any other notice, the tray line or the first-run screens: `kind` is an enum of notices to show and `change_id` an id."
+    }
+  ]
 }
