@@ -7,6 +7,7 @@ import {
   lifecycleAckV1,
   deviceSyncQuery,
   familyRulesPut,
+  removalApprovalRequest,
   removalProtectionPut,
   removalStartedRequest,
 } from '@openkin/contracts';
@@ -113,9 +114,11 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   // The Removal protection screen and the Rules row (OK-164): read only, no step-up.
   app.get('/v1/family/devices', user, async (req) => withTx(pool, (tx) => removal.listFamilyDevices(deps, tx, userOf(req))));
   // Removal protection (OK-163a, ADR-0016, arch §16.1): a parent, with step-up (≤ 5 min).
-  app.post<{ Params: { id: string } }>('/v1/family/devices/:id/removal-approvals', user, async (req, reply) =>
-    reply.code(201).send(await withTx(pool, (tx) => removal.approveRemoval(deps, tx, userOf(req), id(req), req.id))),
-  );
+  // CC-9 (OK-163b): an optional `{request_id}` answers the child's `removal` request atomically.
+  app.post<{ Params: { id: string } }>('/v1/family/devices/:id/removal-approvals', user, async (req, reply) => {
+    const body = parse(removalApprovalRequest, req.body ?? {});
+    return reply.code(201).send(await withTx(pool, (tx) => removal.approveRemoval(deps, tx, userOf(req), id(req), req.id, body)));
+  });
   // The code is never logged: no route logs a body (app.ts), and the audit row holds no code.
   app.post<{ Params: { id: string } }>(
     '/v1/family/devices/:id/removal-code',
@@ -126,7 +129,10 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
         rateLimit: { max: deps.config.removalCodeRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => req.user?.sessionId ?? req.ip },
       },
     },
-    async (req) => withTx(pool, (tx) => removal.showRemovalCode(deps, tx, userOf(req), id(req), req.id)),
+    async (req) => {
+      const body = parse(removalApprovalRequest, req.body ?? {});
+      return withTx(pool, (tx) => removal.showRemovalCode(deps, tx, userOf(req), id(req), req.id, body));
+    },
   );
   app.put<{ Params: { id: string } }>('/v1/family/devices/:id/removal-protection', user, async (req) => {
     const { state } = parse(removalProtectionPut, req.body);
@@ -157,7 +163,7 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     const body = parse(removalStartedRequest, req.body);
     return withTx(pool, (tx) => removal.removalStarted(deps, tx, deviceOf(req), body, req.id));
   });
-  // Device events other than usage: `removal_attempt` (kind and time only; alerts are OK-163b).
+  // Device events other than usage: `removal_attempt` (kind and time only), alerted inline (OK-163b).
   // Limited per device (CR2v-9): a looping or stolen credential can't grow the table unbounded.
   app.post(
     '/v1/device/events',

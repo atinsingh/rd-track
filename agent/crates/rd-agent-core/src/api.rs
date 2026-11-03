@@ -450,6 +450,9 @@ pub enum DeviceRequestKind {
     MoreTime,
     /// Unblock a site (a registrable domain, never a URL).
     UnblockSite,
+    /// "Ask a parent" to remove Openkin (OK-163b, FR-87): a note only. Accepted when asking is
+    /// off and beside another open request; one open per device; 24 hours.
+    Removal,
 }
 
 /// `POST /v1/device/requests` (`device-request.v1`, OK-122; the agent's ask is OK-125).
@@ -570,6 +573,18 @@ impl crate::contract::Validate for DeviceRequestV1 {
                     matches!(self.minutes, Some(15 | 30 | 60)),
                     "minutes",
                     "15, 30 or 60",
+                )
+            }
+            DeviceRequestKind::Removal => {
+                check(
+                    self.minutes.is_none(),
+                    "minutes",
+                    "no minutes on a removal request",
+                )?;
+                check(
+                    self.target.is_none(),
+                    "target",
+                    "no target on a removal request",
                 )
             }
             DeviceRequestKind::UnblockSite => {
@@ -791,6 +806,102 @@ pub struct Acknowledgement {
     pub kind: AcknowledgementKind,
     /// The notice's version (a policy revision, at least 1).
     pub version: u32,
+}
+
+/// One device event of `POST /v1/device/events` (`device-events.v1`; OK-163a, OK-163b, code
+/// counsel v1.2 CC-6). Only `removal_attempt` so far: a blocked or detected attempt to remove or
+/// turn off Openkin, its kind and time only (never an app, a setting or a screen's text).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum DeviceEvent {
+    /// FR-38 case (d): the parent is alerted at once; repeats within 24 h are counted.
+    RemovalAttempt {
+        /// `uninstall`, `stop_service`, `extension`, `permission`, `vpn`, `device_admin`,
+        /// `admin_uninstall`, or a newer short code (the server stores it as `other`).
+        kind: String,
+        /// When it happened (RFC 3339): at most 7 days old, at most 5 minutes ahead.
+        at: String,
+        /// Made once per event and kept on every retry: a resend is a `duplicate`, counted once.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        event_id: Option<Uuid>,
+    },
+}
+
+/// The kinds of `removal_attempt` architecture §16.1 names (a newer one is still sent).
+pub const REMOVAL_ATTEMPT_KINDS: [&str; 7] = [
+    "uninstall",
+    "stop_service",
+    "extension",
+    "permission",
+    "vpn",
+    "device_admin",
+    "admin_uninstall",
+];
+
+/// `POST /v1/device/events`: 1 to 50 events.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceEventsRequest {
+    /// The events, oldest first.
+    pub events: Vec<DeviceEvent>,
+}
+
+impl crate::contract::Validate for DeviceEventsRequest {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        use crate::contract::check;
+        check(
+            (1..=50).contains(&self.events.len()),
+            "events",
+            "1 to 50 events",
+        )?;
+        for (i, e) in self.events.iter().enumerate() {
+            let DeviceEvent::RemovalAttempt { kind, at, .. } = e;
+            let mut b = kind.bytes();
+            check(
+                kind.len() <= 40
+                    && b.next().is_some_and(|c| c.is_ascii_lowercase())
+                    && b.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
+                format!("events.{i}.kind"),
+                "a short code",
+            )?;
+            check(
+                crate::contract::is_iso_datetime(at),
+                format!("events.{i}.at"),
+                "an RFC 3339 time",
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// What became of one event: stored (and alerted), or a resend of one already stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceEventResult {
+    /// Stored, and alerted (or counted on the open alert).
+    Accepted,
+    /// The same `event_id` was already stored: nothing more happened.
+    Duplicate,
+}
+
+/// One event's result, in the order sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceEventOutcome {
+    /// What became of it.
+    pub result: DeviceEventResult,
+    /// Its `event_id`, when it had one.
+    #[serde(default)]
+    pub event_id: Option<Uuid>,
+}
+
+/// The answer to `POST /v1/device/events` (unknown fields ignored).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceEventsResponse {
+    /// How many were stored.
+    pub accepted: u32,
+    /// A result per event (an older server sends none).
+    #[serde(default)]
+    pub results: Vec<DeviceEventOutcome>,
 }
 
 /// What a device may acknowledge.

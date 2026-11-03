@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { REQUEST_KINDS } from './device-requests';
 import { EXTENSION_BROWSERS } from './heartbeat';
+import { STORED_REMOVAL_ATTEMPT_KINDS } from './removal-protection';
 import { PRODUCT_CATEGORIES } from './visibility';
 
 /**
@@ -34,6 +35,8 @@ export const ALERT_KINDS = [
   'clock_changed',
   'age_notice',
   'device_reenrolled',
+  // OK-163b: FR-38 case (d), a blocked or reported attempt to remove Openkin (or an admin's removal).
+  'removal_attempt',
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -49,6 +52,17 @@ export type RequestOutcome = (typeof REQUEST_OUTCOMES)[number];
 export const ALERT_CLOSED_REASONS = ['device_back', 'extension_back'] as const;
 export type AlertClosedReason = (typeof ALERT_CLOSED_REASONS)[number];
 
+/**
+ * What came before a silence (OK-163b AC3; code counsel v1.2 CC-8): a parent allowed the removal,
+ * or was shown a parent code, and the device stopped checking in without `removal-started`. The
+ * alert is then informational ("<device> stopped checking in after you allowed its removal").
+ */
+export const SILENCE_AFTER = ['removal_approval', 'removal_code'] as const;
+export type SilenceAfter = (typeof SILENCE_AFTER)[number];
+
+/** A removal attempt alert counts at most this many attempts (then it stays at the cap). */
+export const REMOVAL_ATTEMPT_COUNT_MAX = 10_000;
+
 /** What a missing extension looked like: reported by the heartbeat, or the uninstall page. */
 export const EXTENSION_OFF_STATES = ['missing', 'installed_disabled', 'uninstalled'] as const;
 
@@ -63,6 +77,10 @@ const requestOutcomeBase = { request_id: uuid, request_kind: z.enum(REQUEST_KIND
 const notice = { notice: z.string().regex(/^[a-z_]{1,40}$/), age: z.int().min(0).max(30).optional() };
 const clock = { skew_s: z.int().optional() };
 const reenrolled = { device_name: z.string().min(1).max(200) };
+const instantAt = z.iso.datetime({ offset: true });
+/** Every attempt within 24 h of the first is counted on the open alert (FR-38 (d)); `last_at` is the latest one's time. */
+const attemptCount = { count: z.int().min(1).max(REMOVAL_ATTEMPT_COUNT_MAX), last_at: instantAt, admin_removal: z.literal(true).optional() };
+const silence = z.strictObject({ after: z.enum(SILENCE_AFTER).optional() });
 
 /**
  * The stored `data` of each kind, per tier. `by` is the answering parent's user id (read as
@@ -83,7 +101,8 @@ export const ALERT_DATA = {
     /** "Sam reached a Games limit": the category only, never the app or a time (FR-37). */
     category: z.union([z.strictObject({ rule_kind: z.literal('app_limit'), category }), z.strictObject({ rule_kind: z.literal('daily_budget') })]),
   },
-  device_silent: { detail: empty, category: empty },
+  /** `after`: the silence followed an approval or a shown code (OK-163b AC3, CC-8): informational. */
+  device_silent: { detail: silence, category: silence },
   device_back: { detail: empty, category: empty },
   extension_off: {
     detail: z.strictObject({ browser: z.enum(EXTENSION_BROWSERS).optional(), state: z.enum(EXTENSION_OFF_STATES).optional() }),
@@ -100,13 +119,25 @@ export const ALERT_DATA = {
   age_notice: { detail: z.strictObject(notice), category: z.strictObject(notice) },
   /** Never another family's fields (architecture §5.5). */
   device_reenrolled: { detail: z.strictObject(reenrolled), category: z.strictObject(reenrolled) },
+  /**
+   * OK-163b (FR-38 (d), FR-7): "Leo tried to turn off Openkin on his tablet" ("2 attempts"); an
+   * OS administrator's removal (`admin_removal`) reads "Openkin was removed by an administrator of
+   * <device>". The detail form names the kind; a teen's names no app or setting (FR-38): the
+   * count, the time and whether an administrator removed it.
+   */
+  removal_attempt: {
+    detail: z
+      .strictObject({ attempt: z.enum(STORED_REMOVAL_ATTEMPT_KINDS), ...attemptCount })
+      .refine((d) => (d.attempt === 'admin_uninstall') === (d.admin_removal === true), { path: ['admin_removal'], message: 'an admin removal, and only it, says so' }),
+    category: z.strictObject(attemptCount),
+  },
 } as const satisfies Record<AlertKind, { detail: z.ZodType; category: z.ZodType }>;
 
 /** The keys the category form of a stored row keeps (the read of a detail row after a teen switch). */
 export const ALERT_CATEGORY_KEYS: Readonly<Record<AlertKind, readonly string[]>> = {
   request_outcome: ['request_id', 'request_kind', 'decision', 'by'],
   limit_reached: ['rule_kind', 'category'],
-  device_silent: [],
+  device_silent: ['after'],
   device_back: [],
   extension_off: [],
   unsupported_browser: [],
@@ -114,6 +145,7 @@ export const ALERT_CATEGORY_KEYS: Readonly<Record<AlertKind, readonly string[]>>
   clock_changed: ['skew_s'],
   age_notice: ['notice', 'age'],
   device_reenrolled: ['device_name'],
+  removal_attempt: ['count', 'last_at', 'admin_removal'],
 };
 
 const instant = z.iso.datetime({ offset: true });
@@ -139,6 +171,14 @@ const alertBase = {
   skew_s: z.int().optional(),
   notice: z.string().optional(),
   age: z.int().optional(),
+  /** OK-163b: the attempts counted on a removal alert within 24 h ("2 attempts"), and the latest one's time. */
+  count: z.int().min(1).optional(),
+  last_at: instant.optional(),
+  /** An OS administrator removed Openkin ("Openkin was removed by an administrator of <device>"). */
+  admin_removal: z.literal(true).optional(),
+  /** A silence after an approval or a shown parent code (AC3, CC-8): `informational` is then true. */
+  after: z.enum(SILENCE_AFTER).optional(),
+  informational: z.literal(true).optional(),
 };
 
 /** A teen's alert: strict, so an app, a domain, a browser, minutes or a state can't be in it. */
@@ -154,6 +194,8 @@ export const alertDetailDTO = z.strictObject({
   browser: z.string().optional(),
   minutes: z.int().optional(),
   state: z.enum(EXTENSION_OFF_STATES).optional(),
+  /** OK-163b: the kind of the first attempt (never on a teen's alert). */
+  attempt: z.enum(STORED_REMOVAL_ATTEMPT_KINDS).optional(),
 });
 export type AlertDetailDTO = z.infer<typeof alertDetailDTO>;
 

@@ -4,6 +4,7 @@ import {
   DEVICE_REQUEST_V1_MINOR,
   NEVER_COLLECTED_KEYS,
   REQUESTS_PER_CHILD_DAY,
+  REMOVAL_REQUEST_LIFETIME_MS,
   deviceRequestV1,
   isUrlShaped,
   localDateOf,
@@ -105,9 +106,13 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
     throw new AppError(422, 'request_stale', l.t('error.request_stale'), { message_key: 'error.request_stale' });
   }
 
+  // CCb-5 (OK-163b): the checks are ordered by kind. "Ask a parent" to remove Openkin is the
+  // honest exit FR-87 promises: it is never switched off (FR-28), never blocked by another open
+  // request, and never refused by the daily cap (it still counts toward it).
+  const removal = body.kind === 'removal';
   // FR-28: asking can be turned off per child (the Rules row is stretch OK-175).
   const { rules } = await rulesForChild(q, device.organizationId, device.userId);
-  if (!rules.allow_requests) throw new AppError(403, 'requests_disabled', l.t('error.requests_disabled'), { message_key: 'error.requests_disabled' });
+  if (!removal && !rules.allow_requests) throw new AppError(403, 'requests_disabled', l.t('error.requests_disabled'), { message_key: 'error.requests_disabled' });
 
   // FR-77 (S1-14): a help line is never a request target; nothing is written.
   const target = body.kind === 'unblock_site' ? normalizeDomain(body.target)! : null;
@@ -116,11 +121,14 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
   // FR-36: a request past its expiry is expired, even before the expiry job (OK-123) gets to it,
   // through the job's own path (CCb-4): the outcome alert and the device wake are the same.
   await expireRequests(deps, q, { orgId: device.organizationId, childId: device.userId, now });
-  // FR-34: one open request per child (a `removal` request is exempt, OK-163b).
+  // FR-34: one open request per child; a `removal` request is exempt, and one is open per device
+  // (OK-163b; the unique index `time_requests_one_open_removal` is the backstop).
   const open = await one<{ id: string }>(
     q,
-    `SELECT id FROM time_requests WHERE organization_id = $1 AND child_id = $2 AND status IN ('open', 'talking') AND kind <> 'removal' LIMIT 1`,
-    [device.organizationId, device.userId],
+    removal
+      ? `SELECT id FROM time_requests WHERE organization_id = $1 AND device_id = $2 AND status IN ('open', 'talking') AND kind = 'removal' LIMIT 1`
+      : `SELECT id FROM time_requests WHERE organization_id = $1 AND child_id = $2 AND status IN ('open', 'talking') AND kind <> 'removal' LIMIT 1`,
+    [device.organizationId, removal ? device.deviceId : device.userId],
   );
   if (open) throw new AppError(409, 'request_open', l.t('error.request_open'), { message_key: 'error.request_open' });
   // FR-34: at most 10 a day, every kind counted, in the child's local day.
@@ -129,9 +137,10 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
     device.userId,
     localDate,
   ]))!.n;
-  if (today >= REQUESTS_PER_CHILD_DAY) throw rateLimited('requests');
+  if (!removal && today >= REQUESTS_PER_CHILD_DAY) throw rateLimited('requests');
 
-  const expires = requestExpiresAt(now, child.timezone);
+  // A removal request lasts 24 h (CCb-5), not until the child's midnight.
+  const expires = removal ? new Date(now.getTime() + REMOVAL_REQUEST_LIFETIME_MS) : requestExpiresAt(now, child.timezone);
   const row = (await one<CreatedRow>(
     q,
     `INSERT INTO time_requests (organization_id, child_id, device_id, kind, minutes, target, note, status, local_date, created_at, expires_at, client_request_id)
@@ -163,10 +172,11 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
     {
       kind: 'family.request_created',
       category: 'approvals',
-      title: 'new_request',
-      body: 'new_request',
+      title: removal ? 'removal_request' : 'new_request',
+      body: removal ? 'removal_request' : 'new_request',
       link: '/family/requests',
-      emailTemplate: 'new_request',
+      // Its own email (CCb-5): the parent sees it isn't a time ask. No child data in either.
+      emailTemplate: removal ? 'removal_request' : 'new_request',
       ref: { type: 'time_request', id: row.id },
     },
   );
@@ -178,7 +188,7 @@ export async function createDeviceRequest(deps: Deps, q: Queryable, device: Devi
 
 interface CreatedRow {
   id: string;
-  kind: 'more_time' | 'unblock_site';
+  kind: 'more_time' | 'unblock_site' | 'removal';
   minutes: number | null;
   target: string | null;
   created_at: string;
@@ -204,8 +214,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every read of a request: the row and the answering parent's name, for `visibility.shapeRequest`. */
 export const REQUEST_SELECT = `SELECT t.id, t.child_id, t.kind, t.minutes, t.target, t.note, t.status, t.created_at, t.expires_at,
-  t.answer_minutes, t.answer_note, p.display_name AS answered_by_name, t.answered_at
-  FROM time_requests t LEFT JOIN users p ON p.id = t.answered_by`;
+  t.answer_minutes, t.answer_note, p.display_name AS answered_by_name, t.answered_at, t.device_id, dv.name AS device_name
+  FROM time_requests t LEFT JOIN users p ON p.id = t.answered_by LEFT JOIN devices dv ON dv.id = t.device_id`;
 
 /** How an answer reads in a sentence ("+15 min", "Not now", "Allowed"), in `l`. */
 function answerLabel(l: Lang, row: Pick<RequestRow, 'status' | 'answer_minutes'>): string {

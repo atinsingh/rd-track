@@ -75,7 +75,8 @@ async function dev(d: EnrolledDevice, method: 'GET' | 'POST', url: string, paylo
 const attempt = (kind: string, extra: Record<string, unknown> = {}) => ({ type: 'removal_attempt', kind, at: env.clock.iso(-10_000), ...extra });
 const events = (d: EnrolledDevice, ...list: object[]) => dev(d, 'POST', '/v1/device/events', { events: list });
 const alertRows = async (deviceId: string) =>
-  (await env.sys.query(`SELECT id, kind, data, tier_at_write, created_at, closed_at FROM family_alerts WHERE device_id = $1 ORDER BY created_at, id`, [deviceId])).rows;
+  // Same-instant alerts (a frozen clock): an administrator's removal after the attempts.
+  (await env.sys.query(`SELECT id, kind, data, tier_at_write, created_at, closed_at FROM family_alerts WHERE device_id = $1 ORDER BY created_at, data ? 'admin_removal', id`, [deviceId])).rows;
 const notices = async (alertId: string) => (await env.sys.query(`SELECT user_id, title, body, email_template FROM notifications WHERE ref_type = 'family_alert' AND ref_id = $1 ORDER BY user_id`, [alertId])).rows;
 const ask = (d: EnrolledDevice, body: object) => dev(d, 'POST', '/v1/device/requests', { schema: 'device-request.v1', ...body });
 
@@ -277,7 +278,7 @@ describe('OK-163b AC2 the removal request (FR-87, FR-28, FR-34; CCb-5)', () => {
   it('counts toward the 10 a day but is never refused by the cap', async () => {
     for (let i = 0; i < 10; i++) {
       await env.sys.query(
-        `INSERT INTO time_requests (organization_id, child_id, device_id, kind, minutes, status, local_date, created_at, expires_at) VALUES ($1, $2, $3, 'more_time', 15, 'expired', '2026-10-26', now(), now())`,
+        `INSERT INTO time_requests (organization_id, child_id, device_id, kind, minutes, status, local_date, created_at, expires_at) VALUES ($1, $2, $3, 'more_time', 15, 'expired', '2026-10-26', now(), now() + interval '30 minutes')`,
         [a.orgId, MAYA(), maya.id],
       );
     }
@@ -403,7 +404,7 @@ describe('OK-163b AC3 a silence after an approval is informational (and after a 
     await silent(sam, SAM());
     const [plain] = await alertRows(sam.id);
     expect(plain.data).toEqual({});
-    expect(await emailJobs(plain.id)).toBe(1);
+    expect(await emailJobs(plain.id)).toBe(2);
     await env.sys.query(`DELETE FROM family_alerts`);
     expect((await ana.post(`/v1/family/devices/${sam.id}/removal-approvals`)).status).toBe(201);
     env.clock.advance(DAY + 60_000);

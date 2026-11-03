@@ -6,7 +6,6 @@ import {
   DEVICE_EVENT_RESULTS,
   FAMILY_EMAIL_TEMPLATES,
   FAMILY_NOTIFICATION_TEMPLATES,
-  FAMILY_WIRE_CONTRACTS,
   REMOVAL_ATTEMPT_KINDS,
   REMOVAL_REQUEST_LIFETIME_MS,
   SILENCE_AFTER,
@@ -20,6 +19,7 @@ import {
   requestDTO,
   storedAttemptKind,
 } from '../src/index';
+import { FAMILY_WIRE_CONTRACTS } from '../src/json-schema';
 import events from '../../../agent/crates/rd-agent-core/tests/fixtures/device-events.v1.json';
 
 /**

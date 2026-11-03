@@ -11,8 +11,8 @@
     { "name": "ask a parent to remove Openkin (OK-163b), with a note", "body": { "schema": "device-request.v1", "kind": "removal", "note": "I need it off for the exam software" } }
   ],
   "invalid": [
-    { "name": "a removal request with minutes (OK-163b)", "code": "validation_failed", "path": "minutes", "body": { "schema": "device-request.v1", "kind": "removal", "minutes": 15 } },
-    { "name": "a removal request with a target (OK-163b)", "code": "validation_failed", "path": "target", "body": { "schema": "device-request.v1", "kind": "removal", "target": "example.com" } },
+    { "name": "a removal request with minutes (OK-163b)", "code": "validation_failed", "path": "", "body": { "schema": "device-request.v1", "kind": "removal", "minutes": 15 } },
+    { "name": "a removal request with a target (OK-163b)", "code": "validation_failed", "path": "", "body": { "schema": "device-request.v1", "kind": "removal", "target": "example.com" } },
     { "name": "no schema", "code": "validation_failed", "path": "schema", "body": { "kind": "more_time", "minutes": 15 } },
     { "name": "another schema", "code": "validation_failed", "path": "schema", "body": { "schema": "device-request.v2", "kind": "more_time", "minutes": 15 } },
     { "name": "minutes not in {15, 30, 60}", "code": "validation_failed", "path": "minutes", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 20 } },

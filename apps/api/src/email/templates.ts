@@ -148,6 +148,8 @@ const FAMILY_EMAIL_PATH: Record<FamilyEmailTemplate, string> = {
   consent_status: '/family/connect',
   removal_protection_changed: '/family/protection',
   removal_code_viewed: '/family/protection',
+  removal_request: '/family/requests',
+  removal_approved: '/family/protection',
   deletion_certificate: '/family/certificates',
   verify_email: '/signup/verify',
   password_reset: '/reset',

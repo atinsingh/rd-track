@@ -4,6 +4,7 @@ import {
   ALERTS_PAGE,
   EXTENSION_BROWSERS,
   LIMIT_RULE_KINDS,
+  REMOVAL_ATTEMPT_COUNT_MAX,
   WEEKDAYS,
   deviceAlertsQuery,
   familyAlertsQuery,
@@ -15,6 +16,8 @@ import {
   type ProductCategory,
   type RequestKind,
   type RequestOutcome,
+  type SilenceAfter,
+  type StoredRemovalAttemptKind,
   type UsageDayV1,
 } from '@openkin/contracts';
 import type { Deps, DeviceActor, UserActor } from '../../context';
@@ -59,6 +62,11 @@ export interface AlertWrite {
   dedupeKey: string;
   /** The server time of the event (the database clock). */
   at: Date;
+  /**
+   * When the event happened, if earlier than `at` (a device's own report: a removal attempt's
+   * `at`). A tamper case's latency is timed from it (OK-163b); else from `at`.
+   */
+  occurredAt?: Date;
 }
 
 /** Keeps the keys the category form of `kind` may hold (a teen's alert never names an app). */
@@ -87,7 +95,7 @@ interface DeviceEvent {
   at: Date;
 }
 
-/** FR-38: repeats of (a)–(c) for one device within 24 h are suppressed (counted on the open alert for (d), OK-163b). */
+/** FR-38: repeats of (a)–(c) for one device within 24 h are suppressed; (d) counts them on the open alert (OK-163b). */
 const REPEAT_WINDOW_MS = 24 * 3_600_000;
 const OFF_STATES = new Set(['missing', 'installed_disabled']);
 
@@ -117,8 +125,22 @@ export interface RequestOutcomeWrite {
   at: Date;
 }
 
-/** The FR-38 tamper case of an alert kind: (a) silence, (b) a reported extension off. (d) joins with OK-163b. */
-const TAMPER_CASE: Partial<Record<AlertKind, 'a' | 'b' | 'c' | 'd'>> = { device_silent: 'a', extension_off: 'b' };
+/** A removal attempt as `POST /v1/device/events` stored it (OK-163b, FR-38 case (d)). */
+export interface RemovalAttemptWrite extends DeviceEvent {
+  kind: StoredRemovalAttemptKind;
+  /** The device's own time of the attempt (`last_at`; the latency is timed from it). */
+  occurredAt: Date;
+}
+
+/** The FR-38 tamper case of an alert kind: (a) silence, (b) a reported extension off, (d) a removal attempt (OK-163b). */
+const TAMPER_CASE: Partial<Record<AlertKind, 'a' | 'b' | 'c' | 'd'>> = { device_silent: 'a', extension_off: 'b', removal_attempt: 'd' };
+
+/**
+ * A silence after a parent allowed the removal, or was shown a parent code, within the last 24 h
+ * and with no `removal-started` (OK-163b AC3, CC-8): the device most likely uninstalled offline.
+ * The alert says so and is informational (in-app only, never emailed).
+ */
+const informational = (kind: AlertKind, data: Record<string, unknown>) => kind === 'device_silent' && typeof data.after === 'string';
 
 /**
  * The writers. Properties of one object so a test can observe or replace a call (the
@@ -137,9 +159,9 @@ export const alertsWriter = {
       [w.organizationId, w.childId, w.deviceId ?? null, w.kind, JSON.stringify(data), tier, w.dedupeKey, w.at.toISOString()],
     );
     if (!r) return false;
-    await bellForAlert(q, { organizationId: w.organizationId, alertId: r.id, kind: w.kind, by: typeof data.by === 'string' ? data.by : undefined, at: w.at });
+    await bellForAlert(q, { organizationId: w.organizationId, alertId: r.id, kind: w.kind, by: typeof data.by === 'string' ? data.by : undefined, at: w.at, informational: informational(w.kind, data) });
     // OK-151: `alerts_written_total{kind}`; a tamper case also times the event → stored alert.
-    recordAlertWritten(w.kind, { tamperCase: TAMPER_CASE[w.kind], latencySeconds: (deps.now().getTime() - w.at.getTime()) / 1000 });
+    recordAlertWritten(w.kind, { tamperCase: TAMPER_CASE[w.kind], latencySeconds: (deps.now().getTime() - (w.occurredAt ?? w.at).getTime()) / 1000 });
     await notifyChildInbox(q, w.childId);
     return true;
   },
@@ -150,15 +172,15 @@ export const alertsWriter = {
    */
   async once24h(deps: Pick<Deps, 'now'>, q: Queryable, kind: 'extension_off' | 'device_silent', e: DeviceEvent, data: Record<string, unknown> = {}): Promise<boolean> {
     await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`alert:${kind}:${e.deviceId}`]);
-    const last = await one<{ id: string; closed_at: string | null; created_at: Date }>(
+    const last = await one<{ id: string; closed_at: string | null; created_at: Date; data: Record<string, unknown> }>(
       q,
-      `SELECT id, closed_at, created_at FROM family_alerts WHERE organization_id = $1 AND device_id = $2 AND kind = $3 ORDER BY created_at DESC, id DESC LIMIT 1`,
+      `SELECT id, closed_at, created_at, data FROM family_alerts WHERE organization_id = $1 AND device_id = $2 AND kind = $3 ORDER BY created_at DESC, id DESC LIMIT 1`,
       [e.organizationId, e.deviceId, kind],
     );
     if (last && last.closed_at === null) return false;
     if (last && e.at.getTime() - new Date(last.created_at).getTime() < REPEAT_WINDOW_MS) {
       await q.query(`UPDATE family_alerts SET closed_at = NULL, closed_reason = NULL WHERE id = $1`, [last.id]);
-      await bellForAlert(q, { organizationId: e.organizationId, alertId: last.id, kind, at: e.at });
+      await bellForAlert(q, { organizationId: e.organizationId, alertId: last.id, kind, at: e.at, informational: informational(kind, last.data ?? {}) });
       await notifyChildInbox(q, e.childId);
       return true;
     }
@@ -188,9 +210,63 @@ export const alertsWriter = {
     return alertsWriter.once24h(deps, q, 'extension_off', ev, { ...(browser ? { browser } : {}), ...(state ? { state } : {}) });
   },
 
-  /** Case (a): the silence sweep's writer (E2, OK-207). */
+  /**
+   * Case (a): the silence sweep's writer (E2, OK-207). After an unused approval or a shown,
+   * unused parent code of the last 24 h (OK-163b AC3, CC-8), the alert says so (`after`) and is
+   * informational: "<device> stopped checking in after you allowed its removal".
+   */
   async deviceSilent(deps: Pick<Deps, 'now'>, q: Queryable, e: DeviceEvent): Promise<boolean> {
-    return alertsWriter.once24h(deps, q, 'device_silent', e);
+    const before = await one<{ via: 'app' | 'code' }>(
+      q,
+      `SELECT via FROM device_removal_approvals
+       WHERE organization_id = $1 AND device_id = $2 AND started_at IS NULL AND approved_at <= $3 AND approved_at > $3::timestamptz - interval '24 hours'
+       ORDER BY (via = 'app') DESC, approved_at DESC LIMIT 1`,
+      [e.organizationId, e.deviceId, e.at.toISOString()],
+    );
+    const after: SilenceAfter | undefined = before ? (before.via === 'app' ? 'removal_approval' : 'removal_code') : undefined;
+    return alertsWriter.once24h(deps, q, 'device_silent', e, after ? { after } : {});
+  },
+
+  /**
+   * Case (d) (FR-38, FR-7; OK-163b AC1), inline in `POST /v1/device/events`: a blocked or reported
+   * attempt to remove Openkin. The first attempt from a device is a new alert (the parents' bell,
+   * the child's devices woken); every further attempt within 24 h of it is **counted** on that
+   * alert ("2 attempts") and wakes the devices again, but notifies no one twice: never dropped,
+   * so "your parent can see that you tried" stays true. An OS administrator's removal
+   * (`admin_uninstall`) is its own alert ("Openkin was removed by an administrator of <device>"),
+   * never counted with the blocked attempts. A teen's alert names no app or setting (the
+   * writer's category form keeps the count and the time). Serialised per device.
+   */
+  async removalAttempt(deps: Pick<Deps, 'now'>, q: Queryable, e: RemovalAttemptWrite): Promise<'written' | 'counted'> {
+    const admin = e.kind === 'admin_uninstall';
+    await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`alert:removal_attempt:${e.deviceId}`]);
+    const open = await one<{ id: string; data: { count?: number; last_at?: string } }>(
+      q,
+      `SELECT id, data FROM family_alerts
+       WHERE organization_id = $1 AND device_id = $2 AND kind = 'removal_attempt' AND closed_at IS NULL AND created_at > $3
+         AND (data ? 'admin_removal') = $4
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [e.organizationId, e.deviceId, new Date(e.at.getTime() - REPEAT_WINDOW_MS).toISOString(), admin],
+    );
+    const at = e.occurredAt.toISOString();
+    if (open) {
+      const count = Math.min((open.data.count ?? 1) + 1, REMOVAL_ATTEMPT_COUNT_MAX);
+      const last = open.data.last_at && open.data.last_at > at ? open.data.last_at : at;
+      await q.query(`UPDATE family_alerts SET data = data || $2::jsonb WHERE id = $1`, [open.id, JSON.stringify({ count, last_at: last })]);
+      await notifyChildInbox(q, e.childId);
+      return 'counted';
+    }
+    await alertsWriter.write(deps, q, {
+      organizationId: e.organizationId,
+      childId: e.childId,
+      deviceId: e.deviceId,
+      kind: 'removal_attempt',
+      data: { attempt: e.kind, count: 1, last_at: at, ...(admin ? { admin_removal: true } : {}) },
+      dedupeKey: `removal_attempt:${e.deviceId}:${admin ? 'admin' : 'attempt'}:${e.at.toISOString()}`,
+      at: e.at,
+      occurredAt: e.occurredAt,
+    });
+    return 'written';
   },
 
   /** A heartbeat: the device's open silence closes, "Back online at <time>" (FR-37, FR-38). */
@@ -256,13 +332,14 @@ export const alertsWriter = {
  * alert is in-app only.
  */
 const EMAIL_AFTER_MS = 10 * 60_000;
-async function bellForAlert(q: Queryable, a: { organizationId: string; alertId: string; kind: AlertKind; by?: string; at: Date }): Promise<void> {
+async function bellForAlert(q: Queryable, a: { organizationId: string; alertId: string; kind: AlertKind; by?: string; at: Date; informational?: boolean }): Promise<void> {
   const parents = await many<{ id: string }>(q, `SELECT id FROM users WHERE organization_id = $1 AND org_role = 'org_admin' AND status = 'active' AND id <> $2::uuid`, [
     a.organizationId,
     a.by ?? '00000000-0000-0000-0000-000000000000',
   ]);
   if (!parents.length) return;
-  const tamper = TAMPER_CASE[a.kind] !== undefined;
+  // An informational silence (OK-163b AC3) is in-app only.
+  const tamper = TAMPER_CASE[a.kind] !== undefined && !a.informational;
   await notify(q, a.organizationId, parents.map((p) => p.id), {
     kind: 'family.alert',
     category: a.kind === 'request_outcome' ? 'approvals' : 'devices',

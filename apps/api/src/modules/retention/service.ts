@@ -114,6 +114,8 @@ export const FAMILY_RETENTION: readonly { table: string; days: number; where: st
   { table: 'family_alerts', days: 90, where: 'created_at < $2' },
   { table: 'notifications', days: 90, where: 'created_at < $2' },
   { table: 'view_log', days: 90, where: 'first_at < $2' },
+  // Removal attempts (OK-163b): as long as the alerts they raised.
+  { table: 'device_removal_events', days: 90, where: 'received_at < $2' },
   // A downgrade 90 days after it was applied or withdrawn (an open one is never deleted).
   { table: 'pending_profile_changes', days: 90, where: 'coalesce(applied_at, cancelled_at) < $2' },
   // Limits by revision (OK-133): a superseded revision after 8 days (the signed document's life); each child's latest stays.

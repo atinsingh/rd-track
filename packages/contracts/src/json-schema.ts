@@ -12,6 +12,7 @@ import { whoLookedList } from './who-looked';
 import { childTransparencyV1 } from './transparency';
 import { activityDTO, activityQuery, childDayDTO, childDayQuery } from './child-activity';
 import { deviceAlertsQuery } from './device-mirrors';
+import { deviceEventsRequest, deviceEventsResponse } from './removal-protection';
 
 /**
  * OK-118 AC1, AC4 (contract policy rules 2 and 5, architecture §5.1): the family wire
@@ -66,6 +67,9 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   // OK-142b: the teen's device acknowledges a downgrade notice.
   'acknowledgement.v1': acknowledgementV1,
   'acknowledgement.v1.response': acknowledgementV1Response,
+  // OK-163a, OK-163b (CC-6): removal attempts, idempotent by event id, a result per event.
+  'device-events.v1': deviceEventsRequest,
+  'device-events.v1.response': deviceEventsResponse,
 };
 
 type Json = Record<string, unknown>;

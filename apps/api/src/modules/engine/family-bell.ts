@@ -44,6 +44,10 @@ const iso = (v: string | Date) => new Date(v).toISOString();
 function alertKey(kind: string, data: Record<string, unknown>): string {
   if (kind === 'limit_reached' && typeof data.rule_kind === 'string') return `notify.alert.limit_reached.${data.rule_kind}`;
   if (kind === 'request_outcome' && typeof data.decision === 'string') return `notify.alert.request_outcome.${data.decision}`;
+  // OK-163b: an administrator's removal reads apart from a blocked attempt; a silence after an
+  // approval or a shown code says so ("…after you allowed its removal").
+  if (kind === 'removal_attempt' && data.admin_removal === true) return 'notify.alert.removal_attempt.admin_uninstall';
+  if (kind === 'device_silent' && typeof data.after === 'string') return `notify.alert.device_silent.after_${data.after}`;
   return `notify.alert.${kind}`;
 }
 

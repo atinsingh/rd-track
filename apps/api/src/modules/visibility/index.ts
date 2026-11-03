@@ -512,7 +512,28 @@ export interface AlertRow {
 type Shield = readonly Pick<ProtectedResource, 'domain' | 'app_id'>[];
 
 /** The `data` keys a detail-tier alert may show (anything else stored is not read out). */
-const ALERT_DETAIL_KEYS = ['rule_kind', 'category', 'request_id', 'request_kind', 'decision', 'skew_s', 'notice', 'age', 'device_name', 'app', 'domain', 'browser', 'minutes', 'state'];
+const ALERT_DETAIL_KEYS = [
+  'rule_kind',
+  'category',
+  'request_id',
+  'request_kind',
+  'decision',
+  'skew_s',
+  'notice',
+  'age',
+  'device_name',
+  'app',
+  'domain',
+  'browser',
+  'minutes',
+  'state',
+  // OK-163b: a removal attempt's kind (detail only), its count and time, an admin's removal; a silence's cause.
+  'attempt',
+  'count',
+  'last_at',
+  'admin_removal',
+  'after',
+];
 
 /**
  * One alert, shaped at read with the tier NOW (OK-133 AC4; ADR-0006), never trusting
@@ -545,6 +566,8 @@ export function shapeAlert(row: AlertRow, tier: Tier, shield: Shield): AlertDTO 
     ...(row.closed_reason ? { closed_reason: row.closed_reason as AlertClosedReason } : {}),
     ...(typeof d.by === 'string' && row.by_name ? { by_name: row.by_name } : {}),
     ...out,
+    // OK-163b AC3, CC-8: a silence after an approval or a shown code is informational.
+    ...(row.kind === 'device_silent' && out.after ? { informational: true } : {}),
   } as AlertDTO;
 }
 
@@ -611,6 +634,9 @@ export interface RequestRow {
   answer_note: string | null;
   answered_by_name: string | null;
   answered_at: string | Date | null;
+  /** OK-163b: the device a `removal` request came from, and its name now. */
+  device_id?: string | null;
+  device_name?: string | null;
 }
 
 /**
@@ -641,6 +667,8 @@ export function shapeRequest(row: RequestRow, now: Date): RequestDTO {
     ...(answered && row.answer_note !== null ? { note_from_parent: row.answer_note } : {}),
     ...(answered && row.answered_by_name !== null ? { answered_by_name: row.answered_by_name } : {}),
     ...(answered && row.answered_at !== null ? { answered_at: iso(row.answered_at) } : {}),
+    // OK-163b: "Review" on a removal request opens Allow removal for that device.
+    ...(row.kind === 'removal' && row.device_id ? { device_id: row.device_id, ...(row.device_name ? { device_name: row.device_name } : {}) } : {}),
   };
 }
 

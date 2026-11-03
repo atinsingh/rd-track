@@ -46,7 +46,7 @@ export function requiredMinor(schema: string, body: Record<string, unknown>): nu
 /** How long a `client_request_id` de-duplicates: the offline queue's own lifetime (FR-56). */
 export const CLIENT_REQUEST_ID_DAYS = 7;
 
-/** Every kind a request can have (FR-34): this server takes `more_time` and `unblock_site` so far. */
+/** Every kind a request can have (FR-34): this server takes `more_time`, `unblock_site` and `removal` (OK-163b) so far. */
 export const REQUEST_KINDS = ['more_time', 'unblock_site', 'unblock_app', 'rule_change', 'removal'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 /**
@@ -104,7 +104,17 @@ export const unblockSiteRequestV1 = z.strictObject({
   target: z.string().min(1).max(253).refine((t) => normalizeDomain(t) !== null, 'a registrable domain'),
 });
 
-export const deviceRequestV1 = z.discriminatedUnion('kind', [moreTimeRequestV1, unblockSiteRequestV1]).superRefine((b, ctx) => {
+/**
+ * "Ask a parent" to remove Openkin (OK-163b; FR-87, FR-28, FR-34; architecture §16.1): an optional
+ * note only. Accepted when asking is off and beside another open request; one open per device; it
+ * counts toward the 10 a day but is never refused by the cap (CCb-5); it lasts 24 hours.
+ */
+export const removalRequestV1 = z.strictObject({ ...common, kind: z.literal('removal') });
+
+/** A `removal` request lasts this long (CCb-5): not the child's midnight, so a late ask isn't gone in 30 minutes. */
+export const REMOVAL_REQUEST_LIFETIME_MS = 24 * 3_600_000;
+
+export const deviceRequestV1 = z.discriminatedUnion('kind', [moreTimeRequestV1, unblockSiteRequestV1, removalRequestV1]).superRefine((b, ctx) => {
   // CCb-3: strict per minor; a minor-1 field with minor 0 (or none) is not the minor-0 shape.
   const need = requiredMinor('device-request.v1', b);
   if (b.minor < need) ctx.addIssue({ code: 'custom', path: ['minor'], message: `client_request_id and local_date need minor ${need} or higher` });
