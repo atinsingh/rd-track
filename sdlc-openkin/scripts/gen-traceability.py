@@ -78,10 +78,27 @@ b2 = set(re.findall(r'OK-\d{3}[ab]?', st[st.index('### 10.5'):st.index('## Appen
 b2b = {k for k in re.findall(r'^### (OK-\d{3}[ab]?):', st, re.M)
        if re.search(r'^### ' + k + r':.*?\n- \*\*Epic:\*\*[^\n]*\*\*Batch:\*\* 2b\b', st, re.M)}
 # Built after Batch 1: a story with its own top-level section in 04-implementation-notes.md
-# ("# OK-162 (Batch 2, v1.2): ..."). Batch 1 stays the §10.2 list.
+# ("# OK-162 (Batch 2, v1.2): ...", "# OK-149 (Batch 2, sprint 4)", or a bare "# OK-114").
+# Batch 1 stays the §10.2 list. v1.2: a bare heading counts too (OK-109b, OK-114, OK-117).
 notes = rd('sdlc-openkin/04-implementation-notes.md')
-built_later = set(re.findall(r'^# (OK-\d{3}[ab]?) \(Batch', notes, re.M)) - b1
+built_later = set(re.findall(r'^# (OK-\d{3}[ab]?)(?=[ :(]|$)', notes, re.M)) - b1
 built = b1 | built_later
+# Slice 2g stories (their header line says "**Slice:** 2g"); the other stories built after Batch 1
+# are Batch 2 (slice 1).
+g2 = {k for k in re.findall(r'^### (OK-\d{3}[ab]?):', st, re.M)
+      if re.search(r'^### ' + k + r':.*?\n- \*\*Epic:\*\*[^\n]*\*\*Slice:\*\* 2g\b', st, re.M)}
+def origin(k):
+    return 'Batch 1' if k in b1 else ('slice 2g' if k in g2 else 'Batch 2')
+def where_of(done):
+    order = ['Batch 1', 'Batch 2', 'slice 2g']
+    found = {origin(k) for k in done}
+    return ' and '.join(o for o in order if o in found) or '—'
+def tag(k):
+    if k in b1: return f'**{k}**'
+    if k in built_later: return f'**{k}** (2g)' if k in g2 else f'**{k}** (B2)'
+    if k in b2: return f'{k} (B2, planned)'
+    if k in b2b: return f'{k} (B2b)'
+    return k
 # stretch story keys OK-17n: map FR -> stretch story from §5
 sec5 = st[st.index('## 5. Epic 1 stretch'):st.index('## 6. Backlog')]
 stretch_story = defaultdict(list)
@@ -118,7 +135,8 @@ tests = []  # dict(path, kind, title, ids, fixme)
 TEST_RE = re.compile(r"^(\s*)(?:test|it)(\.fixme|\.skip|\.only)?\(\s*(['\"`])(.*?)\3")
 DESC_RE = re.compile(r"^(\s*)(?:test\.)?describe(?:\.\w+)?\(\s*(['\"`])(.*?)\2")
 ts_files = (glob.glob('apps/api/test/**/*.test.ts', recursive=True) + glob.glob('packages/contracts/test/*.test.ts')
-            + glob.glob('apps/web/src/**/*.test.ts', recursive=True) + glob.glob('tests/e2e/specs/*.spec.ts'))
+            + glob.glob('apps/web/src/**/*.test.ts', recursive=True) + glob.glob('apps/web/src/**/*.test.tsx', recursive=True)
+            + glob.glob('tests/e2e/specs/*.spec.ts') + glob.glob('tests/e2e/slice1/*.spec.ts'))
 for path in sorted(ts_files):
     lines = open(path, encoding='utf-8').read().split('\n')
     first = next((i for i, l in enumerate(lines) if TEST_RE.match(l) or DESC_RE.match(l)), len(lines))
@@ -133,16 +151,28 @@ for path in sorted(ts_files):
             ind = len(tm.group(1)); ctx = [s for s in stack if s[0] < ind]
             title = ' › '.join([s[1] for s in ctx] + [tm.group(4)])
             cur = dict(path=path, kind=kind_of(path), title=title, fixme=tm.group(2) == '.fixme',
-                       ids=set(re.findall(ID, title)) | header_ids)
+                       ids=set(re.findall(ID, title)) | header_ids, own=set(re.findall(ID, title)))
             tests.append(cur)
         elif cur is not None and kind_of(path) == 'e2e':
-            cur['ids'] |= set(re.findall(ID, l))  # e2e: IDs in the test body's comments
-for path in sorted(glob.glob('agent/crates/rd-agent-core/src/family_rules.rs') + glob.glob('agent/crates/rd-agent-core/tests/family_rules_fixture.rs')):
+            cur['own'] |= set(re.findall(ID, l))  # e2e: IDs in the test body's comments
+    # v1.2: an e2e test whose title or body names stories carries those; the file header counts only
+    # for a test that names none (a header such as batch2.fixme's lists the stories its fixmes once
+    # stood for, which are now real tests elsewhere).
+    if kind_of(path) == 'e2e':
+        for t in tests:
+            if t['path'] == path:
+                t['ids'] = set(t['own']) or set(header_ids)
+# Rust (v1.2): every #[test] in the agent's crates carries the story IDs its file names (header,
+# doc and test comments), kept to the built stories, so a comment about a later story (OK-220, a
+# deviation) credits nothing. Unit: `src/`; integration: `tests/`.
+for path in sorted(glob.glob('agent/crates/*/src/**/*.rs', recursive=True) + glob.glob('agent/crates/*/tests/*.rs')):
     src = open(path, encoding='utf-8').read()
-    hdr = set(re.findall(ID, '\n'.join(l for l in src.split('\n') if l.startswith('//!') or l.startswith('///'))))
-    for fn in re.findall(r'#\[test\]\s*\n\s*fn (\w+)', src):
-        tests.append(dict(path=path, kind='unit' if '/src/' in path else 'int', title=fn, fixme=False,
-                          ids=set(re.findall(ID, src[:200])) | {'OK-115a'} & hdr | {'OK-115a'}))
+    fns = re.findall(r'#\[test\]\s*\n(?:\s*#\[[^\n]*\]\s*\n)*\s*(?:async )?fn (\w+)', src)
+    if not fns: continue
+    ids = set(re.findall(ID, src)) & built
+    if path.endswith('family_rules.rs') or path.endswith('family_rules_fixture.rs'): ids |= {'OK-115a'}
+    for fn in fns:
+        tests.append(dict(path=path, kind='unit' if '/src/' in path else 'int', title=fn, fixme=False, ids=set(ids)))
 
 # e2e results from 05-functional-tests.md §2 (desktop-chromium column)
 ft = rd('sdlc-openkin/05-functional-tests.md')
@@ -211,7 +241,7 @@ def status(fr, prim):
     done = [k for k in prim if k in built]
     if fr_map.get(fr, {}).get('scope', '').startswith('regression'): return 'regression (pre-SDLC build)', done
     if fr == 'FR-9': return 'carried, done in PRD v1.3.1 (docs)', done
-    where = 'Batch 1' if all(k in b1 for k in done) else ('slice 2g' if not any(k in b1 for k in done) else 'Batch 1 and slice 2g')
+    where = where_of(done)
     if prim and all(k in built for k in prim): return f'built and tested ({where})', done
     if done:
         rest = [k for k in prim if k not in built]
@@ -253,7 +283,8 @@ w('### Summary (generated)\n\n')
 cnt = defaultdict(int)
 for r in rows: cnt[re.sub(r'^⚠ |; rest.*| — NO TEST FOUND', '', r['status'])] += 1
 w('| Status | FRs |\n|---|---|\n')
-for k, v in cnt.items(): w(f'| {k} | {v} |\n')
+ORDER = ['built and tested', 'partly built', 'planned', 'later', 'regression', 'carried']
+for k, v in sorted(cnt.items(), key=lambda kv: (next((i for i, o in enumerate(ORDER) if kv[0].startswith(o)), 9), kv[0])): w(f'| {k} | {v} |\n')
 w(f'| **Total Epic-1 FRs (stories §7.1)** | **{len(rows)}** |\n\n')
 w(f"**Flagged — claimed built with no unit/integration test or passing e2e found:** {', '.join(flags) if flags else 'none'}.\n\n")
 w(f'Tests scanned: {len(tests)} (unit {sum(t["kind"]=="unit" for t in tests)}, integration {sum(t["kind"]=="int" for t in tests)}, e2e {sum(t["kind"]=="e2e" for t in tests)}).\n\n')
@@ -266,9 +297,9 @@ for g in sorted(goal_rows):
     w(f"| {g} | {G_TO_BRIEF[g]} | {', '.join(r['fr'] for r in fs) or '—'} | {c('built')} / {c('partly')} / {c('planned')} / {other} |\n")
 w('\n')
 w('### A. Epic-1 FR → goal → architecture → stories → status\n\n')
-w('| FR | PRD § · pri | E1 scope | PRD goal → brief goal | Architecture § | ADRs | Primary stories (**built**: Batch 1, or (2g) slice 2g) | Supporting | Status |\n|---|---|---|---|---|---|---|---|---|\n')
+w('| FR | PRD § · pri | E1 scope | PRD goal → brief goal | Architecture § | ADRs | Primary stories (**built**: Batch 1; (B2) Batch 2; (2g) slice 2g) | Supporting | Status |\n|---|---|---|---|---|---|---|---|---|\n')
 for r in rows:
-    prim = ', '.join(f'**{k}**' if k in b1 else (f'**{k}** (2g)' if k in built_later else (f'{k} (B2)' if k in b2 else (f'{k} (B2b)' if k in b2b else k))) for k in r['prim'])
+    prim = ', '.join(tag(k) for k in r['prim'])
     w(f"| {r['fr']} | §{r['sec']} · {r['pri']} | {r['scope']} | {', '.join(r['goals'])} → {', '.join(r['briefs'])} | "
       f"{', '.join('§'+a for a in r['arch']) or '—'} | {', '.join(r['adrs']) or '—'} | {prim} | {', '.join(r['sup']) or '—'} | {r['status']} |\n")
 w('\n### B. Epic-1 FR → tests → UAT\n\n')
@@ -286,7 +317,7 @@ for n, info in nfr_map.items():
     ks = info['stories']; done = [k for k in ks if k in built]
     tb = tests_for(set(done) | {n})
     c = f"{len(tb.get('unit', []))} / {len(tb.get('int', []))} / {len(tests_for(set(ks)|{n}).get('e2e', []))}"
-    where = 'Batch 1' if all(k in b1 for k in done) else ('slice 2g' if not any(k in b1 for k in done) else 'Batch 1 and slice 2g')
+    where = where_of(done)
     stt = f'built and tested ({where})' if done and all(k in built for k in ks) else (f'partly built ({where})' if done else ('planned Batch 2' if any(k in b2 for k in ks) else ('planned Batch 2b' if any(k in b2b for k in ks) else 'later')))
     if done and not (tb.get('unit') or tb.get('int')): stt = '⚠ ' + stt + ' — NO TEST FOUND'
     w(f"| {n} | {', '.join(f'**{k}**' if k in built else k for k in ks)} | {c} | {stt} |\n")
@@ -298,12 +329,13 @@ for k in sorted(b1, key=lambda x: (x[:6], x)):
     w(f"| {k} | {len(tb.get('unit', []))} | {len(tb.get('int', []))} | {len(tb.get('e2e', []))} | {', '.join(us) or '—'} |\n")
     if not (tb.get('unit') or tb.get('int')): flags.append(k)
 
-w('\n### F. Stories built after Batch 1 (slice 2g) → tests\n\nThe stories with their own section in `04-implementation-notes.md`. E2E: the tests that carry the story ID, with the desktop-chromium result from 05 §2.\n\n| Story | Unit | Integration | E2E [result] | UAT (dry-run result) |\n|---|---|---|---|---|\n')
-for k in sorted(built_later):
+w('\n### F. Stories built after Batch 1 (Batch 2 and slice 2g) → tests\n\nThe stories with their own section in `04-implementation-notes.md`. E2E: the tests that carry the story ID (the slice-1 exit spec included), with the desktop-chromium result from 05 §2. Rust tests count under unit (`src/`) or integration (`tests/`).\n\n| Story | Built in | Unit | Integration | E2E [result] | UAT (dry-run result) |\n|---|---|---|---|---|---|\n')
+for k in sorted(built_later, key=lambda x: (origin(x), x)):
     tb = tests_for({k})
     us = [f'{u} ({uat_status(u)})' for u, r in uat_rows.items() if k in r['stories']]
     e2e = tb.get('e2e', [])
     res = ', '.join(sorted({t['result'] for t in e2e})) or '—'
-    w(f"| {k} | {len(tb.get('unit', []))} | {len(tb.get('int', []))} | {len(e2e)} [{res}] | {', '.join(us) or '—'} |\n")
-    if not (tb.get('unit') or tb.get('int')): flags.append(k)
+    w(f"| {k} | {origin(k)} | {len(tb.get('unit', []))} | {len(tb.get('int', []))} | {len(e2e)} [{res}] | {', '.join(us) or '—'} |\n")
+    # A test-only story (OK-126, the slice-1 exit) is proved by its passing e2e journey.
+    if not (tb.get('unit') or tb.get('int') or any(t['result'] == 'pass' for t in e2e)): flags.append(k)
 sys.stderr.write(f'flags: {flags}\n')

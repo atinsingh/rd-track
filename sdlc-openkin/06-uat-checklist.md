@@ -1,9 +1,9 @@
 # 06 — UAT checklist (Epic 1, Batch 1, Batch 2 and slice 2g)
 
-**Version:** v1.1 (v1.1 adds slice 2g: removal protection and the Apple HIG look, OK-162, OK-163a, OK-164; §8) · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web`
-**Scripts:** [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 – UAT-38, setup, traceability, dry-run log) · **Sources:** [01-prd.md](01-prd.md) v1.3.1 (§3 personas, §4 journeys, §5.1 safeguards, §5.9 visibility matrix) · [03-stories.md](03-stories.md) v1.1 (Epic 1, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) · `docs/design/screens/` · `.claude/skills/complete-sdlc/references/testing-guidelines.md` (UAT).
+**Version:** v1.2 (v1.1 added slice 2g: removal protection and the Apple HIG look, OK-162, OK-163a, OK-164; §8. **v1.2: Batch 2 / slice 1 is built**: §6 rewritten with B2-12 – B2-15, the roles and entry criteria updated, §7.3 lists the scripts) · **Date:** 2026-11-03 · **Branch:** `sdlc/parent-web` (head `13c0667`)
+**Scripts:** [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 – UAT-42, setup, traceability, dry-run log) · **Sources:** [01-prd.md](01-prd.md) v1.3.1 (§3 personas, §4 journeys, §5.1 safeguards, §5.9 visibility matrix) · [03-stories.md](03-stories.md) v1.1 (Epic 1, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) · `docs/design/screens/` · `.claude/skills/complete-sdlc/references/testing-guidelines.md` (UAT).
 
-**What UAT accepts here.** Batch 1 is server-side: there are no screens yet, so acceptance is by API checks a technical tester runs with `curl`, plus database checks by the privacy officer in local dev. Batch 2 adds the screens and the slice-1 loop (connect → rules → Today → ask → answer); its items are listed now and marked **pending build**.
+**What UAT accepts here.** Batch 1 is server-side: there are no screens yet, so acceptance is by API checks a technical tester runs with `curl`, plus database checks by the privacy officer in local dev. Batch 2 adds the screens and the slice-1 loop (connect → rules → Today → ask → answer) with **the real desktop agent** (`rd-agent`, CLI; the child's UI is E2); its items (§6) are built and were dry-run on 2026-11-03.
 
 ---
 
@@ -13,12 +13,12 @@ UAT never uses a real child, a real child's device or a real family's data. The 
 
 | Role | Persona (PRD §3) | Plays | Responsible for | Batch 1 scripts | Batch 2 scripts |
 |---|---|---|---|---|---|
-| **Parent (primary)** | Ana Moreno | `ana@morenos.example` | Daily check, rules, answering; reads every parent-visible text for tone and for anything a child shouldn't lose | UAT-02, 05, 07, 09, 14, 16, 19 | UAT-21 – 26, 30; 2g: UAT-31 – 37 |
-| **Second parent** (co-parent) | Marc Moreno | `marc@morenos.example` | Concurrent edits and answers ("first answer wins", stale save); receives the security emails; **slice 2g:** receives "Removal protection was turned on/off for a device" and "A removal code was viewed" on the bell and by email | UAT-16, 17 | UAT-22, 25; 2g: UAT-31, 33 |
-| **Child under 13** | Maya (12, `CA-QC`, French); Leo (9, no computer) | Maya's UAT computer (simulated, then the real agent) | Help lines never recorded; asks for time; sees what the parent sees | UAT-06, 14 | UAT-21, 24, 27, 29, 30 |
-| **Teen** | Sam (15, `CA`) | Sam's UAT computer (simulated) | Confirms with a parent that no app, site, title or blocked target of theirs shows anywhere | UAT-02, 03, 04 | UAT-23, 28, 29, 30; 2g: UAT-34, 38 |
-| **Privacy officer / operator** | Support operator | Local DB (`rd_system`, dev only); operator console `/platform` from E3/E4 | Database checks (0 teen detail rows, 0 protected rows, keys-only notifications), the email sink, consent revocation, sign-off on every SG item | UAT-03, 06, 13, 17, 18 | UAT-24 (email), 28 (email); 2g: UAT-33 (logs), 34, 35 (revokes consent) |
-| **QA lead** | — | All accounts | Runs entry checks, the exit test, isolation and auth scripts; owns the defect log; chairs sign-off | UAT-01, 08, 09, 10, 11, 15, 20 | UAT-23 (DOM), 26, 27 |
+| **Parent (primary)** | Ana Moreno | `ana@morenos.example` | Daily check, rules, answering; reads every parent-visible text for tone and for anything a child shouldn't lose | UAT-02, 05, 07, 09, 14, 16, 19 | UAT-21 – 27, 39, 40, 42 (30 later); 2g: UAT-31 – 37 |
+| **Second parent** (co-parent) | Marc Moreno | `marc@morenos.example` | Concurrent edits and answers ("first answer wins", stale save); receives the security emails; the French pass (UAT-41); **slice 2g:** receives "Removal protection was turned on/off for a device" and "A removal code was viewed" on the bell and by email | UAT-16, 17 | UAT-21 (notice), 22, 25, 41; 2g: UAT-31, 33 |
+| **Child under 13** | Maya (12, `CA-QC`, French); Leo (9, no computer) | Maya's UAT computer: the real agent `rd-agent` (built from `agent/`; it speaks French, Maya's language) | Help lines never recorded; asks for time (`rd-agent ask`); reads the answer (`rd-agent status`) | UAT-06, 14 | UAT-21, 24, 25, 27, 39, 41 (29, 30 later) |
+| **Teen** | Sam (15, `CA`) | Looks over the parent's shoulder (no computer of his own in slice 1: one machine is one computer, scripts §2.0) | Confirms with a parent that no app, site, title or blocked target of theirs shows anywhere | UAT-02, 03, 04 | UAT-23 (28 – 30 later); 2g: UAT-34, 38 |
+| **Privacy officer / operator** | Support operator | Local DB (`rd_system`, dev only); operator console `/platform` from E3/E4 | Database checks (0 teen detail rows, 0 protected rows, keys-only notifications), the email sink, consent revocation, sign-off on every SG item | UAT-03, 06, 13, 17, 18 | UAT-21 (attestation, notice), 24 (email), 40 (device row); 2g: UAT-33 (logs), 34, 35 (revokes consent) |
+| **QA lead** | — | All accounts | Runs entry checks, the exit test, isolation and auth scripts; times the 60-second bounds; owns the defect log; chairs sign-off | UAT-01, 08, 09, 10, 11, 15, 20 | UAT-23 (DOM), 24 and 27 (timer), 26, 42 |
 
 A second family, **The Lees** (`jin@lees.example`, child Ada), is the "other family" for isolation (UAT-09, UAT-32 step 5) and consent revocation (UAT-13, UAT-35). A **designer** (or the product owner) joins slice 2g for the board match (UAT-37). A fresh family made during UAT ("The Uat Family", `pat@uat.example`) is the family without consent (UAT-12).
 
@@ -69,7 +69,7 @@ Both families have a `seeded`, verified consent record. **Slice 2g:** every seed
 | E-3 | **Seed loaded** in the environment under test, its end-of-seed assertions passed | UAT-01 | ☐ |
 | E-4 | No open **Critical** from the code reviews (04-code-review1/2, counsel) | Review resolution table in 04-implementation-notes.md: all Critical/High fixed | ☐ |
 | E-5 | Environment variables set (scripts §0.1); tester has `curl`, `jq`, Node 22 (and `psql`, Rust for dev-only steps) | Smoke: `curl -s $API/healthz` → `{"ok":true}` | ☐ |
-| E-6 | Batch 2 only: the stories in §10.5 merged, OK-126 (slice-1 end to end) green and required on `main` | CI | ☐ (pending build) |
+| E-6 | Batch 2 only: the stories in §10.5 merged with the review and counsel fixes (`13c0667`); OK-126 (slice-1 end to end) green and required on `main`; `web-e2e` green | CI. **Locally on 2026-11-03:** `pnpm e2e` 394 passed, 0 failed, twice; `pnpm e2e:slice1` 1 passed, twice; `e2e-agent.sh` OK (05 §1.0a). **On GitHub: not yet** (Actions runners unavailable; owner) | ☐ |
 | E-7 | Slice 2g only: OK-162, OK-163a and OK-164 merged with the v1.2 review fixes; `web-e2e` green on the commit (05 §1.1: 66 passed, 0 failed, twice); code counsel v1.2 has no open "fix now" item; the web app running for the screen steps | CI; 04 implementation notes; `04-code-counsel-v1.2.md` | ☐ |
 
 ---
@@ -130,25 +130,35 @@ Any of: one SG item fails; one Critical open; a Major on an SG item without the 
 
 ---
 
-## 6. Batch 2 acceptance items (screens and the slice-1 loop) — pending build
+## 6. Batch 2 acceptance items (screens, the real agent and the slice-1 loop) — v1.2, built
 
-Batch 2 per stories §10.5. Screens are checked on desktop and a 360×780 phone viewport, in EN and FR, with a keyboard-only pass and axe (0 serious or critical), against the board named.
+Batch 2 per stories §10.5, built and closed at `13c0667` (with the review and counsel fixes). Screens are checked on a desktop (1024 and 1440 px) and a phone (or 360×780 / 390×844), in EN and FR, with a keyboard-only pass, against the board named. The agent steps run the real `rd-agent` on "Maya's computer" (Linux, Windows or macOS; a tray build on Windows and macOS is optional, its menu is minimal). "Dry-run" is the 2026-11-03 local run (scripts §4.3): the API and agent steps with the real agent binary against a seeded API, the screen steps scripted with Playwright on the production build. A person still runs every step at UAT.
 
-| # | Acceptance item | Stories | Board | Script | SG | Status |
-|---|---|---|---|---|---|---|
-| B2-01 | Connect a computer from `/connect`: code check, child picker, under-18 statement, different-network warning, expired and refused states, consent copy | OK-109a, OK-109b, OK-110a, OK-111, OK-155, OK-157 | `ConnectDevices.dc.html` (tokens); PRD P1 step 4 | UAT-21 | ✔ | Pending build |
-| B2-02 | The device's first-run notice names the account holders by name only | OK-157 (FR-1) | `TrayPopover.dc.html` | UAT-21 step 4 | ✔ | Pending build |
-| B2-03 | Rules screen: tabs Everyone · Maya · Leo · Sam; Saturday for Maya with "Maya differs" and Reset; stale save; network failure; "No limit"; FR | OK-114 | `Rules.dc.html` | UAT-22 | | Pending build |
-| B2-04 | Today screen: header, one card per child, Maya's apps, **Sam's categories with 0 app strings in the DOM**, Leo's empty state, refresh on return, error state | OK-121, OK-150a | `ParentToday.dc.html` | UAT-23 | ✔ | Pending build |
-| B2-05 | Ask → email → banner → answer +15 → device shows "Your parent said yes: +15 min" within 60 s; the new-request email has no child data; a protected unblock request is refused | OK-122, OK-123, OK-160, OK-124, OK-125, OK-126 | `Requests.dc.html`, `AskMore.dc.html` | UAT-24 | ✔ | Pending build |
-| B2-06 | Two parents: "Marc already answered: +30 min"; expiry shows "Not answered" | OK-123, OK-124 | `Requests.dc.html` | UAT-25 | | Pending build |
-| B2-07 | App shell: tab bar, installable, offline Today with writes disabled, cache cleared at sign-out | OK-149 | `ParentToday.dc.html`, `Rules.dc.html` (tab bar) | UAT-26 | | Pending build |
-| B2-08 | A real agent applies a saved rule ≤ 60 s and refuses a tampered cached document | OK-126, OK-115b, OK-117, OK-156 | `LockScreen.dc.html`, `TrayPopover.dc.html` | UAT-27 | ✔ | Pending build |
-| B2-09 | (Slice 2c) Teen alerts and bell category-only; alert emails generic | OK-133, OK-134, OK-135 | `Requests.dc.html` | UAT-28 | ✔ | Pending build (later batch) |
-| B2-10 | (Slice 2a) "What my parent can see" for a teen and an under-13, with the help lines; parent preview = device; closes DEF-UAT-01 | OK-129, OK-139 | `ChildHome.dc.html` | UAT-29 | ✔ | Pending build (later batch) |
-| B2-11 | (Slices 2b, 2d) A child's day and Activity show no help line and no teen detail; "who looked" | OK-130 – OK-132, OK-136 – OK-138 | `ChildDay.dc.html`, `Activity.dc.html`, `TeenActivity.dc.html` | UAT-30 | ✔ | Pending build (later batch) |
+| # | Acceptance item | Stories (ACs) | Board | Script | SG | Dev / Staging | Dry-run | Result |
+|---|---|---|---|---|---|---|---|---|
+| B2-01 | Connect a computer: the agent's link code, approval on `/connect` with the attestation (the code check, the child picker, the under-18 statement, another network, expired and refused states, consent copy), and one computer for one child | OK-157 AC1–AC3, OK-109a AC1–AC8, OK-109b AC1–AC5, OK-110a AC1, OK-155 | `ConnectDevices.dc.html` (tokens); PRD P1 step 4 | UAT-21 | ✔ | ✔ / ✔ (step 6 waits 5 min) | Pass (scripts §4.3; 409 `device_bound` for Leo) | ☐ |
+| B2-02 | The agent enrols with its own key; the device belongs to Maya; the attestation is stored; the co-parent gets a generic notice. The device's first-run notice naming the account holders is E2 | OK-157 AC2, AC4; OK-111 AC1–AC2; OK-109a AC3 (FR-1 notice: OK-202) | `TrayPopover.dc.html` (E2) | UAT-21 step 4 | ✔ | ✔ / ✔ | Pass; the notice N/A (E2) | ☐ |
+| B2-03 | Rules: tabs Everyone · Maya · Leo · Sam; a day for Maya with "Maya differs" and Reset; a stale save names who saved; network failure; "No limit"; Sam's same editor; FR | OK-114 AC1–AC8 | `Rules.dc.html` | UAT-22 | | ✔ / ✔ | Pass | ☐ |
+| B2-04 | Today: header, one card per child, Maya's under-13 card with apps, **Sam's teen card with categories and 0 seeded strings in the DOM**, Leo's empty state, refresh on return, error state | OK-121 AC1–AC3, AC5–AC7; OK-150a AC3 | `ParentToday.dc.html` | UAT-23 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2-05 | Maya asks with `rd-agent ask` → the email (no child data) → the Today banner → Ana answers +15 on Requests → the agent shows "+15" and its signed budget grows by 15 within 60 s; a help-line unblock is refused | OK-125 AC1, AC2, AC5, AC6; OK-122 AC1, AC2, AC5; OK-123 AC1, AC7; OK-160; OK-124 AC1, AC2, AC6; OK-121 AC4; OK-126 AC2 | `Requests.dc.html`, `AskMore.dc.html` | UAT-24 | ✔ | ✔ / ✔ | Pass (the agent showed +15 0.36 s after the answer), with DEF-UAT-B2-01 (Minor: « +15 min de Ana Moreno ») | ☐ |
+| B2-06 | Two parents: "Marc already answered: +30 min", the child gets +30 only; a request that expires: "Not answered", "This request expired before you answered.", the agent shows it | OK-123 AC2, AC5, AC6; OK-124 AC3, AC4, AC7; OK-125 AC2 | `Requests.dc.html` | UAT-25 | | ✔ / ✔ (step 3 waits for the expiry) | Pass (recheck; F-B2-3) | ☐ |
+| B2-07 | App shell: the tab bar, installable, the offline Today with every write disabled, the cache cleared at sign-out | OK-149 AC1–AC5, AC7 | `ParentToday.dc.html`, `Rules.dc.html` (tab bar) | UAT-26 | | ✔ / ✔ | Pass | ☐ |
+| B2-08 | A rule saved on Rules is applied by the real agent and reported by its heartbeat ≤ 60 s; a tampered cached document is refused; usage uploads; last seen | OK-126 AC1, AC3; OK-115b AC1, AC2, AC5; OK-156 AC1; OK-117 AC1; OK-115a | `LockScreen.dc.html`, `TrayPopover.dc.html` (E2) | UAT-27 | ✔ | ✔ / ✔ | Pass (save → agent 65 ms; the tampered copy refused); F-B2-1 (info) | ☐ |
+| B2-12 | The agent's ask while offline is queued with the offline words, sent **once** on reconnect (with its `client_request_id`), and the answer comes back; a queued ask from yesterday is not sent | OK-125 AC3 (D2, D3, CCb-2); OK-122 | `AskMore.dc.html` (E2) | UAT-39 | | ✔ / ✔ | Pass (recheck: sent once, 18 s after the API came back) | ☐ |
+| B2-13 | Removal protection on a computer reads "Not supported on this computer yet" and "Not supported yet", never "Protected"; the agent reports `unsupported` (policy `on`) | CCb-1; OK-164 AC1; OK-156 | `Protection.dc.html` | UAT-40 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2-14 | EN and FR on every slice-1 screen and in the agent's messages (from the child's language) | OK-109b AC5, OK-114 AC6, OK-121 AC8, OK-124 AC6, OK-149 AC4, OK-157 AC5, OK-125 AC5, OK-150a AC2 | all slice-1 boards | UAT-41 | | ✔ / ✔ | Pass, with DEF-UAT-B2-02 (the French offline banner, owner wording) | ☐ |
+| B2-15 | Phone and desktop layouts: the tab bar and Answer in the bottom 40 % on phones, the answer sheet; the 260 px sidebar and no horizontal scroll at 1024 and 1440 px | OK-149 AC1, OK-121 AC8, OK-124 (NFR-21), OK-114 AC7, OK-162 AC7 | all slice-1 boards | UAT-42 | | ✔ / ✔ | Pass | ☐ |
+| B2-09 | (Slice 2c) Teen alerts and bell category-only; alert emails generic | OK-133, OK-134, OK-135 | `Requests.dc.html` | UAT-28 | ✔ | — | Pending build (later batch) | ☐ |
+| B2-10 | (Slice 2a) "What my parent can see" for a teen and an under-13, with the help lines; parent preview = device; closes DEF-UAT-01 | OK-129, OK-139 | `ChildHome.dc.html` | UAT-29 | ✔ | — | Pending build (later batch) | ☐ |
+| B2-11 | (Slices 2b, 2d) A child's day and Activity show no help line and no teen detail; "who looked" | OK-130 – OK-132, OK-136 – OK-138 | `ChildDay.dc.html`, `Activity.dc.html`, `TeenActivity.dc.html` | UAT-30 | ✔ | — | Pending build (later batch) | ☐ |
 
 B2-09 – B2-11 belong to later slices; they are listed because the safety scripts must cover teen category-only "everywhere" (alerts included) and crisis and health "never shown" on every parent surface.
+
+**Dry-run summary (scripts §4.3):** 11 of 11 scripts pass (5 after a recheck of a script-side problem); 0 Critical, 0 Major; DEF-UAT-B2-01 and DEF-UAT-B2-02 are Minor; F-B2-1 – F-B2-5 are information. The SG items B2-01, B2-02, B2-04, B2-05, B2-08 and B2-13 passed.
+
+**Windows and macOS.** The dry-run's agent ran on Linux with the file credential store. At UAT, run UAT-21, UAT-24, UAT-27 and UAT-39 once on a Windows 11 and once on a macOS 14/15 computer (the keychain path, OK-157 AC2); this is the manual stand-in for **OK-126b** until the nightly job exists (05 §2.4 G-B2-1).
+
+**Pass rule for Batch 2:** as §5.2 for B2-01 – B2-08 and B2-12 – B2-15. Until the child's app ships (E2), no step may tell a family that the child sees anything on the computer beyond what the CLI prints (B2-02's notice is N/A).
 
 ---
 
@@ -186,9 +196,9 @@ One table per epic and batch. A batch is accepted when every required role has s
 | QA lead | | | | |
 | Product owner (deferrals only) | | | | |
 
-### 7.3 Epic 1 — Batch 2 (screens and the slice-1 loop)
+### 7.3 Epic 1 — Batch 2 (screens, the real agent and the slice-1 loop)
 
-**Environment(s):** ☐ local dev ☐ staging · **Commit:** ________ · **Scripts:** UAT-21 – UAT-27 (UAT-28 – UAT-30 with their slices)
+**Environment(s):** ☐ local dev ☐ staging · **Agent on:** ☐ Linux ☐ Windows 11 ☐ macOS 14/15 · **Commit:** ________ · **Scripts:** UAT-21 – UAT-27 and UAT-39 – UAT-42 (UAT-28 – UAT-30 with their slices) · **Dry-run:** 2026-11-03 (scripts §4.3)
 
 | Role | Name | Date | Result | Comments |
 |---|---|---|---|---|

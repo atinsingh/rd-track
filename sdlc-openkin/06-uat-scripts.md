@@ -1,12 +1,12 @@
 # 06 — UAT scripts (Epic 1, Batch 1 and Batch 2)
 
-**Version:** v1.1 (v1.0: Epic 1 Batch 1 and Batch 2; **v1.1 adds slice 2g, UAT-31 – UAT-38**) · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web` (head `5973b33` when Batch 1 was dry-run; head `269b5d8` plus the working tree for slice 2g)
+**Version:** v1.2 (v1.0: Epic 1 Batch 1 and Batch 2; v1.1 added slice 2g, UAT-31 – UAT-38; **v1.2: Batch 2 / slice 1 built: UAT-21 – UAT-27 rewritten against the build with the real agent, UAT-39 – UAT-42 added, dry-run in §4.3**) · **Date:** 2026-11-03 · **Branch:** `sdlc/parent-web` (head `5973b33` when Batch 1 was dry-run; head `269b5d8` plus the working tree for slice 2g; **head `13c0667` for Batch 2**)
 **Derived from:** [01-prd.md](01-prd.md) v1.3.1 (journeys P1–P3, safeguards §5.1, visibility matrix §5.9) · [03-stories.md](03-stories.md) v1.1 (Epic 1 acceptance criteria, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) (what was built, deviations) · `docs/design/screens/*.dc.html` (Batch 2 screens).
 **Companion:** [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off).
 
-Every script names its story keys, role, preconditions, steps, expected result and a pass/fail box. Scripts marked **SG** check a safeguard (PRD §5.1); one SG failure fails the batch (checklist §5). **Batch 1** scripts (UAT-01 – UAT-20) run against the API today with `curl`; the commands below were run as written on a local seed (results in §4). **Batch 2** scripts (UAT-21 – UAT-30) are **pending build**: their steps are written from the acceptance criteria and boards and are run once the stories land. **Slice 2g** scripts (UAT-31 – UAT-38, §2g) check removal protection and the HIG look: their API steps were dry-run (§4.2), their screen steps run in a browser, and UAT-38 (the child's devices) is **pending build**.
+Every script names its story keys, role, preconditions, steps, expected result and a pass/fail box. Scripts marked **SG** check a safeguard (PRD §5.1); one SG failure fails the batch (checklist §5). **Batch 1** scripts (UAT-01 – UAT-20) run against the API today with `curl`; the commands below were run as written on a local seed (results in §4). **Batch 2** scripts (UAT-21 – UAT-27, UAT-39 – UAT-42; v1.2) run against the build: the real agent (`rd-agent`) on "Maya's computer", the screens in a browser; their dry-run is §4.3. UAT-28 – UAT-30 are **pending build** (later slices). **Slice 2g** scripts (UAT-31 – UAT-38, §2g) check removal protection and the HIG look: their API steps were dry-run (§4.2), their screen steps run in a browser, and UAT-38 (the child's devices) is **pending build**.
 
-**Contents:** §0 common setup · §1 Batch 1 scripts · §2 Batch 2 scripts (pending build) · §2g slice 2g scripts (removal protection and the HIG look; API steps dry-run, UAT-38 pending build) · §3 traceability · §4 dry-run log and findings (§4.2: slice 2g).
+**Contents:** §0 common setup · §1 Batch 1 scripts · §2 Batch 2 scripts (§2.0 setup with the agent; UAT-21 – UAT-27 and UAT-39 – UAT-42 built; UAT-28 – UAT-30 pending build) · §2g slice 2g scripts (removal protection and the HIG look; API steps dry-run, UAT-38 pending build) · §3 traceability · §4 dry-run log and findings (§4.2: slice 2g; §4.3: Batch 2).
 
 ---
 
@@ -380,106 +380,192 @@ Expected: three `{"mfa_required":false,"mfa_enrolled":false}` lines and four ids
 
 ---
 
-## 2. Batch 2 scripts (screens and the slice-1 loop) — **pending build**
+## 2. Batch 2 scripts: slice 1 (screens, the real agent and the slice-1 loop) — v1.2, built
 
-These are written from the acceptance criteria, the PRD journeys and the boards. Run them when the stories are merged and the Batch 2 exit (OK-126) is green. Screens run on `desktop-chromium` and a phone viewport (360×780), in EN and in FR (`fr-CA`). "Teen DOM check" means: open the browser dev tools on the page and search the DOM for each seeded teen string (`Fortnite`, `Discord`, `Spotify`, `adult.example`); 0 hits.
+**v1.2 (2026-11-03): rewritten against the build** (head `13c0667`, Batch 2 closed with the review and counsel fixes). UAT-21 – UAT-27 were written ahead from the acceptance criteria; they now use the real agent CLI and the built screens, and UAT-39 – UAT-42 are new (the agent's offline ask, the protection status, EN/FR, phone and desktop layouts). UAT-28 – UAT-30 still belong to later slices. The dry-run of every script is in §4.3.
 
-### UAT-21 — Connect Maya's computer from the approval page (P1 step 4) — pending build
-- **Stories:** OK-109a, OK-109b, OK-110a, OK-111, OK-157, OK-155, OK-146 (consent copy) · **Role:** parent (Ana), under-13 child (Maya, at the computer) · **Board:** `ConnectDevices.dc.html` (tokens, voice); copy PRD P1 step 4
-- **Preconditions:** a computer with the agent built from `agent/` (`cargo build -p rd-agent`), the seed, Ana signed in on her phone.
+Screens run on a desktop (1024 and 1440 px) and a phone (a real phone, or 390×844 / 360×780), in EN and in FR (`fr-CA`). "Teen DOM check" means: open the browser dev tools on the page and search the DOM for each seeded teen string (`Fortnite`, `Discord`, `reddit.com`, `com.epicgames.fortnite`, `com.discord`, `adult.example`, `com.tiktok`); 0 hits.
 
-| # | Step | Expected |
-|---|---|---|
-| 1 | On the computer: "Sign in with your browser" (`rd-agent login --server <API>`) | The app shows a code `ABCD-EFGH` and opens `/connect` |
-| 2 | Ana opens the page | "Is this code ABCD-EFGH? Only approve if it is on the screen in front of you.", a child picker, "This computer is used by my child, <Name>, who is under 18"; the code is read out character by character by a screen reader |
-| 3 | On a different network | "This computer seems to be on a different network from you. Are you sitting in front of it?" before Approve is enabled |
-| 4 | Pick Maya, tick, Approve | "Maya's computer is connected." within 10 s on Ana's screen; the device shows "Openkin is on. Ana Moreno can see what's listed here." (names only) |
-| 5 | Wait more than 5 minutes before approving | "This code expired. Start again on Maya's computer." |
-| 6 | "This isn't my child's computer" | "Refused. Nothing was connected." |
-| 7 | The UAT family without consent (UAT-12) | The consent copy from OK-146; nothing connects |
-| 8 | Keyboard only: Sign in → pick child → tick → Approve | Possible without a mouse; focus visible |
+### 2.0 Setup for slice 1 (adds to §0)
 
-**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+**Roles.** **Ana** (`ana@morenos.example`, primary parent) and **Marc** (`marc@morenos.example`, co-parent) on their phones and a desktop browser. **Maya** (12, `CA-QC`, French) is role-played by an adult at "Maya's computer": a desktop or VM with the agent built from `agent/`. Her language in the signed rules is fr-CA, so **the agent speaks French**. The privacy officer reads the email sink and runs the `sysql` steps (dev only). The QA lead times the 60-second bounds.
 
-### UAT-22 — Rules screen: Saturday for Maya only (P3) — pending build
-- **Stories:** OK-114 (and OK-112 underneath) · **Role:** parent (Ana), second parent (Marc) · **Board:** `Rules.dc.html`
+**Preconditions.**
+- The seed (§2.3 of the checklist): the Morenos and the Lees, password `openkin-demo-2026`.
+- The stack of §0.1 **plus** the worker (the request expiry job and the emails) and the **production web build** with `API_URL` pointing at the API:
+  ```bash
+  export PUBLIC_WEB_URL=http://localhost:3000             # the agent prints <PUBLIC_WEB_URL>/connect?request=…
+  export POLICY_SIGNING_KEY_NEXT_PEM="$(cat /tmp/uat-signing-next.pem)"   # also fixed: the agent pins both keys (F-4)
+  pnpm db:seed; pnpm dev:api; pnpm dev:worker 2>&1 | tee /tmp/uat-worker.log
+  (cd apps/web && API_URL=http://localhost:4000 npx next build && API_URL=http://localhost:4000 npx next start -p 3000)
+  ```
+  (`pnpm dev:web` works for the screen steps, but the service worker and the offline Today of UAT-26 exist only in a production build.)
+- **The agent binary** on Maya's computer: `cd agent && cargo build -p rd-agent` → `agent/target/debug/rd-agent` (Windows: `rd-agent.exe`). One data directory per computer: `export A=$(mktemp -d)`; every command below adds `--data-dir $A`. On Linux the agent needs `--simulate` to count a foreground app; Windows and macOS read the real one.
+- **One machine, one computer.** The install fingerprint comes from the machine id: a second `rd-agent login` from the same machine *is the same computer* (UAT-21 step 5 relies on it). To connect a second child's computer, use a second machine or VM.
+- Ana signs in on her browser before each script (§0.3 for the `curl` steps).
 
-| # | Step | Expected |
-|---|---|---|
-| 1 | Open Rules | Tabs Everyone · Maya · Leo · Sam; Mon–Sun bars with values in the catalogue format ("2 h", "1 h 30") |
-| 2 | Maya tab, Saturday 4 h, Save | "Saved. Maya's devices will use the new rules within a minute."; Saturday shows "Maya differs"; Reset to family removes it |
-| 3 | Marc saves Maya's rules first, then Ana saves | "These rules changed since you opened them. Reload to see Marc's changes." with Reload; nothing overwritten |
-| 4 | Network off, Save | "That didn't work. Nothing changed. Try again in a moment."; edits kept |
-| 5 | "No limit" for a day | Saves and renders "No limit" (EN and FR) |
-| 6 | Sam tab | Same editor as for Maya (rules are not tier-restricted for the parent) |
-| 7 | Parent language FR | Labels, weekday names and durations ("4 h") from the FR catalogue |
-| 8 | Tabs with arrow keys; screen reader on the badge | `tablist` navigation; "Maya differs from the family rule" announced |
+```bash
+ag()  { rd-agent "$@" --data-dir "$A"; }                                  # Maya's computer
+agst(){ jq "${1:-.}" "$A/family-status.json"; }                           # what the agent last reported (rd-agent status reads it)
+```
 
-**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+### UAT-21 — Connect Maya's computer: a link code on the agent, approval on `/connect` with the attestation, the agent enrols (P1 step 4; SG)
+- **Stories (ACs):** OK-157 (AC1–AC5), OK-109a (AC1–AC4, AC6–AC8), OK-109b (AC1–AC5), OK-110a (AC1), OK-111 (AC1, AC2), OK-155 · **Role:** parent (Ana), child (Maya, at the computer), co-parent (Marc: the notice) · **Board:** `ConnectDevices.dc.html` (tokens, voice); PRD P1 step 4
+- **Preconditions:** §2.0; Maya's computer has no data directory yet.
 
-### UAT-23 — Today screen, with the teen DOM check (P2 step 2; SG) — pending build
-- **Stories:** OK-121, OK-150a (DOM tier sweep) · **Role:** parent (Ana), teen (Sam) looks over her shoulder · **Board:** `ParentToday.dc.html`
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | On Maya's computer: `ag login --server $API` | "Your browser will show the code ABCD-EFGH — check they match, then confirm." and a `/connect?request=…` link; the command waits | ☐ |
+| 2 | Ana opens the link (she signs in if asked) | "Is this code ABCD-EFGH? Only approve if it is on the screen in front of you." with the same code; a screen reader reads it letter by letter; the group "Whose computer is this?" with Maya, Leo and Sam; Approve disabled | ☐ |
+| 3 | (Only from another network, e.g. Ana's phone on mobile data) | "This computer seems to be on a different network from you. Are you sitting in front of it?" must be ticked before Approve | ☐ |
+| 4 | Pick Maya → the statement "This computer is used by my child, Maya, who is under 18" appears; tick it; Approve | "Maya's computer is connected."; on the computer the command ends with "Connected device …"; `ag status --json` → `enrolled: true`; on Linux `$A/secrets/device_key` is `-rw-------`; Marc's bell has a generic security notice (no child or device name) | ☐ |
+| 5 | **One computer, one child:** a second `rd-agent login --server $API --data-dir $(mktemp -d)` on the **same** machine; Ana approves it for **Leo** | Refused: "In this version, one computer belongs to one child." (409 `device_bound`); nothing connected for Leo. Stop the waiting command (Ctrl-C) | ☐ |
+| 6 | **Expired code:** start a new `login` in a fresh directory, wait more than 5 minutes (dev: `sysql "UPDATE device_link_requests SET expires_at = now() - interval '1 second' WHERE id = '<request id from the link>'"`), then Ana approves for Maya | Page: "This code expired. Start again on Maya's computer."; the computer: "This code expired. Start again on this computer." (« Ce code a expiré… » for a French computer) | ☐ |
+| 7 | **Refuse:** a new `login`; Ana taps "This isn't my child's computer" | Page: "Refused. Nothing was connected."; the computer: "Your parent refused this computer. Nothing was connected." | ☐ |
+| 8 | Keyboard only (desktop): Tab to the radio group, arrows to Maya, Space on the statement, Enter on Approve | Possible without a mouse; the focus ring is visible on every stop | ☐ |
+| 9 | The UAT family without consent (UAT-12) approves a code | The consent copy ("Confirm you're <child>'s parent…"); nothing connects | ☐ |
 
-| # | Step | Expected |
-|---|---|---|
-| 1 | Open Today | Localised date and "The Morenos"; one card per child with initial and colour, "12 · MacBook online"-style line, "25 min left of 3 h"-style text and a meter |
-| 2 | Maya's card | Up to three apps with time ("Minecraft 1 h 10") |
-| 3 | Sam's card | "1 h 10 left of 2 h · Social, Video, Games"-style line; **teen DOM check: 0 hits** |
-| 4 | Leo's card | "No devices yet. Add Leo's computer to see today here." with a link to Connect devices |
-| 5 | Switch away and back (tab hidden → visible) | Exactly one new `GET /v1/family/today` (Network tab); time left updates without reload |
-| 6 | API down | "That didn't work. Try again in a moment." with Retry |
-| 7 | Screen reader on a meter | "25 minutes left of 3 hours" |
+**First-run notice (FR-1, checklist B2-02):** the device-side notice that names the account holders belongs to the child's app (E2: OK-202, OK-203); the CLI has none. Record "N/A (E2)".
 
 **Result:** ☐ Pass ☐ Fail · Notes: ____________________
 
-### UAT-24 — Ask for more time and answer it, end to end (P2; SG for the email) — pending build
-- **Stories:** OK-122, OK-123, OK-160, OK-124, OK-125, OK-126 · **Role:** under-13 child (Maya, on the computer), parent (Ana), privacy officer (email) · **Board:** `Requests.dc.html`, `AskMore.dc.html`
+### UAT-22 — Rules screen: Maya's budget, "Maya differs", a stale save (P3)
+- **Stories (ACs):** OK-114 (AC1–AC8; OK-112 underneath) · **Role:** parent (Ana), co-parent (Marc) · **Board:** `Rules.dc.html`
 
-| # | Step | Expected |
-|---|---|---|
-| 1 | Maya asks for 15 more minutes with the note "Finishing my Minecraft build with Zoe" | The agent shows the request is sent |
-| 2 | Ana's bell and email (worker log in dev) | Bell row; email "There's a new request in Openkin. Open the app to answer." with **no child name, note, app or minutes**, link to `/family/requests` |
-| 3 | Today | Banner "Maya asks for 15 more minutes: 'Finishing my Minecraft build with Zoe'" with Answer |
-| 4 | Answer → Requests: card "Maya asks for more time", "2 min ago · 25 min left today", buttons +15 / +30 / +60 min / Not now, "Add a note for Maya (optional)" (140-character counter) | As stated |
-| 5 | +15 min with note "Then dinner!" | "You said yes: +15 min"; the Today banner disappears |
-| 6 | Maya's computer | "Your parent said yes: +15 min" **within 60 s**; time left grows by 15 min |
-| 7 | Not now on a second request | The child sees "Not now" and the note; nothing else changes |
-| 8 | A request left until it expires (child's local midnight, or 30 min after it was sent if later) | Both see "Not answered"; answering → "This request expired before you answered." |
-| 9 | Unblock request for `kidshelpphone.ca` from the device | Refused (`422 protected_resource`), never shown to the parent |
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | Open Rules | Tabs **Everyone · Maya · Leo · Sam** (the order the children were added); Mon–Sun bars with values ("2 h", "1 h 30") | ☐ |
+| 2 | Maya tab → Edit daily screen time → Saturday 4 h → Save rules | "Saved. Maya's devices will use the new rules within a minute."; Saturday shows "Maya differs"; Reset to family removes it after a save | ☐ |
+| 3 | Marc saves Maya's Sunday from his browser; Ana, with the page open since before, changes Sunday and saves | "These rules changed since you opened them. Reload to see Marc's changes." with Reload; Marc's value kept | ☐ |
+| 4 | Turn the network off, Save | "That didn't work. Nothing changed. Try again in a moment."; the edits stay (offline, Save is disabled with "Connect to the internet to change rules." — UAT-26) | ☐ |
+| 5 | Set a day to "No limit", save | Saves; "No limit" (FR « Aucune limite ») | ☐ |
+| 6 | Sam's tab | The same editor as Maya's | ☐ |
+| 7 | Keyboard: arrows between tabs; a screen reader on the badge | `tablist` navigation; "Maya differs from the family rule" | ☐ |
 
 **Result:** ☐ Pass ☐ Fail · Notes: ____________________
 
-### UAT-25 — Two parents answer the same request (P2 edge E7) — pending build
-- **Stories:** OK-123 (AC2), OK-124 (AC3) · **Role:** parent (Ana) and second parent (Marc)
+### UAT-23 — Today: Maya's under-13 card and Sam's teen category card (P2 step 2; SG)
+- **Stories (ACs):** OK-121 (AC1–AC3, AC5–AC7), OK-120, OK-150a (AC3) · **Role:** parent (Ana); teen (Sam) looks over her shoulder · **Board:** `ParentToday.dc.html`
 
-| # | Step | Expected |
-|---|---|---|
-| 1 | Both open the same request; Marc taps +30 min first | Marc: "You said yes: +30 min" |
-| 2 | Ana taps +15 min | "Marc already answered: +30 min"; Ana's answer is not applied; the child gets +30 only |
-
-**Result:** ☐ Pass ☐ Fail · Notes: ____________________
-
-### UAT-26 — App shell, navigation and offline Today — pending build
-- **Stories:** OK-149 · **Role:** parent (Ana) on a phone
-
-| # | Step | Expected |
-|---|---|---|
-| 1 | Phone viewport | Bottom tab bar Today · Rules · Places · Family; Places says "Coming soon"; no horizontal scroll 360–1440 px; ≥ 1024 px shows a side bar |
-| 2 | Install (Chrome menu) | Installable; lamp icon |
-| 3 | Load Today, go offline, reopen | "You're offline. Showing Today as of 16:05."; Answer and Save disabled with "Connect to the internet to change rules." |
-| 4 | Sign out | The cached Today is gone |
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | Open Today | The date and "The Morenos"; one card per child with initial and colour | ☐ |
+| 2 | Maya's card | "12 · <computer> online" (or when last seen), "… left of …", a meter ("25 minutes left of 3 hours" to a screen reader), up to three apps with time ("Minecraft 1 h 10") | ☐ |
+| 3 | Sam's card | The Teen badge and "… left of 2 h · Social, Video, Games"-style categories; **teen DOM check: 0 hits** | ☐ |
+| 4 | Leo's card | "No devices yet. Add Leo's computer to see today here." with Connect devices | ☐ |
+| 5 | Switch to another tab and back | Exactly one new `GET /v1/family/today` (Network tab); the time left updates without a reload | ☐ |
+| 6 | Stop the API, Retry | "That didn't work. Try again in a moment." with Retry; Retry loads Today once the API is back | ☐ |
 
 **Result:** ☐ Pass ☐ Fail · Notes: ____________________
 
-### UAT-27 — A real agent applies a saved rule within 60 s (FR-29; SG for signed rules) — pending build
-- **Stories:** OK-126, OK-115b, OK-117, OK-156, OK-157 · **Role:** parent (Ana), under-13 child (Maya, on the computer)
+### UAT-24 — Maya asks for 15 more minutes with `rd-agent ask`; Ana answers on Requests; the agent shows +15 and its budget rises (P2; SG for the email and the help line)
+- **Stories (ACs):** OK-125 (AC1, AC2, AC5, AC6), OK-122 (AC1, AC2, AC5), OK-123 (AC1, AC7), OK-160 (AC1, AC4), OK-124 (AC1, AC2, AC6), OK-121 (AC4), OK-126 (AC2) · **Role:** child (Maya), parent (Ana), privacy officer (the email sink), QA lead (the timer) · **Board:** `Requests.dc.html`, `AskMore.dc.html`
+- **Preconditions:** UAT-21 done; `ag run [--simulate --foreground-app com.mojang.minecraft]` running on Maya's computer; no open request for Maya.
 
-| # | Step | Expected |
-|---|---|---|
-| 1 | Ana sets today's budget for Maya to 1 h on the Rules screen | Saved message |
-| 2 | Watch Maya's computer | The new limit shows within 60 s; heartbeat reports the applied revision; Today's device line reads "online" |
-| 3 | Edit the cached rules file on the computer (one byte) and restart the agent | The agent refuses it and keeps or re-fetches the last good signed document (no rule change takes effect) |
-| 4 | Stop the computer from checking in for > 10 min | Today shows last-seen time instead of "online" |
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | `ag ask --minutes 15 --note "Finishing my Minecraft build with Zoe" --json` | Exit 0, `code: sent`, "C'est demandé. Ton parent va le voir tout de suite." (EN: "Asked. Your parent will see it now.") | ☐ |
+| 2 | Ask again: `ag ask --minutes 30 --json` | Exit 2, `request_open`, "Tu as déjà demandé. Ton parent va bientôt répondre." | ☐ |
+| 3 | The worker's email sink (privacy officer) | One "new request" email per parent with a link to Openkin and **no child name, note, app or minutes** | ☐ |
+| 4 | Ana's Today | A "Waiting for you" banner: "Maya asks for 15 more minutes" and the note in quotes, with **Answer** | ☐ |
+| 5 | Answer | Requests opens on that card: "Maya asks for more time", "… ago · … left today", the note, **+15 min** (filled), **+30 min**, **+60 min**, **Not now**, "Add a note for Maya (optional)" with an `n/140` counter | ☐ |
+| 6 | Type "Then dinner!", tap +15 min; start the timer | "You said yes: +15 min" (announced); back on Today the banner is gone | ☐ |
+| 7 | On Maya's computer: `ag status` (repeat) | **Within 60 s:** "Requests: Ton parent a dit oui : +15 min · +15 min de Ana" and "Today: … + 15 min bonus = … min"; `agst .budget.effective_budget` grew by exactly 15 | ☐ |
+| 8 | `ag ask --site kidshelpphone.ca --json` | Refused (`protected_resource`, "Ce site est toujours accessible. Il n'y a rien à demander."); no request appears for Ana | ☐ |
+| 9 | Desktop (≥ 1024 px): the answers are in the card; phone: in a bottom sheet (UAT-42) | As stated | ☐ |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-25 — Two parents answer at once; a request that expires (P2 edge E7)
+- **Stories (ACs):** OK-123 (AC2, AC5, AC6), OK-124 (AC3, AC4, AC7), OK-125 (AC2) · **Role:** parent (Ana), co-parent (Marc), child (Maya)
+- **Preconditions:** UAT-24 done; the agent running.
+
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | `ag ask --minutes 30 --json`; Ana and Marc both open Requests | The same card on both | ☐ |
+| 2 | Marc taps +30 min first; then Ana taps +15 min | Marc: "You said yes: +30 min". Ana: "Marc already answered: +30 min", no buttons left; Maya's agent shows +30 (her bonus grows by 30, not 45) | ☐ |
+| 3 | `ag ask --minutes 15 --json`; Ana opens Requests and leaves it open; the request expires (at Maya's local midnight, or 30 min after it was sent if later; dev: `sysql "UPDATE time_requests SET created_at = now() - interval '2 seconds', expires_at = now() - interval '1 second' WHERE id = '<request_id>'"`; both columns, because the table requires `expires_at > created_at`, and a `created_at` that keeps it Maya's newest request, which is the one her agent shows (F-B2-3)); then Ana taps +15 min | "Not answered" and "This request expired before you answered."; no buttons; after a reload it is under **Earlier** | ☐ |
+| 4 | Wait up to 1 minute (the `requests.expire` job) and run `ag status` | The agent shows the request as not answered (« … n'a pas eu de réponse … »); no bonus | ☐ |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-26 — App shell, navigation and the offline Today (PWA)
+- **Stories (ACs):** OK-149 (AC1–AC5, AC7) · **Role:** parent (Ana) on a phone · **Preconditions:** the **production** web build (§2.0)
+
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | Phone | Bottom tab bar **Today · Rules · Places · Family**; Places says "Coming soon"; Family lists the children and "Connect a computer" | ☐ |
+| 2 | Install (Chrome "Install app", Safari "Add to Home Screen") | Installable; the lamp icon | ☐ |
+| 3 | Load Today, then turn on airplane mode and reopen the app | The cached Today with "You're offline. Showing Today as of 16:05." and "Connect to the internet to change rules."; no button enabled; Maya's apps shown, Sam's categories only | ☐ |
+| 4 | Offline, open Rules | Lands on the cached Today | ☐ |
+| 5 | Online again, sign out; then offline, reopen | No family data; sign-in page only (the cache was cleared) | ☐ |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-27 — A rule changed on Rules reaches the agent within 60 s; a tampered cached document is refused (FR-29; SG for signed rules)
+- **Stories (ACs):** OK-126 (AC1, AC3), OK-115b (AC1, AC2, AC5), OK-156 (AC1), OK-117 (AC1), OK-115a · **Role:** parent (Ana), child (Maya), QA lead (timer)
+- **Preconditions:** UAT-21 done; `ag run …` running; `agst '{applied_policy_revision, budget}'` noted.
+
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | Ana sets **today's** weekday for Maya on Rules (e.g. 8 h) and saves; start the timer | "Saved. Maya's devices will use the new rules within a minute." | ☐ |
+| 2 | Watch `agst '{applied_policy_revision, budget: .budget.daily_minutes}'` | **Within 60 s** the new revision and today's new value (in practice under 1 s); the heartbeat reports it (dev: `sysql "SELECT applied_policy_revision FROM devices WHERE name LIKE '%Maya%' ORDER BY created_at DESC LIMIT 1"`); `stale: false` | ☐ |
+| 3 | Stop the agent (Ctrl-C), change one value inside `$A/family-rules.json` (decode `payload_b64`, change a day, encode it back), start `ag run …` again | The changed copy is refused (signature); the agent fetches the signed rules again and today's budget is the value Ana saved, not the edited one | ☐ |
+| 4 | Stop the agent and leave it stopped > 10 min (dev: `sysql "UPDATE devices SET last_seen_at = now() - interval '11 minutes' WHERE …"`) | The agent uploads its usage on the way out; Maya's card no longer says "online" (it shows when the computer was last seen) | ☐ |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-39 — Asking while the computer is offline: queued, sent once on reconnect (FR-56; OK-125 AC3)
+- **Stories (ACs):** OK-125 (AC3; D2 `client_request_id`, D3 `local_date`; CCb-2), OK-122 (AC1), OK-124 (Not now), OK-160 · **Role:** child (Maya), parent (Ana)
+- **Preconditions:** the agent running; no open request for Maya.
+
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | Take Maya's computer offline (Wi-Fi off; dev: stop the API) and run `ag ask --minutes 15 --note "asked offline" --json` | Exit 0, `code: queued`, "Tu es hors ligne. Tes règles s'appliquent toujours. Ta demande sera envoyée quand tu seras de nouveau en ligne." | ☐ |
+| 2 | Ask again while offline | "You already asked" (one waiting request), not a second queued one | ☐ |
+| 3 | Back online; wait (the queue retries from 30 s, backing off to 10 min) | The request reaches Ana **once** (dev: `sysql "SELECT count(*), bool_and(client_request_id IS NOT NULL) FROM time_requests WHERE note = 'asked offline'"` → `1`, `t`) | ☐ |
+| 4 | Ana answers **Not now** | "You said not now."; the agent shows « Pas maintenant » | ☐ |
+| 5 | (Dev, optional) Queue an ask offline, set the computer's clock to the next day, reconnect | It is not sent: "That request was from yesterday, so it wasn't sent." | ☐ |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-40 — The protection status says "Not supported on this computer yet" (FR-7; CCb-1; SG for "never claim protection")
+- **Stories (ACs):** OK-164 (AC1), OK-156 (`protection`), OK-115b (heartbeat), counsel CCb-1 · **Role:** parent (Ana), child (Maya)
+- **Preconditions:** UAT-21 done, the agent running. Removal protection is **on** by default (`REMOVAL_PROTECTION_DEFAULT`).
+
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | `ag status` on Maya's computer | "protection unsupported (policy on)"; `agst '{protection, protection_reason, protection_policy}'` → `unsupported`, `platform_guard_missing`, `on` | ☐ |
+| 2 | Ana: Family → Removal protection | Maya's computer reads "Not supported on this computer yet. Openkin can't stop Maya removing it here, and you're told if it happens." with "Not supported yet" (secondary colour), **never** "Protected."; Allow removal and Turn off are still offered | ☐ |
+| 3 | (Dev) `sysql "SELECT protection_state FROM devices WHERE name LIKE '%Maya%' ORDER BY created_at DESC LIMIT 1"` | `unsupported` | ☐ |
+| 4 | French (Marc in fr-CA) | « Pas encore pris en charge sur cet ordinateur… » | ☐ |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-41 — English and French across slice 1 (NFR-16)
+- **Stories (ACs):** OK-109b (AC5), OK-114 (AC6), OK-121 (AC8), OK-124 (AC6), OK-149 (AC4), OK-157 (AC5), OK-125 (AC5), OK-150a (AC2) · **Role:** co-parent (Marc) with a French browser (`fr-CA`); child (Maya, French)
+
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | Marc signs in (« Se connecter ») and opens Today, Rules, Requests, Family, Places, Removal protection | Every page in French, `<html lang="fr-CA">`, no English left, no raw key, no `[i18n]` warning in the console; dates and durations in the fr-CA form ("1 h 30", « 25 min ») | ☐ |
+| 2 | A `/connect` link in French | « Est-ce le code ABCD-EFGH ? … » and the French statement | ☐ |
+| 3 | Requests in French | « +15 min », « Pas maintenant », the note field label and counter | ☐ |
+| 4 | Rules in French | Weekday names and « Enregistré… » | ☐ |
+| 5 | The offline Today in French (UAT-26 step 3) | « Vous êtes hors ligne. … » and « Connectez-vous à Internet pour modifier les règles. »; record the wording for the owner (open item) | ☐ |
+| 6 | Maya's agent messages (UAT-24, UAT-25, UAT-39) | French, from Maya's language in the signed rules | ☐ |
+
+**Result:** ☐ Pass ☐ Fail · Notes: ____________________
+
+### UAT-42 — Phone and desktop layouts (NFR-21, NFR-22)
+- **Stories (ACs):** OK-149 (AC1), OK-121 (AC8), OK-124 (NFR-21), OK-114 (AC7), OK-162 (AC7) · **Role:** parent (Ana) on a phone (or 360×780 and 390×844) and a desktop (1024 and 1440 px)
+- **Preconditions:** an open request for Maya (`ag ask --minutes 60 --note "film night"`).
+
+| # | Step | Expected | ☐ |
+|---|---|---|---|
+| 1 | Phone: Today | The tab bar at the bottom; no horizontal scroll; **Answer** a full-width filled button ≥ 44 px in the bottom 40 % of the screen | ☐ |
+| 2 | Phone: Answer | A bottom sheet with the request, the note field and the answers as full-width buttons in the bottom 40 %; +60 min → "You said yes: +60 min" | ☐ |
+| 3 | Phone: Rules, Requests, `/connect`, Family, Places | No horizontal scroll; targets ≥ 44 px | ☐ |
+| 4 | Desktop at 1024 and at 1440 px: Today, Rules, Requests, Removal protection, Family, Places | The 260 px sidebar, no tab bar, no horizontal scroll; on Requests the answers sit in the card | ☐ |
 
 **Result:** ☐ Pass ☐ Fail · Notes: ____________________
 
@@ -707,13 +793,13 @@ link_device jin "$ADA"  ada   "UAT Ada laptop"    windows
 | UAT-18 | ✔ | 1 | OK-159, OK-107 | FR-39, FR-14, FR-51 (NFR-4) | P2 step 1 |
 | UAT-19 | | 1 | OK-104 | FR-4, FR-13, FR-3 | P1 step 3 and edge |
 | UAT-20 | ✔ | 1 | OK-101a, OK-101b, OK-102, OK-103, OK-104, OK-105a, OK-105b, OK-106, OK-107, OK-159, OK-108, OK-112, OK-113, OK-115a, OK-116a, OK-116b, OK-119, OK-120 | FR-5, FR-77, FR-29, FR-79, FR-39, FR-6 (NFR-2, NFR-4, NFR-6, NFR-7) | — |
-| UAT-21 | ✔ | 2 | OK-109a, OK-109b, OK-110a, OK-111, OK-155, OK-157, OK-146 | FR-18, FR-78, FR-79, FR-1 | P1 step 4 |
-| UAT-22 | | 2 | OK-114 | FR-21, FR-22 | P3 |
-| UAT-23 | ✔ | 2 | OK-121, OK-150a | FR-31, FR-5 | P2 step 2, P1 edge |
-| UAT-24 | ✔ | 2 | OK-122, OK-123, OK-160, OK-124, OK-125, OK-126 | FR-34, FR-35, FR-36, FR-39, FR-77 | P2 steps 1–4 |
-| UAT-25 | | 2 | OK-123, OK-124 | FR-36 | P2 edge (E7) |
-| UAT-26 | | 2 | OK-149 | — (NFR-14, NFR-21) | — |
-| UAT-27 | ✔ | 2 | OK-126, OK-115b, OK-117, OK-156, OK-157 | FR-21, FR-29, FR-42, FR-17 (NFR-11) | P3 step 3 |
+| UAT-21 | ✔ | 2 | OK-157, OK-109a, OK-109b, OK-110a, OK-111, OK-155 | FR-18, FR-78, FR-79, FR-1 (NFR-7, NFR-16) | P1 step 4 |
+| UAT-22 | | 2 | OK-114, OK-112 | FR-21, FR-22 (NFR-15, NFR-21) | P3 |
+| UAT-23 | ✔ | 2 | OK-121, OK-120, OK-150a | FR-31, FR-5 (NFR-15) | P2 step 2, P1 edge |
+| UAT-24 | ✔ | 2 | OK-125, OK-122, OK-123, OK-160, OK-124, OK-121, OK-126 | FR-34, FR-35, FR-36, FR-39, FR-77 (NFR-11) | P2 steps 1–4 |
+| UAT-25 | | 2 | OK-123, OK-124, OK-125 | FR-36 (NFR-9) | P2 edge (E7) |
+| UAT-26 | | 2 | OK-149 | — (NFR-14, NFR-21, NFR-5) | — |
+| UAT-27 | ✔ | 2 | OK-126, OK-115b, OK-115a, OK-117, OK-156, OK-157 | FR-21, FR-29, FR-42, FR-17 (NFR-7, NFR-11) | P3 step 3 |
 | UAT-28 | ✔ | 2c | OK-133, OK-134, OK-135 | FR-37, FR-5, FR-39 | — |
 | UAT-29 | ✔ | 2a | OK-129, OK-139 | FR-2, FR-77, FR-30, FR-45 | P1 step 6, C1 |
 | UAT-30 | ✔ | 2b, 2d | OK-130, OK-131, OK-132, OK-136, OK-137, OK-138 | FR-5, FR-77, FR-32, FR-43, FR-44, FR-47 | P2 steps 5–6, P4 |
@@ -725,8 +811,12 @@ link_device jin "$ADA"  ada   "UAT Ada laptop"    windows
 | UAT-36 | | 2g | OK-162, OK-164 | — (NFR-22, NFR-21, NFR-5, NFR-15) | — |
 | UAT-37 | | 2g | OK-164, OK-162 | FR-7, FR-87 (NFR-22) | — |
 | UAT-38 | ✔ | 2g native | OK-220, OK-221, OK-511, OK-807 | FR-7, FR-7b, FR-87 | — |
+| UAT-39 | | 2 | OK-125, OK-122, OK-124, OK-160 | FR-34, FR-36, FR-56 (NFR-14) | P2 edge (offline) |
+| UAT-40 | ✔ | 2 | OK-164, OK-156, OK-115b | FR-7 (NFR-22) | — |
+| UAT-41 | | 2 | OK-109b, OK-114, OK-121, OK-124, OK-149, OK-157, OK-125, OK-150a | — (NFR-16) | — |
+| UAT-42 | | 2 | OK-149, OK-121, OK-124, OK-114, OK-162 | — (NFR-21, NFR-22) | — |
 
-**Coverage check.** Every Batch 1 story has at least one script: OK-101a/b (UAT-09, 20), OK-102 (08–11), OK-103 (09, 20), OK-104 (03, 19), OK-105a (02, 04), OK-105b (03, 05, 06), OK-106 (05, 07), OK-107 (17, 18), OK-159 (17, 18), OK-108 (01, 12, 13), OK-112 (05, 14, 16), OK-113 (04, 07, 14, 15), OK-115a (15), OK-116a (08), OK-116b (03, 06), OK-119 (01, 06), OK-120 (02, 04). Every Batch 2 screen story (OK-149, OK-109b, OK-114, OK-121, OK-124) has one. **Slice 2g:** OK-162 (UAT-33 step 6, 36, 37), OK-163a (UAT-31 – 35: AC2–AC10, AC8 and AC9 in part, the rest in the Rust shared vectors and UAT-38), OK-164 (UAT-31 – 37, every AC; AC2's "Review" from Requests and AC4's iOS sheet wait for OK-163b, OK-124 and OK-807); the native stories OK-220, OK-221, OK-511 and OK-807 have UAT-38. OK-163b (the attempt alert and the `removal` request) has no script yet: its steps join UAT-34 step 5 and UAT-32 when it is built. The four Batch 1 safety rules each have API scripts: teen category-only (UAT-02, 03, 04), crisis and health (05, 06, 07), fail-closed tenancy (09, 10), no child data in email (17, 18); plus the consent gate (12, 13) and signed rules (14, 15).
+**Coverage check.** Every Batch 1 story has at least one script: OK-101a/b (UAT-09, 20), OK-102 (08–11), OK-103 (09, 20), OK-104 (03, 19), OK-105a (02, 04), OK-105b (03, 05, 06), OK-106 (05, 07), OK-107 (17, 18), OK-159 (17, 18), OK-108 (01, 12, 13), OK-112 (05, 14, 16), OK-113 (04, 07, 14, 15), OK-115a (15), OK-116a (08), OK-116b (03, 06), OK-119 (01, 06), OK-120 (02, 04). Every Batch 2 screen story (OK-149, OK-109b, OK-114, OK-121, OK-124) has one. **Slice 2g:** OK-162 (UAT-33 step 6, 36, 37), OK-163a (UAT-31 – 35: AC2–AC10, AC8 and AC9 in part, the rest in the Rust shared vectors and UAT-38), OK-164 (UAT-31 – 37, every AC; AC2's "Review" from Requests and AC4's iOS sheet wait for OK-163b, OK-124 and OK-807); the native stories OK-220, OK-221, OK-511 and OK-807 have UAT-38. **Batch 2 (v1.2):** every Batch 2 story has a script: OK-155 (UAT-21), OK-109a, OK-109b, OK-110a, OK-111 (21), OK-157 (21, 27, 41), OK-115b (27, 40), OK-156 (27, 40), OK-117 (27), OK-114 (22, 41, 42), OK-121 (23, 24, 41, 42), OK-122 (24, 39), OK-123 (24, 25), OK-160 (24, 39), OK-124 (24, 25, 39, 41, 42), OK-125 (24, 25, 39, 41), OK-126 (24, 27), OK-149 (26, 41, 42), OK-150a (23, 41); OK-118 and OK-161 are CI and database checks (05 §2.3), with no tester step. OK-163b (the attempt alert and the `removal` request) has no script yet: its steps join UAT-34 step 5 and UAT-32 when it is built. The four Batch 1 safety rules each have API scripts: teen category-only (UAT-02, 03, 04), crisis and health (05, 06, 07), fail-closed tenancy (09, 10), no child data in email (17, 18); plus the consent gate (12, 13) and signed rules (14, 15).
 
 ---
 
@@ -798,3 +888,36 @@ link_device jin "$ADA"  ada   "UAT Ada laptop"    windows
 | F-2G-1 | Info (test hygiene) | `E2E_API_PORT=4190` cannot work: 4190 is a Fetch "bad port", so the e2e global setup times out though the API is up. Use 4191 or another port off the list (05 §3) | QA lead |
 | F-2G-2 | Info (scripts) | A `curl` POST with `content-type: application/json` and no body answers 400 `bad_request`; the 2g scripts send `-d '{}'` | — |
 | FLAKE-1 | Minor | The sign-out navigation race (05 §4.1): reproduced 4/90, desktop only; the session always ends | **Fixed** (05 §4.1): a "signing out" flag stops `redirectForAuth()`; evidence there |
+
+### 4.3 Batch 2 dry-run (UAT-21 – UAT-27, UAT-39 – UAT-42)
+
+**Run:** 2026-11-03, local dev in one container, head `13c0667`. A private database `openkin_uat_b2` seeded with `apps/api/src/seed.ts`; the API on port 4441 (`NODE_ENV=development`, `MFA_REQUIRED_FOR_ADMINS=false`, `REMOVAL_PROTECTION_DEFAULT=on`, **both** signing keys fixed: `POLICY_SIGNING_KEY_PEM` and `POLICY_SIGNING_KEY_NEXT_PEM`, so the agent's pinned set survives the API restart of UAT-39), the worker (the console email sink and the `requests.expire` job), and the **production web build** on 3461 (`next start`, its `/v1` proxy built for 4441). **Agent steps:** the real `agent/target/debug/rd-agent` (built at `13c0667`) on Linux, a throwaway data directory per simulated computer, `run --simulate --foreground-app com.mojang.minecraft`. **Screen steps:** scripted with Playwright (Chromium) on that build: desktop at 1280, 1024 and 1440 px, iPhone 14 (390×664 visible) and Pixel 7 at 360×780, EN and fr-CA, with screenshots. **SQL steps** (expiry and "last seen" moved in time) as `rd_system`, dev only. A first pass ran every script in one family state; five steps were run again (a "recheck") because the script read a page before it rendered, used an SQL statement the table refuses, or left a request open that a later step depended on — each is marked. A person still runs every step at UAT; this is evidence for the dry-run only.
+
+| Script | Result | Observed |
+|---|---|---|
+| UAT-21 | Pass (step 3 by e2e; step 8 by the e2e and the slice-1 exit; step 9 by e2e) | `rd-agent login` printed "Your browser will show the code 68KY-PZ95 — check they match, then confirm." and `…/connect?request=…&n=…`. The page (recheck, after it rendered): "Is this code BJA4-MNYG?" with the agent's code, "Only approve if it is on the screen in front of you.", the code spelled out ("B J A 4 M N Y G"), the group "Whose computer is this?" (Leo, Maya, Sam), no statement until a pick, then "This computer is used by my child, Maya, who is under 18", Approve disabled until ticked. Approve → "Maya’s computer is connected."; the agent: "Connected device …", `enrolled: true`, `secrets/device_key` `600`, the device row keyed, with a fingerprint HMAC, Maya's; 1 attestation `device-attestation-v1`; Marc's notice `account_security`, `ref_type device_link_request`, catalogue keys only, 0 names. Step 5: a second login from the same machine approved for Leo → **409 `device_bound`** "In this version, one computer belongs to one child." Step 6 (expiry moved in SQL): "This code expired. Start again on Maya’s computer." / agent "This code expired. Start again on this computer." Step 7: "Refused. Nothing was connected." / agent "Your parent refused this computer. Nothing was connected." First-run notice: **N/A** (none in the CLI; E2) |
+| UAT-22 | Pass (steps 4 and 5 by e2e) | Recheck: tabs **Everyone · Maya · Leo · Sam** (creation order, CR1b-9); "Mon 1 h 30 … Sat 3 h Sun 2 h 30". Today's weekday for Maya saved: "Saved. Maya’s devices will use the new rules within a minute." and "Maya differs". Stale save after Marc saved Sunday: "Unsaved changes. These rules changed since you opened them. **Reload to see Marc’s changes.**" with Reload, Discard changes; Marc's value kept |
+| UAT-23 | Pass | "MONDAY, NOV 2", "The Morenos"; Maya: "12 · Maya’s MacBook and UAT Maya laptop online", "5 h 43 left of 8 h", meter "5 hours 43 minutes left of 8 hours", "Minecraft 58 min · Khan Academy 25 min · Chrome 21 min"; Sam: Teen, "0 min left of 1 h 30 · Games, Social, School"; **teen DOM check 0 hits** (7 strings); Leo: "No devices yet. Add Leo’s computer to see today here." with Connect devices |
+| UAT-24 | Pass (1 finding: DEF-UAT-B2-01) | `ask --minutes 15 --note …` → exit 0, `sent`, « C’est demandé. Ton parent va le voir tout de suite. »; a second ask → exit 2, `request_open`, « Tu as déjà demandé… ». 2 emails (Ana, Marc): "There’s a new request in Openkin … Sign in to Openkin to see it and answer." + a link; **0 with child data**. Banner "Maya asks for 15 more minutes “Finishing my Minecraft build with Zoe” Answer" → the card "Maya asks for more time · just now · 5 h 43 left today", the note, +15 / +30 / +60 / Not now, "Add a note for Maya (optional)" with `12/140` after "Then dinner!". +15 → "You said yes: +15 min"; the banner gone on Today. **The agent showed it 364 ms after the answer**: « Ton parent a dit oui : +15 min », budget 480 → 495, `rd-agent status`: "Today: 480 min + 15 min bonus = 495 min", "Requests: Ton parent a dit oui : +15 min · **+15 min de Ana Moreno**" (DEF-UAT-B2-01). `ask --site kidshelpphone.ca` → exit 2, `protected_resource`, « Ce site est toujours accessible. Il n’y a rien à demander. », 0 rows |
+| UAT-25 | Pass (recheck; F-B2-3) | Marc +30 → "You said yes: +30 min"; Ana's +15 → **409**, "Marc already answered: +30 min", 0 buttons; the row `approved/30`; the agent's bonus +30 only (105 → 135), « Ton parent a dit oui : +30 min · +30 min de Marc Moreno ». Expired while open (SQL): +15 → **410**, "This request expired before you answered.", then after a reload under **EARLIER** as "Maya asked for 15 more minutes · Not answered", 0 buttons; the expiry job marked it `expired` and the agent showed « Ton parent n’a pas répondu à temps. » (114 s after the answer: the job runs every 60 s). First pass: the SQL moved only `expires_at` and the table refused it (F-B2-3) |
+| UAT-26 | Pass | iPhone 14, service worker on: offline reload → "You’re offline. Showing Today as of 9:21 p.m." and "Connect to the internet to change rules.", **0 enabled controls**; Rules opened offline → `/family`; sign-out → `caches.keys()` empty; offline again → no family data |
+| UAT-27 | Pass (1 info: F-B2-1) | Rules save of today's weekday (Monday, 480 min) at revision 3: **the agent applied it 65 ms after the save, the heartbeat reported it at 66 ms**, `stale: false`. Tamper: every day set to 1439 in the cached `family-rules.json`, restart → log "cached family rules not restored: **signature verification failed**", the agent re-fetched and kept 480. Stopped and last seen 11 min ago (SQL): "UAT Maya laptop last seen at 9:12 p.m." The stop upload was **rate-limited** (429, usage 1 a minute; it had uploaded under a minute before), so one day stayed pending for the next run (F-B2-1) |
+| UAT-39 | Pass (recheck) | API stopped: `ask --minutes 15 --note …` → exit 0, `queued`, « Tu es hors ligne. Tes règles s’appliquent toujours. Ta demande sera envoyée quand tu seras de nouveau en ligne. »; a second ask → `request_open` (one waiting). API restarted: **the request arrived once, 18 s later**, with `client_request_id` and `local_date` 2026-11-02. Ana: Not now → "You said not now."; the agent « Pas maintenant ». First pass: UAT-25's failed SQL had left a request open, so the queued ask was refused on reconnect with `request_open` and dropped, as OK-125 specifies (F-B2-4) |
+| UAT-40 | Pass | Agent `protection: unsupported`, `platform_guard_missing`, policy `on`; `rd-agent status`: "Family rules: revision 4 (floor 4) · protection unsupported (policy on) · online"; device row `unsupported`; Protection: "UAT Maya laptop · Not supported on this computer yet. Openkin can’t stop Maya removing it here, and you’re told if it happens. · Not supported yet · Allow removal · Turn off"; no "Protected." |
+| UAT-41 | Pass (1 finding: DEF-UAT-B2-02) | Marc in fr-CA: Today, Rules (« Règles »), Requests (« Demandes et alertes »), Protection (« Protection contre le retrait »), Family (« Famille »), Places (« Lieux »): `lang="fr-CA"`, **0 `[i18n]` warnings**; Today « LUNDI 2 NOV. … En attente de votre réponse · Maya demande 15 minutes de plus « one more level » · Répondre »; `/connect` « Est-ce bien le code B G W T … »; offline « Vous êtes hors ligne. **Voici Aujourd’hui tel qu’à 21 h 21.** Connectez-vous à Internet pour modifier les règles. » (DEF-UAT-B2-02); the agent in Maya's language (`lang: fr`) throughout |
+| UAT-42 | Pass (iPhone 14 by recheck) | Pixel 7 at 360×780: tab bar Today · Rules · Places · Family, no horizontal scroll, **Answer 50 px at y 669** (bottom 40 % starts at 468); the sheet's +60 min at y 656 → "You said yes: +60 min". iPhone 14 (390×664): Answer 50 px at y 553, the sheet's +60 min at y 540, "You said yes: +60 min". Desktop 1024 and 1440 px: the 260 px sidebar and no horizontal scroll on Today, Rules, Requests, Protection, Family and Places. First pass on iPhone: no request was left open (Pixel 7 had answered it) |
+| UAT-28 – UAT-30 | Not run | Pending build (slices 2a – 2d) |
+
+**Totals:** 11 scripts, **11 pass** (5 with a recheck of a script-side problem), 0 fail; SG scripts UAT-21, 23, 24, 27, 40 all pass. First pass: 34 steps pass, 6 fail, 1 N/A, all six failures were in the script (a page read before it rendered ×3, the SQL constraint ×1, an open request left by that failure ×1, no request left for the iPhone ×1); the recheck re-ran nine steps (all pass, after one more probe of UAT-25 steps 3–4, whose recheck had moved `created_at` 31 minutes back so the agent's newest request was another one: F-B2-3). No product defect blocks Batch 2. Screenshots and the raw logs are kept with the run, outside the repository.
+
+**Findings (Batch 2)** (log them with these ids):
+
+| Id | Severity | Finding | Owner |
+|---|---|---|---|
+| **DEF-UAT-B2-01** | Minor (child-facing copy, FR) | The agent's answer line names the parent by **full display name**, and the French doesn't elide before a vowel: « +15 min **de Ana Moreno** » (EN "+15 min from Ana Moreno"), « +30 min de Marc Moreno ». The web says "Marc already answered" (first name, `parentName`). Cause: `answered_by_name` is the account's display name (the server gap OK-124 reported), and `answer_from` is "+{minutes} min de {name}" | OK-125 follow-up: render the first name with the elided form (« d’Ana »), or a server `given_name` (OK-139/OK-135); a Rust test per language |
+| **DEF-UAT-B2-02** | Minor (FR wording; owner decision) | The French offline banner reads « Vous êtes hors ligne. Voici Aujourd’hui tel qu’à 21 h 21. »: "tel qu’à" is not idiomatic. Already an open owner item (README §7.4) | Product owner (FR review, D-9), with OK-149's CCb-10 label (the day when it isn't today) |
+| F-B2-1 | Info (by design) | Usage is limited to 1 upload a minute per device; an agent stopped within a minute of its last upload gets 429 on its stop upload and keeps the day pending (`usage.sqlite`) until it runs again. Today shows those minutes only after the next start | Note for OK-202/OK-206 (shutdown upload) |
+| F-B2-2 | Info (test mode) | In `--simulate` mode the agent sends the app id as the app's name, so Today lists "com.mojang.minecraft" for the agent's minutes next to the seed's "Minecraft". The native Windows and macOS collectors send names; check on a real computer at UAT | QA lead (UAT-23 on Windows/macOS) |
+| F-B2-3 | Info (scripts) | Moving a request's expiry in SQL must move `created_at` too (`CHECK (expires_at > created_at)`), and keep it the child's newest request, which is the one the agent shows. UAT-25 step 3 now says so | — |
+| F-B2-4 | Info (works as specified) | A queued offline ask is refused on reconnect with 409 `request_open` when another request is already open, and is dropped with that refusal shown (OK-125) | — |
+| F-B2-5 | Info | The CLI has no first-run notice naming the account holders (FR-1, checklist B2-02): it is the child app's (E2: OK-202, OK-203) | E2 |

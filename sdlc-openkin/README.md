@@ -1,15 +1,16 @@
 # Openkin: SDLC run package
 
-**Run:** complete-sdlc, Phases 0–7 · **Date:** 2026-11-02 · **Branch:** `sdlc/parent-web` · **Source of truth:** [brief.md](brief.md)
+**Run:** complete-sdlc, Phases 0–7 · **Date:** 2026-11-03 (Batch 2 package) · **Branch:** `sdlc/parent-web` (head `13c0667`) · **Source of truth:** [brief.md](brief.md)
 
-**Scope.** Phases 0–3 specify the whole product: the parent web app (PWA), the child computer app, Android and iOS. Phases 4–6 build and test **Epic 1, the parent web app and the API it needs**. Phase 4 delivered **Batch 1**: 18 stories and 74 of Epic 1's 287 points. These are the server-side foundations and an API-level vertical slice, with every safety-critical server rule built and tested. **Then slice 2g** (two owner decisions of 2026-11-02: removal protection, and the Apple HIG design system) went through Phases 1–7 again: PRD v1.4 to v1.4.3, architecture v1.2 to v1.2.4 with ADR-0016 and ADR-0017, stories v1.2 to v1.2.4, and three stories built and tested (OK-162, OK-163a, OK-164; 11 points). See **§6**. The other Epic-1 screens are Batch 2 and later.
+**Scope.** Phases 0–3 specify the whole product: the parent web app (PWA), the child computer app, Android and iOS. Phases 4–6 build and test **Epic 1, the parent web app and the API it needs**. Phase 4 delivered **Batch 1**: 18 stories and 74 of Epic 1's 287 points. These are the server-side foundations and an API-level vertical slice, with every safety-critical server rule built and tested. **Then slice 2g** (two owner decisions of 2026-11-02: removal protection, and the Apple HIG design system) went through Phases 1–7 again: PRD v1.4 to v1.4.3, architecture v1.2 to v1.2.4 with ADR-0016 and ADR-0017, stories v1.2 to v1.2.4, and three stories built and tested (OK-162, OK-163a, OK-164; 11 points). See **§6**. **Then Batch 2** closed slice 1, the first end-to-end loop: 21 stories and 85 points (link and enrol with device keys, the heartbeat, requests and answers, the Rust agent's sync, usage and ask, the Rules, Today, Connect and Requests screens, the PWA shell, the quality harness and the slice-1 exit job), through two code reviews, their fixes, a code counsel and its fixes, and Phases 5–7 again. See **§7**. The rest of Epic 1 is Batch 2b and slices 2a–2f, then X.
 
 **Current versions:**
 - PRD **v1.4.3** (v1.3.1 for Batch 1);
 - architecture **v1.2.4**, with ADR-0001 to ADR-0017 (ADR-0016 at rev 4; ADR-0004 and ADR-0008 amended);
-- stories **v1.2.4**;
-- functional tests **v1.1**, UAT checklist and scripts **v1.1**;
-- traceability **v1.1**;
+- stories **v1.2.7** (v1.2.6: OK-126b; v1.2.7: the Batch 2 counsel's next-story notes);
+- architecture **v1.2.7** for the Batch 2 notes (§5.3 D1–D4, §16.1 the minimum agent version and `day_now()`);
+- functional tests **v1.2**, UAT checklist and scripts **v1.2** (Batch 2);
+- traceability **v1.2**;
 - design system `docs/design/design-system.md` **rev 3**.
 
 ---
@@ -26,6 +27,7 @@
 | **5. Functional tests** | [05-functional-tests.md](05-functional-tests.md): Playwright suite `tests/e2e` (desktop Chromium, iPhone 14 and Pixel 7 emulation) and the native plan [tests/native/README.md](../tests/native/README.md) | **Result:** 28 tests per project: 15 pass, 0 fail and 13 fixme (Batch 2 screens), green twice in a row. Bugs BUG-1 to BUG-3 were found in pre-SDLC screens, and are fixed. | — |
 | **6. UAT** | [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off) and [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 to UAT-30) | **Dry-run:** UAT-01 to UAT-20 (Batch 1) all ran. 19 pass, and UAT-04 failed at step 5 (DEF-UAT-01, Major; fixed since, re-run step 5). Findings F-2 to F-8 came out of the dry-run. UAT-21 to UAT-30 wait for Batch 2. | v1.0 |
 | **Slice 2g** (PRD v1.4, Phases 1–7 again) | Removal protection (FR-7, FR-7b, FR-87) and the Apple HIG design system (NFR-22): PRD v1.4 → **v1.4.3**, architecture → **v1.2.4**, ADR-0016 (rev 4), ADR-0017, stories → **v1.2.4**; built OK-162, OK-163a, OK-164 | **PRD v1.4 gate review: fail** (3 Critical, 14 Major, 8 Minor; V14-1 – V14-25) → resolutions → **recheck: pass with conditions** (RC14-1 – RC14-10, applied in v1.4.2). **Code review 1 (v1.2):** 0 Critical, 3 High, 9 Medium, 10 Low (5 of 6 mutants survived). **Code review 2 (v1.2):** OK-162 pass; OK-163a changes requested (0 Critical, 3 High, 4 Medium, 6 Low). All 6 Highs and the Mediums fixed test-first (`e35a9d7`). **Code counsel (v1.2):** `04-code-counsel-v1.2.md`, written in parallel with Phase 5–7. **E2E:** 66 pass, 0 fail, twice; 71 with the 4 tests added in Phase 5. **UAT dry-run:** UAT-31 – UAT-37 pass (3 defects, 0 Critical), UAT-38 pending build | see §6 |
+| **Batch 2 / slice 1** (Phases 4–7) | 21 stories, 85 points: link and enrol with device keys, the heartbeat, requests and answers, the Rust agent's link, sync, usage and ask, the contract gate, the Rules, Today, Connect and Requests screens, the PWA shell, the quality harness, the slice-1 exit job | **Code review 1:** 17 (2 High, 7 Medium, 8 Low; 15/17 mutants killed). **Code review 2:** 17 (1 High, 5 Medium, 10 Low, 1 Info). Fixed test-first on four shared contract decisions (D1–D4); CR1b-2 → OK-126b. **Counsel:** pass with conditions; CCb-1 – CCb-3 fixed (`13c0667`), CCb-4 – CCb-19 to named stories. **E2E:** `pnpm e2e` 394 pass, 0 fail, twice; slice-1 exit 2/2; agent ↔ API OK. **UAT dry-run:** UAT-21 – 27, 39 – 42: 11/11 pass, 2 Minor defects (06 §4.3) | see §7 |
 | **7. Final package** | This README, [07-traceability.md](07-traceability.md) and its generator [scripts/gen-traceability.py](scripts/gen-traceability.py) | **Traceability:** 37 Epic-1 FRs. 6 are built and tested, 6 partly built, 6 planned for Batch 2, 17 later, 1 regression and 1 docs-only. 1 flag: FR-3 is tested, but no test carries its ID. | v1.0 |
 
 **Totals across the gates:**
@@ -48,6 +50,7 @@
 | 8 | [06-uat-checklist.md](06-uat-checklist.md), then [06-uat-scripts.md](06-uat-scripts.md) | Running UAT and signing it off |
 | 9 | [07-traceability.md](07-traceability.md) | Goal → FR → architecture → story → test → UAT, with coverage status |
 | 10 | §6 below, then [01-prd-v1.4-review.md](01-prd-v1.4-review.md), [01-prd-v1.4-resolutions.md](01-prd-v1.4-resolutions.md), [01-prd-v1.4-recheck.md](01-prd-v1.4-recheck.md), ADR-0016 and ADR-0017, `docs/design/design-system.md`, the v1.2 code reviews and counsel | Slice 2g: removal protection and the HIG look |
+| 11 | §7 below, then [04-code-review1-batch2.md](04-code-review1-batch2.md), [04-code-review2-batch2.md](04-code-review2-batch2.md), [04-code-counsel-batch2.md](04-code-counsel-batch2.md), the Batch 2 sections of [04-implementation-notes.md](04-implementation-notes.md) (from "# OK-149"), [05 §1.0a, §2.3, §2.4](05-functional-tests.md), [06 scripts §2 and §4.3](06-uat-scripts.md) | Batch 2: slice 1 |
 | — | The reviews: `01-prd-review1/2`, `01-prd-counsel`, `01-prd-recheck`, `02-arch-review1/2`, `02-arch-counsel`, `02-arch-recheck`, `03-stories-review1/2`, `04-code-review1/2` and `04-code-counsel` | The reasoning behind each change. Each primary document's Appendix A (or the 04 resolution table) says what happened to every finding. |
 
 The design boards are in `docs/design/screens/*.dc.html`. The skill that drives the run is `.claude/skills/complete-sdlc/SKILL.md`.
@@ -103,6 +106,8 @@ export TEST_DATABASE_URL=postgres://rd:rd@localhost:5432/openkin_test   # never 
 | Browser extension | `node --test agent/browser-extension/test/*.test.mjs` | Contracts, API, web |
 | Rust agent | `cd agent && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` | Desktop agent (Rust) |
 | Agent ↔ API end to end | `E2E_DATABASE_URL=postgres://rd:rd@localhost:5432/openkin_e2e ./scripts/e2e-agent.sh`, then `./scripts/e2e-browser.sh` | Agent ↔ API end to end |
+| **Slice-1 exit (OK-126)** | `E2E_DATABASE_URL=postgres://rd:rd@localhost:5432/openkin_slice1 E2E_API_PORT=4441 E2E_WEB_PORT=3441 pnpm e2e:slice1` (Rust and Chromium needed; it builds the agent and the web app; [05 §3](05-functional-tests.md#3-how-to-run)) | Slice 1 exit (OK-126), blocking |
+| UAT, Batch 2 (manual, the real agent and the screens) | [06-uat-scripts.md §2](06-uat-scripts.md), §2.0 then UAT-21 – UAT-27 and UAT-39 – UAT-42 | — |
 | Parent web E2E (Playwright) | `pnpm exec playwright install chromium` once, then `pnpm e2e` (all three projects), `pnpm e2e --project=desktop-chromium`, `pnpm e2e:report`. It seeds its own `openkin_e2e`; the options are in [05 §3](05-functional-tests.md#3-how-to-run). Beside other sessions use your own `E2E_DATABASE_URL` and ports, and **not** `E2E_API_PORT=4190` (a Fetch "bad port"). | Parent web E2E (Playwright), blocking |
 | UAT, slice 2g (manual, API and screens) | [06-uat-scripts.md §2g](06-uat-scripts.md#2g-slice-2g-scripts-removal-protection-and-the-apple-hig-look-v11), UAT-31 to UAT-37 (UAT-38 with the device builds) | — |
 | UAT (manual, API) | [06-uat-scripts.md §0](06-uat-scripts.md#0-common-setup-batch-1), then UAT-01 to UAT-20 | — |
@@ -182,6 +187,8 @@ A workflow cannot make itself required, so the repository admin adds these in br
 | **Contracts (zod ↔ Rust)** (OK-118: zod ↔ Rust contract tests and the no-stealth schema test) | **Now** (OK-118 landed in sprint 6; the job is blocking) | Repository admin |
 | **Slice 1 exit (OK-126)** (web ↔ API ↔ the real Rust agent) | **Now** (OK-126 landed; sprint 7 closes slice 1) | Repository admin |
 
+**Blocked today (2026-11-03): GitHub Actions minutes/billing.** The runners are unavailable, so none of these jobs has run on GitHub for Batch 2; the results in this package are local (05 §1.0a). Restore Actions, run the workflow once on the head, then add the checks (§7.4).
+
 ### 4.5 Deferred findings (each has a target story)
 
 | Finding | What is left | Target | Due |
@@ -202,7 +209,7 @@ A workflow cannot make itself required, so the repository admin adds these in br
 
 ### 4.6 Known defects
 
-These are open at `a492331`. A parallel session is fixing the web bugs now, so check [05 §4](05-functional-tests.md#4-bugs-found) for their current state.
+These were open at `a492331`; the state below is at `13c0667` (2026-11-03). Batch 2's own UAT findings are in §7.4 and [06 scripts §4.3](06-uat-scripts.md).
 
 | ID | Severity | Defect | Owner story | Due |
 |---|---|---|---|---|
@@ -214,13 +221,15 @@ These are open at `a492331`. A parallel session is fixing the web bugs now, so c
 | F-3, F-4 | Minor (dev setup) | Nothing loads `apps/api/.env`. Without `POLICY_SIGNING_KEY_PEM`, a restart of the dev API changes the signing key, so enrolled devices refuse new rules. | Eng | Next dev-tooling pass |
 | F-7 | Info | URL, port and path forms of a protected domain answer 400 `validation_failed`, not 422 (nothing is saved either way) | OK-128 (screen copy) | Slice 2a |
 | F-8 | Info (test hygiene) | One unexplained first-run failure of UAT-09 step 6 on a shared cluster | QA lead: one Postgres cluster per tester or CI job | Ongoing |
-| **FLAKE-1** | Minor (test flake; no data exposed) | Sign-out navigation race: a 401 on an in-flight request redirects to `/login?next=%2Ffamily` while sign-out goes to `/login`. Reproduced 4/90 with `--repeat-each 30`, desktop only; the session always ends ([05 §4.1](05-functional-tests.md)) | OK-149 (shell) | With OK-149 |
-| **DEF-UAT-2G-01** | Major for OK-307 | Consent revocation changes the signed `removal_protection` without bumping the rules revision or waking syncs | OK-307 | When OK-307 builds the revoke route |
-| DEF-UAT-2G-02 | Minor (i18n) | `PUT …/removal-protection` while consent is revoked answers in English for fr-CA, with the device-connection wording | OK-163a follow-up | Next pass |
-| DEF-UAT-2G-03 | Minor | `/family/protection` selects Today in the sidebar and tab bar | OK-149 / OK-164 follow-up | Next pass |
-| Today screen | — (Batch 2 work, not a defect) | No app list for Maya and no categories for Sam on the screen yet. Durations show as "3h 30m" in French. The routine name "Bedtime" is in English. | OK-121, OK-147 | Batch 2, slice X |
+| **FLAKE-1** | Minor (test flake; no data exposed) | Sign-out navigation race: a 401 on an in-flight request redirects to `/login?next=%2Ffamily` while sign-out goes to `/login`. Reproduced 4/90 with `--repeat-each 30`, desktop only; the session always ends ([05 §4.1](05-functional-tests.md)) | OK-149 (shell) | **Fixed** 2026-11-02 (a "signing out" flag); 6/6 in Batch 2's runs |
+| **DEF-UAT-2G-01** | Major for OK-307 | Consent revocation changes the signed `removal_protection` without bumping the rules revision or waking syncs | OK-307 | **Fixed** 2026-11-02 (revision bump on consent changes) |
+| DEF-UAT-2G-02 | Minor (i18n) | `PUT …/removal-protection` while consent is revoked answers in English for fr-CA, with the device-connection wording | OK-163a follow-up | **Fixed** 2026-11-02 |
+| DEF-UAT-2G-03 | Minor | `/family/protection` selects Today in the sidebar and tab bar | OK-149 / OK-164 follow-up | **Fixed** 2026-11-02 (it selects Rules) |
+| Today screen | — (Batch 2 work, not a defect) | No app list for Maya and no categories for Sam on the screen yet. Durations show as "3h 30m" in French. The routine name "Bedtime" is in English. | OK-121, OK-147 | **Done** in Batch 2 (OK-121: apps, categories, fr-CA durations); the seed's English routine name stays for OK-147 |
 
-## 5. Next steps: Batch 2 (closes slice 1)
+## 5. Next steps: Batch 2 (closes slice 1) — **closed; see §7**
+
+This section is the plan Batch 2 was built to (kept for the record). Its result, gates, totals, open items and the next steps (Batch 2b, then E2) are in **§7**.
 
 **Status: Batch 2 / slice 1 closed (sprint 7).** OK-126, the slice-1 exit check, is the CI job **"Slice 1 exit (OK-126)"** (`pnpm e2e:slice1`): the real agent links with `rd-agent login`, Ana approves on `/connect`, the agent enrols with its own key; a rule saved on Rules is applied by the agent and reported by its heartbeat in well under 60 s, and +15 on Requests reaches the agent's signed budget (local runs: about 0.2 s and 0.4 s). Make it and "Contracts (zod ↔ Rust)" required on `main` (§4.4). Still open from OK-126: the nightly Windows and macOS runs with the OS keyring (AC1, AC5). See [04-implementation-notes.md](04-implementation-notes.md), "OK-126".
 
@@ -309,3 +318,84 @@ Two owner decisions of 2026-11-02 changed the product: **a child must not be abl
 4. Build OK-163b with OK-124 in Batch 2b; extend `removal-protection.spec.ts` with "Review" from Requests and the attempt alert, and UAT-32 / UAT-34 with their steps.
 5. Start OK-220 / OK-221 with the Windows and macOS labs of `tests/native/README.md` §4.1–4.2 (the macOS profile result decides "blocked" or "alert only"); then OK-511 after Play; OK-807 with E8.
 6. Regenerate [07-traceability.md](07-traceability.md) after each story (`python3 -I sdlc-openkin/scripts/gen-traceability.py`); a story counts as built once it has its own section in `04-implementation-notes.md`.
+
+## 7. Batch 2: slice 1, the first end-to-end loop (closed 2026-11-03)
+
+### 7.1 What slice 1 delivers
+
+**One child, end to end, through the real parts:** Ana connects Maya's computer, sets a rule, sees the day, and answers a request, and the real Rust agent on Maya's computer applies each change within seconds. Batch 2 replaced the test-only `fixtures.enrollDevice` with real link and enrolment, ran one child through the existing Rust agent, and built the first parent screens. **21 stories, 85 points** (stories §10.5), at `13c0667` with the review and counsel fixes.
+
+| Area | Stories | What now holds |
+|---|---|---|
+| **Connect a computer** | OK-155, OK-109a, OK-110a, OK-111, OK-157, OK-109b | `rd-agent login` opens a link request with a hashed install fingerprint and shows a code; Ana approves on `/connect` ("Is this code ABCD-EFGH?…", the child picker, the under-18 attestation, the other-network question; expired and refused states) within a **5-minute** TTL; the attestation is a keep-list record and the co-parent gets a generic notice. The agent enrols with **its own Ed25519 key** and pins the signing-key set; **every device call is signed** (`x-ok-sig`, ±5 min, with the server's clock learned from every response, D1). **One computer, one child** (409 `device_bound`, an advisory lock and a partial unique index); a reinstall folds the day, never doubles it. Public writes have a registry and per-writer isolation tests. |
+| **Rules reach the device** | OK-114, OK-115b, OK-156 | The Rules screen (tabs in the order the children were added, Mon–Sun bars, "Maya differs", Reset to family, a stale save that names who saved, "No limit", FR). The agent's signed sync loop applies a saved rule in **about 0.3 s** (bound 60 s) and reports it in `heartbeat.v1`; it keeps enforcing offline until `not_after`, re-fetches every 24 h and at the child's midnight, and runs on trusted time. Device limits are shared Postgres token buckets. |
+| **Today** | OK-121, OK-120 | One card per child: Maya's apps with time, **Sam's categories only (0 seeded strings in the DOM)**, Leo's empty state, the request banner, a refresh on return, the error state; EN/FR durations. |
+| **Ask and answer** | OK-122, OK-123, OK-160, OK-124, OK-125, OK-161 | `rd-agent ask --minutes 15 --note …` → a generic email to both parents → the Today banner → **+15 / +30 / +60 / Not now** on Requests (a bottom sheet on phones) → **the first answer wins** ("Marc already answered: +30 min"), the bonus is signed into the child's rules, and the agent shows "+15" with its budget grown by exactly 15 in **about 0.2 s**. Requests expire at the child's local midnight (or 30 min after, if later). Offline asks queue, are sent once (`client_request_id`, D2) and are dropped if from a past day (`local_date`, D3). Help lines can't be asked for. |
+| **Usage** | OK-117 | The agent posts `usage.v1` totals and categories every 5 minutes and on stop; Today's time left follows. |
+| **PWA shell** | OK-149 | Today · Rules · Places · Family (tab bar on phones, sidebar from 1024 px); installable; **an offline Today** from the cache with every write disabled; the cache cleared at sign-out and on any 401. |
+| **Quality gates** | OK-118, OK-150a | zod ↔ Rust contract fixtures (Ajv against the exported JSON Schema; the minor rule per field), the no-stealth schema test; **every route** in EN and FR on three profiles with axe, catalogue parity, own origins only, and the teen DOM sweep. |
+| **Slice exit** | OK-126 | The CI job "Slice 1 exit (OK-126)": the web app, the API, the worker and the real agent in one Playwright journey, each step timed. |
+| **Truthful protection** (counsel CCb-1) | — | With no platform guard yet (OK-220, OK-221), a computer reports protection `unsupported` and the parent reads "Not supported on this computer yet", never "Protected". |
+
+What it does **not** deliver yet: the child's UI on the computer (tray popover, lock screen, child home: E2), Windows and macOS runs of the slice (OK-126b), Android and iOS (E5, E8), and the rest of Epic 1 (routines, alerts, Activity, a child's day: Batch 2b and slices 2a–2f).
+
+### 7.2 Gates
+
+| Gate | Result | Resolution |
+|---|---|---|
+| [Code review 1, Batch 2](04-code-review1-batch2.md) (code quality and tests) | **Changes requested:** 17 findings (2 High, 7 Medium, 8 Low); 15 of 17 mutants killed. The Highs: CR1b-1, a race that bypassed one computer, one child; CR1b-2, OK-126's nightly Windows/macOS half and AC5 unbuilt | Fixed test-first (red commits first): CR1b-1 (advisory lock + 069's partial unique index), CR1b-3, -4, -5, -6 (D2/D3), -7, -8 (Ajv), -9, -10. **CR1b-2 deferred to the new story OK-126b**; CR1b-17 (OK-109a AC5 key name) to the owner; the rest deferred to named stories or accepted (resolution table in the review) |
+| [Code review 2, Batch 2](04-code-review2-batch2.md) (architecture, security, maintainability) | **Changes requested: one High, then pass:** 17 findings (1 High, 5 Medium, 10 Low, 1 Info). The High: CR2b-1, a device clock off by > 5 min locked a family device out silently | Fixed: D1 (the server clock from every response, `server_time` on a refusal, one signed retry), CR2b-2 (streaming body cap), -3 (key required), -4, -5 (request limits), -8, -9, -10. CR2b-6 (desktop key binding) a recorded deviation → OK-220, OK-221; others deferred or accepted with owners |
+| Review fixes | Server/web and Rust halves in parallel, on four shared contract decisions D1–D4 | API 740 + 2 todo, contracts 214, web 375, Rust 400; `pnpm e2e` 394/0; the slice-1 exit and `e2e-agent.sh` green (04 notes, "Batch 2 review fixes") |
+| [Code counsel, Batch 2](04-code-counsel-batch2.md) | **Pass with conditions:** CCb-1 to CCb-3 "fix now"; CCb-4 to CCb-16 "next story"; CCb-17 to CCb-19 "consider" | **Counsel fixes (`13c0667`):** CCb-1 truthful protection (agent `unsupported` without a platform guard; `FAMILY_PROTECTION_MIN_VERSIONS` on the server; "Not supported on this computer yet" on the web), CCb-2 a bounded `day_now()` for the child's day after an offline boot, CCb-3 the minor declared per field and no resend on an English error text. The next-story items are notes on their stories (stories v1.2.7) |
+| Phase 5 e2e (this package) | `pnpm e2e` **394 passed, 0 failed, 0 flaky** twice; the slice-1 exit **passed twice** (rule → agent 0.29–0.30 s, answer → agent 0.17–0.19 s); `e2e-agent.sh` green | No product bug; no flake ([05 §1.0a](05-functional-tests.md)) |
+| Phase 6 UAT dry-run (this package) | UAT-21 – UAT-27 and UAT-39 – UAT-42 with the real agent (Linux) and the production build: **11 of 11 pass** (5 after a recheck of a script-side problem); SG scripts all pass; save → agent 65 ms, answer → agent 364 ms, an offline ask sent once 18 s after reconnect | **DEF-UAT-B2-01** (Minor: the agent says « +15 min de Ana Moreno », full name and no elision) and **DEF-UAT-B2-02** (Minor: the French offline banner); F-B2-1 – F-B2-5 information ([06 scripts §4.3](06-uat-scripts.md)) |
+
+### 7.3 Test totals at `13c0667`
+
+| Suite | Count | Source |
+|---|---|---|
+| API (integration, real PostgreSQL) | **747 passed + 2 todo**, 72 files (Batch 1 ended at 394) | Counsel-fix run, 04 notes |
+| Contracts (unit) | **217** | Same |
+| Web (unit) | **377** | Same |
+| Rust workspace | **412**: `rd-agent-core` 325, `rd-agent` 37, `family_sync` 4, `contract_fixtures` 8, `family_rules_fixture` 3, `removal_scenarios` 2, `removal_vectors` 4, `rd-agent-desktop` 29 | Same; clippy `-D warnings` and `cargo fmt --check` clean |
+| Parent web E2E (`pnpm e2e`) | **394 passed, 26 skipped, 0 failed** per run: desktop 132, iPhone 14 131, Pixel 7 131; 6 fixme per project | This package, two runs |
+| Slice-1 exit (`pnpm e2e:slice1`) | **1 passed** per run | This package, two runs |
+| Agent ↔ API (`scripts/e2e-agent.sh`) | **E2E Track OK, E2E Family OK** | This package, one run |
+| Traceability | 38 Epic-1 FRs: **14 complete** (6 Batch 1, 4 Batch 1 + 2, 4 Batch 2), **6 partly built**, 16 later, 1 regression, 1 docs; 0 "planned Batch 2" left; 1 flag (FR-3, a tagging gap). 22 NFRs: 8 complete, 12 partly built, 2 later. 1,590 tests scanned (861 unit, 652 integration, 77 e2e: 69 pass, 6 fixme, 2 phone-only) | [07 §2, §4](07-traceability.md) |
+
+### 7.4 Open items
+
+**Owner actions**
+
+| Item | What | Owner | Due |
+|---|---|---|---|
+| **Required checks on `main`** | Add **Slice 1 exit (OK-126)**, **Contracts (zod ↔ Rust)**, **Batch 1 exit (§10.4)** and **Parent web E2E (Playwright)** (`web-e2e`) to branch protection, with "Contracts, API, web", "Desktop agent (Rust)" and "Agent ↔ API end to end" (§4.4) | Repository admin | Before Batch 2 merges to `main` |
+| **GitHub Actions minutes / billing** | **CI runners are unavailable at the moment**, so no job has run on GitHub for Batch 2; every result here is local. Restore Actions, then run the whole workflow once on the branch head before merging | Owner (billing) | Now; it blocks the required checks |
+| **Q-14 – Q-18** | Android timing and an iOS prototype; Android sites; messaging at time's up; no Free tier in R1; the teen downgrade (§4.1) | Product owner | As in §4.1 |
+| **The French offline banner** | « Vous êtes hors ligne. Voici Aujourd'hui tel qu'à 16 h 05. » reads awkwardly; pick the wording (with CCb-10's "Showing Monday at 10:12 pm" form) | Product owner (FR review, D-9) | With OK-149's CCb-10 label |
+| **OK-109a AC5 wording** | The AC names the key `consent.required`; the code keeps `error.consent_required` (CR1b-17). Amend the AC or alias the key | Product owner | Next stories revision |
+| **DEF-UAT-B2-01** (Minor) | The agent's answer line uses the parent's full display name and no French elision (« +15 min de Ana Moreno »); the web uses the first name | Eng (OK-125 follow-up; a `given_name` from the server is the OK-124 gap) | Before E2's child UI copies it |
+| **DEF-UAT-B2-02** (Minor) | The French offline banner wording (the item above) | Product owner | As above |
+| UAT sign-off, Batch 2 | Checklist §7.3: every role; the privacy officer for the SG items (B2-01, -02, -04, -05, -08, -13) | QA lead (chair) | Before Batch 2 merges to `main` |
+
+**Deferred (each has a story)**
+
+| Item | What is left | Target |
+|---|---|---|
+| **OK-126b** | The nightly Windows and macOS slice run with the OS keychain against a hosted test API (OK-126 AC1's nightly half and AC5; CR1b-2), plus CCb-14 (timeouts, a child zone away from midnight, build the agent once, the order check against the previous release). Plan: `tests/native/README.md` §5 | Backlog (E2/E4 hardening, 5 points) |
+| Counsel next-story items | CCb-4 → OK-133 (with OK-134, OK-135, OK-139); CCb-5 → OK-163b; CCb-6 → OK-139, OK-204; CCb-7 → OK-158, OK-140, OK-206; CCb-8 → OK-207, OK-220, OK-407; CCb-9 → OK-206, OK-407; CCb-10 → OK-149 (the offline "as of" day) and the auth epic (a shared-device mode); CCb-11 → OK-151; CCb-12 → OK-153; CCb-13 → OK-407; CCb-14 → OK-147, OK-126b; CCb-15 → OK-134, OK-135; CCb-16 → OK-202; CCb-17 – CCb-19 (consider) → OK-135, OK-202, OK-139 | Those stories ([04-code-counsel-batch2.md](04-code-counsel-batch2.md), Resolution) |
+| Review deferrals | CR1b-11, CR2b-14 → OK-153; CR1b-12 → OK-206; CR1b-13 → OK-139; CR1b-14, CR2b-11 → OK-110b; CR1b-15 → OK-147; CR2b-6 (desktop key binding) → OK-220, OK-221; CR2b-12 → OK-134; CR2b-13 → OK-135; CR2b-15 → OK-148; CR2b-16 → OK-151; CR2b-17 → OK-110b, OK-407 | Those stories |
+| Server gaps reported by the builders | `answered_by_name` is the display name (the web shows its first word); `RequestDTO` has no child name; the signed `facts` carry no cross-device used minutes (FR-22's "as of last sync"); the `&inbox=` acknowledgement | OK-139, OK-135, E2 |
+
+### 7.5 Next steps
+
+1. **Owner:** restore GitHub Actions, run the workflow on the branch head, then make the four checks required (7.4). Sign UAT for Batch 2 after a person runs UAT-21 – UAT-27 and UAT-39 – UAT-42 (with one Windows and one macOS computer, the manual stand-in for OK-126b).
+2. **Batch 2b** (stories §3.2, §8; sprint 11 and the slices it closes):
+   - **OK-163b** — the removal-attempt alert and the `removal` request ("Review" from Requests, the child's note in the Allow removal sheet; CCb-5);
+   - **OK-164's remaining parts** (AC2's "Review" from Requests and the note; AC4's iOS sheet with OK-807);
+   - **routines** (OK-127: bedtime and school), the web rules and always-allowed apps (OK-128), the rules summary and the child transparency DTO (OK-129);
+   - **alerts** (OK-133 writer and kinds, OK-134 the bell, OK-135 the Requests and alerts screen; CCb-4, CCb-15);
+   - **Activity** (OK-136 – OK-138) and **a child's day** (OK-130 – OK-132, "who looked");
+   - turning on the six remaining `test.fixme` journeys as each lands, and UAT-28 – UAT-30.
+3. **Then E2, the child computer app** (OK-202 – OK-207, OK-220, OK-221): the tray popover, AskMore and the lock screen on the stubbed-bridge Playwright plan (`tests/native/README.md` §1), the platform guards that turn "unsupported" into real protection (and set `FAMILY_PROTECTION_MIN_VERSIONS`), and **OK-126b**'s nightly Windows/macOS run. E2 planning still waits for O-5 and Q-16.
+4. Regenerate [07-traceability.md](07-traceability.md) after each story (`python3 -I sdlc-openkin/scripts/gen-traceability.py`).

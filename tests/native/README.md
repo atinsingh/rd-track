@@ -10,6 +10,10 @@ Pixel 7 emulation). It does not drive native apps. The child apps need their own
 | iOS child app | E8 (R3) | **XCUITest** | Simulator for the UI; **a real device** for Family Controls (see below) |
 
 None of these apps has screens in Batch 1 or 2, so the skeletons below are not wired into CI yet.
+**Batch 2 (slice 1) did ship the computer agent's family side headless:** the CLI (`rd-agent login`,
+`run`, `ask`, `status`) and a minimal tray menu. Their journeys are already tested end to end on
+Linux; §1.1 says how, what is still manual (the tray, Windows and macOS) and the nightly
+Windows/macOS run that OK-126b adds (§5).
 Removal protection on each of them (slice 2g: OK-220, OK-221, OK-511, OK-807) has its own plan in §4.
 Each names the stories it will prove. The rules every native test follows are the web suite's:
 select by accessibility label or role, never by view id or class; one seeded family (the Morenos);
@@ -57,6 +61,47 @@ test.fixme('E2 time-up: the child sees why, and can ask for more time (OK-125)',
 Not covered by this approach (manual or OS-level, E2): the lock screen over other apps, the
 tray icon being present (principle 1, "always visible"), and installer and uninstall flows.
 Those go in the UAT scripts (Phase 6) per OS.
+
+### 1.1 The agent's family journeys today: the CLI and the tray (Batch 2, slice 1)
+
+Batch 2 built the family half of the Rust agent with no child UI (that is E2: OK-202, OK-203):
+link and enrol with a device key (OK-157), the signed sync loop and heartbeat (OK-115b, OK-156),
+the minimal `usage.v1` producer (OK-117) and asking for more time (OK-125). Each CLI journey is
+covered at three levels; the tray only by unit tests and UAT.
+
+| Journey (story, AC) | Command (CLI) or tray item | Rust unit / integration | Real API, headless (Linux CI) | Manual (UAT) |
+|---|---|---|---|---|
+| Link: a code and the approve page (OK-157 AC1) | `rd-agent login --server <api>`: prints "Your browser will show the code ABCD-EFGH — check they match, then confirm." and the `/connect` URL, then polls | `setup.rs` (fingerprint sent), `machine_id.rs` (per OS, stubbed source) | `scripts/e2e-agent.sh` family phase (approval through the API); `slice1-exit.spec.ts` step 1–2 (approval on `/connect` in Chromium) | UAT-21 steps 1–4 |
+| Enrol with its own key, pinned key set (OK-157 AC2, AC4; OK-111) | `login` finishes with "Connected device …"; `status --json` → `enrolled: true`; `secrets/device_key` `0600` (Linux file store) | `setup.rs`, `device_key.rs` (node:crypto vectors), `api.rs` (`x-ok-sig` on every call) | both (key file mode, the device row keyed and Maya's) | UAT-21 step 4 |
+| Expired and refused codes (OK-157 AC3) | `login` prints "This code expired. Start again on this computer." / "Your parent refused this computer. Nothing was connected." (FR for a fr-CA child) | `setup.rs`, `i18n.rs` | — | UAT-21 steps 6–7 |
+| Sync, heartbeat, a rule applied ≤ 60 s (OK-115b AC1–AC6, OK-156, OK-126 AC1) | `rd-agent run --simulate [--foreground-app <id>]` (Linux needs `--simulate`; Windows and macOS read the real foreground app); `status` | `family_agent/tests.rs` (fake clock, scripted server), `tests/family_sync.rs` (real HTTP stub that checks every signature) | `e2e-agent.sh` (revision 0 → 1 in ~250 ms); `slice1-exit.spec.ts` step 4 (save on the Rules screen → agent and heartbeat) | UAT-27 |
+| A tampered cached document is refused (OK-115a, OK-115b) | edit `family-rules.json`, restart `run` | `family_rules.rs`, `removal_guard` restore | Batch 1 exit (Rust verifier) | UAT-27 step 3 |
+| Usage (OK-117) | `run` counts whole minutes of the foreground app and uploads every 5 min and on stop | `family_usage/tests.rs` | `e2e-agent.sh` (0 rejected); `slice1-exit.spec.ts` step 7 (Today's time left moves) | UAT-27 step 4 |
+| Ask for more time, see the answer (OK-125 AC1, AC2, AC4–AC6) | `rd-agent ask --minutes 15\|30\|60 [--note …] [--json]` (exit 0 sent or queued, 2 refused, 3 revoked); `status` prints "Today: 120 min + 15 min bonus = 135 min" and "Requests: Your parent said yes: +15 min · +15 min from Ana" | `family_requests/tests.rs`, `family_agent/tests.rs`, `tests/family_sync.rs` | `e2e-agent.sh` step 5 (answer through the API); `slice1-exit.spec.ts` steps 5–6 (answer on the Requests screen) | UAT-24, UAT-25 |
+| Ask offline: queued, sent once on reconnect (OK-125 AC3; D2 `client_request_id`, D3 `local_date`) | `ask` while the API is unreachable → `queued` "You're offline. Your rules still apply. Your request will be sent when you're back online." | `family_requests/tests.rs` (queue, 7-day drop, backoff, stale day), `tests/family_sync.rs` | — (not in the headless runs) | UAT-39 |
+| Protection reported truthfully (CCb-1) | `status` → `protection unsupported (policy on)` | `ccb1_*` in `family_agent` | `e2e-agent.sh` (`db_protection=unsupported`); `slice1-exit.spec.ts` step 4 (the Protection row) | UAT-40 |
+| **Tray**: "Ask for 15 / 30 / 60 more minutes", the answer as the tooltip (OK-125 AC1, minimal) | `rd-agent-desktop` menu on a family device | compiles and passes clippy; not run under a display | — | **Manual on Windows and macOS** (add to UAT-24 when a tester has a desktop build); the AskMore popover with a note is E2 (OK-202) |
+
+How to run the headless journeys:
+
+```bash
+cargo build -p rd-agent                                         # agent/target/debug/rd-agent
+PGPASSWORD=rd E2E_DATABASE_URL=postgres://rd:rd@localhost:5432/openkin_e2e_agent E2E_PORT=4451 ./scripts/e2e-agent.sh
+E2E_DATABASE_URL=postgres://rd:rd@localhost:5432/openkin_slice1 E2E_API_PORT=4441 E2E_WEB_PORT=3441 pnpm e2e:slice1
+# By hand against your own API (UAT §2.0): one data directory per simulated computer
+A=$(mktemp -d); rd-agent login --server http://127.0.0.1:4441 --data-dir $A
+rd-agent run --simulate --foreground-app com.mojang.minecraft --data-dir $A    # leave running
+rd-agent ask --minutes 15 --note "Finishing my build" --json --data-dir $A
+rd-agent status --data-dir $A
+```
+
+**Limits of the Linux runs.** One machine has one machine id, so every simulated computer on it has
+the same install fingerprint: a second `login` from the same machine, approved for another child,
+is refused 409 `device_bound` (OK-110a, by design). To connect a second child's computer, use a
+second machine or VM. The Linux runs use the `0600` file credential store; the OS keychain path
+(Keychain, Credential Manager; the `keychain` feature, which the tray build turns on) is run by
+nothing yet: that is OK-126b (§5).
+
 
 ---
 
@@ -329,3 +374,49 @@ Openkin needs your parent's approval in Family Sharing"; deleting the app prompt
 Sharing approval; Can't remove offers Ask a parent only (no code field anywhere); offline for 16
 days → shields still applied and no revoke; a signed `ended` → the authorization is revoked and the
 app can be deleted without a prompt.
+
+---
+
+## 5. OK-126b: the nightly Windows and macOS slice run (E2/E4 hardening; backlog)
+
+OK-126's exit job runs on Linux with the file credential store. Its nightly Windows and macOS
+half (AC1) and the OS keyring path (AC5) were moved to **OK-126b** by the Batch 2 review (CR1b-2);
+the code counsel adds CCb-14 (timeouts, a child time zone ≥ 1 h from local midnight, build the
+agent once, and an order check: the agent at HEAD against the server at the previous release tag).
+**Status: not built.** What it must ship:
+
+| # | Check | How |
+|---|---|---|
+| 1 | The agent built with `--features keychain` on `windows-latest` and `macos-latest` (the tray build already does) | `cargo build -p rd-agent --features keychain` |
+| 2 | Link → approve → enrol, with the device key in the **OS keychain** (Keychain, Credential Manager), not a file | after `login`: no `secrets/device_key` file in the data directory; the key readable through the keyring API by the service account only (Windows: `cmdkey /list`; macOS: `security find-generic-password -s openkin…`) |
+| 3 | A rule saved through the API applied ≤ 60 s and reported by the heartbeat | the same polls as `e2e-agent.sh` (`family-status.json`, then `GET` the device as the parent) |
+| 4 | `ask` → answered +15 through the API → the agent shows it and its signed budget grows ≤ 60 s | as `e2e-agent.sh` step 5 |
+| 5 | A failure names the step and its timings | one step per job step; the timings written as an artifact |
+| 6 | Order check (CCb-3): the agent at HEAD against the server at the previous release tag | a second job against that tag's hosted API |
+
+Runners have no service containers on Windows and macOS, so the run goes against a **hosted test
+API** (a staging-like stack with seeded families and a test-only approve route or a parent session
+from a secret), not a local Postgres. Skeleton:
+
+```yaml
+# .github/workflows/nightly-slice.yml (skeleton for OK-126b; not committed)
+on: { schedule: [{ cron: '17 7 * * *' }], workflow_dispatch: {} }
+jobs:
+  slice:
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env: { OPENKIN_TEST_API: ${{ secrets.OPENKIN_TEST_API }}, OPENKIN_TEST_PARENT: ${{ secrets.OPENKIN_TEST_PARENT }} }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build -p rd-agent --features keychain
+        working-directory: agent
+      - run: node scripts/nightly-slice.mjs   # link, approve (API), enrol, rule ≤ 60 s, ask → +15 ≤ 60 s; timings.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: nightly-slice-${{ matrix.os }}, path: .out/nightly-slice }
+```
+
+Manual equivalent until it exists: UAT-21, UAT-24 and UAT-27 on a Windows 11 and a macOS 14/15
+machine with a tray build (checklist §6, "Windows / macOS" column).
