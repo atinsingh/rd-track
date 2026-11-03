@@ -9,6 +9,7 @@ import { deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 
 import { heartbeatV1, heartbeatV1Response } from './heartbeat';
 import { requestAnswer, requestDTO, requestList } from './requests';
 import { whoLookedList } from './who-looked';
+import { childTransparencyV1 } from './transparency';
 
 /**
  * OK-118 AC1, AC4 (contract policy rules 2 and 5, architecture §5.1): the family wire
@@ -31,6 +32,8 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   'alert-list.v1': alertList,
   'family-alerts.query': familyAlertsQuery,
   'who-looked.v1': whoLookedList,
+  // OK-129: what the child's home screen shows; the parents' preview is the same document.
+  'transparency.v1': childTransparencyV1,
   'family-rules.v1': familyRulesPayloadV1,
   'family-rules.v1.lifecycle': familyRulesLifecycleV1,
   'sync.query': deviceSyncQuery,

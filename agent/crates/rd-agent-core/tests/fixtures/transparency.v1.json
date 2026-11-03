@@ -594,7 +594,7 @@
     },
     {
       "name": "an unknown rule group",
-      "path": "facts.groups.8.group",
+      "path": "facts.groups.2.group",
       "body": {
         "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
         "tier": "detail",
@@ -666,8 +666,8 @@
               ]
             },
             {
-              "group": "school",
-              "routines": []
+              "group": "location",
+              "shared": true
             },
             {
               "group": "apps",
@@ -716,10 +716,6 @@
             {
               "group": "protected",
               "always_open": true
-            },
-            {
-              "group": "location",
-              "shared": true
             }
           ]
         },

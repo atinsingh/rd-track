@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { uuid } from './events';
 import { normalizeAppId, normalizeDomain } from './targets';
+import type { RuleFactsDTO } from './transparency';
 import { childLanguage, ianaTimezone, type ChildPrivacyDTO, type FamilyPreferencesDTO, type TimezoneFromDTO } from './family-children';
 
 /**
@@ -378,6 +379,10 @@ export interface FamilyRulesDTO {
   grants: RuleGrantDTO[];
   /** The family's policy revision (what devices hold). */
   revision: number;
+  /** A child's document only (OK-129): the rule facts, the same the child's device shows (FR-30). */
+  facts?: RuleFactsDTO;
+  /** Those facts as lines, in the parent's language ("Your children see these rules on their devices"). */
+  summary?: string[];
   updated_at: string | null;
   /** The first name of the parent who saved this document last; null before the first save (OK-114 AC4). */
   updated_by_name: string | null;
@@ -407,15 +412,7 @@ export interface ChildTodayDTO {
   devices: { id: string; name: string; os: string; last_seen_at: string | null; online: boolean }[];
 }
 
-/** What the child's own app shows ("what my parent can see"), worded for their age. */
-export interface ChildTransparencyDTO {
-  child_id: string;
-  teen: boolean;
-  /** Plain statements, in the reader's language. */
-  can_see: string[];
-  never_sees: string[];
-  rules: FamilyRules;
-}
+// What the child's own app shows ("what my parent can see") is `ChildTransparencyDTO` in transparency.ts (OK-129).
 
 /** `GET /v1/device/family-rules`: signed like the device policy (same key, same envelope). */
 export interface FamilyRulesResponse {

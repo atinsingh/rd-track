@@ -46,7 +46,7 @@ import { many, one, withTx, type Queryable } from '../../db/pool';
 import { dbNow, signingNow } from './clock';
 import { bumpRevision } from './revision';
 import { childEmail } from '../../email/sender';
-import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang, type ServerMessageKey } from '../../i18n';
+import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang } from '../../i18n';
 import { signEd25519 } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { recordLimitHistory } from '../alerts';
@@ -58,6 +58,7 @@ import { eraseChild } from './erasure';
 import { endAccess } from '../org/service';
 import { jurisdictionRules } from './jurisdiction';
 import { assertTimezone, nextLocalMidnight } from './timezone';
+import { parentSummary, transparencyOf, youtubeTitlesOf } from '../facts';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1). A family is an organization of kind
@@ -379,6 +380,8 @@ async function rulesDTO(q: Queryable, orgId: string, childId: string | null, l?:
     revision: await revisionOf(q, orgId),
     updated_at: own?.updated_at ?? null,
     updated_by_name: own?.updated_by_name ?? null,
+    // OK-129 (FR-30): a child's summary, the same facts as the child's device shows.
+    ...(childId && l ? await parentSummary(q, orgId, childId, resolved.rules, l) : {}),
   };
 }
 
@@ -713,31 +716,32 @@ function localizeDefaults(rules: FamilyRules, l: Lang): FamilyRules {
   };
 }
 
+/**
+ * What the child is told (OK-129, FR-2): the one builder (`facts.transparencyOf`) for a child of
+ * the reader's family, in the reader's language. Exactly what the parent sees: for a teen, time
+ * and blocks by category, never apps, sites or videos (PRD §5.9, FR-5; DEF-UAT-01).
+ */
+async function childTransparency(deps: Deps, q: Queryable, orgId: string, childId: string, l: Lang): Promise<ChildTransparencyDTO> {
+  const tierChild = await childForTier(q, childId);
+  const { rules } = await rulesForChild(q, orgId, childId);
+  return transparencyOf(
+    q,
+    { orgId, childId, tier: tierAt(tierChild, deps.now()), youtubeTitles: await youtubeTitlesOf(q, childId), rules, shownRules: localizeDefaults(rules, l) },
+    l,
+  );
+}
+
+/** `GET /v1/family/children/:id/transparency`: the parents' preview, in the parent's language. */
 export async function transparency(deps: Deps, q: Queryable, actor: UserActor, id: string, acceptLanguage?: string): Promise<ChildTransparencyDTO> {
   await assertFamily(q, actor);
-  const child = toDTO(await childRow(q, actor.organizationId, id), deps.now());
-  // In the reader's language: the parent previewing it now, the child's own app later.
-  const l = await readerLang(q, actor.userId, acceptLanguage);
-  const { rules } = await rulesForChild(q, actor.organizationId, id);
-  // Exactly what the parent sees. For a teen that is time and blocks by category: never apps,
-  // sites or videos, which aren't stored for a teen (PRD §5.9, FR-5; DEF-UAT-01).
-  const see: ServerMessageKey[] = [
-    child.teen ? 'family.see.categories.teen' : 'family.see.apps',
-    'family.see.budget',
-    child.teen ? 'family.see.rules.teen' : 'family.see.rules',
-    'family.see.devices',
-    ...(rules.allow_requests ? (['family.see.requests'] as const) : []),
-    child.teen ? 'family.see.web.teen' : 'family.see.web',
-  ];
-  const never: ServerMessageKey[] = [
-    ...(child.teen ? (['family.never.apps.teen'] as const) : []),
-    'family.never.messages',
-    'family.never.screens',
-    'family.never.typing',
-    'family.never.pages',
-    'family.never.contacts',
-  ];
-  return { child_id: id, teen: child.teen, can_see: see.map((k) => l.t(k)), never_sees: never.map((k) => l.t(k)), rules: localizeDefaults(rules, l) };
+  await childRow(q, actor.organizationId, id);
+  return childTransparency(deps, q, actor.organizationId, id, await readerLang(q, actor.userId, acceptLanguage));
+}
+
+/** `GET /v1/device/transparency`: the device's own child (from the credential), in the child's language. */
+export async function deviceTransparency(deps: Deps, q: Queryable, device: DeviceActor): Promise<ChildTransparencyDTO> {
+  await childRow(q, device.organizationId, device.userId);
+  return childTransparency(deps, q, device.organizationId, device.userId, await readerLang(q, device.userId));
 }
 
 // ───────────── signed delivery to the child's devices ─────────────

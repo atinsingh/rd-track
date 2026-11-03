@@ -1,0 +1,937 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "child_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "tier": {
+      "type": "string",
+      "enum": [
+        "detail",
+        "category"
+      ]
+    },
+    "teen": {
+      "type": "boolean"
+    },
+    "adults": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "parent_sees": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "time_by_app",
+          "time_by_category",
+          "screen_time",
+          "rules",
+          "devices",
+          "requests",
+          "sites",
+          "youtube_titles",
+          "blocked_attempts",
+          "blocked_count"
+        ]
+      }
+    },
+    "never_seen": {
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "apps_sites_videos",
+          "messages",
+          "screens",
+          "typing",
+          "pages",
+          "contacts"
+        ]
+      }
+    },
+    "can_see": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "never_sees": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "facts": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "daily_budget"
+                  },
+                  "minutes": {
+                    "type": "object",
+                    "properties": {
+                      "mon": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "tue": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "wed": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "thu": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fri": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sat": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sun": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1440
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mon",
+                      "tue",
+                      "wed",
+                      "thu",
+                      "fri",
+                      "sat",
+                      "sun"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "group",
+                  "minutes"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "bedtime"
+                  },
+                  "routines": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "days": {
+                          "minItems": 1,
+                          "maxItems": 7,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "mon",
+                              "tue",
+                              "wed",
+                              "thu",
+                              "fri",
+                              "sat",
+                              "sun"
+                            ]
+                          }
+                        },
+                        "start": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        },
+                        "end": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "days",
+                        "start",
+                        "end"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "group",
+                  "routines"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "school"
+                  },
+                  "routines": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "days": {
+                          "minItems": 1,
+                          "maxItems": 7,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "mon",
+                              "tue",
+                              "wed",
+                              "thu",
+                              "fri",
+                              "sat",
+                              "sun"
+                            ]
+                          }
+                        },
+                        "start": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        },
+                        "end": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        },
+                        "allow_apps": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 220
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "days",
+                        "start",
+                        "end",
+                        "allow_apps"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "group",
+                  "routines"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "apps"
+                  },
+                  "blocked": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 220
+                    }
+                  },
+                  "limits": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "app": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 220
+                        },
+                        "minutes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1440
+                        }
+                      },
+                      "required": [
+                        "app",
+                        "minutes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "group",
+                  "blocked",
+                  "limits"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "apps_always"
+                  },
+                  "apps": {
+                    "maxItems": 400,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 220
+                    }
+                  }
+                },
+                "required": [
+                  "group",
+                  "apps"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "websites"
+                  },
+                  "blocked_categories": {
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "adult",
+                        "malware",
+                        "phishing",
+                        "gambling"
+                      ]
+                    }
+                  },
+                  "coverage": {
+                    "type": "object",
+                    "properties": {
+                      "adult": {
+                        "type": "string",
+                        "const": "resolver"
+                      },
+                      "malware": {
+                        "type": "string",
+                        "const": "resolver"
+                      },
+                      "phishing": {
+                        "type": "string",
+                        "const": "resolver"
+                      },
+                      "gambling": {
+                        "type": "string",
+                        "const": "openkin_list"
+                      }
+                    },
+                    "required": [
+                      "adult",
+                      "malware",
+                      "phishing",
+                      "gambling"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "browsers": {
+                    "maxItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "chrome",
+                        "edge"
+                      ]
+                    }
+                  },
+                  "safe_search": {
+                    "type": "boolean"
+                  },
+                  "blocked_domains": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
+                  "allowed_domains": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  }
+                },
+                "required": [
+                  "group",
+                  "blocked_categories",
+                  "coverage",
+                  "browsers",
+                  "safe_search",
+                  "blocked_domains",
+                  "allowed_domains"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "asking"
+                  },
+                  "allowed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "group",
+                  "allowed"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "const": "protected"
+                  },
+                  "always_open": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "group",
+                  "always_open"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "admin_account": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "groups",
+        "admin_account"
+      ],
+      "additionalProperties": false
+    },
+    "summary": {
+      "maxItems": 60,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "devices": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "os": {
+            "type": "string",
+            "enum": [
+              "windows",
+              "macos",
+              "linux",
+              "android",
+              "ios"
+            ]
+          },
+          "effective": {
+            "type": "string",
+            "enum": [
+              "on",
+              "waiting",
+              "off",
+              "unsupported"
+            ]
+          },
+          "line": {
+            "type": "string",
+            "enum": [
+              "child.protection.computer",
+              "child.protection.android",
+              "child.protection.ios",
+              "child.protection.told"
+            ]
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "lines": {
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        },
+        "required": [
+          "device_id",
+          "name",
+          "os",
+          "effective",
+          "line",
+          "admin",
+          "lines"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rules": {
+      "type": "object",
+      "properties": {
+        "daily_budget": {
+          "type": "object",
+          "properties": {
+            "mon": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tue": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "wed": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "thu": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fri": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sat": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sun": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1440
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ],
+          "additionalProperties": false
+        },
+        "routines": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,40}$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bedtime",
+                  "school",
+                  "homework",
+                  "custom"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "days": {
+                "minItems": 1,
+                "maxItems": 7,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ]
+                }
+              },
+              "start": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "end": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "allow_apps": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 220
+                }
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "name",
+              "days",
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "blocked_apps": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 220
+          }
+        },
+        "always_allowed_apps": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 220
+          }
+        },
+        "app_limits": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "app": {
+                "type": "string",
+                "maxLength": 220
+              },
+              "minutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1440
+              }
+            },
+            "required": [
+              "app",
+              "minutes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "web": {
+          "type": "object",
+          "properties": {
+            "block_adult": {
+              "type": "boolean"
+            },
+            "safe_search": {
+              "type": "boolean"
+            },
+            "blocked_domains": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            "allowed_domains": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            "block_malware": {
+              "default": true,
+              "type": "boolean"
+            },
+            "block_phishing": {
+              "default": true,
+              "type": "boolean"
+            },
+            "block_gambling": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "block_adult",
+            "safe_search",
+            "blocked_domains",
+            "allowed_domains"
+          ],
+          "additionalProperties": false
+        },
+        "pause_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "allow_requests": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "daily_budget",
+        "routines",
+        "blocked_apps",
+        "always_allowed_apps",
+        "app_limits",
+        "web",
+        "pause_until",
+        "allow_requests"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "child_id",
+    "tier",
+    "teen",
+    "adults",
+    "title",
+    "parent_sees",
+    "never_seen",
+    "can_see",
+    "never_sees",
+    "facts",
+    "summary",
+    "devices",
+    "rules"
+  ],
+  "additionalProperties": false
+}

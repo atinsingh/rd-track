@@ -2435,3 +2435,38 @@ The Connect devices screen (FR-17, FR-18, FR-1, NFR-15, NFR-16, NFR-21, NFR-22; 
 - Phone options that become available link to a short "from Google Play" step. Unavailable options open an HIG sheet with their coming-soon copy (the iPhone's is the PRD E3 copy).
 - Each option is named from its content. The comma is a zero-size inline span, because an absolutely positioned visually-hidden span made Chrome put a space before the comma. The status is shown visibly.
 - Consent states on this page are OK-146 (not built). Removal protection's row stays at the bottom (OK-164).
+
+# OK-129 (Batch 2b, wave B)
+
+Rules summary facts and the child transparency DTO (FR-2, FR-7, FR-30, FR-82, FR-77; architecture §3.3 `facts`, §5.2, §5.5 `RuleFactsDTO`, §16.1). Server lane, branch from `sdlc/parent-web` at `9e3ea1b`. Private test database `openkin_test_2bbs`.
+
+**Tests added (written first)**
+- Shared fixture `agent/crates/rd-agent-core/tests/fixtures/transparency.v1.json` (registered in `contracts.json`, Rust `transparency.v1`): 2 valid documents (an under-13 child in French on a protected computer; a teen on an admin account) and 7 invalid ones (a coverage naming the wrong source, an unknown rule group, an unknown protection line, an activity list in the document, no facts, a browser with no extension, an activity no parent ever sees).
+- `packages/contracts/test/transparency.test.ts` (6): the eight groups in order (AC1), `WEB_COVERAGE` and the two browsers, refusals, what each tier's parent sees (AC7), the fixture cases.
+- `apps/api/test/transparency.test.ts` (14):
+  - AC1: the child's rules carry `facts` with the eight groups, `apps_always` (Khan Academy) and the web coverage.
+  - AC2: the child rules summary, the parents' preview and `GET /v1/device/transparency` have deep-equal facts; Ana's lines are English and parent-register ("Help lines and health sites are always open and private.", "com.mojang.minecraft: 1 h 30 a day"), Maya's French and child-register.
+  - AC3: Chrome and Edge on every computer → "Adult sites blocked in Chrome and Edge", never the unqualified line; Chrome only → "… in Chrome"; no extension → "Adult sites aren’t blocked yet: no browser has the Openkin extension on."
+  - AC4: an admin account → "Some rules can be turned off on this computer" on both sides and the admin line on the child's; standard + on + confirmed → "Only a parent …" (EN, FR); a standard computer reporting `unsupported`, `off` or nothing → "Your parent is told …", never "Only a parent"; the parent's switch off → told; iOS → Family Sharing; Android → "Only a parent can remove Openkin."; the parents' preview shows the same lines.
+  - AC5: the help-lines line on both sides; AC6: "What Ana and Marc Moreno can see" / "Ce qu’Ana et Marc Moreno peuvent voir"; AC7: teen `time_by_category` only, under-13 `time_by_app` and `sites`, and `youtube_titles` only with the child's flag.
+  - Isolation: another family's child 404 either way; a parent session on the device route 401.
+- Red: contracts 10 failed (no exports, the fixture unregistered on the zod side); API 14 of 14 failed; Rust `every_wire_shape_fixture_has_a_rust_type` failed.
+
+**What was built**
+- `packages/contracts/src/transparency.ts` (new): `RULE_FACT_GROUPS`, `WEB_COVERAGE`, `WEB_COVERAGE_BROWSERS`, `ruleFactGroup`/`ruleFactsDTO` (strict, discriminated on `group`), `PARENT_SEES`, `CHILD_PARENT_SEES`, `NEVER_SEEN`, `deviceProtectionFact`, `childTransparencyV1`. `ChildTransparencyDTO` is now that type (it replaces the strings-only interface in `family.ts`; `teen`, `can_see`, `never_sees` and `rules` keep their meaning, so the web's preview card is unchanged). `FamilyRulesDTO` gains optional `facts` and `summary` (child documents only).
+- JSON-schema snapshot `transparency.v1` in `FAMILY_WIRE_CONTRACTS`; Rust `TransparencyT` in `contract_fixtures.rs` (strict, tagged groups, single-variant source enums so a wrong coverage fails, `Validate` for `always_open`, lines, title); it reuses the agent's `FamilyRules`.
+- `apps/api/src/modules/facts` (new, the architecture's `facts` module):
+  - `ruleFactsOf(rules, devices)`: the eight groups; school holds every non-bedtime routine (homework, custom) with its allowed apps; `browsers` is the extension browsers that are `installed_enabled` on **every** active computer of the child (none without a computer); `admin_account` when any active computer reports `account_type = 'admin'`.
+  - `renderFacts(facts, l, 'parent' | 'child')`: one line per rule; the asking and help-lines lines differ by register; never an unqualified web line.
+  - `protectionFacts`: per active device, `effectiveProtection(signed, reported)` (signed is `off` while consent is revoked or rejected) then the existing `childProtectionLine`, with the lines in the reader's language.
+  - `transparencyOf`: adults by name ("Ana and Marc Moreno" when they share a last name), the title (French elision "Ce qu’…"), `parent_sees` / `never_seen` by tier (YouTube titles only with the child's stored flag, requests only when asking is on), `can_see` / `never_sees` rendered from them, the facts, the child-register summary, the device lines and the rules.
+- `family/service.ts`: `transparency()` (the parents' preview, the parent's language) and the new `deviceTransparency()` (the credential's child, the child's language) call one builder; `rulesDTO` adds `facts` + `summary` (parent register) for a child's document (GET and PUT).
+- Route `GET /v1/device/transparency` (device, `vpc: true`, the `request_reads` budget like `/v1/device/views`). Route-audience snapshot: family `allowed`, business `not_family` (reviewed).
+- Server catalogue (EN, FR): `facts.*`, `child.protection.*` (the EN text equals `CHILD_PROTECTION_LINES_EN`), `family.see.sites`, `family.see.videos`.
+
+**Deviations and notes**
+- **Android.** The story's AC4 lists an Android device under "Your parent is told"; PRD v1.4.3 (FR-7, Q-19 closed) gives Android on "Only a parent can remove Openkin." The code follows the PRD (as `childProtectionLine` already did).
+- **Rendering.** The server renders the lines in the reader's language (as `can_see` already was), and also returns the facts; the web may render the facts itself later. App ids are shown as ids (no server-side app-name catalogue).
+- **The signed payload's `facts`** still carry the budget only; the device reads the full facts from `GET /v1/device/transparency`. Moving them into the signed document is left for OK-206 (a signed-shape change).
+- **AC8** (definition list with group headings) is the web's (Rules summary and child home screens); no web screen was changed here.
+- The rule facts include the parent's app ids and domains for a teen too: they are rules the parent set (the teen sees all rules, FR-4), not activity.

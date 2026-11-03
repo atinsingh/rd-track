@@ -215,6 +215,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/device/transparency": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/device/update": {
   "audience": "business",
   "auth": "device",

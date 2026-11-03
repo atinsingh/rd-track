@@ -193,6 +193,13 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
     return withTx(pool, (tx) => deviceViews(deps, tx, deviceOf(req)));
   });
 
+  // "What my parent can see" (OK-129, FR-2): the parents' preview's builder, in the child's
+  // language, for the credential's own child. Reads share the 30-a-minute budget (OK-139).
+  app.get('/v1/device/transparency', { config: { auth: 'device', vpc: true } }, async (req) => {
+    await spendDeviceToken(deps, deviceOf(req), 'request_reads', limits.requestReadsPerMinute);
+    return withTx(pool, (tx) => f.deviceTransparency(deps, tx, deviceOf(req)));
+  });
+
   // The long-poll (OK-113): 200 {policy_revision, inbox} on a change, 304 when the hold ends.
   app.get('/v1/device/sync', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {
     const { revision } = parse(deviceSyncQuery, req.query);
