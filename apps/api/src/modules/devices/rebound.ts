@@ -42,7 +42,7 @@ export async function reboundComputer(
     const birth = (await one<{ birth_year: number }>(q, 'SELECT birth_year FROM child_profiles WHERE user_id = $1', [childId]))!;
     const row = await one<{ id: string }>(
       q,
-      `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at) VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at, reason) VALUES ($1, $2, $3, $4, $5, 'tombstone')
        ON CONFLICT (child_id) WHERE applied_at IS NULL AND cancelled_at IS NULL DO NOTHING RETURNING id`,
       [actor.organizationId, childId, JSON.stringify({ birth_year: birth.birth_year }), actor.userId, now.toISOString()],
     );

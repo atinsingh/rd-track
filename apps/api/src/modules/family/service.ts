@@ -45,6 +45,8 @@ import {
   type ActivityDTO,
   DOWNGRADE_PENDING_KEY,
   DOWNGRADE_STATUS_KEYS,
+  DOWNGRADE_TOMBSTONE_KEY,
+  type PendingChangeReason,
   PENDING_CHANGE_FIELDS,
   type ChildPendingResponse,
   type PendingChangeDTO,
@@ -111,7 +113,7 @@ interface ChildRow {
   youtube_titles: boolean;
   timezone_pending: string | null;
   timezone_effective_at: string | null;
-  pending_change: { id: string; fields: PendingChangeField[]; requested_at: string; effective_at: string | null } | null;
+  pending_change: { id: string; fields: PendingChangeField[]; requested_at: string; effective_at: string | null; reason: PendingChangeReason } | null;
 }
 
 /** Children in the order they were added to the family (OK-114 AC1, CR1b-9): tabs, cards, lists. */
@@ -119,7 +121,7 @@ export const CHILD_ORDER = 'c.created_at, c.user_id';
 const CHILD_SELECT = `
   SELECT u.id, u.display_name, u.timezone, u.locale, c.location_sharing, c.youtube_titles, c.timezone_pending, c.timezone_effective_at, c.birth_year, c.birth_month, c.jurisdiction, c.category_tier_from::text AS category_tier_from, c.color, c.created_at,
          (SELECT count(*)::int FROM devices d WHERE d.user_id = u.id AND d.credential_status = 'active') AS devices,
-         (SELECT json_build_object('id', p.id, 'fields', (SELECT json_agg(k ORDER BY k) FROM jsonb_object_keys(p.changes) k), 'requested_at', p.requested_at, 'effective_at', p.effective_at)
+         (SELECT json_build_object('id', p.id, 'fields', (SELECT json_agg(k ORDER BY k) FROM jsonb_object_keys(p.changes) k), 'requested_at', p.requested_at, 'effective_at', p.effective_at, 'reason', p.reason)
             FROM pending_profile_changes p WHERE p.child_id = u.id AND p.applied_at IS NULL AND p.cancelled_at IS NULL) AS pending_change
   FROM users u JOIN child_profiles c ON c.user_id = u.id
   WHERE u.organization_id = $1 AND u.org_role = 'child' AND u.status = 'active'`;
@@ -150,7 +152,7 @@ function toDTO(r: ChildRow, now: Date): ChildDTO {
 }
 
 const iso = (v: string | null) => (v === null ? null : new Date(v).toISOString());
-function pendingDTO(p: { id: string; fields: PendingChangeField[]; requested_at: string; effective_at: string | null }): PendingChangeDTO {
+function pendingDTO(p: { id: string; fields: PendingChangeField[]; requested_at: string; effective_at: string | null; reason: PendingChangeReason }): PendingChangeDTO {
   return {
     id: p.id,
     fields: [...p.fields].sort((a, b) => PENDING_CHANGE_FIELDS.indexOf(a) - PENDING_CHANGE_FIELDS.indexOf(b)),
@@ -158,6 +160,8 @@ function pendingDTO(p: { id: string; fields: PendingChangeField[]; requested_at:
     effective_at: iso(p.effective_at),
     // OK-143 (E14): never shown on a device yet → it waits (and never applies until it is).
     message_key: p.effective_at === null ? DOWNGRADE_STATUS_KEYS.waiting : DOWNGRADE_STATUS_KEYS.scheduled,
+    // CCc-2: a tombstone hold is not the parent's edit and can't be withdrawn.
+    reason: p.reason,
   };
 }
 
@@ -328,13 +332,14 @@ export async function updateChild(
 
   const changes = Object.fromEntries(moved.map((f) => [f, next[f]]));
   // One open change per child: a new downgrading edit replaces the earlier one and starts over.
-  const row = await one<{ id: string; requested_at: string }>(
+  // CCc-2: replacing a tombstone hold keeps its reason (still not the parent's to withdraw).
+  const row = await one<{ id: string; requested_at: string; reason: PendingChangeReason }>(
     q,
     `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (child_id) WHERE applied_at IS NULL AND cancelled_at IS NULL
      DO UPDATE SET changes = EXCLUDED.changes, requested_by = EXCLUDED.requested_by, requested_at = EXCLUDED.requested_at,
                    delivered_at = NULL, acknowledged_at = NULL, effective_at = NULL, notice_revision = NULL
-     RETURNING id, requested_at`,
+     RETURNING id, requested_at, reason`,
     [actor.organizationId, id, JSON.stringify(changes), actor.userId, now.toISOString()],
   );
   await audit(q, {
@@ -352,9 +357,9 @@ export async function updateChild(
   const l = await readerLang(q, actor.userId, acceptLanguage);
   const child = await getChild(deps, q, actor, id);
   return {
-    pending_change: pendingDTO({ id: row!.id, fields: [...moved], requested_at: row!.requested_at, effective_at: null }),
+    pending_change: pendingDTO({ id: row!.id, fields: [...moved], requested_at: row!.requested_at, effective_at: null, reason: row!.reason }),
     message_key: DOWNGRADE_PENDING_KEY,
-    message: l.t(DOWNGRADE_PENDING_KEY, { name: child.display_name }),
+    message: l.t(row!.reason === 'tombstone' ? DOWNGRADE_TOMBSTONE_KEY : DOWNGRADE_PENDING_KEY, { name: child.display_name }),
     child,
   };
 }
@@ -363,15 +368,24 @@ export async function updateChild(
  * `DELETE /v1/family/children/:id/pending-change` (OK-142a AC3): a parent withdraws the open
  * downgrade before it applies. Audited as `profile.downgrade_cancelled`; the revision moves, so the
  * child's devices fetch rules that carry `notice: {kind: 'downgrade_cancelled'}`. 404 when there
- * is none (or the child is another family's).
+ * is none (or the child is another family's). CCc-2: a `tombstone` hold guards against the parent
+ * and is 409 `hold_not_cancellable`, nothing changed.
  */
 export async function cancelPendingChange(deps: Deps, q: Queryable, actor: UserActor, id: string, requestId?: string): Promise<void> {
   await assertFamily(q, actor);
   await childRow(q, actor.organizationId, id);
+  const held = await one<{ reason: PendingChangeReason }>(
+    q,
+    `SELECT reason FROM pending_profile_changes WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL FOR UPDATE`,
+    [actor.organizationId, id],
+  );
+  if (held?.reason === 'tombstone') {
+    throw new AppError(409, 'hold_not_cancellable', 'This change keeps the settings more private for now and can’t be cancelled.', { message_key: 'error.hold_not_cancellable' });
+  }
   const row = await one<{ id: string }>(
     q,
     `UPDATE pending_profile_changes SET cancelled_at = $3, cancelled_by = $4
-     WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL RETURNING id`,
+     WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL AND reason = 'parent_edit' RETURNING id`,
     [actor.organizationId, id, deps.now().toISOString(), actor.userId],
   );
   if (!row) throw errors.notFound('Pending change');

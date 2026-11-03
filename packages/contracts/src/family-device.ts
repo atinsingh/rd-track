@@ -99,6 +99,14 @@ export const RULES_NOTICE_KEYS = {
   downgrade_applied: 'notice.downgrade_applied',
 } as const satisfies Record<(typeof RULES_NOTICE_KINDS)[number], string>;
 
+/**
+ * CCc-2: the key of the `downgrade` notice when the hold is a removed teen's computer bound again
+ * (a `tombstone` hold), not a parent's edit: "This computer was recently used for an older child,
+ * so your settings stay more private for now. 7 days after you see this, your parents will see
+ * what they usually see at your age." The signed shape is unchanged (a key, as before).
+ */
+export const RULES_NOTICE_TOMBSTONE_KEY = 'notice.downgrade_tombstone';
+
 export const rulesNotice = z
   .strictObject({
     kind: z.enum(RULES_NOTICE_KINDS),
@@ -107,7 +115,10 @@ export const rulesNotice = z
     applied_at: iso.optional(),
     message_key: z.string().regex(/^notice\.[a-z_]{1,40}$/).optional(),
   })
-  .refine((n) => n.message_key === undefined || n.message_key === RULES_NOTICE_KEYS[n.kind], { path: ['message_key'], message: 'the key of its kind' })
+  .refine((n) => n.message_key === undefined || n.message_key === RULES_NOTICE_KEYS[n.kind] || (n.kind === 'downgrade' && n.message_key === RULES_NOTICE_TOMBSTONE_KEY), {
+    path: ['message_key'],
+    message: 'the key of its kind',
+  })
   .refine((n) => (n.kind === 'downgrade') === (n.version !== undefined), { path: ['version'], message: 'a downgrade notice, and only it, carries its version' })
   .refine((n) => (n.kind === 'downgrade_applied') === (n.applied_at !== undefined), { path: ['applied_at'], message: 'an applied notice, and only it, carries applied_at' });
 export type RulesNotice = z.infer<typeof rulesNotice>;

@@ -83,11 +83,14 @@ export function PendingChangeBanner({ name, pending, tz, busy, onCancel }: { nam
       </h2>
       <p>{words.title}</p>
       <p className={s.secondary}>{words.status}</p>
-      <div>
-        <Button onClick={onCancel} disabled={busy}>
-          {busy ? t('fam.set.pendingCancelling') : t('fam.set.pendingCancel')}
-        </Button>
-      </div>
+      {/* CCc-2: the hold that guards against the parent has no Cancel (the API refuses it, 409). */}
+      {pending.reason === 'tombstone' ? null : (
+        <div>
+          <Button onClick={onCancel} disabled={busy}>
+            {busy ? t('fam.set.pendingCancelling') : t('fam.set.pendingCancel')}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

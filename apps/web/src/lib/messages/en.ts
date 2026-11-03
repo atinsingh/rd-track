@@ -3758,6 +3758,7 @@ export const en = {
   'fam.set.pendingCancel': 'Cancel the change',
   'fam.set.pendingCancelling': 'Cancelling…',
   'fam.set.pending': 'This change makes {name}’s settings less private. {name} will be told, and it takes effect 7 days after {name}’s device shows it.',
+  'fam.set.pendingTombstone': 'This computer was recently used for an older child, so {name}’s settings stay more private for now. They change 7 days after {name}’s device shows this. This can’t be cancelled.',
   'fam.set.timezoneNote': '{name}’s day will follow {city} time from tomorrow.',
   'fam.set.looked': 'Who looked',
   'fam.set.lookedIntro': '{name} sees this same list on their devices. It covers the last 90 days.',

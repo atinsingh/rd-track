@@ -80,7 +80,7 @@ describe('CCc-2 the parent can’t cancel the hold that guards against them', ()
     const r = await cy.req('DELETE', `/v1/family/children/${UNA()}/pending-change`);
     expect(r.status).toBe(409);
     expect(r.body.error.code).toBe('hold_not_cancellable');
-    expect(r.body.error.message_key).toBe('error.hold_not_cancellable');
+    expect(r.body.error.details).toEqual({ message_key: 'error.hold_not_cancellable' });
     expect(await open(UNA())).toHaveLength(1);
     expect(await tierNow(UNA())).toBe('category');
     // No withdrawal notice reaches the device.

@@ -1,4 +1,4 @@
-import { RULES_NOTICE_KEYS, acknowledgementV1, type AcknowledgementV1Response, type PendingChangeField, type RulesNotice } from '@openkin/contracts';
+import { RULES_NOTICE_KEYS, RULES_NOTICE_TOMBSTONE_KEY, acknowledgementV1, type AcknowledgementV1Response, type PendingChangeField, type RulesNotice } from '@openkin/contracts';
 import type { Deps, DeviceActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
 import { errors } from '../../lib/errors';
@@ -45,17 +45,22 @@ export async function noticeHeldChange(q: Queryable, orgId: string, changeId: st
  * latest change withdrawn or applied within a signed document's life.
  */
 export async function rulesNoticeFor(q: Queryable, childId: string, now: Date): Promise<RulesNotice | null> {
-  const last = await one<{ id: string; notice_revision: number | null; cancelled_at: Date | null; applied_at: Date | null }>(
+  const last = await one<{ id: string; notice_revision: number | null; cancelled_at: Date | null; applied_at: Date | null; reason: 'parent_edit' | 'tombstone' }>(
     q,
-    `SELECT id, notice_revision, cancelled_at, applied_at FROM pending_profile_changes WHERE child_id = $1
+    `SELECT id, notice_revision, cancelled_at, applied_at, reason FROM pending_profile_changes WHERE child_id = $1
      ORDER BY coalesce(applied_at, cancelled_at, requested_at) DESC, requested_at DESC, id DESC LIMIT 1`,
     [childId],
   );
   if (!last) return null;
   // OK-143: each notice names its catalogue key; the applied one's date is `applied_at`.
   if (!last.cancelled_at && !last.applied_at) {
-    return last.notice_revision ? { kind: 'downgrade', version: last.notice_revision, change_id: last.id, message_key: RULES_NOTICE_KEYS.downgrade } : null;
+    // CCc-2: a tombstone hold is not a parent's edit, and its words say so.
+    const key = last.reason === 'tombstone' ? RULES_NOTICE_TOMBSTONE_KEY : RULES_NOTICE_KEYS.downgrade;
+    return last.notice_revision ? { kind: 'downgrade', version: last.notice_revision, change_id: last.id, message_key: key } : null;
   }
+  // CCc-2: `downgrade_cancelled` says a parent withdrew a change that would have made the settings
+  // less private; a tombstone hold superseded by an applied edit is no such thing.
+  if (last.cancelled_at && last.reason === 'tombstone') return null;
   const closed = new Date((last.applied_at ?? last.cancelled_at)!);
   if (now.getTime() - closed.getTime() > CLOSED_NOTICE_MS) return null;
   return last.applied_at

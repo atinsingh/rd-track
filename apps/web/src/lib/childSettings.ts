@@ -49,10 +49,14 @@ export function changedFields(c: ChildDTO, draft: ChildEdit): Partial<ChildEdit>
   return out;
 }
 
-/** The banner for a downgrade waiting to apply: the sentence, then what it waits for. */
+/**
+ * The banner for a downgrade waiting to apply: the sentence, then what it waits for. CCc-2: a
+ * tombstone hold (a removed teen's computer bound again) is not the parent's edit and can't be
+ * cancelled, and says so.
+ */
 export function pendingChangeText(t: Translate, name: string, p: PendingChangeDTO, tz: string): { title: string; status: string } {
   return {
-    title: t('fam.set.pending', { name }),
+    title: t(p.reason === 'tombstone' ? 'fam.set.pendingTombstone' : 'fam.set.pending', { name }),
     status: p.effective_at ? t('fam.set.pendingOn', { date: formatDayMonth(dateInTz(Date.parse(p.effective_at), tz)) }) : t('fam.set.pendingWaiting', { name }),
   };
 }
