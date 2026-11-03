@@ -148,6 +148,12 @@ describe('SaveProblem (AC4, AC5; shared DoD 8)', () => {
     expect(text(out)).toContain('These rules changed since you opened them. Reload to see the latest.');
     expect(out).toMatch(/<button[^>]*>Reload<\/button>/);
   });
+  it('stale, saved by Marc: "…Reload to see Marc’s changes." (AC4 as worded; CR1b-9), in French too', () => {
+    const out = renderToStaticMarkup(<SaveProblem t={en} problem="stale" by="Marc" onReload={noop} />);
+    expect(text(out)).toContain('These rules changed since you opened them. Reload to see Marc’s changes.');
+    const outFr = renderToStaticMarkup(<SaveProblem t={fr} problem="stale" by="Marc" onReload={noop} />);
+    expect(text(outFr)).toContain('Rechargez pour voir les changements de Marc.');
+  });
   it('failed: nothing changed, try again', () => {
     expect(text(renderToStaticMarkup(<SaveProblem t={en} problem="failed" onReload={noop} />))).toContain('That didn’t work. Nothing changed. Try again in a moment.');
   });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAMILY_RULE_DEFAULTS, type FamilyRules, type PartialFamilyRules } from '@openkin/contracts';
 import { ApiError } from './api';
 import { translate, type Translate } from './i18n';
-import { barPercent, budgetDays, budgetLabel, budgetScale, dayBudget, durationText, resetBudgetDay, rulesSaveProblem, setBudgetDay, tabAfterKey } from './rules';
+import { barPercent, budgetDays, budgetLabel, budgetScale, dayBudget, durationText, resetBudgetDay, rulesSaveProblem, setBudgetDay, staleSaver, tabAfterKey } from './rules';
 
 /**
  * OK-114 (PRD FR-21, FR-22): the Rules screen's budget logic. The family's rules are the base a
@@ -79,6 +79,18 @@ describe('bars (AC1, AC7)', () => {
     expect(barPercent(120, 240)).toBe(50);
     expect(barPercent(null, 240)).toBe(100);
     expect(barPercent(0, 240)).toBe(0);
+  });
+});
+
+describe('staleSaver (AC4; CR1b-9)', () => {
+  it('names who saved first, from the 409’s details', () => {
+    expect(staleSaver(new ApiError(409, 'stale_revision', 'x', null, { message_key: 'error.stale_revision', updated_by_name: 'Marc' }))).toBe('Marc');
+  });
+  it('is null without a name, or for another error', () => {
+    expect(staleSaver(new ApiError(409, 'stale_revision', 'x', null, { message_key: 'error.stale_revision', updated_by_name: null }))).toBeNull();
+    expect(staleSaver(new ApiError(409, 'stale_revision', 'x', null))).toBeNull();
+    expect(staleSaver(new ApiError(503, 'unavailable', 'x', null, { updated_by_name: 'Marc' }))).toBeNull();
+    expect(staleSaver(null)).toBeNull();
   });
 });
 

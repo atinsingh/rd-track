@@ -77,11 +77,10 @@ test.describe('Rules (OK-114)', () => {
     await page.goto('/family/rules');
     await expect(page.getByRole('heading', { level: 1, name: 'Rules' })).toBeVisible();
 
-    // AC1: Everyone | one tab per child, in the family's order of children (the API's);
+    // AC1 as worded: Everyone | Maya | Leo | Sam, the order the children were added (CR1b-9);
     // Mon–Sun bars with values in the catalogue format.
-    const order = (await children(page.request)).map((k) => k.display_name);
-    expect([...order].sort()).toEqual([...p.kids].sort());
-    await expect(tabs(page).getByRole('tab')).toHaveText(['Everyone', ...order]);
+    expect((await children(page.request)).map((k) => k.display_name)).toEqual(p.kids);
+    await expect(tabs(page).getByRole('tab')).toHaveText(['Everyone', ...p.kids]);
     await expect(tabs(page).getByRole('tab', { name: 'Everyone' })).toHaveAttribute('aria-selected', 'true');
     const everyone = panelOf(page, 'Everyone');
     await expect(bars(everyone)).toHaveCount(7);
@@ -200,7 +199,8 @@ test.describe('Rules: saving problems (OK-114 AC4, AC5; shared DoD 8)', () => {
     const answer = page.waitForResponse((r) => r.url().endsWith(rulesUrl(id)) && r.request().method() === 'PUT');
     await save.getByRole('button', { name: 'Save rules' }).click();
     expect((await answer).status()).toBe(409);
-    await expect(save.getByRole('alert')).toContainText('These rules changed since you opened them. Reload to see the latest.');
+    // AC4 as worded (CR1b-9): the 409 names who saved first.
+    await expect(save.getByRole('alert')).toContainText('These rules changed since you opened them. Reload to see Marc’s changes.');
     // Ana's edit is still there, and Sam's rules were not overwritten.
     await expect(monday).toHaveValue('45');
     expect((await rulesOf(page.request, id)).document.daily_budget ?? {}).not.toHaveProperty('mon');
