@@ -172,6 +172,28 @@ describe('OK-112 AC7 grants', () => {
   });
 });
 
+describe('CR1b-9 (OK-114 AC4) who saved the rules last', () => {
+  it('the rules DTO and the stale 409 name the parent who saved last, by first name', async () => {
+    await env.sys.query(`UPDATE users SET display_name = 'Marc Moreno' WHERE id = $1`, [f.parents[1]!.id]);
+    const leo = f.children[1]!.id;
+    const before = (await ana.get(`/v1/family/children/${leo}/rules`)).body;
+    // Marc saves first; Ana's editor still holds the version she opened.
+    const saved = await marc.put(`/v1/family/children/${leo}/rules`, { rules: { allow_requests: false }, version: before.version });
+    expect(saved.status).toBe(200);
+    expect(saved.body.updated_by_name).toBe('Marc');
+    expect((await ana.get(`/v1/family/children/${leo}/rules`)).body.updated_by_name).toBe('Marc');
+    const stale = await ana.put(`/v1/family/children/${leo}/rules`, { rules: { allow_requests: true }, version: before.version });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error).toMatchObject({ code: 'stale_revision', details: { message_key: 'error.stale_revision', updated_by_name: 'Marc' } });
+  });
+
+  it('a document never saved has no name', async () => {
+    const fresh = await makeFamily(env.deps, { name: 'The Newcomers', parents: ['Nia'], consent: 'verified', children: [{ name: 'Ola', birthYear: 2015, birthMonth: 1 }] });
+    const nia = await login(env.app, fresh.parents[0]!.email, fresh.parents[0]!.password);
+    expect((await nia.get('/v1/family/rules')).body.updated_by_name).toBeNull();
+  });
+});
+
 describe('CR2-15 refusals carry a catalogue key and the reader’s language', () => {
   const fr = (method: 'PUT', url: string, payload: object) =>
     env.app.inject({ method, url, payload, headers: { cookie: ana.cookie, 'x-rd-csrf': '1', 'accept-language': 'fr-CA' } }).then((r) => JSON.parse(r.body).error);

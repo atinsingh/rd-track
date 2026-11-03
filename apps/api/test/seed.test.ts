@@ -43,6 +43,10 @@ describe('OK-119 AC1 the Moreno family', () => {
       ['Maya', 12, 'CA-QC', false],
       ['Sam', 15, 'CA', true],
     ]);
+    // CR1b-9 (OK-114 AC1): in the order they were added, Maya, Leo, Sam, wherever they are listed.
+    expect(kids.map((k) => k.display_name)).toEqual(['Maya', 'Leo', 'Sam']);
+    expect((await ana.get('/v1/family')).body.children.map((c: { display_name: string }) => c.display_name)).toEqual(['Maya', 'Leo', 'Sam']);
+    expect((await ana.get('/v1/family/today')).body.children.map((c: { display_name: string }) => c.display_name)).toEqual(['Maya', 'Leo', 'Sam']);
     expect((await q(`SELECT locale FROM users WHERE id = $1`, [m.children.maya]))[0].locale).toBe('fr-CA');
     expect(await q(`SELECT method, status FROM consent_records WHERE organization_id = $1`, [m.orgId])).toEqual([{ method: 'seeded', status: 'verified' }]);
     const devices = await q(`SELECT u.display_name AS child, d.name, d.os FROM devices d JOIN users u ON u.id = d.user_id WHERE d.organization_id = $1 ORDER BY u.display_name`, [m.orgId]);
