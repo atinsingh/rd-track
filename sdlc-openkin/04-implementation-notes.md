@@ -2773,3 +2773,15 @@ The Family tab and child settings (FR-14, FR-47, FR-2, FR-4, NFR-9, NFR-15, NFR-
 **Deviations**
 - OK-144b AC1's sentence reads "… delete what it keeps about Maya." instead of "about her": Openkin stores no gender (as OK-141 decided). The rest of OK-144b (typed name, Remove disabled, Escape and focus, failure keeps the dialog open with "That didn’t work…", landing on the Family tab) is built here; its own e2e beyond AC6 above is left to OK-144b.
 - The Rules page still has no summary; OK-129 AC8's definition list is on the preview (the child's screen), the one place on these screens that shows the facts.
+
+# Nav cleanup (Batch 2b, wave C): Track-only settings hidden for a family
+
+A family parent's sidebar (and ⌘K palette, which reads the same groups) listed the workforce product's "Organization data" and "Support access" under Settings. Web lane, wave C; no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/misc.test.ts`: the family navigation's links for a family parent end with `/me/settings` (no `/admin/data`, `/admin/support`); a Track (`business`) organization's admin keeps both, and its employees have neither.
+- E2E `tests/e2e/specs/track-routes.spec.ts`: on the three projects, a family parent's navigation (opened through Menu on phones) has "Your account" and no "Organization data" or "Support access" link.
+
+**Red → green.** Red: unit 2 of 9 failed, e2e 3 of 3. Green: unit 9/9; `track-routes` and `hig` 26/26.
+
+**Decisions.** A new capability `trackAdmin` (`isAdmin && !family`; family vs Track is `organization.kind`, as `accessFor` already reads it for the route guard) replaces `admin` on the two rows. The pages and their route-table entries are unchanged (the quality gate still visits them, and they answer a family as before).
