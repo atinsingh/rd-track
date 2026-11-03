@@ -198,7 +198,7 @@ describe('CCb-7: a time zone edit waits for the next local midnight of the old z
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     // Midnight in Toronto, 30 minutes on: not Paris's midnight, and not now.
     expect(r.body).toMatchObject({ timezone: 'America/Toronto', timezone_from: { tz: 'Europe/Paris', effective_at: '2026-10-27T04:00:00.000Z' } });
-    const edited = await auditOf(a.orgId, 'family.child_updated');
+    const edited = await auditOf(a.orgId, 'child.edited');
     expect(edited.at(-1).metadata).toMatchObject({ fields: ['timezone'] });
 
     // Before the time: the job changes nothing.

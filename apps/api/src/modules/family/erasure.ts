@@ -28,6 +28,7 @@ export const CHILD_ERASURE_TABLES: Readonly<Record<string, 'child_id' | 'child_u
   family_alerts: 'child_id',
   rules_limit_history: 'child_id',
   view_log: 'child_id',
+  pending_profile_changes: 'child_id',
   family_rules: 'child_user_id',
 };
 

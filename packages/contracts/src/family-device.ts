@@ -78,6 +78,12 @@ export const SIGNED_PAYLOAD_TYPES = ['family-rules', 'category-map', 'signed-lis
  * device enforces and shows, offline included. Decoded from `payload_b64`; the device verifies
  * the Ed25519 signature over those exact bytes with its pinned key set before parsing.
  */
+/** The notices the signed rules carry (OK-142a; OK-142b adds `downgrade` and the applied notice). */
+export const RULES_NOTICE_KINDS = ['downgrade_cancelled'] as const;
+/** A notice about a profile change, by id only: never the fields' values. */
+export const rulesNotice = z.strictObject({ kind: z.enum(RULES_NOTICE_KINDS), change_id: z.uuid() });
+export type RulesNotice = z.infer<typeof rulesNotice>;
+
 export const familyRulesPayloadV1 = z.strictObject({
   type: z.literal('family-rules'),
   schema: z.literal('family-rules.v1'),
@@ -128,8 +134,12 @@ export const familyRulesPayloadV1 = z.strictObject({
   removal_secret_version: z.int().min(0).optional(),
   /** The first day of the month of the child's 18th birthday: protection lifts on this date, offline too. */
   protection_until: localDate.optional(),
+  // ── Downgrade protection (OK-142a, FR-4): additive and optional within v1. ──
+  /** A notice the child's device shows: a parent withdrew a change that would have made their settings less private. */
+  notice: rulesNotice.optional(),
 });
 export type FamilyRulesPayloadV1 = z.infer<typeof familyRulesPayloadV1>;
+
 
 /** The states a lifecycle-only document carries (arch §6.6, §16.1). */
 export const LIFECYCLE_ONLY_STATES = ['ended', 'released', 'paused'] as const;

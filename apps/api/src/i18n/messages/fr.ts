@@ -229,6 +229,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'family.never.pages': 'Les pages que tu visites ou ce que tu cherches.',
   'family.routine.bedtime': 'Coucher',
   'family.never.contacts': 'Tes contacts, tes photos ou tes fichiers.',
+  'family.downgrade.pending': 'Ce changement rend les réglages de {name} moins privés. {name} en sera informé, et il prendra effet 7 jours après que l’appareil de {name} l’aura affiché.',
   'family.see.sites': 'Les sites que tu visites, et combien de temps.',
   'family.see.videos': 'Les titres des vidéos YouTube que tu regardes.',
   'facts.title.one': 'Ce que {names} peut voir',

@@ -118,7 +118,7 @@ describe('children', () => {
     expect(edited.body).toMatchObject({ age: 13, teen: true, region: 'CA' });
     // Children are not people in the workforce sense, and the workforce directory isn't for families (OK-102).
     expect((await parent.get('/v1/admin/users')).body.error.code).toBe('not_available');
-    const audit = await auditOf('family.child_updated');
+    const audit = await auditOf('child.edited');
     expect(audit[0].metadata).toMatchObject({ fields: ['birth_year', 'region'] });
   });
 

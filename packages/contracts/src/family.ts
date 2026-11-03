@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { uuid } from './events';
 import { normalizeAppId, normalizeDomain } from './targets';
 import type { RuleFactsDTO } from './transparency';
-import { childLanguage, ianaTimezone, type ChildPrivacyDTO, type FamilyPreferencesDTO, type TimezoneFromDTO } from './family-children';
+import { childLanguage, ianaTimezone, type ChildPrivacyDTO, type FamilyPreferencesDTO, type PendingChangeDTO, type TimezoneFromDTO } from './family-children';
 
 /**
  * Family (docs/design/08-family-plan.md): transparent parental controls built on Track.
@@ -332,6 +332,8 @@ export interface ChildDTO {
   timezone_from: TimezoneFromDTO | null;
   /** Privacy by default (NFR-18 (e), OK-140 AC5). */
   privacy: ChildPrivacyDTO;
+  /** A downgrading edit waiting to apply (OK-142a): the field names only; absent or null when none. */
+  pending_change?: PendingChangeDTO | null;
 }
 
 /** The kinds of device a parent can connect (OK-145, FR-17), in the board's order of the screen. */

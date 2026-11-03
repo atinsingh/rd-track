@@ -42,17 +42,18 @@ const boundary = async (id: string) => (await env.sys.query('SELECT category_tie
 const tier = async (id: string) => tierAt(await withScope(f.orgId, () => childForTier(env.deps.pool, id)), env.clock.now());
 
 describe('counsel F2 a teen stays a teen whatever the edit', () => {
+  // OK-142a: a downgrading edit is now held as a pending change (202), the profile unchanged.
   it('moving Sam to CA-QC (teen age 14) keeps the boundary he has reached', async () => {
     expect(await tier(sam)).toBe('category');
     const r = await ana.req('PATCH', `/v1/family/children/${sam}`, { region: 'CA-QC' });
-    expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.teen).toBe(true);
+    expect(r.status, JSON.stringify(r.body)).toBe(202);
+    expect(r.body.child.teen).toBe(true);
     expect(await boundary(sam)).toBe('2026-11-01');
     expect(await tier(sam)).toBe('category');
   });
 
   it('“correcting” the birth year by +1 keeps it too', async () => {
-    expect((await ana.req('PATCH', `/v1/family/children/${sam}`, { birth_year: 2014 })).status).toBe(200);
+    expect((await ana.req('PATCH', `/v1/family/children/${sam}`, { birth_year: 2014 })).status).toBe(202);
     expect(await boundary(sam)).toBe('2026-11-01');
     expect(await tier(sam)).toBe('category');
   });

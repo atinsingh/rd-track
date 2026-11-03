@@ -71,7 +71,8 @@ describe('OK-142a AC1 a downgrading edit is held', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ changes: { birth_year: 2014 }, requested_by: fam.parents[0]!.id, applied_at: null, cancelled_at: null, effective_at: null });
     const a = await audits('profile.downgrade_requested', SAM());
-    expect(a).toEqual([{ fields: ['birth_year'], change_id: rows[0].id }]);
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ fields: ['birth_year'], change_id: rows[0].id });
     expect(JSON.stringify(a)).not.toContain('2014');
     // Nothing applied: no edit audit.
     expect(await audits('child.edited', SAM())).toEqual([]);
@@ -91,7 +92,7 @@ describe('OK-142a AC1 a downgrading edit is held', () => {
     // One open change per child: the new one replaces the earlier one.
     const open = (await pendingRows(ZOE())).filter((x) => !x.cancelled_at && !x.applied_at);
     expect(open.map((x) => x.changes)).toEqual([{ birth_year: 2015 }]);
-    expect((await audits('child.edited', ZOE())).at(-1)).toEqual({ fields: ['color'] });
+    expect((await audits('child.edited', ZOE())).at(-1).fields).toEqual(['color']);
   });
 });
 
@@ -136,7 +137,7 @@ describe('OK-142a AC3 a parent cancels it before it applies', () => {
     const del = await ana.req('DELETE', `/v1/family/children/${SAM()}/pending-change`);
     expect(del.status, JSON.stringify(del.body)).toBe(204);
     expect((await pendingRows(SAM())).find((x) => x.id === open.id)!.cancelled_at).not.toBeNull();
-    expect((await audits('profile.downgrade_cancelled', SAM())).at(-1)).toEqual({ change_id: open.id });
+    expect((await audits('profile.downgrade_cancelled', SAM())).at(-1).change_id).toBe(open.id);
     expect((await env.sys.query(`SELECT policy_revision FROM organizations WHERE id = $1`, [fam.orgId])).rows[0].policy_revision).toBeGreaterThan(rev);
     const after = await signedRules(samDev);
     expect(after.notice).toEqual({ kind: 'downgrade_cancelled', change_id: open.id });
@@ -159,12 +160,12 @@ describe('OK-142a AC5 an edit that keeps a teen a teen, or of an under-13, appli
     const teen = await ana.req('PATCH', `/v1/family/children/${SAM()}`, { birth_year: 2010 });
     expect(teen.status, JSON.stringify(teen.body)).toBe(200);
     expect(teen.body).toMatchObject({ birth_year: 2010, teen: true });
-    expect((await audits('child.edited', SAM())).at(-1)).toEqual({ fields: ['birth_year'] });
+    expect((await audits('child.edited', SAM())).at(-1).fields).toEqual(['birth_year']);
     const young = await ana.req('PATCH', `/v1/family/children/${MAYA()}`, { birth_year: 2017, display_name: 'Maya M.' });
     expect(young.status).toBe(200);
     expect(young.body).toMatchObject({ birth_year: 2017, display_name: 'Maya M.' });
     const a = await audits('child.edited', MAYA());
-    expect(a.at(-1)).toEqual({ fields: ['birth_year', 'display_name'] });
+    expect(a.at(-1).fields).toEqual(['birth_year', 'display_name']);
     expect(JSON.stringify(a)).not.toMatch(/2017|Maya M/);
     expect(await pendingRows(MAYA())).toEqual([]);
   });

@@ -229,6 +229,7 @@ export const en = {
   'family.never.pages': 'The pages you visit or what you search for.',
   'family.routine.bedtime': 'Bedtime',
   'family.never.contacts': 'Your contacts, photos or files.',
+  'family.downgrade.pending': 'This change makes {name}’s settings less private. {name} will be told, and it takes effect 7 days after {name}’s device shows it.',
   'family.see.sites': 'Which websites you visit, and for how long.',
   'family.see.videos': 'The titles of the YouTube videos you watch.',
   // OK-129 (FR-2, FR-30): the rule facts as lines, and the adults' names.

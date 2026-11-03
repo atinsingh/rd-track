@@ -57,8 +57,11 @@ export interface TierChild {
   jurisdiction?: string;
   category_tier_from: string;
   timezone: string;
-  /** A change that would make a teen detail tier, waiting to apply (OK-142a). */
-  pending_downgrade: { effective_at: string } | null;
+  /**
+   * A change that would make a teen detail tier, waiting to apply (OK-142a): `effective_at` is null
+   * until one of the child's devices has shown the notice (OK-142b), and the tier holds until then.
+   */
+  pending_downgrade: { effective_at: string | null } | null;
 }
 
 /**
@@ -69,16 +72,17 @@ export interface TierChild {
  * the trigger stays the backstop, CR1-7); tests keep away from boundaries.
  */
 export function tierAt(child: TierChild, instant: Date): Tier {
-  if (child.pending_downgrade && instant.getTime() < Date.parse(child.pending_downgrade.effective_at)) return 'category';
+  const pending = child.pending_downgrade;
+  if (pending && (pending.effective_at === null || instant.getTime() < Date.parse(pending.effective_at))) return 'category';
   return localDateOf(instant, child.timezone || 'UTC') >= child.category_tier_from ? 'category' : 'detail';
 }
 
 /** Loads what tierAt needs for one child of the current scope (404 if not this family's). */
 export async function childForTier(q: Queryable, childId: string): Promise<WithId> {
   if (!/^[0-9a-f-]{36}$/i.test(childId)) throw errors.notFound('Child');
-  const r = await one<{ child_id: string; jurisdiction: string; category_tier_from: string; timezone: string }>(
+  const r = await one<TierRow>(
     q,
-    `SELECT c.user_id AS child_id, c.jurisdiction, c.category_tier_from::text AS category_tier_from, u.timezone
+    `SELECT c.user_id AS child_id, c.jurisdiction, c.category_tier_from::text AS category_tier_from, u.timezone, ${pendingDowngradeSql('c.user_id')} AS pending
      FROM child_profiles c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`,
     [childId],
   );
@@ -86,13 +90,29 @@ export async function childForTier(q: Queryable, childId: string): Promise<WithI
   return tierChildOf(r);
 }
 
+/** A child's open downgrade (OK-142a) as `{effective_at}` JSON, or NULL: for the queries `tierChildOf` reads. */
+export function pendingDowngradeSql(childCol: string): string {
+  return `(SELECT json_build_object('effective_at', p.effective_at) FROM pending_profile_changes p
+    WHERE p.child_id = ${childCol} AND p.applied_at IS NULL AND p.cancelled_at IS NULL)`;
+}
+
+interface TierRow {
+  child_id: string;
+  jurisdiction: string;
+  category_tier_from: string;
+  timezone: string;
+  /** From `pendingDowngradeSql`; a caller that didn't select it gets none. */
+  pending?: { effective_at: string | null } | null;
+}
+
 /**
  * A child row as the tier rule needs it (CR1-8): the one place that fills
  * `pending_downgrade`, for `childForTier` and for callers that read children in bulk
- * (`familyToday`). pending_profile_changes arrives with OK-142a, which changes only this.
+ * (`familyToday`, the alerts list), which select `pendingDowngradeSql(…) AS pending`.
  */
-export function tierChildOf<T extends { child_id: string; jurisdiction: string; category_tier_from: string; timezone: string }>(row: T): T & WithId {
-  return { ...row, pending_downgrade: null };
+export function tierChildOf<T extends TierRow>(row: T): T & WithId {
+  const effective = row.pending ? row.pending.effective_at : undefined;
+  return { ...row, pending_downgrade: effective === undefined ? null : { effective_at: effective === null ? null : new Date(effective).toISOString() } };
 }
 
 export type WithId = TierChild & { child_id: string; jurisdiction: string };

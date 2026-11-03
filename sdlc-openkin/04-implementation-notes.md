@@ -2530,3 +2530,38 @@ Activity API: detail and category variants (FR-43, FR-44, FR-46, FR-47, FR-5; AD
 - `footer_facts` are on both variants (FR-46: every activity view ends with "Messages and posts are never shown."); `total` is on both.
 - **Finding (not changed):** ingestion keeps titles when the *jurisdiction's* flag is on (`usage/index.ts`, `jurisdictionRules(...).youtube_titles`), while OK-140 stores the flag on the child at creation and the activity read uses the child's flag. A child created before a jurisdiction turned titles on has titles stored but not shown; the ingestion check should read the child's flag (follow-up).
 - Blocked apps (`kind = 'app'`) are not listed per app on the activity (the AC lists apps by time only); they stay counted for the teen.
+
+# OK-142a (Batch 2b, wave B)
+
+Downgrade protection: the pending change and the tier hold (FR-4, NFR-9, E14, ADR-0006; architecture §4.3 `pending_profile_changes`, §5.2). Same branch and database.
+
+**Tests added (written first)**
+- `packages/contracts/test/downgrade.test.ts` (2): `PENDING_CHANGE_FIELDS` (birth year, birth month, jurisdiction), `DOWNGRADE_PENDING_KEY`; `rulesNotice` (`{kind:'downgrade_cancelled', change_id}`, strict) and `family-rules.v1` accepting the CI-signed fixture with and without it.
+- `apps/api/test/downgrade.test.ts` (8):
+  - AC1: Sam (15) `{birth_year: 2014}` → 202 `{pending_change:{id, fields:['birth_year'], effective_at:null}}`; the stored profile and `GET` unchanged (2011, teen); one row `{changes:{birth_year:2014}, requested_by: Ana}`; audit `profile.downgrade_requested` `{fields, change_id}` with no value; no `child.edited`. Zoe (13, CA) moved to CA-QC (teen at 14) → 202 `['jurisdiction']`. `{birth_year, color}` → 202 with the colour applied (`child.edited {fields:['color']}`) and the year held; the new change replaces the open one.
+  - AC2: `childForTier(Sam).pending_downgrade = {effective_at: null}`, `tierAt` is category now and in 30 days; an upload with apps and sites stores 0 rows in `usage_app_days`, `activity_sites`, `video_views`.
+  - AC4: `message_key: 'family.downgrade.pending'` and the sentence in English; in French with the parent's locale.
+  - AC3: `DELETE …/pending-change` → 204; `cancelled_at` set; audit `profile.downgrade_cancelled {change_id}`; the revision moved; the next signed rules carry `notice:{kind:'downgrade_cancelled', change_id}` (none before); the profile unchanged; a second DELETE 404; nine days later no notice. Another family's child or a non-uuid 404.
+  - AC5: Sam `{birth_year: 2010}` (still a teen) and Maya (under 13) `{birth_year, display_name}` → 200, applied, `child.edited` with field names only, no pending row.
+- `child-erasure.test.ts` seeds a (withdrawn) pending change for each child.
+- Red: contracts 2 failed; API 7 of 8 failed and the erasure file failed in setup (no table).
+
+**What was built**
+- Migration **090_pending_profile_changes.sql**: a family table (organization_id NOT NULL, FORCE RLS, tenant policy, composite FK to `child_profiles` with cascade); `changes` CHECKed to the three tier fields; `requested_by`/`cancelled_by` → users (SET NULL); `delivered_at`, `acknowledged_at`, `effective_at`, `applied_at` (OK-142b), `cancelled_at`; one open change per child (partial unique index). Added to `CHILD_ERASURE_TABLES`. Lint and erasure registry pass.
+- `visibility`: `pending_downgrade.effective_at` may be null (not yet delivered): `tierAt` keeps `category` while a change is open and not yet effective. `pendingDowngradeSql(col)` is selected by `childForTier`, `familyToday` and the alerts list, and `tierChildOf` fills it.
+- `family/service.updateChild`: computes the new boundary (`make_date(year + jurisdiction_teen_age(j), month, 1)`) for a child who is category tier now; when it is after the child's local today, the tier fields stay, the row is upserted (`ON CONFLICT` on the open index: a new edit replaces and restarts it), `profile.downgrade_requested` is audited, and the route answers 202 `ChildPendingResponse {pending_change, message_key, message, child}`. Other fields apply at once. Every applied edit is audited `child.edited` with the edit's own keys (sorted, less the held ones), then the revision moves.
+- `cancelPendingChange` + `DELETE /v1/family/children/:id/pending-change` (204; 404 when none); the revision moves; `signedRules` adds `notice` while the child's latest change is a withdrawn one younger than 8 days (`RULES_VALID_MS`).
+- `ChildDTO.pending_change` (optional; field names, `requested_at`, `effective_at`) for OK-158.
+- Contracts: `rulesNotice`, `RULES_NOTICE_KINDS` and the optional `notice` in `familyRulesPayloadV1` (additive; the JSON-schema snapshot `family-rules.v1` updated); `PENDING_CHANGE_FIELDS`, `DOWNGRADE_PENDING_KEY`, `PendingChangeDTO`, `ChildPendingResponse`. The no-stealth allow-list has one reviewed entry: `family-rules.v1 notice` (a notice to show, not a suppression).
+- Rust: `FamilyRulesDocument.notice: Option<RulesNotice>` (serde default) and a unit test reading it; `cargo test -p rd-agent-core` 327 + 17 passed, clippy `-D warnings` and fmt clean. The signed fixtures are unchanged (no notice in them).
+- Catalogue (EN, FR): `family.downgrade.pending`.
+
+**Shared tests changed deliberately**
+- `teen-boundary.test.ts` (counsel F2): Sam's CA-QC move and the +1 birth year are now 202 (held), the boundary and tier still unchanged, as F2 wanted.
+- The audit action `family.child_updated` is now `child.edited` (the AC's name): `family.test.ts`, `add-child.test.ts`, `who-looked.test.ts` read the new name; `who-looked` lists both actions, so older rows still show.
+
+**Deviations**
+- `PATCH` 202's body also carries `child` (the child as it is now), so the screen needn't refetch.
+- The signed `notice` for the cancellation stops after 8 days, or as soon as a newer change exists; the acknowledgement (`child_acknowledgements`) and the `downgrade` notice are OK-142b.
+- `retention.run` deletes applied or withdrawn rows after 90 days (OK-148).
+- Red → green test corrections (no code change for them): audit rows carry `actor_role` too, so the downgrade tests compare `fields`/`change_id` rather than the whole metadata; the erasure seed's pending change is a withdrawn one (an open change holds the child in the category tier, so the under-13 Maya got a teen tombstone).
