@@ -555,3 +555,31 @@ Before their stories start:
   - CCb-8, key rotation rather than migration at OK-220;
   - CCb-16, ask over service IPC.
 - The beta needs CCb-11 (metrics and the 401-storm alarm) and CCb-13 (a revision epoch for restores).
+
+---
+
+## Resolution (2026-11-03)
+
+The three "fix now" items are fixed test-first (red, then green; details in `04-implementation-notes.md`, "Batch 2 counsel fixes"). The next-story and consider items are recorded as short notes on their stories in `03-stories.md` v1.2.7.
+
+| Item | Status | Where, and the proving tests |
+|---|---|---|
+| CCb-1 | **Fixed** | Agent: `PlatformGuard` / `NoGuard` (`removal_guard.rs`); `protection_report` sends `unsupported` (`platform_guard_missing`) with no platform guard, whatever the policy, and `off` (`guard_error`) on a guard error, never `on`; enforcement still fails closed (`protection()`); the status shows the reported value and `protection_policy`. Server: `FAMILY_PROTECTION_MIN_VERSIONS` (unset = none yet): an `on` from a desktop agent below it is stored `unsupported` (`agent_version`), and D4 compares the stored value. Web: "Not supported on this computer yet" and a "Not supported yet" status instead of the checked "On" (EN, FR). Tests: `ccb1_protection_on_signed_and_no_platform_guard_reports_unsupported`, `ccb1_a_platform_guard_that_holds_reports_the_policy`, `ccb1_a_guard_error_never_reports_on` (Rust); `apps/api/test/protection-min-version.test.ts` (6); `removal.test.ts` and `protection.test.tsx` CCb-1 cases (web); slice-1 exit step 4 and `e2e-agent.sh` now assert `unsupported` (policy `on`). |
+| CCb-2 | **Fixed** | Agent: `day_time` / `FamilyAgent::day_now()`: trusted time once a document is verified since start, else `max(trusted, wall)` capped at trusted + 7 days; used only for the child's day (`child_local_date`: asks' `local_date` and D3, usage days, budget and bonus, the midnight re-fetch). Expiry, the lapse, `protection_until`, the latch, codes and the queue's ageing stay on trusted time. Tests: `ccb2_day_time_is_bounded`, `ccb2_an_offline_boot_the_next_morning_asks_and_counts_on_today`, `ccb2_a_wall_clock_set_ahead_or_back_after_an_offline_boot_is_bounded` (30 days ahead → trusted + 7 days; 3 h back → no change), `ccb2_online_the_wall_clock_set_a_day_ahead_starts_no_new_day`. Deviation from the brief's bare formula: the "verified since start → trusted" rule from this note's own suggestion is kept, so an online clock change can't start a new day (FR-56). Residual to OK-206. |
+| CCb-3 | **Fixed** | Agent: the resend and `refuses_only_keys` are deleted; `DeviceRequestV1::declared()` sets `minor: 1` when `client_request_id` or `local_date` is present, `Validate` refuses a lower minor, and 400 `unsupported_minor` is a hard error (`AskOutcome::Failed("unsupported_minor")`, logged, never queued or resent). Contract: `DEVICE_REQUEST_V1_FIELD_MINORS`, `CONTRACT_FIELD_MINORS`, `requiredMinor()`, and a refinement on `deviceRequestV1` (strict per minor). Tests: `ccb3_a_refusal_naming_the_new_keys_is_the_answer_never_a_resend` (api.rs), `ccb3_a_minor_1_field_needs_minor_1`, `ccb3_unsupported_minor_is_a_hard_error_never_queued_never_resent`, `ccb3_every_ask_declares_the_minor_its_fields_need`, `ccb3_every_device_request_case_declares_the_minor_its_fields_need` (Rust fixtures); "CCb-3 every fixture case declares the minor its fields need" (3 tests, `contract-fixtures.test.ts`); two new invalid fixture cases at `minor`; API "CCb-3 a body declares the minor its fields need". D2 and D3 unchanged. |
+| CCb-4 | Next story | OK-133 (with OK-134, OK-135, OK-139) |
+| CCb-5 | Next story | OK-163b |
+| CCb-6 | Next story | OK-139 (contract), then OK-204 |
+| CCb-7 | Next story | OK-158, OK-140, OK-206 |
+| CCb-8 | Next story | OK-207 (detection), OK-220 and OK-407 (rotation, `key_store`) |
+| CCb-9 | Next story | OK-206 (with OK-407) |
+| CCb-10 | Next story | OK-149 (the label); the shared-device mode to the auth epic |
+| CCb-11 | Next story | OK-151 (with the E4 ops story) |
+| CCb-12 | Next story | OK-153 |
+| CCb-13 | Next story | OK-407 (with the E4 restore runbook) |
+| CCb-14 | Next story | OK-147 (e2e data), OK-126b (the exit job, the CCb-3 order check) |
+| CCb-15 | Next story | OK-134 (push), OK-135 (the screen) |
+| CCb-16 | Next story | OK-202 (with OK-220) |
+| CCb-17 | Consider | OK-135 |
+| CCb-18 | Consider | OK-202 |
+| CCb-19 | Consider | OK-139 |

@@ -3409,6 +3409,8 @@ export const en = {
   'rp.detail.android': 'Protected. Only a parent can remove Openkin.',
   'rp.detail.waiting': 'Waiting for {device} to confirm protection. {name} can still remove Openkin until then.',
   'rp.detail.unsupported': 'This device can’t hold removal protection yet. {name} can remove Openkin, and you’re told if it happens.',
+  'rp.detail.unsupportedComputer': 'Not supported on this computer yet. Openkin can’t stop {name} removing it here, and you’re told if it happens.',
+  'rp.badge.unsupported': 'Not supported yet',
   'rp.detail.notProtected': 'Not protected yet. {name} can remove Openkin from this device.',
   'rp.detail.turnedOff': 'Turned off {when}. {name} can remove Openkin from this device.',
   'rp.detail.allowedUntil': 'Removal allowed until {time}.',

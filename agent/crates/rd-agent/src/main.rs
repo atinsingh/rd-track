@@ -605,11 +605,12 @@ fn status(paths: &Paths, json: bool) -> Result<ExitCode, String> {
         .and(family::load_status(paths))
     {
         println!(
-            "Family rules:   revision {} (floor {}){} · protection {} · {}",
+            "Family rules:   revision {} (floor {}){} · protection {} (policy {}) · {}",
             f["applied_policy_revision"],
             f["revision_floor"],
             if f["stale"] == true { " · STALE" } else { "" },
             f["protection"].as_str().unwrap_or("?"),
+            f["protection_policy"].as_str().unwrap_or("?"),
             f["message"].as_str().unwrap_or(if f["online"] == true {
                 "online"
             } else {

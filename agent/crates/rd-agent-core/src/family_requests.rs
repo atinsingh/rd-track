@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::api::{
     ApiClient, ApiError, DeviceRequestCreated, DeviceRequestKind, DeviceRequestList,
     DeviceRequestV1, RequestDecision, RequestItem, RequestKind, RequestStatus,
+    DEVICE_REQUEST_V1_MINOR,
 };
 use crate::family_rules::{FamilyRules, FamilyRulesDocument};
 use crate::i18n::{fill, Lang};
@@ -169,6 +170,17 @@ impl AskOutcome {
                 AskOutcome::Stale
             }
             ApiError::Http { status: 422, .. } => AskOutcome::ProtectedTarget,
+            // CCb-3: the server reads a lower minor than this body declares. A hard error: it is
+            // never sent again with fewer fields, nor queued (servers deploy first, arch §5.1).
+            ApiError::Http { status: 400, code }
+                if code.as_deref() == Some("unsupported_minor") =>
+            {
+                log::error!(
+                    "the server refused device-request.v1 minor {}: unsupported_minor",
+                    DEVICE_REQUEST_V1_MINOR
+                );
+                AskOutcome::Failed("unsupported_minor".into())
+            }
             ApiError::Http { status: 400, .. } => AskOutcome::Invalid,
             ApiError::Http { status, code } => match (status, code.as_deref()) {
                 (409, Some("request_open")) => AskOutcome::AlreadyOpen,
@@ -422,6 +434,12 @@ fn ask_inner(
     now: DateTime<Utc>,
 ) -> AskOutcome {
     use crate::contract::Validate;
+    // D2: the id is made before the first try and queued with the request, so a resend after a
+    // lost 201 is the same request to the server. CCb-3: the body declares the minor its fields
+    // need (minor 1 for the id and `local_date`).
+    let mut req = req.clone();
+    req.client_request_id.get_or_insert_with(uuid::Uuid::new_v4);
+    let req = &req.declared();
     if req.validate().is_err() {
         return AskOutcome::Invalid;
     }
@@ -432,11 +450,6 @@ fn ask_inner(
     if req.kind == DeviceRequestKind::MoreTime && store.time_request_queued().unwrap_or(false) {
         return AskOutcome::AlreadyOpen;
     }
-    // D2: the id is made before the first try and queued with the request, so a resend after a
-    // lost 201 is the same request to the server.
-    let mut req = req.clone();
-    req.client_request_id.get_or_insert_with(uuid::Uuid::new_v4);
-    let req = &req;
     match api.create_device_request(req) {
         Ok(created) => AskOutcome::Sent(created),
         Err(e) => AskOutcome::from_error(&e).unwrap_or_else(|| match store.enqueue(req, now) {

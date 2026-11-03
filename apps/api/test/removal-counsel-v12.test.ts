@@ -141,6 +141,14 @@ describe('CC-1 approvals, removal_allowed_until and issued_at come from the data
 // ───────────── CC-2 the effective state ─────────────
 
 describe('CC-2 the heartbeat reports protection {state, reason}; the parent sees the effective state', () => {
+  // An agent whose platform guard holds protection (CCb-1: at or above the macOS minimum; the
+  // cap itself is protection-min-version.test.ts).
+  beforeAll(() => {
+    env.deps.config.familyProtectionMinVersions = { macos: '0.4.0' };
+  });
+  afterAll(() => {
+    env.deps.config.familyProtectionMinVersions = {};
+  });
   it('stores the device’s report; refuses an unknown state', async () => {
     const d = await fresh();
     const r = await beat(d, { state: 'unsupported', reason: 'play_policy' });

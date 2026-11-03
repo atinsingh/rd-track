@@ -929,6 +929,10 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 **Notes:** silence sweep and producers are E2 (OK-207). Request outcomes come from OK-123.
 **Definition of done:** shared DoD.
 
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-4: one `expireRequests(q, {orgId, childId?, now})` for both expiry paths (the job and the silent `UPDATE` in `createDeviceRequest`), writing the outcome alert (`request:<id>:outcome`) and waking the devices; a per-family `try/catch` and `requests_expire_failures_total` in the job.
+- CCb-4: an answer writes `request_outcome` for the **other** parents ("Ana gave Maya +15 min"); its `data` holds the reference, decision and minutes, never the note or target.
+
 ### OK-134: In-app notifications (bell) shaped at read
 - **Epic:** E1 · **Slice:** 2c · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-107, OK-133, OK-149
 - **As** Ana **I want** a bell that tells me about new requests and alerts **so that** I see them when I open the app, without the stored notification holding my child's details.
@@ -942,6 +946,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 4. Accessibility: the bell button's name includes the count ("Notifications, 2 unread"); the list is keyboard-navigable. EN and FR.
 
 **Definition of done:** shared DoD.
+
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-4, CCb-15: on an answer, mark the other parents’ `new_request` items resolved and use the request id as the push collapse key; a teen’s unblock request reads "Sam asked to unblock a site" (no note, no target) and joins the OK-150a DOM sweep; Web Push to the installed PWA as the primary channel, email coalesced (only if unread after 10 min).
 
 ### OK-135: Requests and alerts screen: unblock requests and the alerts list
 - **Epic:** E1 · **Slice:** 2c · **Priority:** Must · **Points:** 5 · **Depends on:** OK-124, OK-133
@@ -961,6 +968,10 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Notes:** the board's "Maya arrived at School" Places alert is R2 (E6) and is not seeded in E1; annotate.
 **Definition of done:** shared DoD; board checklist.
+
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-15: a 5-second Undo on an answer; the button says when the day ends first ("+60 (until midnight: 10 min)"); a 10-minute cool-down after "Not now" (422 `ask_cooldown`).
+- CCb-17 (consider): an answer after the child’s midnight says "It’s a new day for Maya: +15 goes on today’s time", on the card and the child’s line.
 
 ### Slice 2d — Activity (under-13 and teen)
 
@@ -1028,6 +1039,10 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Definition of done:** shared DoD.
 
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-6: decide the contract here, not in OK-204: `used_elsewhere {local_date, minutes, as_of}` (heartbeat answer or `GET /v1/device/today`, same folded builder as Today); until then the tray and CLI say "left on this computer"; a parity test with two devices.
+- CCb-19: the device whose ask lost the race (409 `request_open`) shows the open request from `GET /v1/device/requests` ("Waiting for an answer to your ask from the laptop").
+
 ### Slice 2e — Add a child (and the child lifecycle)
 
 ### OK-140: Add a child API: language, timezone, ISO jurisdiction, limit, private defaults
@@ -1045,6 +1060,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Notes:** v1 AC5 ("a child created on a fingerprint with a recent tombstone → 202") is removed (S2-2): creating a child involves no device; the tombstone rule is enforced at link approval (OK-110b).
 **Definition of done:** shared DoD.
+
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-7: the API stores the pending zone and its `effective_at`; bonuses, usage and requests keep their stored `local_date`.
 
 ### OK-141: Add a child screen
 - **Epic:** E1 · **Slice:** 2e · **Priority:** Must · **Points:** 5 · **Depends on:** OK-140, OK-149
@@ -1171,6 +1189,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Definition of done:** shared DoD (incl. item 8); board annotated for the Family tab and child settings.
 
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-7: a timezone edit takes effect at the next local midnight of the old zone (`timezone_from {tz, effective_at}` in the signed document); the screen says "Maya’s day will follow Paris time from tomorrow."; boundary tests at 23:30 and 00:30 for the bonus, D3 and the daily count.
+
 ### Slice 2f — Connect devices
 
 ### OK-145: Connect devices screen
@@ -1272,6 +1293,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Definition of done:** shared DoD; two-family isolation tests for the alert and the request; the attempt-alert E2E joins OK-164's specs.
 
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-5: order the checks by kind: `removal` skips `allow_requests` and one-open-per-child; a unique partial index refuses a second open `removal` per device; it counts toward the 10 a day but is **never refused by the cap** (owner to confirm); a 24 h expiry (or none until answered) in the contract; no D3; its own `removal_request` email; "Not now" writes the CCb-4 outcome.
+
 ### OK-164: Removal protection screens: Allow removal, device protection, Rules row
 - **Epic:** E1 · **Slice:** 2g · **Priority:** Must · **Points:** 5 · **Depends on:** OK-162, OK-163a, OK-163b, OK-124, OK-145 · **Batch:** 2b
 - **As** a parent **I want** to see which devices are protected, and to allow a removal in two taps **so that** protection never traps us when Leo really needs a new tablet.
@@ -1310,6 +1334,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Definition of done:** shared DoD.
 
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-14: per-worker databases cloned from a template, so `workers` can rise to 4 and the requests specs’ advisory lock goes; shard by project; phone projects on `@mobile` specs only on pull requests.
+
 ### OK-148: Retention for the new family tables
 - **Epic:** E1 · **Slice:** X · **Priority:** Must (SG) · **Points:** 3 · **Depends on:** OK-116b, OK-122, OK-132, OK-133, OK-161
 - **As** Maya **I want** what Openkin keeps about me deleted on a schedule **so that** old details don't pile up.
@@ -1341,6 +1368,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 7. Given the header, Then the family name shows and a **notification slot** is rendered (empty until OK-134 fills it with the bell; S2-12); the EN/FR switch follows the parent's language.
 
 **Definition of done:** shared DoD; LCP ≤ 2.5 s on Today in the Moto G-class throttled profile (checked in OK-153).
+
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-10: when `savedAt` isn’t today in the family’s zone, the offline notice names the day ("Showing Monday at 10:12 pm"), cards say "Yesterday", request cards "may have expired". The shared-device mode ("This is a shared device") is an auth-epic story.
 
 ### OK-150a: Quality-gate harness on every route: axe, EN/FR, DOM tier sweep, third-party egress
 - **Epic:** E1 · **Slice:** X (built in sprint 5, with the first screens; v1.2.1 moved it from sprint 4 to make room for OK-162) · **Priority:** Must · **Points:** 2 · **Depends on:** OK-149
@@ -1385,6 +1415,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Definition of done:** shared DoD.
 
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-11: emit and alarm the counters of the counsel’s table (no ids in labels): `device_auth_refused_total{code}` with the 401-storm alarm, `device_requests_total{result}` (alarm `stale` > 5 %), `answer_to_device_seconds`, `request_to_notification_seconds`, devices behind for > 24 h, the app vs DB clock, `requests_expire_failures_total`; one structured log line per refused device call.
+
 ### OK-152: Weekly privacy check query
 - **Epic:** E1 · **Slice:** X · **Priority:** Must (SG) · **Points:** 2 · **Depends on:** OK-101b, OK-133, OK-134, OK-148
 - **As** Sam **I want** production checked every week for any detail stored about me **so that** a mistake is caught even if a test missed it.
@@ -1411,6 +1444,9 @@ The agent side of the key pair is OK-157; verification is OK-115a; credential ro
 
 **Notes:** re-estimated from 3 to 5 (S2-10): a 10k-family data generator, k6 scripts, Lighthouse CI and a 50-run propagation harness. The generator also runs at 1k families in CI on every merge to `main` (p95 ≤ 300 ms there) so regressions show before the staging run.
 **Definition of done:** shared DoD; results recorded in `04-implementation-notes.md`.
+
+**Notes — code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`).**
+- CCb-12: add a write-load scenario (20k simulated agents: heartbeat, long-poll, usage); `device_rate_buckets` and `device_leases` `UNLOGGED`, `fillfactor = 50`; one-statement token take; `last_seen_at` at most every 5 min unless the state changed; a plan test pinning CR2b-14’s pushdown (closes CR2b-14).
 
 ### OK-154: FR-9 gate wording (carried N-4) — done
 - **Epic:** E1 (carried PRD item; FR-9 is built in E3) · **Slice:** X · **Status:** **Done** with PRD v1.3.1 (2026-11-02) · **Priority:** Must · **Points:** 1 · **Depends on:** —
@@ -1619,6 +1655,19 @@ One full enabling story (the coordinator's recheck item RC-2), then one-line ite
 | OK-906 | Two households per child | FR-86 | 8 |
 
 ---
+
+### Notes from code counsel Batch 2 (2026-11-03, `04-code-counsel-batch2.md`)
+
+Short notes on backlog rows; each story takes them as AC when it is written out.
+- **OK-202:** CCb-16: ask and read become service IPC commands (named pipe with an ACL, XPC, or a Unix socket with peer credentials; a local rate limit); one `RequestView` state and its catalogue keys in `packages/contracts`; the tray’s ask gets the note. CCb-18 (consider): a TLS `UnknownIssuer` says "This network blocks Openkin’s connection".
+- **OK-204:** CCb-6: enforce `max(local + used_elsewhere, last_known_total)` from the OK-139 contract; read the budget day on `day_now()` (CCb-2).
+- **OK-206:** CCb-2: adopt `day_now()` (built in Batch 2: trusted time once a document is verified since start, else `max(trusted, wall)` capped at trusted + 7 days) and accept or tighten its residual (a wall clock set forward while offline after a boot can start the next day early, by ≤ 7 days); a `day_from_wall` flag on such usage days for the reconciliation line. CCb-7: the timezone change at the old zone’s midnight. CCb-9: the signature offset `pub(crate)` and readable only by the signer; ignore `Date` on `Age` responses and 304s and beyond ±10 years; `signature_retries` and `offset_changes` in the heartbeat (a minor bump).
+- **OK-207:** CCb-8: `boot_id` and a per-boot counter in the heartbeat; two interleaving `boot_id`s on one credential within 10 minutes write `device_cloned`.
+- **OK-220:** CCb-1: ship a real `PlatformGuard` (the service holds protection) and set `FAMILY_PROTECTION_MIN_VERSIONS` for `windows` to that agent version; until then the heartbeat says `unsupported`. CCb-8: **rotate, don’t migrate** the key: the service makes a new key and calls `rotate-key` (OK-407) signed once by the old one. CCb-16: the lock screen asks over IPC.
+- **OK-221 (with OK-220):** the same for `macos` (the daemon’s `PlatformGuard`, then `FAMILY_PROTECTION_MIN_VERSIONS`).
+- **OK-407:** CCb-8: record `key_store: 'user' | 'service'` at enrolment and rotation, and refuse trust claims (protection `on`, later the FR-38 tamper states) from a `user` key. CCb-13: a server revision **epoch** (the floor compares it first); the restore runbook bumps it; a restore drill in the beta gate.
+- **OK-126b:** CCb-14: `timeout-minutes` (15 on `slice1-exit` and `web-e2e`, 30 on the others); a slice-1 child timezone at least 1 h from local midnight, asserted; build `rd-agent` once (`needs: agent`); a nightly order check (the agent at HEAD against the server at the previous release tag, CCb-3).
+
 
 ## 7. Traceability
 
@@ -1905,6 +1954,7 @@ Server: OK-155, OK-109a, OK-110a, OK-111, OK-156, OK-122, OK-123, OK-160, OK-161
 
 | Version | Date | Change |
 |---|---|---|
+| v1.2.7 | 2026-11-03 | Code counsel Batch 2 (`04-code-counsel-batch2.md`): CCb-1 to CCb-3 fixed in Batch 2; the next-story items CCb-4 to CCb-19 recorded as short notes under OK-133, OK-134, OK-135, OK-139, OK-140, OK-147, OK-149, OK-151, OK-153, OK-158, OK-163b, and in §6 under OK-126b, OK-202, OK-204, OK-206, OK-207, OK-220, OK-221, OK-407. No points changed. |
 | v1.2.6 | 2026-11-03 | Batch 2 code review fixes (`04-code-review1-batch2.md` CR1b-2, `04-code-review2-batch2.md` CR2b-6): new backlog story **OK-126b** (E2/E4 hardening, 5 points), "Nightly Windows/macOS slice run with the OS keyring against a hosted test API"; OK-126 AC1's nightly half and AC5 point to it; OK-111 records the desktop device-key deviation (owners OK-220, OK-221). |
 | v1.2.5 | 2026-11-02 | Code counsel v1.2 fixes (`04-code-counsel-v1.2.md` CC-1 – CC-5) and the slice 2g UAT findings: notes on OK-163a (the database clock, the default at enrolment only with its audit row, the ±1-step window, the consent revision bump, the protection-specific 403) and OK-164 (the effective state and the waiting line, the Android parity line, Rules selected on Removal protection); CC-6 – CC-13 recorded under OK-163b, OK-111, OK-207, OK-220, OK-221, OK-511, OK-164 (follow-up) and OK-151 (metrics). No points changed. |
 | v1.2.4 | 2026-11-02 | PRD v1.4.3, architecture v1.2.4 and ADR-0016 rev 4 (owner decisions of 2026-11-02 after PRD v1.4.2: "Android should have parity, parent can control the removal and only under age less 18 kids should be subjected to avoid lawyer part."): **OK-511 rewritten for Android parity** (device admin plus the FR-59 removal guard with its narrow, recorded no-text exception; ACs: Play pre-review first, the OEM lab on Pixel, Samsung and Xiaomi, a fake-tree unit test, a code-review item "no text other than Openkin's label is read", release tests), 8 → 13 points; **OK-220, OK-221 and OK-511 no longer gated on LQ-10** (now a non-blocking advisory), E2 and E5 rows and the batch note updated; **OK-163a AC2:** `REMOVAL_PROTECTION_DEFAULT` defaults to `on` (column default `'off'` a safe fallback), DoD updated; OK-503 notes the exception; ADR-0016 rev 4. |

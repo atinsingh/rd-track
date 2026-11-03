@@ -465,3 +465,61 @@ fn what_the_agent_sends_to_link_and_enrol_is_what_the_contract_takes() {
         }
     }
 }
+
+/// CCb-3 (arch §5.1 rule 2, strict per minor): every `device-request.v1` case declares the minor
+/// its fields need by the agent's own table, which matches the contract's; a body using a minor-1
+/// field below minor 1 is refused at `minor`; and what the agent's builders send declares it.
+#[test]
+fn ccb3_every_device_request_case_declares_the_minor_its_fields_need() {
+    use rd_agent_core::api::DEVICE_REQUEST_V1_FIELD_MINORS;
+    let ts = std::fs::read_to_string(repo_root().join("packages/contracts/src/device-requests.ts"))
+        .unwrap();
+    for (field, minor) in DEVICE_REQUEST_V1_FIELD_MINORS {
+        assert!(
+            ts.contains(&format!("{field}: {minor}")),
+            "{field}: {minor} is in DEVICE_REQUEST_V1_FIELD_MINORS on the zod side too"
+        );
+    }
+    let need = |b: &Value| {
+        DEVICE_REQUEST_V1_FIELD_MINORS
+            .iter()
+            .filter(|(f, _)| b.get(*f).is_some())
+            .map(|(_, m)| *m)
+            .max()
+            .unwrap_or(0)
+    };
+    let declared = |b: &Value| b["minor"].as_u64().unwrap_or(0) as u32;
+    let f = read(&dir().join("device-request.v1.json"));
+    for v in f["valid"].as_array().unwrap() {
+        assert!(
+            declared(&v["body"]) >= need(&v["body"]),
+            "{}: declares too low a minor",
+            v["name"]
+        );
+    }
+    let mut about_minor = 0;
+    for v in f["invalid"].as_array().unwrap() {
+        if v["path"] == "minor" {
+            about_minor += 1;
+            let e = check_case("device-request.v1", &v["body"]).unwrap();
+            assert!(
+                e.as_ref().is_err_and(|e| e.contains("minor")),
+                "{}: {e:?}",
+                v["name"]
+            );
+        } else {
+            assert!(declared(&v["body"]) >= need(&v["body"]), "{}", v["name"]);
+        }
+    }
+    assert!(about_minor >= 2);
+    // The agent's builders, as sent: minor 1 once the id (D2) or the date (D3) is on.
+    let req = DeviceRequestV1 {
+        client_request_id: Some(uuid::Uuid::new_v4()),
+        local_date: Some("2026-11-02".into()),
+        ..rd_agent_core::family_requests::more_time(15, None)
+    }
+    .declared();
+    let sent = serde_json::to_value(&req).unwrap();
+    assert_eq!(sent["minor"], 1);
+    assert!(check_case("device-request.v1", &sent).unwrap().is_ok());
+}

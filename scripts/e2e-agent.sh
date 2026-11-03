@@ -162,7 +162,7 @@ DEV_PROT=$(q "SELECT coalesce(protection_state, '') FROM devices WHERE id = '$DE
 GUARD_V="$(node -e "const g=JSON.parse(require('fs').readFileSync(process.argv[1])); console.log(g.v === 1 && !!g.trusted && !!g.view ? 'ok' : 'bad')" "$FDIR/removal-guard.json" 2>/dev/null || echo missing)"
 UNSIGNED=$(tail -n +"$((LOG0 + 1))" "$DATA_DIR/api.log" | grep -c '"statusCode":401' || true)
 TRACK=$(q "SELECT count(*) FROM ingest_events WHERE device_id = '$DEVICE_ID'")
-echo "family: device=$DEVICE_ID revision $REV0 -> $REV1 in ${APPLY_MS} ms; protection=$(j "$STATUS" protection) stale=$(j "$STATUS" stale) guard=$GUARD_V db_revision=$DEV_REV db_protection=$DEV_PROT key+fingerprint=$DEV_KEY 401s=$UNSIGNED track_events=$TRACK"
+echo "family: device=$DEVICE_ID revision $REV0 -> $REV1 in ${APPLY_MS} ms; protection=$(j "$STATUS" protection) policy=$(j "$STATUS" protection_policy) stale=$(j "$STATUS" stale) guard=$GUARD_V db_revision=$DEV_REV db_protection=$DEV_PROT key+fingerprint=$DEV_KEY 401s=$UNSIGNED track_events=$TRACK"
 
 # 5. Usage (OK-117): the agent's usage.v1 was stored, nothing refused.
 U_SEQ="$(j "$FINAL" usage.seq)"; U_ACC="$(j "$FINAL" usage.accepted_days)"
@@ -214,6 +214,9 @@ REV2="$(j "$FINAL" applied_policy_revision)" # the answer bumped the revision ag
 [ "$REV2" -gt "$REV1" ] || { echo "the answer did not bring a new revision ($REV1 -> $REV2)"; fail=1; }
 [ "$DEV_REV" = "$REV2" ] || { echo "the heartbeat did not report revision $REV2 (db: $DEV_REV)"; fail=1; }
 [ "$DEV_PROT" = "$(j "$STATUS" protection)" ] || { echo "heartbeat protection $DEV_PROT != agent $(j "$STATUS" protection)"; fail=1; }
+# CCb-1: the policy is on (REMOVAL_PROTECTION_DEFAULT), but no platform guard holds it on this
+# build, so the agent and the server both say unsupported, never on.
+[ "$DEV_PROT" = "unsupported" ] && [ "$(j "$STATUS" protection_policy)" = "on" ] || { echo "protection: db=$DEV_PROT policy=$(j "$STATUS" protection_policy) (expected unsupported, policy on)"; fail=1; }
 [ "$UNSIGNED" -eq 0 ] || { echo "$UNSIGNED call(s) were refused 401"; fail=1; }
 [ "$TRACK" -eq 0 ] || { echo "a family device sent Track events"; fail=1; }
 if [ $fail -ne 0 ]; then ffail "checks failed"; fi

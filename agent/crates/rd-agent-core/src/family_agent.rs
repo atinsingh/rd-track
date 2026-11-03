@@ -20,9 +20,11 @@
 //!   anything (AC3, arch §6.6).
 //!
 //! Every call goes through an [`ApiClient`] with the device signer (`x-ok-sig`, OK-157). Track
-//! routes are never called (AC4). Time: `not_after`, staleness and the child's day use trusted
-//! time (the last verified `issued_at` plus monotonic time); the wall clock is only compared
-//! with it to report `clock_skew_s` (AC6). The server time of an unverified response corrects
+//! routes are never called (AC4). Time: `not_after`, staleness, protection and the queue's
+//! ageing use trusted time (the last verified `issued_at` plus monotonic time); the child's
+//! **day** uses [`day_time`], which after an offline boot may follow the wall clock, at most
+//! 7 days past trusted time (CCb-2). The wall clock is otherwise only compared with trusted
+//! time to report `clock_skew_s` (AC6). The server time of an unverified response corrects
 //! only the signature time, never trusted time.
 
 use std::sync::{Arc, Mutex};
@@ -46,7 +48,7 @@ use crate::family_usage::{
 use crate::i18n::Lang;
 use crate::platform::ForegroundAppInfo;
 use crate::removal::{OffReason, ProtectionState};
-use crate::removal_guard::RemovalGuard;
+use crate::removal_guard::{PlatformGuard, RemovalGuard};
 
 /// Wall clock and trusted time may disagree by this much before the heartbeat reports it.
 pub const CLOCK_SKEW_REPORT_S: i64 = 300;
@@ -155,6 +157,9 @@ pub struct FamilyAgentDeps {
     pub usage: Option<UsageUploader>,
     /// The requests store (OK-125); `None`: the child can't ask from this loop.
     pub requests: Option<RequestStore>,
+    /// What holds removal protection on this platform ([`crate::removal_guard::NoGuard`] until
+    /// OK-220 and OK-221): the heartbeat reports `on` only when it holds (CCb-1).
+    pub platform_guard: Box<dyn PlatformGuard>,
 }
 
 /// What the loop reports (`rd-agent status`, the tray in E2).
@@ -175,10 +180,14 @@ pub struct FamilyStatus {
     pub not_after: Option<DateTime<Utc>>,
     /// Its lifecycle state.
     pub lifecycle: Option<String>,
-    /// `on` or `off`.
+    /// Removal protection as the heartbeat reports it (CCb-1): `on` only when a platform guard
+    /// holds it; `off`; or `unsupported` (no platform guard on this build).
     pub protection: String,
-    /// Why protection is off.
+    /// Why protection is off or unsupported.
     pub protection_reason: Option<String>,
+    /// `on` or `off`: what the signed policy asks for on trusted time, which the agent
+    /// enforces (it fails closed).
+    pub protection_policy: String,
     /// Trusted now.
     #[serde(with = "crate::ts::option")]
     pub trusted_now: Option<DateTime<Utc>>,
@@ -224,6 +233,8 @@ pub struct FamilyAgent {
     sync_failures: u32,
     fetch_failures: u32,
     child_day: Option<NaiveDate>,
+    /// A document was verified since this process started (CCb-2, [`day_time`]).
+    verified_since_start: bool,
     /// The next heartbeat reports a state change (a newly applied revision).
     state_change: bool,
     disconnected: bool,
@@ -234,6 +245,7 @@ pub struct FamilyAgent {
     usage: Option<UsageUploader>,
     category_map: CategoryMap,
     requests: Option<RequestDesk>,
+    platform_guard: Box<dyn PlatformGuard>,
 }
 
 impl std::fmt::Debug for FamilyAgent {
@@ -255,6 +267,67 @@ fn off_reason(r: OffReason) -> &'static str {
         OffReason::Lapse => "lapse",
         OffReason::RemovalAllowed => "removal_allowed",
     }
+}
+
+/// What the heartbeat says about removal protection (`protection {state, reason}`, RC14-3,
+/// CC-2, CCb-1), from the guard's state (the signed policy on trusted time) and whether a
+/// platform guard holds protection on this device:
+///
+/// * no platform guard: `unsupported` (`platform_guard_missing`), whatever the policy says.
+///   Nothing on this computer could stop a removal, so the parent must never read "Protected";
+/// * a guard-state error: `off` (`guard_error`), never `on` (enforcement still fails closed,
+///   see [`FamilyAgent::protection`]);
+/// * otherwise the policy: `on`, or `off` with its reason.
+pub fn protection_report(
+    state: Result<ProtectionState, String>,
+    platform_holds: bool,
+) -> ProtectionReport {
+    let report = |state: &str, reason: Option<&str>| ProtectionReport {
+        state: state.into(),
+        reason: reason.map(Into::into),
+    };
+    if !platform_holds {
+        return report(
+            "unsupported",
+            Some(crate::removal_guard::REASON_PLATFORM_GUARD_MISSING),
+        );
+    }
+    match state {
+        Ok(ProtectionState::On) => report("on", None),
+        Ok(ProtectionState::Off(r)) => report("off", Some(off_reason(r))),
+        Err(e) => {
+            log::error!("removal guard: {e}; reported as off");
+            report("off", Some(crate::removal_guard::REASON_GUARD_ERROR))
+        }
+    }
+}
+
+/// How far ahead of trusted time the wall clock may move the child's day (CCb-2): the FR-56
+/// offline window.
+pub const DAY_FROM_WALL_MAX_DAYS: i64 = 7;
+
+/// The time the child's **day** is read on (code counsel Batch 2, CCb-2): the local date of
+/// asks (D3), usage day buckets, today's budget and bonus, and the midnight re-fetch. Nothing
+/// else: `not_after`, the lapse, `protection_until`, the latch, codes and the queue's ageing
+/// stay on trusted time.
+///
+/// Trusted time stops while the computer is off, so after an offline boot it is still last
+/// night. So:
+/// * a document verified since this process started: trusted time (it is then current, and a
+///   manual clock change can't start a new day, FR-56);
+/// * otherwise `max(trusted, wall)`, at most trusted + 7 days. A clock set back never moves
+///   the day; one set forward offline can start the next day early, by 7 days at most (the
+///   residual OK-206 accepts or tightens; `clock_skew_s` reports it).
+pub fn day_time(
+    trusted: DateTime<Utc>,
+    wall: DateTime<Utc>,
+    verified_since_start: bool,
+) -> DateTime<Utc> {
+    if verified_since_start {
+        return trusted;
+    }
+    wall.max(trusted)
+        .min(trusted + chrono::TimeDelta::days(DAY_FROM_WALL_MAX_DAYS))
 }
 
 impl FamilyAgent {
@@ -287,6 +360,7 @@ impl FamilyAgent {
             sync_failures: 0,
             fetch_failures: 0,
             child_day: None,
+            verified_since_start: false,
             state_change: false,
             disconnected: false,
             online: true,
@@ -296,6 +370,7 @@ impl FamilyAgent {
             usage: deps.usage,
             category_map: CategoryMap::default(),
             requests: deps.requests.map(|s| RequestDesk::new(s, now)),
+            platform_guard: deps.platform_guard,
             clock: deps.clock,
         };
         agent.child_day = agent.child_local_date();
@@ -324,7 +399,9 @@ impl FamilyAgent {
         self.rules().is_stale(self.trusted_now())
     }
 
-    /// Removal protection now (the release table on trusted time).
+    /// Removal protection to **enforce** now (the release table on trusted time). It fails
+    /// closed; what the device *reports* is [`Self::reported_protection`], which never says
+    /// `on` for an error or without a platform guard (CCb-1).
     pub fn protection(&mut self) -> ProtectionState {
         let mono = self.clock.monotonic();
         match self.guard.state(mono) {
@@ -337,7 +414,28 @@ impl FamilyAgent {
         }
     }
 
-    /// The child's local date (in `child.timezone`) on trusted time; `None` before a document.
+    /// Removal protection as the heartbeat reports it: see [`protection_report`] (CCb-1).
+    pub fn reported_protection(&mut self) -> ProtectionReport {
+        let mono = self.clock.monotonic();
+        let state = self.guard.state(mono).map_err(|e| e.to_string());
+        protection_report(state, self.platform_guard.holds())
+    }
+
+    /// The time the child's day is read on: see [`day_time`] (CCb-2); `None` before a
+    /// document. For day bucketing only.
+    pub fn day_now(&self) -> Option<DateTime<Utc>> {
+        self.guard.anchored().then(|| {
+            day_time(
+                self.trusted_now(),
+                self.clock.wall(),
+                self.verified_since_start,
+            )
+        })
+    }
+
+    /// The child's local date (in `child.timezone`) on [`Self::day_now`]; `None` before a
+    /// document. Asks (D3), usage days, today's budget and bonus, and the midnight re-fetch
+    /// read it.
     pub fn child_local_date(&self) -> Option<NaiveDate> {
         if !self.guard.anchored() {
             return None;
@@ -349,7 +447,7 @@ impl FamilyAgent {
             .timezone
             .parse()
             .ok()?;
-        Some(self.trusted_now().with_timezone(&tz).date_naive())
+        Some(self.day_now()?.with_timezone(&tz).date_naive())
     }
 
     /// Wall clock minus trusted time in seconds, when they disagree by more than 5 minutes.
@@ -375,11 +473,11 @@ impl FamilyAgent {
 
     /// What the loop reports.
     pub fn status(&mut self) -> FamilyStatus {
-        let protection = self.protection();
-        let (state, reason) = match protection {
-            ProtectionState::On => ("on", None),
-            ProtectionState::Off(r) => ("off", Some(off_reason(r).to_owned())),
+        let policy = match self.protection() {
+            ProtectionState::On => "on",
+            ProtectionState::Off(_) => "off",
         };
+        let reported = self.reported_protection();
         let doc = self.current_document();
         FamilyStatus {
             connected: !self.disconnected,
@@ -389,8 +487,9 @@ impl FamilyAgent {
             stale: self.is_stale(),
             not_after: doc.map(|d| d.not_after),
             lifecycle: doc.map(|d| d.lifecycle.state.clone()),
-            protection: state.to_owned(),
-            protection_reason: reason,
+            protection: reported.state,
+            protection_reason: reported.reason,
+            protection_policy: policy.to_owned(),
             trusted_now: self.guard.anchored().then(|| self.trusted_now()),
             child_local_date: self.child_local_date(),
             clock_skew_s: self.clock_skew_s(),
@@ -674,6 +773,8 @@ impl FamilyAgent {
         let before = self.applied_revision();
         match self.guard.on_envelope(&env, mono) {
             Ok(state) => {
+                // Trusted time is current again: the child's day follows it (CCb-2).
+                self.verified_since_start = true;
                 // A state change is reported at once, not at the next 60 s tick (arch §5.3),
                 // as `trigger: 'state_change'`: the server counts it in its own bucket, not
                 // against the 2-a-minute interval limit (OK-156 AC3).
@@ -725,16 +826,7 @@ impl FamilyAgent {
     }
 
     fn heartbeat_body(&mut self) -> FamilyHeartbeat {
-        let protection = match self.protection() {
-            ProtectionState::On => ProtectionReport {
-                state: "on".into(),
-                reason: None,
-            },
-            ProtectionState::Off(r) => ProtectionReport {
-                state: "off".into(),
-                reason: Some(off_reason(r).into()),
-            },
-        };
+        let protection = self.reported_protection();
         FamilyHeartbeat {
             schema: "heartbeat.v1".into(),
             minor: None,

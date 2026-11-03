@@ -275,6 +275,18 @@ struct H {
     guard_state: SharedGuardState,
     /// The signature clock, kept across restarts (it is persisted, D1).
     server_clock: Arc<crate::device_key::ServerClock>,
+    /// Whether the platform guard holds (CCb-1); `false`, as on every desktop build today.
+    platform: TestPlatformGuard,
+}
+
+/// A platform guard the test switches on (CCb-1: OK-220's service, in a test).
+#[derive(Clone, Default)]
+struct TestPlatformGuard(Arc<std::sync::atomic::AtomicBool>);
+
+impl crate::removal_guard::PlatformGuard for TestPlatformGuard {
+    fn holds(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 /// A floor the test keeps across agent restarts.
@@ -296,6 +308,7 @@ fn agent_with(
     floor: &Arc<Mutex<MemoryFloor>>,
     guard_state: &SharedGuardState,
     server_clock: &Arc<crate::device_key::ServerClock>,
+    platform: &TestPlatformGuard,
 ) -> FamilyAgent {
     let rules = FamilyRulesStore::new(key_set(), DEVICE, Box::new(SharedFloor(floor.clone())));
     let guard = RemovalGuard::open(
@@ -328,6 +341,7 @@ fn agent_with(
                 clock.monotonic(),
             )),
             requests: Some(crate::family_requests::RequestStore::in_memory().unwrap()),
+            platform_guard: Box::new(platform.clone()),
         },
     )
 }
@@ -363,7 +377,16 @@ fn harness() -> H {
     let floor = Arc::new(Mutex::new(MemoryFloor::default()));
     let guard_state = SharedGuardState::default();
     let server_clock = Arc::new(crate::device_key::ServerClock::in_memory());
-    let agent = agent_with(&clock, &t, &cache, &floor, &guard_state, &server_clock);
+    let platform = TestPlatformGuard::default();
+    let agent = agent_with(
+        &clock,
+        &t,
+        &cache,
+        &floor,
+        &guard_state,
+        &server_clock,
+        &platform,
+    );
     H {
         agent,
         clock,
@@ -373,6 +396,7 @@ fn harness() -> H {
         floor,
         guard_state,
         server_clock,
+        platform,
     }
 }
 
@@ -402,6 +426,7 @@ impl H {
             &self.floor,
             &self.guard_state,
             &self.server_clock,
+            &self.platform,
         );
     }
     fn usage(&self) -> Vec<Value> {
@@ -509,7 +534,11 @@ fn ac2_heartbeats_carry_heartbeat_v1_every_60_s() {
     assert!(b["extension_state"].is_object());
     assert_eq!(b["account_type"], "standard");
     assert_eq!(b["client_version"], crate::AGENT_VERSION);
-    assert_eq!(b["protection"], json!({"state": "on"}));
+    // CCb-1: the signed policy is on, but no platform guard holds it on this build.
+    assert_eq!(
+        b["protection"],
+        json!({"state": "unsupported", "reason": "platform_guard_missing"})
+    );
     assert!(b.get("clock_skew_s").is_none(), "no skew to report");
 
     // Every 60 s.
@@ -802,7 +831,8 @@ fn the_removal_guard_is_fed_every_document_and_ticked() {
         ProtectionState::Off(crate::removal::OffReason::ProtectionOff)
     );
     assert!(h.agent.rules_in_force().is_some());
-    assert_eq!(h.agent.status().protection, "off");
+    // The policy the agent enforces (what it reports is CCb-1's `unsupported`).
+    assert_eq!(h.agent.status().protection_policy, "off");
 }
 
 #[test]
@@ -1286,4 +1316,260 @@ fn cr1b10_the_queue_ages_on_trusted_time_not_the_wall_clock() {
     h.clock.advance(Duration::from_secs(7 * 86_400 + 1));
     h.pass();
     assert_eq!(h.agent.status().requests.unwrap().pending, 0);
+}
+
+// ── CCb-1 (code counsel Batch 2): report only the protection this device holds ──────────
+
+/// The last heartbeat's `protection`.
+fn last_protection(h: &H) -> Value {
+    h.heartbeats().last().unwrap()["protection"].clone()
+}
+
+#[test]
+fn ccb1_protection_on_signed_and_no_platform_guard_reports_unsupported() {
+    let mut h = harness();
+    h.pass();
+    // The signed policy is on, and the agent enforces it (it fails closed)…
+    assert_eq!(h.agent.protection(), ProtectionState::On);
+    // …but nothing on this computer can stop a removal (no service, no ACL): it says so.
+    assert_eq!(
+        last_protection(&h),
+        json!({"state": "unsupported", "reason": "platform_guard_missing"})
+    );
+    let st = h.agent.status();
+    assert_eq!(st.protection, "unsupported");
+    assert_eq!(
+        st.protection_reason.as_deref(),
+        Some("platform_guard_missing")
+    );
+    assert_eq!(st.protection_policy, "on");
+    // Whatever the policy says.
+    {
+        let mut s = h.server();
+        s.protection = "off";
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.agent.sync_once();
+    h.run_for(Duration::from_secs(60), Duration::from_secs(60));
+    assert_eq!(last_protection(&h)["state"], "unsupported");
+    assert_eq!(h.agent.status().protection_policy, "off");
+}
+
+#[test]
+fn ccb1_a_platform_guard_that_holds_reports_the_policy() {
+    let mut h = harness();
+    h.platform
+        .0
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    h.pass();
+    assert_eq!(last_protection(&h), json!({"state": "on"}));
+    assert_eq!(h.agent.status().protection, "on");
+    {
+        let mut s = h.server();
+        s.protection = "off";
+        s.revision = 42;
+        s.sync_revision = Some(42);
+    }
+    h.agent.sync_once();
+    h.run_for(Duration::from_secs(60), Duration::from_secs(60));
+    assert_eq!(
+        last_protection(&h),
+        json!({"state": "off", "reason": "protection_off"})
+    );
+}
+
+#[test]
+fn ccb1_a_guard_error_never_reports_on() {
+    let err = || Err("removal guard state: disk full".to_owned());
+    // With a platform guard: off, with the reason (the error itself is logged).
+    assert_eq!(
+        protection_report(err(), true),
+        ProtectionReport {
+            state: "off".into(),
+            reason: Some("guard_error".into())
+        }
+    );
+    // Without one: unsupported, as always.
+    assert_eq!(
+        protection_report(err(), false),
+        ProtectionReport {
+            state: "unsupported".into(),
+            reason: Some("platform_guard_missing".into())
+        }
+    );
+    // Every report is one the contract takes.
+    for holds in [true, false] {
+        for st in [
+            err(),
+            Ok(ProtectionState::On),
+            Ok(ProtectionState::Off(crate::removal::OffReason::Lapse)),
+        ] {
+            let r = protection_report(st.clone(), holds);
+            assert!(["on", "off", "unsupported"].contains(&r.state.as_str()));
+            if st.is_err() {
+                assert_ne!(r.state, "on", "a guard error never reports on");
+            }
+        }
+    }
+}
+
+// ── CCb-2 (code counsel Batch 2): the child's day after an offline boot ─────────────────
+
+/// 21:00 in Toronto on 2 November (EST): 02:00 UTC on the 3rd.
+fn evening() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 11, 3, 2, 0, 0).unwrap()
+}
+
+impl H {
+    /// The computer is shut down and opened at `wall` with no network: a new boot (monotonic
+    /// time starts again at 0), a new process. Trusted time resumes from its persisted mark.
+    fn boot_offline_at(&mut self, wall: DateTime<Utc>) {
+        self.server().offline = true;
+        self.clock = FakeClock::new(wall);
+        self.server().clock = self.clock.clone();
+        self.restart();
+    }
+}
+
+#[test]
+fn ccb2_day_time_is_bounded() {
+    let trusted = evening();
+    let h = chrono::TimeDelta::hours;
+    let d = chrono::TimeDelta::days;
+    // Verified since start: trusted time, whatever the wall clock says.
+    assert_eq!(day_time(trusted, trusted + d(1), true), trusted);
+    // Otherwise the later of the two…
+    assert_eq!(day_time(trusted, trusted + h(11), false), trusted + h(11));
+    // …never before trusted time (a clock set back changes nothing)…
+    assert_eq!(day_time(trusted, trusted - h(3), false), trusted);
+    // …and at most 7 days after it (FR-56's window).
+    assert_eq!(day_time(trusted, trusted + d(30), false), trusted + d(7));
+}
+
+#[test]
+fn ccb2_an_offline_boot_the_next_morning_asks_and_counts_on_today() {
+    let mut h = harness();
+    h.clock = FakeClock::new(evening());
+    h.server().clock = h.clock.clone();
+    h.restart();
+    h.pass();
+    h.run_for(Duration::from_secs(10 * 60), Duration::from_secs(60));
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 2)
+    );
+    // Shut down at 21:10; opened at 08:00 the next morning in a car, no network.
+    let morning = Utc.with_ymd_and_hms(2026, 11, 3, 13, 0, 0).unwrap();
+    h.boot_offline_at(morning);
+    h.pass();
+    let st = h.agent.status();
+    assert!(
+        st.trusted_now.unwrap() < Utc.with_ymd_and_hms(2026, 11, 3, 3, 0, 0).unwrap(),
+        "trusted time is still last night: {:?}",
+        st.trusted_now
+    );
+    // The child's day is today…
+    assert_eq!(st.child_local_date, NaiveDate::from_ymd_opt(2026, 11, 3));
+    assert_eq!(
+        h.agent.budget().unwrap().local_date,
+        NaiveDate::from_ymd_opt(2026, 11, 3).unwrap()
+    );
+    // …the morning ask is dated today and queued…
+    let out = h.agent.ask(crate::family_requests::more_time(15, None));
+    assert_eq!(out, crate::family_requests::AskOutcome::Queued);
+    // …and the morning's minutes are counted on today.
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 180);
+    let used = h.agent.budget().unwrap().used_minutes;
+    assert!(used >= Some(2), "today's minutes: {used:?}");
+    // Back online: the ask is sent (not dropped as "from yesterday") with today's date…
+    h.server().offline = false;
+    h.run_for(Duration::from_secs(120), Duration::from_secs(1));
+    let posts = h.server().request_posts.clone();
+    assert_eq!(posts.len(), 1, "sent, not dropped: {posts:?}");
+    assert_eq!(posts[0]["local_date"], "2026-11-03");
+    let st = h.agent.status().requests.unwrap();
+    assert_eq!(st.last_ask.unwrap().code, "sent");
+    // …and the usage went up on today, nothing on yesterday from this morning.
+    h.use_app("com.mojang.minecraft", "Minecraft", None, 301);
+    let days: Vec<Value> = h
+        .usage()
+        .iter()
+        .flat_map(|u| u["days"].as_array().cloned().unwrap_or_default())
+        .collect();
+    assert!(
+        days.iter()
+            .any(|d| d["local_date"] == "2026-11-03" && d["total_minutes"].as_u64() >= Some(3)),
+        "{days:?}"
+    );
+    assert!(
+        days.iter()
+            .all(|d| d["local_date"] != "2026-11-02" || d["total_minutes"].as_u64() == Some(0)),
+        "{days:?}"
+    );
+}
+
+#[test]
+fn ccb2_a_wall_clock_set_ahead_or_back_after_an_offline_boot_is_bounded() {
+    let mut h = harness();
+    h.clock = FakeClock::new(evening());
+    h.server().clock = h.clock.clone();
+    h.restart();
+    h.pass();
+    h.run_for(Duration::from_secs(10 * 60), Duration::from_secs(60));
+    // 30 days ahead: capped at trusted time + 7 days (21:10 on 9 November, Toronto).
+    h.boot_offline_at(evening() + chrono::TimeDelta::days(30));
+    h.pass();
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 9)
+    );
+    assert!(
+        !h.agent.is_stale(),
+        "not_after and the rest stay on trusted time"
+    );
+    assert_eq!(h.agent.protection(), ProtectionState::On);
+    // Set back 3 h: the day is trusted time's (2 November); nothing resets.
+    h.boot_offline_at(evening() - chrono::TimeDelta::hours(3));
+    h.pass();
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 2)
+    );
+}
+
+#[test]
+fn ccb2_online_the_wall_clock_set_a_day_ahead_starts_no_new_day() {
+    let mut h = harness();
+    h.pass();
+    // A document was verified in this run: the day is trusted time's (FR-56: a manual clock
+    // change doesn't reset the budget).
+    h.clock.jump_wall(chrono::TimeDelta::days(1));
+    h.run_for(Duration::from_secs(120), Duration::from_secs(60));
+    assert_eq!(
+        h.agent.child_local_date(),
+        NaiveDate::from_ymd_opt(2026, 11, 2)
+    );
+}
+
+// ── CCb-3 (code counsel Batch 2): the agent declares the minor its fields need ─────────
+
+#[test]
+fn ccb3_every_ask_declares_the_minor_its_fields_need() {
+    use crate::contract::Validate;
+    let mut h = harness();
+    h.pass();
+    h.agent.ask(crate::family_requests::more_time(15, None));
+    h.agent.ask(crate::family_requests::unblock_site(
+        "scratch.mit.edu",
+        None,
+    ));
+    let posts = h.server().request_posts.clone();
+    assert_eq!(posts.len(), 2);
+    for p in &posts {
+        assert!(p["client_request_id"].is_string());
+        assert_eq!(p["minor"], 1, "{p}");
+        let typed: crate::api::DeviceRequestV1 = serde_json::from_value(p.clone()).unwrap();
+        typed.validate().unwrap();
+    }
 }

@@ -3409,6 +3409,8 @@ export const fr: Record<MessageKey, string> = {
   'rp.detail.android': 'Protégé. Seul un parent peut retirer Openkin.',
   'rp.detail.waiting': 'En attente de {device} pour confirmer la protection. {name} peut encore retirer Openkin d’ici là.',
   'rp.detail.unsupported': 'Cet appareil ne peut pas encore assurer la protection contre le retrait. {name} peut retirer Openkin, et vous êtes averti si cela arrive.',
+  'rp.detail.unsupportedComputer': 'Pas encore pris en charge sur cet ordinateur. Openkin ne peut pas empêcher {name} de le retirer ici, et vous êtes averti si cela arrive.',
+  'rp.badge.unsupported': 'Pas encore pris en charge',
   'rp.detail.notProtected': 'Pas encore protégé. {name} peut retirer Openkin de cet appareil.',
   'rp.detail.turnedOff': 'Désactivée {when}. {name} peut retirer Openkin de cet appareil.',
   'rp.detail.allowedUntil': 'Retrait autorisé jusqu’à {time}.',

@@ -195,3 +195,48 @@ describe('OK-118 AC2: every fixture through the exported JSON Schema (Ajv)', () 
     });
   }
 });
+
+/**
+ * Code counsel Batch 2, CCb-3 (architecture §5.1 rule 2: additive minors, strict per minor): a
+ * body declares the minor its fields need. `CONTRACT_FIELD_MINORS` names, per schema tag, every
+ * field added after minor 0 and the minor that added it; a body carrying one with a lower
+ * `minor` (absent is 0) is invalid. Every `cases` fixture is held to it: its valid bodies
+ * declare enough, and an invalid body is invalid only for the reason it names (a case at `minor`
+ * is the one that tests this rule).
+ */
+describe('CCb-3 every fixture case declares the minor its fields need', () => {
+  const minors = (contracts as unknown as { CONTRACT_FIELD_MINORS?: Record<string, Record<string, number>> }).CONTRACT_FIELD_MINORS;
+  const cases = registry.contracts.filter((e) => e.kind === 'cases').map((c) => ({ c, f: read(c.fixture) as { valid: Case[]; invalid: Case[]; protected?: Case[] } }));
+  const tagged = (b: unknown): b is Record<string, unknown> & { schema: string } => !!b && typeof b === 'object' && typeof (b as { schema?: unknown }).schema === 'string';
+  const need = (b: Record<string, unknown> & { schema: string }) => Math.max(0, ...Object.entries(minors![b.schema] ?? {}).filter(([k]) => k in b).map(([, m]) => m));
+
+  it('names the field minors of every schema a valid fixture body carries', () => {
+    expect(minors, 'CONTRACT_FIELD_MINORS is exported').toBeDefined();
+    for (const { c, f } of cases) for (const v of [...f.valid, ...(f.protected ?? [])]) if (tagged(v.body)) expect(Object.keys(minors!), `${c.fixture}: ${v.body.schema}`).toContain(v.body.schema);
+    expect(minors!['device-request.v1']).toEqual({ client_request_id: 1, local_date: 1 });
+  });
+
+  it('every valid body, and every invalid one not about the minor, declares at least what its fields need', () => {
+    for (const { c, f } of cases) {
+      for (const v of [...f.valid, ...(f.protected ?? []), ...f.invalid.filter((i) => i.path !== 'minor')]) {
+        if (!tagged(v.body)) continue;
+        const declared = typeof v.body.minor === 'number' ? v.body.minor : 0;
+        expect(declared, `${c.fixture} / ${v.name}`).toBeGreaterThanOrEqual(need(v.body));
+      }
+    }
+  });
+
+  it('a body using a minor-1 field with minor 0 (or none) is refused at `minor`', () => {
+    const f = read('device-request.v1.json') as { invalid: Case[] };
+    const minorCases = f.invalid.filter((i) => i.path === 'minor');
+    expect(minorCases.length).toBeGreaterThanOrEqual(2);
+    for (const v of minorCases) {
+      expect(need(v.body as never), v.name).toBeGreaterThan(typeof (v.body as { minor?: number }).minor === 'number' ? (v.body as { minor: number }).minor : 0);
+      const r = contracts.deviceRequestV1.safeParse(v.body);
+      expect(r.success, v.name).toBe(false);
+      expect(r.error!.issues.map((i) => i.path.join('.')), v.name).toContain('minor');
+    }
+    // The same body declaring minor 1 is accepted.
+    for (const v of minorCases) expect(contracts.deviceRequestV1.safeParse({ ...(v.body as object), minor: 1 }).success, v.name).toBe(true);
+  });
+});

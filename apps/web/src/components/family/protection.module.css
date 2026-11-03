@@ -63,6 +63,12 @@
   font-size: 15px;
   font-weight: 500;
 }
+/* CCb-1: the switch is on, but this device can't hold it yet: secondary, never the success tint. */
+.unsupported {
+  flex: none;
+  color: var(--label-secondary);
+  font-size: 15px;
+}
 .deviceActions {
   display: flex;
   flex-wrap: wrap;

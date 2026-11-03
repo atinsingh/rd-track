@@ -72,6 +72,16 @@ export interface Config {
    * `FAMILY_MIN_CLIENT_VERSIONS="windows=0.4.0,macos=0.4.0"`; unset platforms: `0.0.0`.
    */
   familyMinClientVersions: Record<string, string>;
+  /**
+   * Code counsel Batch 2, CCb-1: per desktop platform, the first family agent version whose
+   * platform guard really holds removal protection (the Windows service, OK-220; the macOS
+   * daemon, OK-221). A heartbeat reporting protection `on` from a `windows`, `macos` or `linux`
+   * agent below it — or on a platform with no entry, which is every desktop until then — is
+   * stored as `unsupported` with reason `agent_version`, so an old or forged agent can't show
+   * the parent "Protected". `FAMILY_PROTECTION_MIN_VERSIONS="windows=0.9.0,macos=0.9.0"`; unset:
+   * none yet.
+   */
+  familyProtectionMinVersions: Partial<Record<'windows' | 'macos' | 'linux', string>>;
   /** Public URL of the web app, used in emails and billing redirects. */
   webUrl: string;
   email: { provider: 'console' | 'ses' | 'memory'; from: string; region: string };
@@ -174,6 +184,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
       requestReadsPerMinute: Number(process.env.DEVICE_REQUEST_READS_PER_MINUTE ?? 30),
     },
     familyMinClientVersions: minClientVersions(process.env.FAMILY_MIN_CLIENT_VERSIONS),
+    familyProtectionMinVersions: protectionMinVersions(process.env.FAMILY_PROTECTION_MIN_VERSIONS),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
     agentDownloads: {
       baseUrl: process.env.AGENT_DOWNLOAD_BASE_URL?.replace(/\/$/, '') || null,
@@ -228,6 +239,17 @@ function minClientVersions(raw: string | undefined): Record<string, string> {
     const m = /^(windows|macos|linux|android|ios)=(\d{1,6}\.\d{1,6}\.\d{1,6})$/.exec(part);
     if (!m) throw new Error(`FAMILY_MIN_CLIENT_VERSIONS: "${part}" is not <platform>=<MAJOR.MINOR.PATCH>`);
     out[m[1]!] = m[2]!;
+  }
+  return out;
+}
+
+/** `windows=0.9.0,macos=0.9.0` → a map of the desktop platforms; a malformed entry refuses to start (CCb-1). */
+function protectionMinVersions(raw: string | undefined): Config['familyProtectionMinVersions'] {
+  const out: Config['familyProtectionMinVersions'] = {};
+  for (const part of (raw ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
+    const m = /^(windows|macos|linux)=(\d{1,6}\.\d{1,6}\.\d{1,6})$/.exec(part);
+    if (!m) throw new Error(`FAMILY_PROTECTION_MIN_VERSIONS: "${part}" is not <windows|macos|linux>=<MAJOR.MINOR.PATCH>`);
+    out[m[1] as 'windows' | 'macos' | 'linux'] = m[2]!;
   }
   return out;
 }

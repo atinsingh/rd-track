@@ -394,7 +394,9 @@ fn ac1_a_rule_change_applies_within_5_s_and_offline_keeps_the_cached_rules() {
         paths.removal_guard().exists(),
         "the removal guard state is written"
     );
-    assert_eq!(status(&paths)["protection"], "on");
+    // CCb-1: the policy is on and enforced; no platform guard holds it on this build.
+    assert_eq!(status(&paths)["protection"], "unsupported");
+    assert_eq!(status(&paths)["protection_policy"], "on");
     wait_for("a heartbeat", Duration::from_secs(5), || {
         stub.get(|s| !s.heartbeats.is_empty())
     });
@@ -480,7 +482,8 @@ fn ac3_device_revoked_stops_the_loop_with_the_message() {
     );
     // The rules and protection are kept (a bare 401 releases nothing).
     assert_eq!(st["applied_policy_revision"], 41);
-    assert_eq!(st["protection"], "on");
+    assert_eq!(st["protection_policy"], "on");
+    assert_eq!(st["protection"], "unsupported");
     assert!(agent.rules_in_force().is_some());
 }
 
@@ -613,7 +616,7 @@ fn ok125_ask_then_the_answer_and_the_signed_bonus_arrive_after_the_wake() {
     assert!(uuid::Uuid::parse_str(id.as_str().unwrap()).is_ok());
     assert_eq!(
         posted[0],
-        json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15,
+        json!({"schema": "device-request.v1", "minor": 1, "kind": "more_time", "minutes": 15,
                "note": "Finishing my build", "local_date": today()})
     );
 

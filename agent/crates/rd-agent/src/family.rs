@@ -159,6 +159,9 @@ pub fn open_with(
             seed: rand::random(),
             usage,
             requests,
+            // CCb-1: nothing on a desktop holds protection until OK-220 (Windows service) and
+            // OK-221 (macOS daemon); the heartbeat then says `unsupported`.
+            platform_guard: Box::new(rd_agent_core::removal_guard::NoGuard),
         },
     ))
 }

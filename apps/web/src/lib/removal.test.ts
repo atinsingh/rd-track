@@ -171,6 +171,19 @@ describe('code counsel v1.2 CC-2: the line follows the effective state', () => {
     expect(deviceDetail(en, dev({ os: 'android', effective: 'unsupported' }), 'America/Toronto')).toBe('This device can’t hold removal protection yet. Maya can remove Openkin, and you’re told if it happens.');
   });
 
+  it('code counsel Batch 2 CCb-1: a computer that can’t hold protection yet says so, in EN and FR, never "Protected"', () => {
+    for (const os of ['macos', 'windows', 'linux']) {
+      const line = deviceDetail(en, dev({ os, effective: 'unsupported' }), 'America/Toronto');
+      expect(line, os).toBe('Not supported on this computer yet. Openkin can’t stop Maya removing it here, and you’re told if it happens.');
+      expect(line).not.toMatch(/Protected/);
+      expect(deviceDetail(fr, dev({ os, effective: 'unsupported' }), 'America/Toronto'), os).toBe(
+        'Pas encore pris en charge sur cet ordinateur. Openkin ne peut pas empêcher Maya de le retirer ici, et vous êtes averti si cela arrive.',
+      );
+    }
+    expect(en('rp.badge.unsupported')).toBe('Not supported yet');
+    expect(fr('rp.badge.unsupported')).toBe('Pas encore pris en charge');
+  });
+
   it('Android has the parity wording (ADR-0016 rev 4), only once confirmed', () => {
     expect(deviceDetail(en, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protected. Only a parent can remove Openkin.');
     expect(deviceDetail(fr, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protégé. Seul un parent peut retirer Openkin.');

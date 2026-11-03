@@ -38,6 +38,33 @@ use crate::removal::{
 /// The version of [`GuardState`] this build reads and writes.
 pub const GUARD_STATE_VERSION: u32 = 1;
 
+/// The heartbeat's `protection.reason` while no platform guard holds protection (CCb-1).
+pub const REASON_PLATFORM_GUARD_MISSING: &str = "platform_guard_missing";
+/// The heartbeat's `protection.reason` when the guard's state can't be read (CCb-1): reported
+/// as `off`, never `on`, while enforcement fails closed.
+pub const REASON_GUARD_ERROR: &str = "guard_error";
+
+/// What actually stops a removal on this platform (code counsel Batch 2, CCb-1): the desktop
+/// service and its ACLs (OK-220), the macOS daemon (OK-221), Android's device admin (OK-511).
+/// [`RemovalGuard`] computes what the **signed policy** asks for; only a platform guard can say
+/// that this device **holds** it. The agent reports `protection: on` only when both agree.
+pub trait PlatformGuard: Send {
+    /// The platform mechanism is in place and would stop the child removing Openkin (the
+    /// service runs, the files are the service's, the ACLs are set).
+    fn holds(&self) -> bool;
+}
+
+/// No platform guard: every desktop build until OK-220 and OK-221. It never holds, so the
+/// heartbeat says `unsupported` whatever the policy says.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoGuard;
+
+impl PlatformGuard for NoGuard {
+    fn holds(&self) -> bool {
+        false
+    }
+}
+
 /// Everything removal protection keeps on the device, in one file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuardState {

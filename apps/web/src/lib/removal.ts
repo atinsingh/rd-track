@@ -22,7 +22,8 @@ export function deviceDetail(t: Translate, d: FamilyDeviceDTO, tz: string, now: 
     // CC-2: on, but the device hasn't confirmed it holds: never "Protected" yet.
     line = t('rp.detail.waiting', { device: d.name, name });
   } else if (d.protection === 'protected' && d.effective === 'unsupported') {
-    line = t('rp.detail.unsupported', { name });
+    // CCb-1: a computer reports `unsupported` until its platform guard holds (OK-220, OK-221).
+    line = isComputer(d.os) ? t('rp.detail.unsupportedComputer', { name }) : t('rp.detail.unsupported', { name });
   } else if (d.protection === 'protected') {
     line =
       d.os === 'ios'
@@ -39,6 +40,14 @@ export function deviceDetail(t: Translate, d: FamilyDeviceDTO, tz: string, now: 
   if (until > now) line += ` ${t('rp.detail.allowedUntil', { time: formatTime(until, tz) })}`;
   return line;
 }
+
+const isComputer = (os: string) => os !== 'ios' && os !== 'android';
+
+/**
+ * The row's status for a device whose switch is on (CCb-1): a checked "On" only when the
+ * device can hold it; "Not supported yet" when it says it can't.
+ */
+export const protectionBadge = (d: FamilyDeviceDTO): 'on' | 'unsupported' => (d.effective === 'unsupported' ? 'unsupported' : 'on');
 
 /** "Show a one-time parent code" is for a protected device with a removal secret; never iOS (AC4). */
 export const canShowCode = (d: FamilyDeviceDTO): boolean => d.protection === 'protected' && d.parent_code && d.os !== 'ios';

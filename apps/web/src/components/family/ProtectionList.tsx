@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Empty } from '@/components/ui/DataState';
 import { cx } from '@/lib/cx';
 import { useT } from '@/lib/i18n';
-import { canShowCode, deviceDetail, groupByChild } from '@/lib/removal';
+import { canShowCode, deviceDetail, groupByChild, protectionBadge } from '@/lib/removal';
 import s from './protection.module.css';
 
 const GLYPH: Record<string, string> = {
@@ -87,7 +87,9 @@ export function ProtectionList({
                     <span className={s.deviceName}>{d.name}</span>
                     <span className={s.deviceDetail}>{deviceDetail(t, d, tz, now)}</span>
                   </span>
-                  {on ? (
+                  {on && protectionBadge(d) === 'unsupported' ? (
+                    <span className={s.unsupported}>{t('rp.badge.unsupported')}</span>
+                  ) : on ? (
                     <span className={s.on}>
                       <Check />
                       {t('rp.on')}

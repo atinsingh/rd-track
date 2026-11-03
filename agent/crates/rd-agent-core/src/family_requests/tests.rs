@@ -144,7 +144,7 @@ fn ac1_asking_posts_device_request_v1_and_says_asked() {
     assert_eq!(p.len(), 1);
     assert_eq!(
         without_id(&p[0]),
-        json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "Finishing my build"})
+        json!({"schema": "device-request.v1", "minor": 1, "kind": "more_time", "minutes": 15, "note": "Finishing my build"})
     );
     // The body is one the contract takes.
     let body: DeviceRequestV1 = serde_json::from_value(p[0].clone()).unwrap();
@@ -166,7 +166,7 @@ fn ac1_an_unblock_request_names_the_site_only() {
     );
     assert_eq!(
         without_id(&posts(&t)[0]),
-        json!({"schema": "device-request.v1", "kind": "unblock_site", "target": "scratch.mit.edu"})
+        json!({"schema": "device-request.v1", "minor": 1, "kind": "unblock_site", "target": "scratch.mit.edu"})
     );
 }
 
@@ -673,6 +673,7 @@ fn d2_every_request_carries_its_own_client_request_id_and_resends_reuse_it() {
 
 fn time_request_on(date: &str) -> DeviceRequestV1 {
     DeviceRequestV1 {
+        minor: Some(1),
         local_date: Some(date.into()),
         ..more_time(15, None)
     }
@@ -744,4 +745,52 @@ fn d3_the_local_date_must_be_a_date() {
     for bad in ["2026-11-2", "02/11/2026", "2026-13-01", "2026-11-02T00:00"] {
         assert!(time_request_on(bad).validate().is_err(), "{bad}");
     }
+}
+
+// ── CCb-3 (code counsel Batch 2): the minor is declared, never guessed from an error text ─
+
+#[test]
+fn ccb3_a_minor_1_field_needs_minor_1() {
+    use crate::contract::Validate;
+    let with_date = |minor: Option<u32>| DeviceRequestV1 {
+        minor,
+        local_date: Some("2026-11-02".into()),
+        ..more_time(15, None)
+    };
+    let with_id = |minor: Option<u32>| DeviceRequestV1 {
+        minor,
+        client_request_id: Some(uuid::Uuid::new_v4()),
+        ..unblock_site("scratch.mit.edu", None)
+    };
+    for (r, name) in [(with_date(None), "date"), (with_id(None), "id")] {
+        assert_eq!(r.required_minor(), 1, "{name}");
+        let e = r.validate().unwrap_err();
+        assert_eq!(e.path, "minor", "{name}: {e:?}");
+    }
+    assert!(with_date(Some(0)).validate().is_err());
+    assert!(with_date(Some(1)).validate().is_ok());
+    assert!(with_id(Some(1)).validate().is_ok());
+    // No minor-1 field: minor 0 (or none) is right.
+    assert_eq!(more_time(15, None).required_minor(), 0);
+    assert!(more_time(15, None).validate().is_ok());
+    // `declared` sets what the fields need, and never lowers a minor.
+    assert_eq!(with_date(None).declared().minor, Some(1));
+    assert_eq!(with_date(Some(2)).declared().minor, Some(2));
+    assert_eq!(more_time(15, None).declared().minor, None);
+}
+
+#[test]
+fn ccb3_unsupported_minor_is_a_hard_error_never_queued_never_resent() {
+    let (api, t, s) = setup();
+    s.lock().unwrap().post_answers.push((
+        400,
+        json!({"error": {"code": "unsupported_minor", "message": "This server reads device-request.v1 up to minor 0.",
+               "details": {"max_minor": 0}}}),
+    ));
+    let mut store = RequestStore::in_memory().unwrap();
+    let out = ask(&api, &mut store, &more_time(15, None), Some(true), t0());
+    assert_eq!(out, AskOutcome::Failed("unsupported_minor".into()));
+    assert_eq!(posts(&t).len(), 1, "never sent again without the fields");
+    assert_eq!(store.pending_count().unwrap(), 0, "never queued");
+    assert_eq!(store.last_ask().unwrap().unwrap().code, "unsupported_minor");
 }

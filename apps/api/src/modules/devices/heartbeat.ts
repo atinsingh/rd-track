@@ -1,4 +1,5 @@
-import { CLOCK_SKEW_STORED_MAX_S, HEARTBEAT_V1_MINOR, heartbeatV1, type ExtensionStatesV1, type HeartbeatV1, type HeartbeatV1Response } from '@openkin/contracts';
+import { CLOCK_SKEW_STORED_MAX_S, HEARTBEAT_V1_MINOR, heartbeatV1, isMinClientVersionMet, type ExtensionStatesV1, type HeartbeatV1, type HeartbeatV1Response } from '@openkin/contracts';
+import type { Config } from '../../config';
 import type { Deps, DeviceActor } from '../../context';
 import { one, type Queryable } from '../../db/pool';
 import { AppError } from '../../lib/errors';
@@ -56,7 +57,22 @@ function stateChanged(before: Stored, input: HeartbeatV1, extension: ExtensionSt
   );
 }
 
-export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceActor, input: HeartbeatV1): Promise<HeartbeatV1Response> {
+/** The desktop platforms whose `on` needs `FAMILY_PROTECTION_MIN_VERSIONS` (CCb-1). */
+const DESKTOP = new Set(['windows', 'macos', 'linux']);
+
+/**
+ * The protection report as stored (code counsel Batch 2, CCb-1): an `on` from a desktop agent
+ * below its platform's `FAMILY_PROTECTION_MIN_VERSIONS` — or with none configured yet — becomes
+ * `unsupported` (`agent_version`). Nothing below that version holds protection on a computer,
+ * so the parent's effective state must not read "Protected".
+ */
+export function storedProtection(os: string, clientVersion: string, reported: HeartbeatV1['protection'], mins: Config['familyProtectionMinVersions']): HeartbeatV1['protection'] {
+  if (reported?.state !== 'on' || !DESKTOP.has(os)) return reported;
+  const min = mins[os as 'windows' | 'macos' | 'linux'];
+  return min !== undefined && isMinClientVersionMet(clientVersion, min) ? reported : { state: 'unsupported', reason: 'agent_version' };
+}
+
+export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceActor, heartbeat: HeartbeatV1): Promise<HeartbeatV1Response> {
   // Server time: the database clock (CC-1), the same clock that stamps the rules save.
   const now = await dbNow(deps, q);
   const before = (await one<Stored & { os: string }>(
@@ -64,6 +80,8 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
     'SELECT os, extension_state, applied_policy_revision, protection_state, protection_reason, account_type FROM devices WHERE id = $1 FOR UPDATE',
     [device.deviceId],
   ))!;
+  // CCb-1: the report as stored, also what the D4 state-change comparison sees.
+  const input: HeartbeatV1 = { ...heartbeat, protection: storedProtection(before.os, heartbeat.client_version, heartbeat.protection, deps.config.familyProtectionMinVersions) };
   const extension = canonical(input.extension_state);
   // AC3/AC6: 2 interval heartbeats per minute per credential, in the shared bucket; a state
   // change is reported at once (FR-57), within its own, larger bucket. D4 (CR2b-5): the server
@@ -89,7 +107,7 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
       input.account_type,
       JSON.stringify(extension),
       input.going_offline,
-      // Removal protection as the device holds it (RC14-3, CC-2): unchanged from the Track shape.
+      // Removal protection as the device holds it (RC14-3, CC-2), capped by CCb-1.
       input.protection?.state ?? null,
       input.protection?.reason ?? null,
       // The agent reports a skew only when it is over 5 minutes (OK-115b): absent means none.

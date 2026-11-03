@@ -17,6 +17,30 @@ import { normalizeDomain } from './targets';
  * the optional `client_request_id` and `local_date`, so the device's offline queue can replay.
  */
 export const DEVICE_REQUEST_V1_MINOR = 1;
+/**
+ * The fields `device-request.v1` added after minor 0, with the minor that added them (code counsel
+ * Batch 2, CCb-3). Strict per minor (architecture §5.1 rule 2): a body carrying one declares at
+ * least that minor, or it is 400 `validation_failed` at `minor`. The agent mirrors it
+ * (`DEVICE_REQUEST_V1_FIELD_MINORS` in `rd-agent-core/src/api.rs`).
+ */
+export const DEVICE_REQUEST_V1_FIELD_MINORS = { client_request_id: 1, local_date: 1 } as const;
+
+/**
+ * Per schema tag, every field added after minor 0 and its minor (CCb-3). Every `cases` fixture's
+ * schema is listed (an empty map: nothing added yet); the contract gate checks each case against it.
+ */
+export const CONTRACT_FIELD_MINORS: Record<string, Readonly<Record<string, number>>> = {
+  'device-request.v1': DEVICE_REQUEST_V1_FIELD_MINORS,
+  'heartbeat.v1': {},
+  'usage.v1': {},
+  'request-answer.v1': {},
+};
+
+/** The lowest minor whose shape has every field of `body` (by `CONTRACT_FIELD_MINORS[schema]`). */
+export function requiredMinor(schema: string, body: Record<string, unknown>): number {
+  return Math.max(0, ...Object.entries(CONTRACT_FIELD_MINORS[schema] ?? {}).filter(([k]) => body[k] !== undefined).map(([, m]) => m));
+}
+
 /** How long a `client_request_id` de-duplicates: the offline queue's own lifetime (FR-56). */
 export const CLIENT_REQUEST_ID_DAYS = 7;
 
@@ -78,7 +102,11 @@ export const unblockSiteRequestV1 = z.strictObject({
   target: z.string().min(1).max(253).refine((t) => normalizeDomain(t) !== null, 'a registrable domain'),
 });
 
-export const deviceRequestV1 = z.discriminatedUnion('kind', [moreTimeRequestV1, unblockSiteRequestV1]);
+export const deviceRequestV1 = z.discriminatedUnion('kind', [moreTimeRequestV1, unblockSiteRequestV1]).superRefine((b, ctx) => {
+  // CCb-3: strict per minor; a minor-1 field with minor 0 (or none) is not the minor-0 shape.
+  const need = requiredMinor('device-request.v1', b);
+  if (b.minor < need) ctx.addIssue({ code: 'custom', path: ['minor'], message: `client_request_id and local_date need minor ${need} or higher` });
+});
 export type DeviceRequestV1 = z.infer<typeof deviceRequestV1>;
 
 /** The 201 answer (clients ignore fields they don't know). */

@@ -153,16 +153,16 @@ describe('D2 a replayed ask with the same client_request_id', () => {
 
   it('still answers the original once the request was answered (a lost 201, replayed later)', async () => {
     const cid = randomUUID();
-    const first = await ask(maya, moreTime({ client_request_id: cid }));
+    const first = await ask(maya, moreTime({ minor: 1, client_request_id: cid }));
     await env.sys.query(`UPDATE time_requests SET status = 'not_now', answered_at = now() WHERE id = $1`, [first.body.id]);
-    const again = await ask(maya, moreTime({ client_request_id: cid }));
+    const again = await ask(maya, moreTime({ minor: 1, client_request_id: cid }));
     expect(again).toEqual(first);
   });
 
   it('is per device: the same id from another device is another request', async () => {
     const cid = randomUUID();
-    const a = await ask(maya, moreTime({ client_request_id: cid }));
-    const b = await ask(leo, moreTime({ client_request_id: cid }));
+    const a = await ask(maya, moreTime({ minor: 1, client_request_id: cid }));
+    const b = await ask(leo, moreTime({ minor: 1, client_request_id: cid }));
     expect(b.status).toBe(201);
     expect(b.body.id).not.toBe(a.body.id);
   });
@@ -182,11 +182,11 @@ describe('D3 a time request from an earlier local day', () => {
     // 09:00 in Toronto on 29 Oct: the child's yesterday is the 28th.
     env.clock.t = START + 3 * 86_400_000;
     const today = '2026-10-29';
-    const stale = await ask(maya, moreTime({ local_date: '2026-10-28' }));
+    const stale = await ask(maya, moreTime({ minor: 1, local_date: '2026-10-28' }));
     expect(stale.status).toBe(422);
     expect(stale.body.error.code).toBe('request_stale');
     expect((await rows(`SELECT count(*)::int AS n FROM time_requests`, []))[0].n).toBe(0);
-    expect((await ask(maya, moreTime({ local_date: today }))).status).toBe(201);
+    expect((await ask(maya, moreTime({ minor: 1, local_date: today }))).status).toBe(201);
     await env.sys.query(`DELETE FROM time_requests`);
     expect((await ask(maya, moreTime())).status).toBe(201);
   });
@@ -194,15 +194,33 @@ describe('D3 a time request from an earlier local day', () => {
   it('uses the child’s local date, not UTC: 22:30 in Toronto is already the next day in UTC', async () => {
     // 29 Oct 02:30Z = 28 Oct 22:30 in Toronto (EDT): the child's today is still the 28th.
     env.clock.t = Date.parse('2026-10-29T02:30:00Z');
-    expect((await ask(maya, moreTime({ local_date: '2026-10-28' }))).status).toBe(201);
+    expect((await ask(maya, moreTime({ minor: 1, local_date: '2026-10-28' }))).status).toBe(201);
   });
 
   it('an unblock request is not time-bound: an earlier local date is accepted', async () => {
     env.clock.t = START + 4 * 86_400_000;
-    expect((await ask(leo, { schema: 'device-request.v1', kind: 'unblock_site', target: 'khanacademy.org', local_date: '2026-10-26' })).status).toBe(201);
+    expect((await ask(leo, { schema: 'device-request.v1', minor: 1, kind: 'unblock_site', target: 'khanacademy.org', local_date: '2026-10-26' })).status).toBe(201);
+  });
+});
+
+describe('CCb-3 a body declares the minor its fields need (strict per minor)', () => {
+  it('client_request_id or local_date with minor 0, or none, is 400 at minor and stores nothing; minor 2 is unsupported_minor', async () => {
+    env.clock.t = START + 5 * 86_400_000;
+    const n = async () => (await rows(`SELECT count(*)::int AS n FROM time_requests`, []))[0].n as number;
+    const before = await n();
+    for (const extra of [{ client_request_id: randomUUID() }, { minor: 0, local_date: '2026-10-31' }]) {
+      const r = await ask(maya, moreTime(extra));
+      expect(r.status, JSON.stringify(extra)).toBe(400);
+      expect(r.body.error.code).toBe('validation_failed');
+      expect(JSON.stringify(r.body.error.details)).toContain('minor');
+    }
+    expect(await n()).toBe(before);
+    const higher = await ask(maya, moreTime({ minor: 2, client_request_id: randomUUID() }));
+    expect(higher.status).toBe(400);
+    expect(higher.body.error).toMatchObject({ code: 'unsupported_minor', details: { max_minor: 1 } });
   });
 });
 
 function unblock(target: string, client_request_id: string) {
-  return { schema: 'device-request.v1', kind: 'unblock_site', target, client_request_id };
+  return { schema: 'device-request.v1', minor: 1, kind: 'unblock_site', target, client_request_id };
 }

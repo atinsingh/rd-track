@@ -57,6 +57,9 @@ interface FamilyStatus {
   last_heartbeat_ok?: boolean;
   stale?: boolean;
   child_local_date?: string | null;
+  protection?: string;
+  protection_reason?: string | null;
+  protection_policy?: string;
   budget?: { local_date: string; daily_minutes: number | null; bonus_minutes: number; effective_budget: number | null; time_left_minutes: number | null } | null;
   requests?: { message?: string | null; latest?: { status?: string; detail?: string | null } | null } | null;
   usage?: { seq: number; accepted_days: number; rejected_days: number; rejected_items: number; dropped_days: number; pending_days: number } | null;
@@ -253,6 +256,18 @@ test('slice 1 exit: link and approve on /connect, a rule from Rules and +15 from
         100,
       );
       timings['rule: save → heartbeat reports it (ms)'] = Date.now() - saved;
+
+      // Code counsel Batch 2, CCb-1: protection is on by default and the agent enforces it, but
+      // nothing on this computer can hold it yet (no platform guard before OK-220/OK-221). The
+      // heartbeat says `unsupported`, and the parent never reads "Protected".
+      const st = fstatus();
+      expect(st).toMatchObject({ protection: 'unsupported', protection_reason: 'platform_guard_missing', protection_policy: 'on' });
+      expect((await sql('SELECT protection_state AS s FROM devices WHERE id = $1', [deviceId])).rows[0]).toEqual({ s: 'unsupported' });
+      await page.goto('/family/protection');
+      const row = page.getByRole('region', { name: 'Maya' }).getByRole('listitem').filter({ hasText: 'Maya’s Linux laptop' });
+      await expect(row.getByText(/^Not supported on this computer yet\./)).toBeVisible();
+      await expect(row.getByText('Not supported yet', { exact: true })).toBeVisible();
+      await expect(row.getByText(/^Protected\./)).toHaveCount(0);
       return { target };
     });
 

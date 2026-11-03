@@ -436,7 +436,41 @@ pub struct DeviceRequestV1 {
     pub local_date: Option<String>,
 }
 
+/// The highest minor of `device-request.v1` this agent sends.
+pub const DEVICE_REQUEST_V1_MINOR: u32 = 1;
+
+/// The fields `device-request.v1` added after minor 0, with the minor that added them (CCb-3;
+/// `DEVICE_REQUEST_V1_FIELD_MINORS` in `packages/contracts/src/device-requests.ts`).
+pub const DEVICE_REQUEST_V1_FIELD_MINORS: [(&str, u32); 2] =
+    [("client_request_id", 1), ("local_date", 1)];
+
 impl DeviceRequestV1 {
+    /// The lowest minor whose shape has every field this request carries (CCb-3; arch §5.1
+    /// rule 2: the server is strict per minor): see [`DEVICE_REQUEST_V1_FIELD_MINORS`].
+    pub fn required_minor(&self) -> u32 {
+        let has = |field: &str| match field {
+            "client_request_id" => self.client_request_id.is_some(),
+            "local_date" => self.local_date.is_some(),
+            _ => false,
+        };
+        DEVICE_REQUEST_V1_FIELD_MINORS
+            .iter()
+            .filter(|(f, _)| has(f))
+            .map(|(_, m)| *m)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// This request with [`Self::minor`] raised to what its fields need (never lowered; left
+    /// out when that is 0). Every body the agent sends goes through it.
+    pub fn declared(mut self) -> Self {
+        let need = self.required_minor();
+        if need > self.minor.unwrap_or(0) {
+            self.minor = Some(need);
+        }
+        self
+    }
+
     /// [`Self::local_date`] as a date (`None` when absent or not `YYYY-MM-DD`).
     pub fn asked_on(&self) -> Option<NaiveDate> {
         let d = self.local_date.as_deref()?;
@@ -476,6 +510,12 @@ impl crate::contract::Validate for DeviceRequestV1 {
                 "a date, YYYY-MM-DD",
             )?;
         }
+        // CCb-3: a body declares the minor its fields need (strict per minor, arch §5.1).
+        check(
+            self.minor.unwrap_or(0) >= self.required_minor(),
+            "minor",
+            "at least the minor that added each field (client_request_id, local_date: 1)",
+        )?;
         match self.kind {
             DeviceRequestKind::MoreTime => {
                 check(self.target.is_none(), "", "no target on a time request")?;
@@ -1061,25 +1101,6 @@ fn server_time_of(body: &[u8]) -> Option<DateTime<Utc>> {
         .and_then(crate::ts::parse)
 }
 
-/// A 400 `validation_failed` whose every detail is zod's "Unrecognized key(s): …" naming only
-/// keys among `keys`.
-fn refuses_only_keys(body: &[u8], keys: &[&str]) -> bool {
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) else {
-        return false;
-    };
-    let Some(details) = v["error"]["details"].as_array().filter(|d| !d.is_empty()) else {
-        return false;
-    };
-    v["error"]["code"] == "validation_failed"
-        && details.iter().all(|d| {
-            let msg = d["message"].as_str().unwrap_or_default();
-            let named: Vec<&str> = msg.split('"').skip(1).step_by(2).collect();
-            msg.starts_with("Unrecognized key")
-                && !named.is_empty()
-                && named.iter().all(|k| keys.contains(k))
-        })
-}
-
 fn percent_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -1443,33 +1464,23 @@ impl ApiClient {
     /// a site. 409 `request_open`, 429 `rate_limited`, 403 `requests_disabled` and 422
     /// `protected_resource` come back as [`ApiError::Http`] with their code.
     ///
-    /// A server from before D2/D3 takes a strict `device-request.v1`: when it refuses exactly
-    /// the new optional keys (`client_request_id`, `local_date`), this one request is sent once
-    /// more without them. Not remembered: the next request carries them again.
+    /// The body declares the minor its fields need ([`DeviceRequestV1::declared`]: minor 1 with
+    /// `client_request_id` or `local_date`, CCb-3). A server that reads a lower minor answers
+    /// 400 `unsupported_minor {max_minor}`: that is the answer (servers deploy first, arch §5.1
+    /// rule 4), never a resend with fewer fields.
     pub fn create_device_request(
         &self,
         req: &DeviceRequestV1,
     ) -> Result<DeviceRequestCreated, ApiError> {
-        let send = |r: &DeviceRequestV1| {
-            self.exchange_raw(
-                Method::Post,
-                self.url("/device/requests"),
-                Some(Self::json(r)?),
-                true,
-                &[],
-            )
-        };
-        let mut resp = send(req)?;
-        if resp.status == 400 && refuses_only_keys(&resp.body, &["client_request_id", "local_date"])
-        {
-            log::info!("this server's device-request.v1 predates client_request_id and local_date; sending without them");
-            resp = send(&DeviceRequestV1 {
-                client_request_id: None,
-                local_date: None,
-                ..req.clone()
-            })?;
-        }
-        Self::decode(&Self::check(resp)?)
+        let body = req.clone().declared();
+        let resp = self.exchange(
+            Method::Post,
+            self.url("/device/requests"),
+            Some(Self::json(&body)?),
+            true,
+            &[],
+        )?;
+        Self::decode(&resp)
     }
 
     /// `GET /v1/device/requests` (OK-160) with the last `ETag` as `If-None-Match`: `None` on
@@ -2362,10 +2373,10 @@ mod tests {
         assert_eq!(sig_t(&reqs[1]), server.timestamp());
     }
 
-    /// D2/D3 against a server from before them (its `device-request.v1` is strict): only its
-    /// explicit refusal of exactly the new keys sends this one request again without them.
+    /// CCb-3: the agent declares minor 1 with the minor-1 fields and never reads an error's
+    /// English text: a 400 that names those keys is the answer, never a resend without them.
     #[test]
-    fn d2_d3_a_server_that_refuses_only_the_new_keys_gets_the_request_without_them() {
+    fn ccb3_a_refusal_naming_the_new_keys_is_the_answer_never_a_resend() {
         let t = FakeTransport::new();
         let api = ApiClient::new("http://s.test", t.clone()).with_credential("c");
         let req = DeviceRequestV1 {
@@ -2373,39 +2384,34 @@ mod tests {
             local_date: Some("2026-11-02".into()),
             ..crate::family_requests::more_time(15, None)
         };
-        let refusal = |keys: &str| {
+        t.push(
+            400,
             json!({"error": {"code": "validation_failed", "message": "Request validation failed",
-                "details": [{"path": "", "message": format!("Unrecognized keys: {keys}")}]}})
-        };
-        let created = json!({"id": "11111111-2222-4333-8444-555555555555", "kind": "more_time",
-            "status": "open", "minutes": 15, "created_at": "2026-11-02T12:00:00.000Z",
-            "expires_at": "2026-11-03T05:00:00.000Z"});
-        t.push(400, refusal("\"client_request_id\", \"local_date\""));
-        t.push(201, created.clone());
-        assert!(api.create_device_request(&req).is_ok());
-        let bodies: Vec<serde_json::Value> = t
-            .requests()
-            .iter()
-            .map(|r| serde_json::from_slice(r.body.as_deref().unwrap()).unwrap())
-            .collect();
-        assert_eq!(bodies.len(), 2);
-        assert!(bodies[0].get("client_request_id").is_some());
-        assert_eq!(
-            bodies[1],
-            json!({"schema": "device-request.v1", "kind": "more_time", "minutes": 15})
+                "details": [{"path": "", "message": "Unrecognized keys: \"client_request_id\", \"local_date\""}]}}),
         );
-        // Not sticky: the next request carries them again.
-        t.push(201, created);
-        api.create_device_request(&req).unwrap();
-        let last: serde_json::Value =
-            serde_json::from_slice(t.requests()[2].body.as_deref().unwrap()).unwrap();
-        assert!(last.get("local_date").is_some());
-        // Any other refusal is the answer, never a resend.
-        t.push(400, refusal("\"client_request_id\", \"url\""));
-        assert!(api.create_device_request(&req).is_err());
-        t.push(400, json!({"error": {"code": "validation_failed"}}));
-        assert!(api.create_device_request(&req).is_err());
-        assert_eq!(t.requests().len(), 5);
+        let e = api.create_device_request(&req).unwrap_err();
+        assert!(
+            matches!(&e, ApiError::Http { status: 400, code } if code.as_deref() == Some("validation_failed")),
+            "{e:?}"
+        );
+        let reqs = t.requests();
+        assert_eq!(reqs.len(), 1, "no resend");
+        let body: serde_json::Value =
+            serde_json::from_slice(reqs[0].body.as_deref().unwrap()).unwrap();
+        assert_eq!(body["minor"], 1, "the minor its fields need: {body}");
+        assert!(body.get("client_request_id").is_some() && body.get("local_date").is_some());
+        // A request without them declares nothing (minor 0).
+        t.push(
+            201,
+            json!({"id": "11111111-2222-4333-8444-555555555555", "kind": "more_time",
+                "status": "open", "minutes": 15, "created_at": "2026-11-02T12:00:00.000Z",
+                "expires_at": "2026-11-03T05:00:00.000Z"}),
+        );
+        api.create_device_request(&crate::family_requests::more_time(15, None))
+            .unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(t.requests()[1].body.as_deref().unwrap()).unwrap();
+        assert!(body.get("minor").is_none(), "{body}");
     }
 
     #[test]

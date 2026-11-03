@@ -90,7 +90,10 @@ describe('OK-156 AC1 a heartbeat from an enrolled device', () => {
     expect(d.applied_policy_revision).toBe(rev);
     expect(d.revision_floor).toBe(rev);
     expect(d.extension_state).toEqual({ chrome: { state: 'installed_enabled', alive: true }, edge: { state: 'missing', alive: false } });
-    expect(d.protection_state).toBe('on');
+    // CCb-1: no desktop agent holds protection until FAMILY_PROTECTION_MIN_VERSIONS names its
+    // version (OK-220, OK-221): its `on` is stored as unsupported.
+    expect(d.protection_state).toBe('unsupported');
+    expect(d.protection_reason).toBe('agent_version');
     const receipt = await env.sys.query(`SELECT revision, applied_at FROM policy_receipts WHERE device_id = $1 AND revision = $2`, [maya.id, rev]);
     expect(receipt.rows).toHaveLength(1);
     expect(new Date(receipt.rows[0]!.applied_at).toISOString()).toBe(env.clock.iso());

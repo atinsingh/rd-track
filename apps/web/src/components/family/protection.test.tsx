@@ -94,6 +94,16 @@ describe('ProtectionList (the Protection board, AC1, AC5)', () => {
     expect(out).toMatch(/aria-label="Allow removal of Openkin from Maya’s MacBook"/);
     expect(out).toMatch(/aria-label="Turn off removal protection for Maya’s MacBook"/);
   });
+  it('CCb-1: a computer whose protection is on but can’t be held reads "Not supported yet", never a checked "On"', () => {
+    const one = html(<ProtectionList devices={[dev({ effective: 'unsupported' })]} locked={null} tz={tz} now={now} onToggle={noop} onAllow={noop} onShowCode={noop} />);
+    expect(one).toContain('Not supported on this computer yet.');
+    expect(one).toContain('Not supported yet');
+    expect(one).not.toMatch(/>On</);
+    expect(one).not.toContain('Protected.');
+    // The parent can still turn it off or allow a removal.
+    expect(one).toMatch(/aria-label="Turn off removal protection for Maya’s MacBook"/);
+    expect(out).toMatch(/>On</);
+  });
   it('a device that is not protected has "Turn on", naming the device', () => {
     expect(out).toMatch(/<button[^>]*aria-label="Turn on removal protection for Maya’s PC"[^>]*>Turn on<\/button>/);
     expect(out).toMatch(/aria-label="Turn on removal protection for Sam’s laptop"/);
