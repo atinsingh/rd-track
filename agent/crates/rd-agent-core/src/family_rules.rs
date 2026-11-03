@@ -985,6 +985,21 @@ mod tests {
         assert_eq!(n.applied_at.as_deref(), Some("2026-11-10T20:00:00.000Z"));
     }
 
+    // ── OK-143: the notice names its catalogue key ("Your settings changed on <date>…") ──
+    #[test]
+    fn ok143_the_applied_notice_carries_its_catalogue_key() {
+        let mut p = payload(42, at(2, 14));
+        p["notice"] = json!({ "kind": "downgrade_applied", "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "applied_at": "2026-11-10T20:00:00.000Z", "message_key": "notice.downgrade_applied" });
+        let doc: FamilyRulesDocument = serde_json::from_value(p).unwrap();
+        let n = doc.notice.expect("notice");
+        assert_eq!(n.message_key.as_deref(), Some("notice.downgrade_applied"));
+        // An older server's notice has none: the device words the kind itself.
+        let mut p = payload(43, at(2, 14));
+        p["notice"] = json!({ "kind": "downgrade_cancelled", "change_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b" });
+        let doc: FamilyRulesDocument = serde_json::from_value(p).unwrap();
+        assert_eq!(doc.notice.expect("notice").message_key, None);
+    }
+
     // ── OK-128: the web categories (minor 1) ──
     #[test]
     fn reads_the_web_categories_of_minor_1_and_blocks_them_when_absent() {

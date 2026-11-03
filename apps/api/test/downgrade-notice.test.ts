@@ -71,7 +71,8 @@ describe('OK-142b AC1 the signed notice and the acknowledgement', () => {
     expect(noticeRevision).toBeGreaterThan(before);
     expect((await change()).notice_revision).toBe(noticeRevision);
     const doc = await signedRules(laptop);
-    expect(doc.notice).toEqual({ kind: 'downgrade', version: noticeRevision, change_id: changeId });
+    // OK-143: each notice names its catalogue key.
+    expect(doc.notice).toEqual({ kind: 'downgrade', version: noticeRevision, change_id: changeId, message_key: 'notice.downgrade' });
     // The teen is still the category tier while it waits.
     expect(doc.child.tier).toBe('category');
   });
@@ -150,7 +151,7 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
     const views = await ana.get(`/v1/family/children/${SAM()}/views`);
     expect(views.body.items).toContainEqual({ kind: 'change', field_names: ['birth_year'], at: expect.any(String) });
     const doc = await signedRules(laptop);
-    expect(doc.notice).toEqual({ kind: 'downgrade_applied', change_id: changeId, applied_at: env.clock.iso() });
+    expect(doc.notice).toEqual({ kind: 'downgrade_applied', change_id: changeId, applied_at: env.clock.iso(), message_key: 'notice.downgrade_applied' });
     expect(doc.child.tier).toBe('detail');
     expect((await ana.get(`/v1/family/children/${SAM()}`)).body).toMatchObject({ birth_year: 2014, teen: false });
   });

@@ -141,7 +141,7 @@ describe('OK-142a AC3 a parent cancels it before it applies', () => {
     expect((await audits('profile.downgrade_cancelled', SAM())).at(-1).change_id).toBe(open.id);
     expect((await env.sys.query(`SELECT policy_revision FROM organizations WHERE id = $1`, [fam.orgId])).rows[0].policy_revision).toBeGreaterThan(rev);
     const after = await signedRules(samDev);
-    expect(after.notice).toEqual({ kind: 'downgrade_cancelled', change_id: open.id });
+    expect(after.notice).toEqual({ kind: 'downgrade_cancelled', change_id: open.id, message_key: 'notice.downgrade_cancelled' });
     expect(await profile(SAM())).toMatchObject({ birth_year: 2011, birth_month: 3 });
     // Nothing left to cancel.
     expect((await ana.req('DELETE', `/v1/family/children/${SAM()}/pending-change`)).status).toBe(404);
