@@ -2923,3 +2923,29 @@ Weekly privacy check query (NFR-2, G-5, FR-5, FR-77; ADR-0006; S1-16, S2-11). Sa
 - A detail row's date (not an insert time: usage tables have none) decides the 24 h tolerance.
 - Firing the alarm in staging and paging on-call stays the beta-gate check (E4 OK-412); the Terraform plan test here is the static check of the alarm's definition, as OK-151's.
 - The usage-table lint (OK-105a) lists `modules/privacy/weekly-check.ts` beside the seed's privacy assertions: it reads those tables only to count forbidden rows.
+
+# OK-144b (Batch 2b, wave D)
+
+Remove a child: the confirmation dialog (FR-14, NFR-15, NFR-16). Web lane, wave D, branch from `sdlc/parent-web` at `918d21b`. Wave C (OK-158) built the dialog on child settings; this item audits it against every AC and adds what was missing. No API or contract change (OK-144a's `DELETE /v1/family/children/:id {confirm_name}` as it is).
+
+**Audit of the wave C dialog**
+
+| AC | Built in wave C | Missing |
+|---|---|---|
+| 1 explanation and "type Maya" | the sentence (with "about Maya", below) as a paragraph, the field | the sentence was not the dialog's accessible description, so a screen reader heard only "Remove Maya" |
+| 2 wrong name disabled; right name calls OK-144a, Family tab "Maya was removed." | yes (exact compare after trim); the e2e answered the DELETE itself | Enter in the field did nothing; composed and decomposed accents compared unequal (the API compares NFC); no test removed a child for real |
+| 3 focus trapped, Escape returns focus, EN and FR, axe | Escape and focus return (native `<dialog>`), axe EN | focus opened on the close button, not the field; Tab past the last control left the dialog for the browser; FR untested |
+| 4 failure: nothing changed, dialog stays open | built ("That didn't work. Nothing changed. Try again in a moment.") | untested |
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/childSettings.test.ts` (+1): `removeNameMatches` (exact, case-sensitive, spaces around ignored, a Cyrillic look-alike refused, composed = decomposed).
+- E2E `tests/e2e/specs/remove-child.spec.ts` (4 per project): AC1–AC3 keyboard only: a throwaway child "Noa" added to the Lees (Jin) through the API under the rules lock, Remove Noa opened with Enter; the dialog's accessible description is the sentence; the field has focus; six Tab and six Shift+Tab presses stay inside the open dialog; "Noah" keeps Remove disabled, "Noa" enables it (≥ 44 × 44 on phones); axe; Enter in the field sends `DELETE {confirm_name:"Noa"}` → 204, the Family tab's status "Noa was removed.", Noa gone from the list and `GET /v1/family/children`, one `child.removed` audit row. AC4 ×2: a 503 and a network failure each leave the dialog open with the alert, the typed name and Remove enabled, the URL unchanged, axe. AC3 FR: "Retirer Maya", the French description, "Tapez Maya pour confirmer", axe, "Maya ne fait plus partie de la famille." on the Family tab, no raw key, no `[i18n]` warning.
+
+**Red → green.** Red (commit `OK-144b red`): unit 1 of 8 failed (NFC); e2e AC1–AC3 and FR failed on the three projects (no accessible description); AC4 passed already (built in wave C). Green: unit 8/8; `remove-child` and `child-settings` 39/39 on the three projects. Test correction in green: the removed child's `users` row is on OK-161's keep-list, so the e2e asserts the family list and the audit row instead of the row's absence.
+
+**What was built**
+- `ChildSettings.RemoveChild`: the sentence is the dialog's `description` (`aria-describedby`); the field sits in a form whose submit is Remove (`type="submit" form=…`), so Enter removes once the name matches; `removeNameMatches` (NFC, trimmed, non-empty) decides; the name sent is NFC-trimmed.
+- `ui/Dialog` (shared by every dialog and sheet): Tab and Shift+Tab wrap inside the dialog; after `showModal()` an element marked `data-autofocus` takes focus (else the browser's first control, as before).
+
+**Decisions**
+- "No gendered pronouns: Openkin stores no gender" stands: "… delete what it keeps about Maya." (EN) and "… au sujet de Maya." (FR), as wave C wrote them.

@@ -10,7 +10,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { PLACES, placeName, type PlaceCode } from '@/lib/addChild';
 import { isApiError, rd } from '@/lib/api';
-import { changedFields, childRowDetail, editOf, pendingChangeText, timezoneNote, whoLookedLine, type ChildEdit } from '@/lib/childSettings';
+import { changedFields, childRowDetail, editOf, pendingChangeText, removeNameMatches, timezoneNote, whoLookedLine, type ChildEdit } from '@/lib/childSettings';
 import { cx } from '@/lib/cx';
 import { announceFamilyChanged } from '@/lib/events';
 import { CHILD_COLOR_HEX, birthYears } from '@/lib/family';
@@ -257,8 +257,11 @@ export function RemoveChild({ child }: { child: ChildDTO }) {
     setTyped('');
     action.reset();
   };
+  const formId = useId();
+  const matches = removeNameMatches(typed, name);
   const remove = async () => {
-    const ok = await action.run(() => rd.family.removeChild(child.id, typed.trim()));
+    if (!matches || action.busy) return;
+    const ok = await action.run(() => rd.family.removeChild(child.id, typed.normalize('NFC').trim()));
     if (ok === undefined) return;
     announceFamilyChanged();
     removedFlash = t('fam.members.removed', { name });
@@ -275,17 +278,34 @@ export function RemoveChild({ child }: { child: ChildDTO }) {
         open={open}
         onClose={close}
         title={t('fam.set.remove', { name })}
+        // AC1: the explanation is the dialog's description, read with its name.
+        description={t('fam.set.removeBody', { name })}
         footer={
           <>
             <Button onClick={close}>{t('common.cancel')}</Button>
-            <Button variant="danger" disabled={typed.trim() !== name || action.busy} onClick={remove}>
+            <Button type="submit" form={formId} variant="danger" disabled={!matches || action.busy}>
               {action.busy ? t('fam.set.removing') : t('fam.set.removeButton')}
             </Button>
           </>
         }
       >
-        <p>{t('fam.set.removeBody', { name })}</p>
-        <TextField label={t('fam.set.removeConfirm', { name })} value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+        {/* Enter in the field removes, as Remove does, once the name matches (AC2). */}
+        <form
+          id={formId}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void remove();
+          }}
+        >
+          <TextField
+            label={t('fam.set.removeConfirm', { name })}
+            value={typed}
+            autoComplete="off"
+            spellCheck={false}
+            data-autofocus=""
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </form>
         {action.error ? (
           <p className={s.error} role="alert">
             {t('fam.set.failed')}

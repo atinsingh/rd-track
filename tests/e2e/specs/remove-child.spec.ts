@@ -82,8 +82,11 @@ test.describe('Remove a child (OK-144b)', () => {
       const kids = page.getByRole('region', { name: 'Children' });
       await expect(kids.getByRole('link', { name: /^Ada\b/ })).toBeVisible();
       await expect(kids.getByRole('link', { name: /^Noa\b/ })).toHaveCount(0);
-      const { rows } = await sql(`SELECT count(*)::int AS n FROM users WHERE id = $1`, [id]);
-      expect((rows[0] as { n: number }).n).toBe(0);
+      // OK-144a did it: the family no longer has Noa, and the removal is audited.
+      const list = (await (await page.request.get('/v1/family/children')).json()) as { items: { id: string }[] };
+      expect(list.items.map((k) => k.id)).not.toContain(id);
+      const { rows } = await sql(`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'child.removed' AND target_user_id = $1`, [id]);
+      expect((rows[0] as { n: number }).n).toBe(1);
     } finally {
       if (id && !removed) await page.request.delete(`/v1/family/children/${id}`, { headers: CSRF, data: { confirm_name: 'Noa' } });
       await release();
