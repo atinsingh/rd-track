@@ -2,9 +2,13 @@ import type {
   AlertList,
   AppLocale,
   ChildDTO,
-  ChildTodayDTO,
   TodayDTO,
   ChildTransparencyDTO,
+  ChildDayDTO,
+  ActivityDTO,
+  ActivityRange,
+  WhoLookedList,
+  ChildPendingResponse,
   FamilyRequestsQuery,
   RequestAnswer,
   RequestDTO,
@@ -556,7 +560,17 @@ export const rd = {
     children: (signal?: AbortSignal) => list<ChildDTO>('/v1/family/children', { signal }),
     // OK-141: the screen sends `jurisdiction` and `language` (OK-140); the legacy `region` is still accepted.
     addChild: (body: ChildInput | NewChildBody) => post<ChildDTO>('/v1/family/children', body),
-    updateChild: (id: string, body: Partial<ChildInput>) => patch<ChildDTO>(`/v1/family/children/${enc(id)}`, body),
+    /** 200 with the child; 202 with `pending_change` when the edit would make a teen's settings less private (OK-142a). */
+    updateChild: (id: string, body: Partial<ChildInput> & Partial<Pick<NewChildBody, 'jurisdiction' | 'language'>> & { timezone?: string }) => patch<ChildDTO | ChildPendingResponse<ChildDTO>>(`/v1/family/children/${enc(id)}`, body),
+    /** Withdraws the downgrade waiting to apply (OK-142a AC3): 204; 404 when none. */
+    cancelPendingChange: (id: string) => ok(del(`/v1/family/children/${enc(id)}/pending-change`)),
+    /** One child's day, shaped by tier (OK-130); no date is the child's local today. */
+    day: (id: string, signal?: AbortSignal) => get<ChildDayDTO>(`/v1/family/children/${enc(id)}/day`, { signal }),
+    /** One child's activity, today or the last 7 days, shaped by tier (OK-136). */
+    activity: (id: string, range: ActivityRange, signal?: AbortSignal) =>
+      get<ActivityDTO>(`/v1/family/children/${enc(id)}/activity`, { query: { range }, signal }),
+    /** Who looked at the child's day and activity, and the changes to their profile, newest first (OK-132). */
+    views: (id: string, signal?: AbortSignal) => get<WhoLookedList>(`/v1/family/children/${enc(id)}/views`, { signal }),
     // OK-144a: the server checks the name the parent typed (422 `confirmation_mismatch`).
     removeChild: (id: string, confirmName: string) => ok(del(`/v1/family/children/${enc(id)}`, { body: { confirm_name: confirmName } })),
     rules: (signal?: AbortSignal) => get<FamilyRulesDTO>('/v1/family/rules', { signal }),
@@ -569,23 +583,6 @@ export const rd = {
     setChildRules: (id: string, rules: PartialFamilyRules, version: number) => put<FamilyRulesDTO>(`/v1/family/children/${enc(id)}/rules`, { rules, version }),
     /** Every child's Today card in one call (OK-120); the screen moves to it in OK-121. */
     todayAll: (signal?: AbortSignal) => get<TodayDTO>('/v1/family/today', { signal }),
-    /** One child's card, in the shape today's screens render (until OK-121 rebuilds them). */
-    today: async (id: string, signal?: AbortSignal): Promise<ChildTodayDTO> => {
-      const t = await get<TodayDTO>('/v1/family/today', { signal });
-      const c = t.children.find((x) => x.child_id === id);
-      if (!c) throw new ApiError(404, 'not_found', 'Child not found', null);
-      return {
-        child_id: c.child_id,
-        date: c.date,
-        used_minutes: c.used_minutes,
-        budget_minutes: c.budget.minutes === null ? null : c.budget.minutes + c.budget.bonus_minutes,
-        // A teen's card has categories, never apps (FR-5).
-        apps: c.tier === 'detail' ? c.top_apps.map((a) => ({ name: a.name, minutes: a.minutes })) : [],
-        routine_now: c.routine,
-        paused_until: c.paused_until,
-        devices: c.devices_line.map((d) => ({ id: d.device_id, name: d.name, os: d.os, last_seen_at: d.last_seen_at, online: d.online })),
-      };
-    },
     /** The children's requests, newest first (OK-122/OK-123; the Requests screen, OK-124). */
     requests: (query: FamilyRequestsQuery = {}, signal?: AbortSignal) => get<RequestList>('/v1/family/requests', { query: { ...query }, signal }),
     /** The family's alerts, newest first, 20 a page; `before` is the last item's id (OK-133, OK-135 AC4). */

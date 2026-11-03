@@ -9,48 +9,12 @@ import { SEED, signIn } from '../helpers';
 
 // OK-114's Rules journeys (tabs, a child override, Reset to family, stale save) are in rules.spec.ts.
 
-test.describe('A child’s day (OK-131, slice 2b)', () => {
-  test.fixme('under-13: Maya’s day lists apps with rule notes and time', async ({ page }) => {
-    // AC1: "Screen time 2 h 35 of 3 h" meter, "Apps today" with rule note and time, devices line,
-    // links to Maya's activity and rules.
-    await signIn(page, SEED.ana);
-    // OK-121: the child's name on their Today card opens their day.
-    await page.getByRole('region', { name: 'Maya', exact: true }).getByRole('link', { name: 'Maya', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Apps today' })).toBeVisible();
-    await expect(page.getByRole('list').getByRole('listitem').filter({ hasText: 'Minecraft' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Maya’s activity/ })).toBeVisible();
-  });
-
-  test.fixme('teen: Sam’s day shows categories only, no seeded app string in the DOM', async ({ page }) => {
-    // AC2: time against budget and time per category; DOM tier test.
-    await signIn(page, SEED.ana);
-    await page.getByRole('region', { name: 'Sam', exact: true }).getByRole('link', { name: 'Sam', exact: true }).click();
-    await expect(page.getByText(/Games/)).toBeVisible();
-    const text = await page.locator('body').innerText();
-    for (const s of SEED.samDetail) expect(text).not.toContain(s);
-  });
-});
+// OK-131's day journeys (Maya, Sam, the empty day, a removed child, French) are in child-day.spec.ts.
 
 // OK-124's Requests journeys (answer +15, two parents, expiry, Allow on an unblock) are in requests.spec.ts;
 // OK-135 adds the alerts list there.
 
-test.describe('Activity (OK-137, OK-138, slice 2d)', () => {
-  test.fixme('under-13: Maya’s activity has Websites | Apps and social tabs', async ({ page }) => {
-    // OK-137 AC1, AC3: tabs read exactly "Websites | Apps and social"; footer "Maya can see this same list."
-    await signIn(page, SEED.ana);
-    await expect(page.getByRole('tablist').getByRole('tab')).toHaveText(['Websites', 'Apps and social']);
-    await expect(page.getByText('Maya can see this same list.', { exact: false })).toBeVisible();
-  });
-
-  test.fixme('teen: Sam’s activity is by category, with a blocked count only', async ({ page }) => {
-    // OK-138 AC1–AC3: "Since Sam turned 13 you see time by category only…", "Blocked today: N tries ·
-    // Sam saw the block page"; no seeded app, site, title or blocked-category string.
-    await signIn(page, SEED.ana);
-    await expect(page.getByText('Since Sam turned 13 you see time by category only', { exact: false })).toBeVisible();
-    const text = await page.locator('body').innerText();
-    for (const s of SEED.samDetail) expect(text).not.toContain(s);
-  });
-});
+// OK-137's and OK-138's activity journeys are in activity.spec.ts and teen-activity.spec.ts.
 
 test.describe('Add a child (OK-141, slice 2e)', () => {
   test.fixme('Québec hint, under-18 limit, then Connect devices (step 2 of 3)', async ({ page }) => {

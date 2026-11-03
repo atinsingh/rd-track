@@ -2695,3 +2695,93 @@ Retention for the new family tables (FR-8, NFR-3, ADR-0007; architecture §4.4).
 - The full suite found two shared tests that relied on the old immediate edit, changed deliberately:
   - `family-schema.test.ts` (OK-104 AC3): the "edit keeps the boundary in step" edit is made at 23:59 the night before Dec's boundary (once Dec is a teen, the same edit waits). It passed before only because the database clock (real time) had not reached the test clock's boundary.
   - `removal-protection.test.ts` (CR2v-1): the `protection_until` monotonicity test uses an under-13 (born 2015-06, `2033-06-01`): a teen's younger birth date no longer reaches the profile.
+
+# OK-131 (Batch 2b, wave C)
+
+A child's day screen, under-13 and teen (FR-32, FR-5, NFR-15, NFR-16, NFR-22; board `ChildDay.dc.html`), on OK-130's `GET /v1/family/children/:id/day`. Web lane, wave C; branch from `sdlc/parent-web` at `eaa94dd`; no API or contract change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/childDay.test.ts` (6): "Maya’s day" / "La journée de Maya"; AC1 "2 h 35 of 3 h" (the bonus added, "· No limit today" without one), the meter's text value ("2 hours 35 minutes used of 3 hours", capped at the budget), the rule notes ("Limit 1 h 30 a day", "Always allowed", "Not allowed", none; French), the devices line ("MacBook online · iPhone last seen 4 min ago", at a time, not seen yet; French); AC2 a teen's rules ("Games has a time limit", "2 apps not allowed", "1 app always allowed"; French); AC3 the empty day.
+- Web unit `apps/web/src/components/family/child-day.test.tsx` (5): AC1 the meter (`role="meter"` with `aria-valuetext`), "Apps today" as one list of name, rule and time, the devices line, the links to the activity, the rules (`/family/rules?child=`) and the settings; AC4 no Pause, +15 or timeline; AC2 Sam's categories and rules, no "Apps today"; AC3; AC5 the removed child with a link to Today.
+- E2E `tests/e2e/specs/child-day.spec.ts` (6 per project): Maya from her Today card (the screen time and budget equal the API's, the meter's text, the Minecraft row, her MacBook's line, the rules and activity links, no stretch control, axe); the board's rows with a mocked day ("Minecraft Limit 1 h 30 a day 1 h 10", "Khan Academy Always allowed 40 min", "Roblox Not allowed 0 min"); Sam (category tier: "Time by category", no "Apps today", none of `SEED.samDetail` in the text or the markup, axe); Leo's empty day; an unknown child; French (no missing key, axe). The OK-131 `fixme` journeys in `batch2.fixme.spec.ts` are replaced by this file.
+
+**Red → green.** Red: both unit files failed on missing modules; e2e 6 of 6 failed on desktop (the unit files set aside for the build, which type-checks them). Green: the two unit files 11/11 with `quality` 20/20; `child-day` and `today` 50/50 on the three projects; the quality gate's `children` routes 33/33.
+
+**Decisions**
+- `/family/children/[id]` is now the day itself (large title "Maya’s day", the date above): Screen time (the board's "2 h 35 of 3 h", a `role="meter"` with a text value, the devices line), then Apps today (under 13) or Time by category and Rules today (a teen: the categories with a limit and counts of blocked and always-allowed apps; no app, no per-app minutes), then "More about Maya": Maya’s activity, Maya’s rules, Maya’s settings. Nothing used: "Nothing used yet today." in the list's place. A removed child (404, or not in the children list): "This child is no longer in your family." with a link to Today.
+- The page's old tabs move to their own pages, and the old `?tab=` addresses redirect: Rules → `/family/rules?child=<id>`, What Maya can see → `/family/children/<id>/preview`, Settings → `/family/children/<id>/settings` (both moved as they were; OK-158 rebuilds them). The route table lists the new pages and their teen paths for the DOM sweep.
+- `rd.family` gains `day`, `activity`, `views` and `cancelPendingChange`; `updateChild` is typed with the 202 `ChildPendingResponse` (OK-142a).
+
+**Deviations.** Pause now, +15 min today and the hourly timeline (stretch OK-174, OK-178, OK-177) are absent, and the board's "Sites and videos" top link is "Maya’s activity" in the links section (the board is annotated by this note). No date picker: the screen shows the child's local today (the API takes `?date=`).
+
+# OK-137 (Batch 2b, wave C)
+
+The under-13 activity screen (FR-43, FR-46, FR-45, NFR-15, NFR-16, NFR-22; board `Activity.dc.html`), on OK-136's `GET /v1/family/children/:id/activity?range=`. Web lane, wave C; no API or contract change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/activity.test.ts` (5): AC1 the site lines ("Search · SafeSearch on", "Search" with SafeSearch off, "Games · 2 tries", "Other · 1 try", "School · always allowed"; French "Jeux · 2 tentatives", "Recherche · SafeSearch activé"), a site's time ("12 min", "1 h 15", "2 visits" without minutes, a blocked site 0 min; French), an app's category; AC3 the footer ("From Maya’s MacBook." / "Maya can see this same list." / "Messages and posts are never shown.", two devices with the iPhone fact, no device, French); AC5 the empty check.
+- Web unit `apps/web/src/components/family/activity.test.tsx` (5): the tablist reads exactly "Websites | Apps and social" with Websites selected and a tabpanel; no YouTube tab and no video title even when `videos` is sent; the rows "google.com Search · SafeSearch on 12 min" and "roblox.com Games · 2 tries Blocked"; the apps tab; the footer; "No activity yet for this day."
+- E2E `tests/e2e/specs/activity.spec.ts` (5 per project): Maya from her day (the tabs, khanacademy.org, casino.example with its tries and "Blocked", the footer, no YouTube tab, axe, ArrowRight to Apps and social with Minecraft); Today and 7 days (radios, the `range=7d` request, the checked state, axe); the board's rows from a mocked activity; Leo (9, `CA`) with the same tabs and "No activity yet for this day."; French (the tabs, "7 jours", the footer, no missing key, axe).
+
+**Red → green.** Red: both unit files failed on missing modules; e2e 5 of 5 failed on desktop. Green: unit 10/10 with `quality`; `activity` and `child-day` 33/33 on the three projects; the quality gate's `activity` routes 9/9.
+
+**Decisions**
+- Page `/family/children/[id]/activity` (route table: Maya's path, and Sam's for the DOM sweep): the large title "Maya’s activity" with a link back to "Maya’s day" above it, the range as native radios (Segmented, "Period": Today | 7 days), then the tabs and the footer. The server picks the tier; the page renders `ActivityDetailView` or the teen view (OK-138).
+- Tabs are an ARIA tablist (arrow keys, Home and End, only the selected tab in the Tab order), as the Rules tabs.
+- Site lines take SafeSearch and "always allowed" from the child's rules in force (`GET …/rules`, under 13 only); a known search engine reads "Search" rather than its category. A blocked site shows its tries in the line and "Blocked" as a text badge in place of the time; a site without minutes (Android, DNS only) shows its visits.
+- The footer is built from `footer_facts` and the devices: the iPhone and Android facts are added when the server sends them.
+
+**Deviations.** The board's YouTube tab (FR-43b, stretch OK-180) is absent even if `videos` is sent; Social is merged with the apps (S2-24). The board's "Games · MacBook" device suffix per site is not shown (the DTO has no per-site device).
+
+# OK-138 (Batch 2b, wave C)
+
+The teen activity screen (FR-44, FR-5, NFR-2, RK-16, ADR-0006; board `TeenActivity.dc.html`), on the category variant of OK-136's activity. Web lane, wave C; no API or contract change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/teenActivity.test.ts` (5): AC1 "TEEN · 15" / "ADO · 15" and "Since Sam turned 13 you see time by category only: not the apps, sites or videos." (French); AC4 "Since Maya turned 14 …" from `teen_age`; the total ("3 h 10 of 4 h", with the bonus, "· No limit"; French); AC6 the bar's text value ("Social, 1 h 05, 34%", French "Réseaux sociaux, 1 h 05, 34 %"); AC2 the blocked line as a count only ("Blocked today: 2 tries · Sam saw the block page", 1 try, none, the last 7 days, French).
+- Web unit `apps/web/src/components/family/teen-activity.test.tsx` (3): badge, intro, total, "Time by category" as a list whose bars are images named by their text value, the blocked line, the footer; AC5 no "Talk about it" and no link at all; the empty line.
+- E2E `tests/e2e/specs/teen-activity.spec.ts` (4 per project): Sam from his day (the badge, the line, the total and budget equal to the API's, the Games bar's name, the blocked line from `blocked_count`, no "Talk about it", axe); AC3 the DOM sweep (text and markup, `SEED.samDetail` plus the blocked category "adult") on Today and on 7 days; AC4 a category activity for Maya (Québec, teen at 14, mocked): "Since Maya turned 14", "TEEN · 14", no tablist; French (no missing key, axe).
+
+**Red → green.** Red: unit 7 of 8 failed (the lib file on missing exports; the stub view rendered nothing); e2e 4 of 4 failed on desktop. Green: web unit 43 files, 421 passed; `teen-activity` and `activity` 27/27 on the three projects; the quality gate's `activity` routes (incl. Sam's sweep) 9/9. One test correction in green: the French bar's category is "Réseaux sociaux", not "Social".
+
+**Decisions**
+- `TeenActivityView` renders only what the category DTO has: the badge, the line, the total for the range (the section is titled Today or 7 days), the categories (time, and a decorative bar that is `role="img"` named "Social, 1 h 05, 34%"), the blocked count and the footer ("Sam can see this same list. Messages and posts are never shown."). The range switch is the same as under 13; there are no tabs.
+- The percentage follows the language ("34%" in English, "34 %" in French with a no-break space), so the EN text value reads "34%" rather than the AC's "34 %".
+
+**Deviations.** The board's "on an adult site" is replaced by "Sam saw the block page" (PRD wins; FR-44). The "Talk about it with Sam: tips for parents" link is absent until stretch OK-182 adds the page (S2-14). The board's `apps` sample field has nothing to bind to.
+
+# OK-158 (Batch 2b, wave C)
+
+The Family tab and child settings (FR-14, FR-47, FR-2, FR-4, NFR-9, NFR-15, NFR-16, NFR-22; review S1-3; child settings is not on a board, O-7), with OK-129 AC8 (the rule facts as a definition list) on the preview and OK-144b's Remove dialog, which this screen opens. Web lane, wave C; on OK-140's PATCH, OK-142a's `DELETE …/pending-change`, OK-132's `GET …/views` and OK-129's transparency; no API or contract change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/childSettings.test.ts` (8): AC1 the rows ("12 years old · 1 device", "15 years old · Teen · 2 devices", "No devices", French); AC2 the PATCH body is only the changed fields (the name trimmed); AC3 the downgrade sentence and "Waiting for Sam’s device to show this change." / "It takes effect on 11 Nov." (French); CCb-7 "Maya’s day will follow Paris time from tomorrow." (Los Angeles with a space); AC4 "Ana looked at Maya’s day at 16:07", "… on 2 Nov at 16:07", the parent's first name from a full display name, "Birth year changed on 2 Nov", "Name and colour changed on 2 Nov", French.
+- Web unit `apps/web/src/lib/preview.test.ts` (5): the title with French elision ("Ce qu’Ana et Marc Moreno peuvent voir", "Ce que Jin Lee peut voir"); the under-13 and teen lists in the child's register (a teen's has time by category and "Which apps, websites or videos you use." under never, no apps or sites); OK-129 AC8 the groups in order with their headings and lines (app ids named, the web line qualified by browsers, the child's asking and help lines; French); REC-5 no browser → "Adult sites aren’t blocked yet…", the admin line; the protection lines per device in the child's language.
+- Web unit `apps/web/src/components/family/child-settings.test.tsx` (5): the Family tab section (initial, name, age, devices, settings links, Add a child); the banner with **Cancel the change**; Who looked (an `h2`, a `time` per line); none in 90 days; the preview with `lang="fr-CA"`, the title, a `dl` of `dt` headings and `dd` lines.
+- E2E `tests/e2e/specs/child-settings.spec.ts` (9 per project): AC1 the Family tab (axe); AC2/AC7 Maya's colour edited and saved with the keyboard → PATCH `{color:'teal'}` 200, "Saved.", the newest `child.edited` audit row has `fields: ['color']` and no value, axe, then restored; AC3 Sam's birth year 2014 → 202, the banner sentence and the wait, the form back to 2011, **Cancel the change** → 204 and the banner gone; AC4 Ana opens Maya's day then Who looked lists "Ana looked at Maya’s day at …" with a `time`; AC4 the exact lines from a mocked list; AC5 Maya's preview in French (`lang="fr-CA"`, the title, her register, the `dl`, axe); AC5 Sam's (time by category, no apps or sites, `SEED.samDetail` in neither text nor markup); AC6 (OK-144b) the dialog: the explanation, Remove disabled until "Maya" is typed exactly, axe, Escape closes it and focus returns to the trigger, then Remove (the DELETE answered by the test, so the seed's Maya stays) lands on the Family tab with "Maya was removed."; French. The edit tests hold the rules lock (an edit moves the family's revision).
+
+**Red → green.** Red: the three unit files failed on missing modules; e2e 9 of 9 failed on desktop. Green: web unit 50 files, 530 passed; `child-settings` 27/27 on the three projects; the quality gate on every `children` and `members` route with `child-day`, `hig`, `a11y`: 254 passed. Test corrections in green: React writes the `time` element's attribute as `dateTime` (the unit regex); the preview has two `dl` (rules and devices), so the e2e takes the first; the dialog's sentence says "about Maya" (below); the French change line is "Changement le 2 Nov : Année de naissance".
+
+**Decisions**
+- **Family tab** (`/family/members`): the Children section lists each child (initial on their colour, name, "12 years old · Teen · 1 device"), each to the child's settings, then Add a child; Computers and Your account as before.
+- **Child settings** (`/family/children/[id]/settings`, from the Family tab and the day): a large title "Maya’s settings" with a link back to her day; the downgrade banner (a region "A change is waiting": the OK-142a sentence, the wait or the date, **Cancel the change**); the time zone note (CCb-7); Profile (name, colour radios, the language on her devices, time zone, birth month and year, where she lives) saved by one PATCH of the changed fields: 200 "Saved." (`role="status"`), 202 shows the banner and the form returns to the values in force; Who looked (newest first, 20 then "Show all N", each line in a `time`; "No one has looked … in the last 90 days."); "Preview what Maya sees" (a row to the preview page); Remove Maya (the dialog).
+- **Preview** (`/family/children/[id]/preview`): the transparency document rendered in the **child's** language (`tFor(child.language)`, a `lang` attribute on the card) and the child's register, from its structured fields — `parent_sees`, `never_seen`, the facts and each device's `line` — with the web catalogue `fam.kid.*` copied from the server's (`facts.*`, `family.see.*`, `family.never.*`, `child.protection.*`). The rule facts are a `dl` with one `dt` heading per group (Screen time, Bedtime, School and homework, Apps, Websites, Asking for more time, Help and health; "On this computer" for an admin account) and a `dd` per line (OK-129 AC8). The server's `can_see`, `never_sees`, `summary` and `devices[].lines` are in the parent's language, so the page does not show them.
+- **Who looked** names the parent by first name ("Ana looked at…"), as the AC and the board write it; the API sends the display name ("Ana Moreno"). Profile changes list field names only.
+- Dead code removed: the old child page's `ChildForm`, `AgeLine`, `BudgetMeter`, `NowLines`, `LastSeen` (ChildBits keeps `ColorDot` and `OS_NAME`) and `rd.family.today` (the one-child shim before OK-121).
+- "Maya was removed." is a one-shot line kept in memory only (no name in a URL or in storage).
+
+**Deviations**
+- OK-144b AC1's sentence reads "… delete what it keeps about Maya." instead of "about her": Openkin stores no gender (as OK-141 decided). The rest of OK-144b (typed name, Remove disabled, Escape and focus, failure keeps the dialog open with "That didn’t work…", landing on the Family tab) is built here; its own e2e beyond AC6 above is left to OK-144b.
+- The Rules page still has no summary; OK-129 AC8's definition list is on the preview (the child's screen), the one place on these screens that shows the facts.
+
+# Nav cleanup (Batch 2b, wave C): Track-only settings hidden for a family
+
+A family parent's sidebar (and ⌘K palette, which reads the same groups) listed the workforce product's "Organization data" and "Support access" under Settings. Web lane, wave C; no API change.
+
+**Tests added (written first)**
+- Web unit `apps/web/src/lib/misc.test.ts`: the family navigation's links for a family parent end with `/me/settings` (no `/admin/data`, `/admin/support`); a Track (`business`) organization's admin keeps both, and its employees have neither.
+- E2E `tests/e2e/specs/track-routes.spec.ts`: on the three projects, a family parent's navigation (opened through Menu on phones) has "Your account" and no "Organization data" or "Support access" link.
+
+**Red → green.** Red: unit 2 of 9 failed, e2e 3 of 3. Green: unit 9/9; `track-routes` and `hig` 26/26.
+
+**Decisions.** A new capability `trackAdmin` (`isAdmin && !family`; family vs Track is `organization.kind`, as `accessFor` already reads it for the route guard) replaces `admin` on the two rows. The pages and their route-table entries are unchanged (the quality gate still visits them, and they answer a family as before).

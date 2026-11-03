@@ -9,6 +9,7 @@ export type Capability =
   | 'approvals'
   | 'projects'
   | 'admin'
+  | 'trackAdmin'
   | 'work_limits'
   | 'audit'
   | 'exports'
@@ -75,6 +76,10 @@ export function can(a: Access, c: Capability): boolean {
       return a.managesProjects;
     case 'admin':
       return a.isAdmin;
+    case 'trackAdmin':
+      // The workforce product's organization settings (data export and closing, support access):
+      // a Track organization's admins only, never a family's parents.
+      return a.isAdmin && !a.family;
     case 'webhooks':
       return a.isAdmin && a.entitlements.includes('webhooks');
     case 'developers':
@@ -148,8 +153,9 @@ export function familyNav(children: readonly Pick<ChildDTO, 'id' | 'display_name
     label: t('nav.group.settings'),
     items: [
       { href: '/me/settings', label: t('fam.nav.settings'), capability: 'me', keywords: 'account password language email notifications' },
-      { href: '/admin/data', label: t('nav.orgData'), capability: 'admin', keywords: 'export download close delete account' },
-      { href: '/admin/support', label: t('nav.support'), capability: 'admin', keywords: 'help grant operator' },
+      // Track-only: hidden for a family organization (the pages stay reachable by address).
+      { href: '/admin/data', label: t('nav.orgData'), capability: 'trackAdmin', keywords: 'export download close delete account' },
+      { href: '/admin/support', label: t('nav.support'), capability: 'trackAdmin', keywords: 'help grant operator' },
     ],
   });
   return groups;

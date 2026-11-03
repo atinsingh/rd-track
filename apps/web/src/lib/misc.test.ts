@@ -34,11 +34,22 @@ describe('family navigation', () => {
     const access = accessFor(me);
     const hrefs = groups.flatMap((g) => g.items.filter((i) => can(access, i.capability)).map((i) => i.href));
     // OK-149 AC1: the sidebar's first group is the tab bar's four destinations.
-    expect(hrefs).toEqual(['/family', '/family/rules', '/family/places', '/family/members', '/family/children/c1', '/me/settings', '/admin/data', '/admin/support']);
+    // A family parent has none of the workforce product's settings (Organization data, Support access).
+    expect(hrefs).toEqual(['/family', '/family/rules', '/family/places', '/family/members', '/family/children/c1', '/me/settings']);
     expect(groups[0]!.items.map((i) => i.label)).toEqual(['Today', 'Rules', 'Places', 'Family']);
     expect(groupOf(groups, '/family/rules')).toBe('family');
     expect(activeHref(groups, '/family/children/c1')).toBe('/family/children/c1');
     expect(homesFor(access).map((h) => h.href)).toEqual(['/family']);
+  });
+
+  it('keeps Organization data and Support access for a Track organization’s admins only', () => {
+    const groups = familyNav([]);
+    const hrefsFor = (m: Me) => groups.flatMap((g) => g.items.filter((i) => can(accessFor(m), i.capability)).map((i) => i.href));
+    const track: Me = { ...me, organization: { ...me.organization, kind: 'business', plan: 'pro' } as Me['organization'] };
+    expect(hrefsFor(track)).toEqual(expect.arrayContaining(['/admin/data', '/admin/support']));
+    expect(hrefsFor({ ...track, user: { ...track.user, org_role: 'employee' } })).not.toContain('/admin/data');
+    expect(hrefsFor(me)).not.toContain('/admin/data');
+    expect(hrefsFor(me)).not.toContain('/admin/support');
   });
 
   it('sends a family to /family from any page outside the family app (BUG-1)', () => {

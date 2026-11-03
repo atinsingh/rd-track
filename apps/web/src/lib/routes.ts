@@ -57,8 +57,12 @@ export const ROUTES: RouteEntry[] = [
     route: '/family/children/[id]',
     audience: 'parent',
     path: '/family/children/{maya}',
-    teen: ['/family/children/{sam}', '/family/children/{sam}?tab=rules', '/family/children/{sam}?tab=sees', '/family/children/{sam}?tab=settings'],
+    // OK-131: the child's day (a teen's by category). The old `?tab=` addresses open the pages below.
+    teen: ['/family/children/{sam}'],
   },
+  { route: '/family/children/[id]/activity', audience: 'parent', path: '/family/children/{maya}/activity', teen: ['/family/children/{sam}/activity'] },
+  { route: '/family/children/[id]/settings', audience: 'parent', path: '/family/children/{maya}/settings', teen: ['/family/children/{sam}/settings'] },
+  { route: '/family/children/[id]/preview', audience: 'parent', path: '/family/children/{maya}/preview', teen: ['/family/children/{sam}/preview'] },
   { route: '/family/children/new', audience: 'parent' },
   { route: '/family/connect', audience: 'parent' },
   { route: '/family/protection', audience: 'parent', teen: ['/family/protection'] },
