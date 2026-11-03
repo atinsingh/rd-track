@@ -212,3 +212,51 @@ export type AlertList = z.infer<typeof alertList>;
 /** `GET /v1/family/alerts?child=&before=`: one child's alerts, and the page before an alert. */
 export const familyAlertsQuery = z.strictObject({ child: uuid.optional(), before: uuid.optional() });
 export type FamilyAlertsQuery = z.infer<typeof familyAlertsQuery>;
+
+// ───────── the words of each alert and notice (code counsel CCc-5) ─────────
+
+/**
+ * Every key the bell, the alerts list and the device word for an alert, by kind (CCc-5): the
+ * plain `notify.alert.<kind>`, or its variants. The web catalogue is tested against this list,
+ * so a new kind or variant fails CI in the lane that adds it instead of reading "Something about
+ * Maya needs your attention". `alertMessageKey` is the one rule from an alert to its key.
+ */
+export const ALERT_MESSAGE_KEYS = {
+  request_outcome: ['notify.alert.request_outcome.approve', 'notify.alert.request_outcome.not_now', 'notify.alert.request_outcome.expired'],
+  limit_reached: ['notify.alert.limit_reached.app_limit', 'notify.alert.limit_reached.daily_budget'],
+  device_silent: ['notify.alert.device_silent', 'notify.alert.device_silent.after_removal_approval', 'notify.alert.device_silent.after_removal_code'],
+  device_back: ['notify.alert.device_back'],
+  extension_off: ['notify.alert.extension_off'],
+  unsupported_browser: ['notify.alert.unsupported_browser'],
+  admin_account: ['notify.alert.admin_account'],
+  clock_changed: ['notify.alert.clock_changed'],
+  age_notice: ['notify.alert.age_notice'],
+  /**
+   * CCc-4: the family whose device left (its alert is about its own device: `device_id` set) and
+   * the family it joined (about the link it approved: no device of its own in the alert).
+   */
+  device_reenrolled: ['notify.alert.device_reenrolled.left', 'notify.alert.device_reenrolled.joined'],
+  removal_attempt: ['notify.alert.removal_attempt', 'notify.alert.removal_attempt.admin_uninstall'],
+} as const satisfies Record<AlertKind, readonly string[]>;
+export type AlertMessageKey = (typeof ALERT_MESSAGE_KEYS)[AlertKind][number];
+
+/** Every listed alert key, in kind order. */
+export const allAlertMessageKeys = (): readonly AlertMessageKey[] => ALERT_KINDS.flatMap((k): readonly AlertMessageKey[] => ALERT_MESSAGE_KEYS[k]);
+
+/**
+ * The key of an alert, from a stored row (`{kind, device_id, ...data}`) or its DTO (the same
+ * fields, flat): a limit by its rule, an outcome by its decision; an administrator's removal
+ * apart from a blocked attempt; a silence after an approval or a shown code (CC-8); a
+ * re-enrolment by side (CCc-4).
+ */
+export function alertMessageKey(a: { kind: string; device_id?: string | null } & Record<string, unknown>): string {
+  if (a.kind === 'limit_reached' && typeof a.rule_kind === 'string') return `notify.alert.limit_reached.${a.rule_kind}`;
+  if (a.kind === 'request_outcome' && typeof a.decision === 'string') return `notify.alert.request_outcome.${a.decision}`;
+  if (a.kind === 'removal_attempt' && a.admin_removal === true) return 'notify.alert.removal_attempt.admin_uninstall';
+  if (a.kind === 'device_silent' && typeof a.after === 'string') return `notify.alert.device_silent.after_${a.after}`;
+  if (a.kind === 'device_reenrolled') return a.device_id ? 'notify.alert.device_reenrolled.left' : 'notify.alert.device_reenrolled.joined';
+  return `notify.alert.${a.kind}`;
+}
+
+/** The bell key of each request kind (`notify.request.<kind>`), worded by the web (CCc-5). */
+export const REQUEST_MESSAGE_KEYS: readonly string[] = REQUEST_KINDS.map((k) => `notify.request.${k}`);

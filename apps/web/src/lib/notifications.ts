@@ -33,6 +33,8 @@ export function bellLabel(unread: number, tr: Translate = t): { label: string; b
 }
 
 // ───────── the family bell (OK-134) ─────────
+// Every key the contracts list (`ALERT_MESSAGE_KEYS`, `REQUEST_MESSAGE_KEYS`) is worded here
+// (code counsel CCc-5; `alert-keys.test.ts`).
 
 const REQUEST_KEYS: Record<string, MessageKey> = {
   'notify.request.more_time': 'bell.request.moreTime',
@@ -50,7 +52,12 @@ const ALERT_KEYS: Record<string, MessageKey> = {
   'notify.alert.admin_account': 'bell.alert.adminAccount',
   'notify.alert.clock_changed': 'bell.alert.clockChanged',
   'notify.alert.age_notice': 'bell.alert.ageNotice',
-  'notify.alert.device_reenrolled': 'bell.alert.deviceReenrolled',
+  'notify.alert.device_reenrolled.left': 'bell.alert.deviceReenrolledLeft',
+  'notify.alert.device_reenrolled.joined': 'bell.alert.deviceReenrolledJoined',
+  'notify.alert.removal_attempt': 'bell.alert.removalAttempt',
+  'notify.alert.removal_attempt.admin_uninstall': 'bell.alert.adminRemoval',
+  'notify.alert.device_silent.after_removal_approval': 'bell.alert.silentAfterApproval',
+  'notify.alert.device_silent.after_removal_code': 'bell.alert.silentAfterCode',
   'notify.alert.request_outcome.not_now': 'bell.alert.outcomeNotNow',
   'notify.alert.request_outcome.expired': 'bell.alert.outcomeExpired',
 };

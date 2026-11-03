@@ -1,4 +1,4 @@
-import type { NotificationShapedDTO, ProductCategory } from '@openkin/contracts';
+import { alertMessageKey, type NotificationShapedDTO, type ProductCategory } from '@openkin/contracts';
 import { many, type Queryable } from '../../db/pool';
 import { protectedFor, type ProtectedResource } from '../protected';
 import { childForTier, shapeNotification, tierAt, type NotificationRow, type WithId } from '../visibility';
@@ -40,15 +40,12 @@ interface Referent {
 
 const iso = (v: string | Date) => new Date(v).toISOString();
 
-/** The words of an alert's kind; a limit by its rule, an outcome by its decision. */
-function alertKey(kind: string, data: Record<string, unknown>): string {
-  if (kind === 'limit_reached' && typeof data.rule_kind === 'string') return `notify.alert.limit_reached.${data.rule_kind}`;
-  if (kind === 'request_outcome' && typeof data.decision === 'string') return `notify.alert.request_outcome.${data.decision}`;
-  // OK-163b: an administrator's removal reads apart from a blocked attempt; a silence after an
-  // approval or a shown code says so ("…after you allowed its removal").
-  if (kind === 'removal_attempt' && data.admin_removal === true) return 'notify.alert.removal_attempt.admin_uninstall';
-  if (kind === 'device_silent' && typeof data.after === 'string') return `notify.alert.device_silent.after_${data.after}`;
-  return `notify.alert.${kind}`;
+/**
+ * The words of an alert (CCc-5): the contracts' one rule (`alertMessageKey`) from the stored row
+ * — its kind, its device and its data — to a listed key the web words.
+ */
+export function bellMessageKey(kind: string, data: Record<string, unknown>, deviceId: string | null): string {
+  return alertMessageKey({ ...data, kind, device_id: deviceId });
 }
 
 async function referents(q: Queryable, rows: readonly BellRow[]): Promise<Map<string, Referent>> {
@@ -72,16 +69,16 @@ async function referents(q: Queryable, rows: readonly BellRow[]): Promise<Map<st
   }
   const alerts = ids('family_alert');
   if (alerts.length) {
-    for (const a of await many<{ id: string; kind: string; data: Record<string, unknown>; child_id: string; child_name: string }>(
+    for (const a of await many<{ id: string; kind: string; data: Record<string, unknown>; device_id: string | null; child_id: string; child_name: string }>(
       q,
-      `SELECT a.id, a.kind, a.data, a.child_id, u.display_name AS child_name FROM family_alerts a JOIN users u ON u.id = a.child_id WHERE a.id = ANY($1::uuid[])`,
+      `SELECT a.id, a.kind, a.data, a.device_id, a.child_id, u.display_name AS child_name FROM family_alerts a JOIN users u ON u.id = a.child_id WHERE a.id = ANY($1::uuid[])`,
       [alerts],
     )) {
       const d = a.data ?? {};
       out.set(a.id, {
         child_id: a.child_id,
         child_name: a.child_name,
-        message_key: alertKey(a.kind, d),
+        message_key: bellMessageKey(a.kind, d, a.device_id),
         // An outcome opens its request; any other alert, itself.
         link: a.kind === 'request_outcome' && typeof d.request_id === 'string' ? `/family/requests?request=${d.request_id}` : `/family/requests?alert=${a.id}`,
         ref: {
