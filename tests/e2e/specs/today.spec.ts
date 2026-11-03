@@ -167,7 +167,8 @@ test.describe('Today (OK-121)', () => {
     await expect(card.getByText('No devices yet. Add Leo’s computer to see today here.')).toBeVisible();
     await expect(card.getByRole('meter')).toHaveCount(0);
     await card.getByRole('link', { name: 'Connect devices' }).click();
-    await expect(page).toHaveURL(/\/family\/connect$/);
+    // OK-145: Connect devices is one page per child.
+    await expect(page).toHaveURL(/\/family\/connect\?child=[0-9a-f-]{36}$/);
   });
 
   test('a child’s name opens their day', async ({ page }) => {
