@@ -125,6 +125,11 @@ impl Validate for DeviceRequestBody {
             minutes: self.minutes,
             target: self.target.clone(),
             note: self.note.clone(),
+            client_request_id: self
+                .client_request_id
+                .as_deref()
+                .and_then(|s| uuid::Uuid::parse_str(s).ok()),
+            local_date: self.local_date.clone(),
         }
         .validate()?;
         if let Some(id) = &self.client_request_id {
