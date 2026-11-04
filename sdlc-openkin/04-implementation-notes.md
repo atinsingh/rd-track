@@ -3088,3 +3088,179 @@ All within budget (300 ms; 60 s; 10 s) with a wide margin, and flat from 1k to 3
 
 **Wave D (server lane) final runs.** `pnpm -r typecheck`, `pnpm lint` green; API 995 passed + 3 skipped (the opt-in perf harness) + 2 todo (97 files); contracts 332; web 531; Rust `rd-agent-core` (331 lib + integration tests), clippy `-D warnings`, fmt clean. `pnpm e2e` 613 passed, 11 skipped, 0 failed; `pnpm e2e:slice1` 1 passed; `scripts/e2e-agent.sh` E2E OK.
 - **Shared e2e spec changed deliberately:** `tests/e2e/specs/removal-protection.spec.ts` (OK-164) marks read, at its end, the co-parent notices its own device caused (turned on, code viewed, and OK-163b's new "removal allowed"). The first full run had 4 iPhone-14 Rules specs fail on axe `label-content-name-mismatch`: Marc's bell reached 10 unread ("9+" badge not in the accessible name), the known bell finding of wave C, one notice over the edge because of the new co-parent approval notice. The bell's own fix stays the web lane's.
+
+
+# Batch 2b gate fixes, lane 2
+
+Alerts, notifications, the bell, the privacy check, the web alert wording and the `notifications` indexes, from the Batch 2b Phase 4 gate (code counsel CCc-4 – CCc-8 and CCc-10 in part; code review 1 CR1c-1 – CR1c-5, CR1c-8, CR1c-10, CR1c-11; code review 2 CR2c-3, CR2c-7). Branch from `sdlc/parent-web` at `fb5cd70`. Private databases `openkin_test_fix2` (API) and `openkin_e2e_fix2` (e2e, API 4591, web 3591), dropped at the end. Migrations **125** and **126**. Lane 1 (device identity, links, rebound, downgrade internals, child deletion, device-row erasure, migrations 120–124) works in parallel: this lane changed `modules/devices` not at all, `family/downgrade.ts` by one argument (CCc-10's `{isolate: true}`), and `family/erasure.ts` not at all (CCc-8's plan test shows its notification delete already reaches an index once 126 exists).
+
+## CCc-5: real words for every alert and notice key
+
+- **Red** `c6b9b9d`: `packages/contracts/test/alert-message-keys.test.ts` (5), `apps/web/src/lib/alert-keys.test.ts` (8), `apps/api/test/alert-keys.test.ts` (2) all failed on missing exports.
+- **Green** `7d091cb`.
+- **Contracts** (`alerts.ts`, `engine.ts`; constants and a function, no wire shape, so no JSON-schema snapshot changes):
+  - `ALERT_MESSAGE_KEYS: Record<AlertKind, readonly string[]>` lists every bell/list key, with its variants: `removal_attempt[.admin_uninstall]`, `device_silent[.after_removal_approval|.after_removal_code]`, `device_reenrolled.left|.joined` (CCc-4), the limit rules and the outcome decisions.
+  - `allAlertMessageKeys()` flattens that list. `alertMessageKey(row|dto)` is the one rule from an alert to its key. It replaces the bell's private `alertKey`; `family-bell.bellMessageKey` now calls it.
+  - `REQUEST_MESSAGE_KEYS` is `notify.request.<kind>` for each kind. `FAMILY_NOTICE_KEYS` lists each family template's `notify.family.<t>`, plus `removal_protection_changed.on/off`.
+- **Tests that make it impossible to forget a key:**
+  - web: the test's sample table must equal the listed keys. Each sample maps back to its key. No listed key falls to `fam.alerts.other` or to the server's generic text, in EN or FR, and FR ≠ EN.
+  - API: every `FAMILY_NOTICE_KEYS` title and body is in both server catalogues, worded apart.
+- **Words, EN/FR** (`lib/alerts.ts`, `lib/notifications.ts`, catalogues):
+  - "Leo tried to turn off Openkin on Leo’s tablet". The body is "Openkin stayed on.", or "3 attempts, the last at 4:58 pm. Openkin stayed on." from `count` and `last_at`. The words are the same for a teen, and the detail form's `attempt` is never shown.
+  - "Openkin was removed by an administrator of Maya’s MacBook".
+  - "<device> stopped checking in after you allowed its removal" / "…after a parent code was shown", with "Openkin was probably removed while it was offline. There’s nothing else to do."
+  - A removal request's outcome reads "Ana allowed Openkin to be removed from Leo’s device" / "For 10 minutes, on that device only."
+  - The bell (no device name, CCb-15): "Leo tried to turn off Openkin on a device", "Openkin was removed by an administrator of Leo’s device", and the two informational silences.
+- **Emails** stay the generic templates (`needs_attention`, `removal_request`, `removal_approved`). They carry no child data, and `FAMILY_NOTICE_KEYS` pins their server text.
+- **Shared test changed deliberately:** `apps/web/src/lib/bell.test.ts` "every kind has words": `device_reenrolled` → `.left` and `.joined`. The plain key no longer exists.
+
+## CCc-4: the family whose device left is told like a tamper alert
+
+- **Red** `3afa772`: `apps/api/test/reenrolled-alert.test.ts` (3). A's two parents get no email, so it failed. The `.left` key test already passed after CCc-5.
+- **Green** `dcece9f`.
+- **What changed:**
+  - `alerts.emailed(kind, data, deviceId)` adds a second email case beside the tamper cases (unless informational): `device_reenrolled` about the family's **own** device (`device_id` set). That is the alert `deviceReenrolledJob` writes for family A.
+  - B's alert from the link (no device) stays in-app.
+  - The email is `needs_attention`, 10 minutes later, only if unread. It carries no child data (tested: no child, device or other-family name).
+- **Words:** A reads "Ava’s laptop is no longer connected to your family" / "It was connected in another Openkin account. If you didn’t expect this, remove it from Connect devices." B reads "… was connected to your family" / "It was connected in another Openkin account before.". The bell reads "Ava’s device is no longer connected to your family". All EN/FR.
+- **Keyed for lane 1:** the side is the alert's `device_id`.
+  - A's writer (`deviceReenrolledJob`) is about its own device.
+  - B's (the link's) has none.
+  - Whatever event lane 1 makes end A's device should keep raising A's alert through `deviceReenrolledJob`, or through any `device_reenrolled` write with A's `device_id`.
+  - The alert DTO is unchanged, so neither the Rust fixture nor its types change.
+- **Not done here:** the FR-38 table row in the PRD (counsel's "add (e)") is the owner's document.
+
+## CCc-6: "Review, then Allow" closes the removal request
+
+- **Red** `3c94704`:
+  - API: `removal-request-close.test.ts` CCc-6 block (3; 2 failed: an approval or code view without `request_id` left the request open).
+  - Web: `lib/removal-review.test.ts` (4, all failed) and `components/family/requests.test.tsx` (the Review link).
+  - E2E: `tests/e2e/specs/removal-review.spec.ts` failed at the URL. The web build type-checks the test files, so the new unit file was moved aside for that run.
+- **Green** `227da07`.
+- **API** (`family/removal.ts`):
+  - Without `request_id`, an approval or a code view answers the device's open `removal` request (`openRemovalRequest`; at most one, index 110), in the same transaction.
+  - The other parent's Not now is then 409 `already_answered`. The child never reads "Not now" during an open window.
+  - The stale comment in `answerRequest` is fixed. The 422 for `approve` there stays (Allow needs step-up).
+- **Web:**
+  - `lib/removal.reviewHref` → `/family/protection?device=<id>&request=<id>`. `removalReview(params)` reads it back.
+  - The Protection page opens the Allow sheet once on that device and passes `requestId`.
+  - `rd.family.approveRemoval(id, requestId?)` and `removalCode(id, requestId?)` post `{request_id}`.
+- **E2E** (desktop only, one run):
+  - Marc has the request open.
+  - Ana: Requests → Review → Protection with the sheet on Maya’s MacBook, axe clean → Allow. The DB shows the request `approved` by Ana and the approval's `request_id`.
+  - Marc taps Not now: "Ana already answered: Allowed", no buttons, axe clean.
+  - Both parents' Requests read "Allowed".
+  - It holds the requests write lock and a new **removal lock** (`holdRemoval`, 124_002).
+- **Shared tests changed deliberately:**
+  - `removal-protection.spec.ts` holds the removal lock while it works on Maya’s MacBook.
+  - `requests.test.tsx` expects the new href.
+
+## CCc-7: a flapping extension notifies once per 24 h
+
+- **Red** `5ef9ae2`: `apps/api/test/alerts-reopen.test.ts` (4; 3 failed: 6 notices for 3 flaps, a read item stayed read, 2 emails after the extension came back at 2 minutes).
+- **Green** `420adaa`.
+- **What changed:**
+  - A reopen (`once24h`) writes no notification and no email. It marks the alert's existing bell items unread, and still wakes the child's devices.
+  - `sendFamilyNotificationEmail` skips a `family_alert` row whose alert has `closed_at` set at send time.
+
+## CR1c-1: a reopened alert takes the new event's data
+
+- **Red** `54b72ef`: three more tests in `alerts-reopen.test.ts`, all failed. They cover a silence, back online, an approval, then a silence again; an informational silence reopening as a plain one; and Chrome off, back, then Edge off.
+- **Green** `42b3d31`.
+- **What changed:**
+  - The reopen stores the new event's data in the child's tier form now (`tierForm`, shared with `write`) and updates `tier_at_write`.
+  - A silence after an approval reads `after: removal_approval` and `informational`, with the bell key `…after_removal_approval`, and queues no email.
+  - Edge's alert names Edge.
+  - Defined: an informational alert that reopens as a tamper case (the approval no longer counts) notifies and emails then, because it was never emailed.
+- In the green commit, the test's extension states were typed as the contract's (`installed_enabled`, `alive`).
+
+## CR1c-3: a teen's limit-alert key holds the category
+
+- **Red** `9fdf33f`: `apps/api/test/limit-alert-key.test.ts` (2).
+  - Two limited Games apps make one alert, keyed `…:app_limit:games`, with no app id. This passes on the code and kills mutant X1.
+  - The database refusing an app id in the key failed.
+- **Green** `24a22ce`: **migration 125** `family_alerts_category_key`.
+  - A category-tier `limit_reached` row's `dedupe_key` must end `:daily_budget` or `:app_limit:<category>` (the eight `PRODUCT_CATEGORIES`).
+  - It is a family-only table, so there is no lock concern. A rollback note is included.
+- **Shared tests and seed changed deliberately:**
+  - The dev seed's limit keys end in the category.
+  - `privacy-weekly-check.test.ts`'s planted category row is keyed `k2:app_limit:games`.
+  - The e2e planted rows (`ec9d0a8` bell.spec, and the requests-alerts spec in `18e34ce`) end in `:app_limit:<category>`.
+
+## CR1c-4 / CR2c-7: closing a removal request resolves its notices, and a second code view is no dead end
+
+- **Red** `d106c06`: `removal-request-close.test.ts` (4; 3 failed: 2 unread notices left after an Allow or a code view; a second code view was 409).
+- **Green** `9b9c875`.
+- **What changed:**
+  - `requests.resolveRequestNotices` is exported and called by `closeRemovalRequest`, the third path to a closed request.
+  - Defined behaviour: a **code view** with the `request_id` of a request already approved by this device's approval or code view is idempotent (FR-87). It returns the code again (the same step's code), writes no second outcome and is audited with the request id.
+  - A code view for a request answered Not now, or expired, is still 409.
+  - A second **Allow** for the same request stays 409, as the OK-163b test pins.
+
+## CCc-8: indexes on `notifications`, and retention only where there is something to delete
+
+- **Red** `4d7de5c`: `apps/api/test/notifications-plan.test.ts` (5, all failed). These are plan tests in OK-153's manner: `EXPLAIN` with `enable_seqscan = off`, asserting the index and an `organization_id` index condition.
+- **Green** `d1ea003`:
+  - **Migration 126** (no-transaction, CONCURRENTLY, `IF NOT EXISTS`) builds `notifications_org_created (organization_id, created_at)` and `notifications_ref (organization_id, ref_type, ref_id) WHERE ref_id IS NOT NULL`.
+  - The plan test covers retention's delete by age, `resolveRequestNotices`, the reopen's unread update and erasure's notice delete.
+- **Retention:** `familiesToRetain` selects, in the system scope, only the families with a row past a cutoff (one `EXISTS` per `FAMILY_RETENTION` table). The hourly run opens a transaction only there.
+- **Expiry** already selects only families with due requests. The answer and erasure paths are per request or per child and now reach the indexes.
+- In the green commit the test setup's old row moved from a usage day to an alert: `screen_time_days` needs a device.
+
+## CR1c-2 and CR1c-5: the weekly privacy check
+
+- **Red** `9697bca`:
+  - CR1c-2: a French child on `kidshelpphone.ca` (a CA entry) counted 1. This failed.
+  - CR1c-5 (pins the code; verified red against mutants P3 `least`→`coalesce` and P4 `+ 30 days`, then restored):
+    - Maya, held by an open change requested 3 days ago, with a detail row → 1; cancelled → 0.
+    - Zoe, switched 39 h ago, with a browser-naming alert 30 h ago → 1.
+- **Green** `6ab944e`: protected rows match `protected_resources` only in `jurisdiction_chain(child's jurisdiction)`, the predicate of ingestion and the guards (039, 045). An FR protected entry seen by the FR child counts 1.
+
+## CR2c-3: the regional YouTube-titles flag is a kill switch again
+
+- **Red** `16d637a`: `apps/api/test/youtube-titles-region.test.ts` (2, failed). Child on and region off still stored titles; turning the region off kept storing and showing them.
+- **Green** `ac1de3d`: `family/jurisdiction.youtubeTitlesOn` is the child's flag (wave C's ingestion rule, kept) AND the region's flag now (`jurisdictionRules`). `facts.youtubeTitlesOf` is now that function.
+  - It is used at ingestion, in the activity read (and its device mirror) and in the transparency `parent_sees`.
+  - With the region off, nothing new is stored and the stored titles are hidden.
+- **The dev seed:** `enableSeedTitleRegions(ownerUrl)` turns on CA-QC (Maya's region) through the owner connection, because no app role may write `jurisdiction_rules`. `seed.ts` calls it, and the seed tests call it with `TEST_DB`.
+- **Shared tests changed deliberately:**
+  - `youtube-titles-ingestion.test.ts`: "whatever the jurisdiction says now" → the jurisdiction on too.
+  - `child-activity.test.ts` keeps the region on for its reads.
+  - `transparency.test.ts`: off until the region is on.
+  - `seed.test.ts`, `seed-v2.test.ts`, `today.test.ts`, `integration/batch1-exit.test.ts` and `visibility.test.ts` call `enableSeedTitleRegions` (the last two found by the full run, fixed in a follow-up commit).
+
+## CR1c-8, CR1c-10, CR1c-11
+
+- **CR1c-8** `bfaf022`, test only: in `child-activity.test.ts`, blocked tries at `988.ca` and at a protected app, planted with the guards off, are not in Maya's activity. It is red against mutant M3 (the filter dropped) and green on the code.
+- **CR1c-10** `18e34ce`, e2e:
+  - The who-looked mocked line pins the page clock (noon in Toronto) and is 5 minutes before it ("at 11:55 a.m.").
+  - The alerts specs seed from an anchor: now, or 00:10 Toronto when the suite runs before that. They pin the page clock to it, so "Earlier today" / "Plus tôt aujourd’hui" hold at any hour.
+  - No product code changed. The failure is a clock edge, shown by reasoning, not by a run at midnight.
+- **CR1c-11** `5d5c8bc`: the dead `BELL_REF_TYPES` export is removed.
+
+## CCc-10 (this lane's part): per-family isolation and the privacy check's own alarm
+
+- **Red** `708230c`: `apps/api/test/jobs-isolation.test.ts` (6, all failed).
+  - A test trigger poisons one family's `child_profiles` updates. `apply_pending` and `timezone_change` then stopped at it.
+  - No `jobs_family_failures_total`, no age gauge, no alarms.
+- **Green** `8999dc1`:
+  - `forEachOrganization(…, {isolate: true})` catches per family. It counts `jobs_family_failures_total{kind}` and logs `{"msg":"job.family_failed","job","organization_id","code"}`: the internal id and the error code only, never the message. The others are done and the next run retries.
+  - `profile.apply_pending` and `family.timezone_change` pass it. Downgrade.ts changed by that argument only.
+  - The privacy check sets `privacy_check_last_success_timestamp` (dashboard).
+  - `ops.gauges` (every 5 minutes) sets `privacy_check_age_seconds` from the queue's last completed `privacy.weekly_check`. It reports 10⁹ s when the check never ran.
+- **E1 metrics and Terraform** (`app-metrics.tf`):
+  - `privacy_check_age` is Sev-1: Maximum > 691 200 s (8 days), missing **breaching**.
+  - `jobs_failures_apply_pending` and `jobs_failures_timezone` are Sev-2: Sum > 0 for 5 minutes.
+- **Runbooks:** `privacy-invariants.md` (the age alarm) and `jobs.md` (both jobs, what a stall means for a family — "Sam stays a teen past the date the parents were shown" — and the privacy check).
+- **Deviation:** the alarm is on the age, not on the timestamp. A gauge set once a week can't be alarmed for "8 days of silence" in CloudWatch, so the timestamp is the dashboard's and the age is the Sev-1. The test was adjusted in the green commit to expect the age only in `E1_METRICS`.
+- **Not done here** (lane 1, or the E4 ops story): `family.device_reenrolled` failures, `retention.run`'s family id in its log, and an `isolate` default for every system job.
+
+## Migrations, contracts and shared files
+
+- **Migrations:** 125 `alert_category_key.sql` (CHECK) and 126 `notifications_family_indexes.sql` (no-transaction, CONCURRENTLY).
+- **Contracts:** `ALERT_MESSAGE_KEYS`, `AlertMessageKey`, `allAlertMessageKeys`, `alertMessageKey`, `REQUEST_MESSAGE_KEYS` (alerts.ts) and `FAMILY_NOTICE_KEYS` (engine.ts). They are additive constants with no wire change: no JSON-schema snapshot or Rust fixture changes, and no Rust built.
+- **Shared code touched:**
+  - API: `engine/notify.ts`, `engine/family-bell.ts`, `alerts/index.ts`, `requests/index.ts` (export, comment), `family/removal.ts`, `retention/service.ts`, `privacy/weekly-check.ts`, `facts/index.ts`, `visibility/index.ts`, `family/jurisdiction.ts`, `usage/index.ts` (comment), `jobs/system-jobs.ts`, `lib/ops-metrics.ts`, `family/downgrade.ts` (one argument), `family/timezone.ts` (one argument), `seed/families.ts`, `seed.ts`.
+  - Infra and docs: `infra/terraform/modules/monitoring/app-metrics.tf`, `docs/runbooks/jobs.md`, `docs/runbooks/privacy-invariants.md`.
+  - Web: `lib/alerts.ts`, `lib/notifications.ts`, `lib/removal.ts`, `lib/api.ts`, `components/family/RequestsScreen.tsx`, `components/family/AllowRemovalSheet.tsx`, `app/(app)/family/protection/page.tsx`, `lib/messages/{en,fr}.ts`.
+  - E2E: `tests/e2e/requests.ts` (`holdRemoval`).

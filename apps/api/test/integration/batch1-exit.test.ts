@@ -6,10 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { routeTable } from '../../src/app';
 import { familyEmail } from '../../src/email/templates';
 import { lang } from '../../src/i18n';
-import { MORENO_USAGE, seedFamilies, type SeededFamilies } from '../../src/seed/families';
+import { MORENO_USAGE, enableSeedTitleRegions, seedFamilies, type SeededFamilies } from '../../src/seed/families';
 import { CI_KEY_SET, CI_SIGNING_KEY } from '../fixtures/ci-keys';
 import { deviceInject, approveBody, enrollDevice, makeFamily, nextSeq } from '../fixtures';
-import { Client, login, testEnv, type TestEnv } from '../helpers';
+import { Client, TEST_DB, login, testEnv, type TestEnv } from '../helpers';
 
 /**
  * The Batch 1 exit test (stories §10.4): one file, run by the `batch1-exit` CI job together
@@ -34,6 +34,8 @@ beforeAll(async () => {
   env = await testEnv({ policySigningKey: CI_SIGNING_KEY, syncHoldMs: 5_000 });
   // Monday 26 Oct 2026, 18:00 in Toronto.
   env.clock.t = new Date('2026-10-26T22:00:00Z').getTime();
+  // CR2c-3: titles show where Maya's region's flag is on too (the owner sets it, as seed.ts does).
+  await enableSeedTitleRegions(TEST_DB);
   seeded = await seedFamilies(env.deps, env.app);
   ana = await login(env.app, seeded.morenos.parents.ana.email, seeded.morenos.parents.ana.password);
 });

@@ -5,7 +5,8 @@ import type { Queryable } from '../src/db/pool';
 import { withScope } from '../src/db/tenant-scope';
 import { FORBIDDEN_CATEGORY_FIELDS, USAGE_TABLES, childForTier, lintUsageTableUse, shapeActivity, shapeDay, shapeToday, tierAt } from '../src/modules/visibility';
 import { enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
-import { testEnv, type TestEnv } from './helpers';
+import { TEST_DB, testEnv, type TestEnv } from './helpers';
+import { enableSeedTitleRegions } from '../src/seed/families';
 
 /**
  * OK-105a: the visibility module is the only place that decides what a parent of a teen may see.
@@ -130,7 +131,8 @@ describe('OK-105a AC3 category-tier builders read only counts', () => {
   it('for Maya, the detail builders return apps, sites, titles and blocked targets', async () => {
     const maya = await withScope(fam.orgId, () => childForTier(env.deps.pool, kid('Maya').id));
     const now = env.deps.now();
-    // OK-136: titles are read only where the child's own flag is on (LQ-2).
+    // OK-136: titles are read only where the child's own flag is on (LQ-2), and her region's (CR2c-3: CA-QC).
+    await enableSeedTitleRegions(TEST_DB);
     await env.sys.query(`UPDATE child_profiles SET youtube_titles = true WHERE user_id = $1`, [maya.child_id]);
     const [today, day, activity] = await withScope(fam.orgId, async () => [
       await shapeToday(env.deps.pool, maya, now),
