@@ -85,7 +85,7 @@ describe('CCc-1 a device that can’t show the notice never starts the 7 days', 
     expect(c.delivered_at).toBeNull();
     expect(c.effective_at).toBeNull();
     env.clock.advance(8 * DAY);
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect((await change(id)).applied_at).toBeNull();
     const dto = (await ana.get(`/v1/family/children/${SAM()}`)).body;
     expect(dto.pending_change).toMatchObject({ effective_at: null, message_key: DOWNGRADE_STATUS_KEYS.waiting });
@@ -112,7 +112,7 @@ describe('CCc-1 a device that declares it can show the notice delivers it', () =
     expect(new Date(c.delivered_at).getTime()).toBe(at);
     expect(new Date(c.effective_at).getTime()).toBe(at + 7 * DAY);
     env.clock.t = at + 7 * DAY + 60_000;
-    expect(await runApplyPending(env.deps)).toBe(1);
+    expect(await runApplyPending(env.worker)).toBe(1);
     expect((await change(id)).applied_at).not.toBeNull();
   });
 

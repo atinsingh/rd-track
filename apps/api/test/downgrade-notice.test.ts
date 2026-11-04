@@ -134,7 +134,7 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
   it('before effective_at nothing applies', async () => {
     const c = await change();
     env.clock.t = Date.parse(new Date(c.effective_at).toISOString()) - 60_000;
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect((await change()).applied_at).toBeNull();
     expect((await env.sys.query(`SELECT birth_year FROM child_profiles WHERE user_id = $1`, [SAM()])).rows[0].birth_year).toBe(2011);
   });
@@ -143,7 +143,7 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
     const c = await change();
     env.clock.t = Date.parse(new Date(c.effective_at).toISOString()) + 60_000;
     const rev = await revision();
-    expect(await runApplyPending(env.deps)).toBe(1);
+    expect(await runApplyPending(env.worker)).toBe(1);
     const p = (await env.sys.query(`SELECT birth_year, birth_month, jurisdiction, category_tier_from::text AS from FROM child_profiles WHERE user_id = $1`, [SAM()])).rows[0];
     expect(p).toEqual({ birth_year: 2014, birth_month: 3, jurisdiction: 'CA', from: '2027-03-01' });
     const applied = await change();
@@ -165,7 +165,7 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
   it('run twice, it applies once', async () => {
     const rev = await revision();
     env.clock.advance(3_600_000);
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect(await revision()).toBe(rev);
     expect(await audits('profile.downgrade_applied')).toHaveLength(1);
   });
@@ -175,11 +175,11 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
     const r = await ana.req('PATCH', `/v1/family/children/${LEO()}`, { birth_year: 2015 });
     expect(r.status).toBe(202);
     env.clock.advance(30 * DAY);
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect((await change(r.body.pending_change.id)).applied_at).toBeNull();
     expect((await ana.req('DELETE', `/v1/family/children/${LEO()}/pending-change`)).status).toBe(204);
     await env.sys.query(`UPDATE pending_profile_changes SET delivered_at = $2, effective_at = $2 WHERE id = $1`, [r.body.pending_change.id, env.clock.iso(-DAY)]);
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect((await env.sys.query(`SELECT birth_year FROM child_profiles WHERE user_id = $1`, [LEO()])).rows[0].birth_year).toBe(2012);
   });
 });

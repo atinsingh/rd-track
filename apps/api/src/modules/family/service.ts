@@ -337,8 +337,9 @@ export async function updateChild(
     q,
     `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (child_id) WHERE applied_at IS NULL AND cancelled_at IS NULL
-     DO UPDATE SET changes = EXCLUDED.changes, requested_by = EXCLUDED.requested_by, requested_at = EXCLUDED.requested_at,
-                   delivered_at = NULL, acknowledged_at = NULL, effective_at = NULL, notice_revision = NULL
+     DO UPDATE SET changes = EXCLUDED.changes, requested_by = EXCLUDED.requested_by, requested_at = EXCLUDED.requested_at
+     -- Its delivery starts over: the trigger pending_profile_changes_restart (121, CR2c-5) clears
+     -- delivered_at, effective_at, acknowledged_at and notice_revision (rd_app can't write the first two).
      RETURNING id, requested_at, reason`,
     [actor.organizationId, id, JSON.stringify(changes), actor.userId, now.toISOString()],
   );

@@ -27,5 +27,8 @@ export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose:
   // OK-139 (S2-14): the one writer of a device's sustained-read row in the global data_access_log, in the caller's family scope.
   // OK-110b: a computer approved for this family ends in another family (its job queued there) and its removed-teen tombstone is read; returns a count and a boolean only.
   { name: 'rd_computer_rebound', owner: 'OK-110b', purpose: "an approved link request of the caller's family → the computer ended in any other family, whether a teen's tombstone < 90 days" },
+  // OK-142b as amended by CR2c-5 (Batch 2b gate): the only writers of a held downgrade's delivery and apply (rd_app can't write those columns).
+  { name: 'rd_apply_pending_change', owner: 'OK-142b', purpose: "a due, unapplied change of the caller's family → applied in this transaction, the override for its own values only (worker only)" },
+  { name: 'rd_deliver_pending_change', owner: 'OK-142b', purpose: "the open change of the caller's family's child whose notice the device showed → delivered, effective 7 days later" },
   { name: 'rd_log_device_read_rate', owner: 'OK-139', purpose: "a device of the caller's family read more than 10 a minute for 5 minutes → one data_access_log row per window" },
 ];

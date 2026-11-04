@@ -46,7 +46,7 @@ async function hold(child: string): Promise<string> {
 }
 const job = async (at: number) => {
   env.clock.t = at;
-  return runApplyPending(env.deps);
+  return runApplyPending(env.worker);
 };
 
 beforeAll(async () => {

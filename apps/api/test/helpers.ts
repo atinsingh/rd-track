@@ -78,6 +78,12 @@ export interface TestEnv {
   store: MemoryObjectStore;
   email: MemoryEmailSender;
   clock: TestClock;
+  /**
+   * The worker's dependencies, as in production (`worker.ts`: every connection is `rd_system`),
+   * for a system job that only the worker may run (CR2c-5: `profile.apply_pending` executes the
+   * worker-only definer `rd_apply_pending_change`).
+   */
+  worker: Deps;
   close(): Promise<void>;
   drain(): Promise<number>;
 }
@@ -107,9 +113,11 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
   // clock; a test moves `deps.now` to skew the API, or sets `dbNow` undefined for the real one.
   const deps: Deps = { pool, platformPool, config, store, email: guardFamilyEmail(email, pool), now: clock.now, dbNow: async () => clock.now() };
   const app = await buildApp(deps, { logger: Boolean(process.env.DEBUG_API) });
+  const workerPool = createPool({ app: TEST_SYSTEM_DB, system: TEST_SYSTEM_DB });
   return {
     app,
     deps,
+    worker: { ...deps, pool: workerPool },
     sys: { query: (text: string, values?: unknown[]) => withSystemScope('test.fixture', () => deps.pool.query(text, values)) },
     store,
     email,
@@ -119,6 +127,7 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
       await app.close();
       await deps.pool.end();
       await platformPool.end();
+      await workerPool.end();
     },
   };
 }

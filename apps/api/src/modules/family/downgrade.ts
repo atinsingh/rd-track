@@ -23,8 +23,9 @@ import { bumpRevision } from './revision';
  *    a `child_acknowledgements` row (keep-list, OK-161) and `acknowledged_at`, once. It delivers
  *    an undelivered notice (the teen read it on screen); it never shortens the 7 days.
  * 4. **Apply.** The `profile.apply_pending` system job applies each effective change once, in its
- *    family's scope: the profile's tier fields (the boundary trigger allows the later boundary for
- *    that change only, 101), the revision, `profile.downgrade_applied` (field names only), and the
+ *    family's scope, through the definer `rd_apply_pending_change` (121, CR2c-5; worker only): the
+ *    profile's tier fields (the boundary trigger allows the later boundary for that change only,
+ *    in that transaction, to its values), the revision, `profile.downgrade_applied` (field names only), and the
  *    signed `notice: {kind: 'downgrade_applied', change_id, applied_at}` (S2-23).
  */
 
@@ -74,12 +75,9 @@ export async function rulesNoticeFor(q: Queryable, childId: string, now: Date): 
  * acknowledgement (`revision` = the notice's own).
  */
 export async function deliverDowngradeNotice(q: Queryable, device: DeviceActor, appliedRevision: number, now: Date): Promise<void> {
-  await q.query(
-    `UPDATE pending_profile_changes SET delivered_at = $3, effective_at = $4
-     WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL AND delivered_at IS NULL
-       AND notice_revision IS NOT NULL AND notice_revision <= $5`,
-    [device.organizationId, device.userId, now.toISOString(), new Date(now.getTime() + DOWNGRADE_DELAY_MS).toISOString(), appliedRevision],
-  );
+  // CR2c-5: through the definer (121), which alone writes delivered_at and effective_at
+  // (= delivered + DOWNGRADE_DELAY_MS, never before the parent's request).
+  await q.query('SELECT rd_deliver_pending_change($1, $2, $3)', [device.userId, appliedRevision, now.toISOString()]);
 }
 
 /** `POST /v1/device/acknowledgements` (AC1): the credential's child read the open notice of `version`. 404 for any other. */
@@ -121,18 +119,13 @@ export async function runApplyPending(deps: Pick<Deps, 'pool' | 'now'>): Promise
          WHERE organization_id = $1 AND applied_at IS NULL AND cancelled_at IS NULL AND effective_at <= $2 FOR UPDATE SKIP LOCKED`,
         [orgId, now],
       );
+      let moved = false;
       for (const c of changes) {
-        await tx.query('UPDATE pending_profile_changes SET applied_at = $2 WHERE id = $1', [c.id, now]);
-        // The one override of the monotonic boundary (101): this change, this transaction.
-        await tx.query(`SELECT set_config('rd.downgrade_apply', $1, true)`, [c.id]);
-        await tx.query(
-          `UPDATE child_profiles SET birth_year = coalesce(($2::jsonb->>'birth_year')::int, birth_year),
-             birth_month = coalesce(($2::jsonb->>'birth_month')::int, birth_month),
-             jurisdiction = coalesce($2::jsonb->>'jurisdiction', jurisdiction)
-           WHERE organization_id = $3 AND user_id = $1`,
-          [c.child_id, JSON.stringify(c.changes), orgId],
-        );
-        await tx.query(`SELECT set_config('rd.downgrade_apply', '', true)`);
+        // CR2c-5: the one override of the monotonic boundary (101, 121) is the definer's: this
+        // change, due and not applied, in this transaction, to its own values. Only the worker
+        // (rd_system) may execute it.
+        const r = await one<{ ok: boolean }>(tx, 'SELECT rd_apply_pending_change($1, $2) AS ok', [c.id, now]);
+        if (!r?.ok) continue;
         await audit(tx, {
           organizationId: orgId,
           actor: { kind: 'system' },
@@ -144,8 +137,9 @@ export async function runApplyPending(deps: Pick<Deps, 'pool' | 'now'>): Promise
           metadata: { change_id: c.id, fields: Object.keys(c.changes).sort(), acknowledged: c.acknowledged_at !== null },
         });
         applied++;
+        moved = true;
       }
-      if (changes.length) await bumpRevision(tx, orgId, 'child');
+      if (moved) await bumpRevision(tx, orgId, 'child');
     }),
   );
   return applied;
