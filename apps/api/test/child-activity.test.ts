@@ -217,3 +217,34 @@ describe('OK-136 AC6 refusals', () => {
     expect((await env.sys.query(`SELECT count(*)::int AS n FROM view_log`)).rows[0].n).toBe(0);
   });
 });
+
+/**
+ * Batch 2b gate, code review 1 CR1c-8 (mutant M3 survived): the read side's protected-list filter
+ * on blocked targets is the backstop for a row the guards (045) and ingestion would refuse today,
+ * but that exists anyway (a resource added to the list later, a jurisdiction change): planted with
+ * the guards off, a blocked attempt at a protected site or app never reaches the activity.
+ */
+describe('CR1c-8 a protected blocked target is left out of the activity', () => {
+  it('a blocked try at 988.ca (protected in CA) and at a protected app: neither in Maya’s activity', async () => {
+    const owner = new pg.Client({ connectionString: TEST_DB });
+    await owner.connect();
+    try {
+      await owner.query(`INSERT INTO protected_resources (jurisdiction, app_id, name_en, name_fr, kind, reviewed_at) VALUES ('CA', 'ca.kidshelpphone.app', 'KHP', 'JJE', 'crisis', now()) ON CONFLICT DO NOTHING`);
+      await owner.query('ALTER TABLE blocked_attempts DISABLE TRIGGER USER');
+      await owner.query(
+        `INSERT INTO blocked_attempts (organization_id, child_id, device_id, local_date, kind, target, count) VALUES
+         ($1, $2, $3, '2026-11-02', 'site', '988.ca', 3), ($1, $2, $3, '2026-11-02', 'app', 'ca.kidshelpphone.app', 1)`,
+        [fam.orgId, MAYA(), maya.id],
+      );
+      await owner.query('ALTER TABLE blocked_attempts ENABLE TRIGGER USER');
+      const r = await activity(MAYA(), '?range=today');
+      expect(r.status).toBe(200);
+      expect(JSON.stringify(r.body)).not.toMatch(/988\.ca|kidshelpphone\.app/);
+      // The unprotected block is still there.
+      expect(JSON.stringify(r.body)).toContain('roblox.com');
+    } finally {
+      await owner.query(`DELETE FROM blocked_attempts WHERE target IN ('988.ca', 'ca.kidshelpphone.app')`);
+      await owner.end();
+    }
+  });
+});
