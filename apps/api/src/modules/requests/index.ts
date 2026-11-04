@@ -257,8 +257,9 @@ export async function answerRequest(
       { path: mismatch, message: req.kind === 'more_time' ? 'approving more time needs minutes (15, 30 or 60)' : 'only more time is answered with minutes' },
     ]);
   }
-  // A `rule_change` (FR-35b, E2) and a `removal` (OK-163b: Allow is the removal approval, with
-  // step-up) are not approved here; neither can be created yet. Fail closed.
+  // A `rule_change` (FR-35b, E2) is not approved here, and a `removal` is approved only by the
+  // removal approval or the code view (OK-163b, FR-87: step-up), which close it (CC-9, CCc-6).
+  // Fail closed.
   if (body.decision === 'approve' && (req.kind === 'rule_change' || req.kind === 'removal')) {
     throw new AppError(422, 'answer_not_supported', 'This kind of request is answered elsewhere.');
   }

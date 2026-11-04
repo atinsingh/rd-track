@@ -152,12 +152,14 @@ export function AllowRemovalView({
  * in this component's state only — never in storage or the URL — and is dropped when the sheet
  * closes.
  *
- * TODO(OK-163b/OK-124): open this from a `removal` request or an attempt alert in Requests (with
- * the child's note); until those screens exist it opens from the Removal protection page.
+ * Opened from a device on the Removal protection page, or from a child's `removal` request
+ * ("Review", CCc-6): then `requestId` is sent with the approval or the code view, which answer
+ * the request in the same transaction (CC-9).
  */
 export function AllowRemovalSheet({
   device,
   initialChoice = 'allow',
+  requestId,
   tz,
   run,
   onClose,
@@ -165,6 +167,8 @@ export function AllowRemovalSheet({
 }: {
   device: FamilyDeviceDTO | null;
   initialChoice?: AllowChoice;
+  /** The child's removal request this answers (Review), if any. */
+  requestId?: string;
   tz: string;
   run: <T>(action: () => Promise<T>) => Promise<StepUpOutcome<T>>;
   onClose: () => void;
@@ -208,8 +212,8 @@ export function AllowRemovalSheet({
   const confirm = async (c: AllowChoice) => {
     const out = await action.run((): Promise<AllowPhase | null> =>
       c === 'allow'
-        ? run(() => rd.family.approveRemoval(shown.id)).then((r) => (r.done ? ({ kind: 'allowed', until: r.value.expires_at } as const) : null))
-        : run(() => rd.family.removalCode(shown.id)).then((r) => (r.done ? ({ kind: 'code', codes: r.value } as const) : null)),
+        ? run(() => rd.family.approveRemoval(shown.id, requestId)).then((r) => (r.done ? ({ kind: 'allowed', until: r.value.expires_at } as const) : null))
+        : run(() => rd.family.removalCode(shown.id, requestId)).then((r) => (r.done ? ({ kind: 'code', codes: r.value } as const) : null)),
     );
     if (!out) return;
     setNow(Date.now());

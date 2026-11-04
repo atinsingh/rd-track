@@ -596,9 +596,12 @@ export const rd = {
     /** Removal protection (OK-164): each child's devices and their protection. */
     devices: (signal?: AbortSignal) => get<FamilyDevicesResponse>('/v1/family/devices', { signal }),
     /** The next three need step-up: 403 `step_up_required` (see lib/stepUp.ts). */
-    approveRemoval: (deviceId: string) => post<RemovalApprovalResponse>(`/v1/family/devices/${enc(deviceId)}/removal-approvals`),
+    /** With the child's removal request it answers (CC-9, CCc-6: "Review, then Allow"). */
+    approveRemoval: (deviceId: string, requestId?: string) =>
+      post<RemovalApprovalResponse>(`/v1/family/devices/${enc(deviceId)}/removal-approvals`, requestId ? { request_id: requestId } : undefined),
     /** The one-time parent code: kept in component state only, never stored or put in a URL. */
-    removalCode: (deviceId: string) => post<RemovalCodeResponse>(`/v1/family/devices/${enc(deviceId)}/removal-code`),
+    removalCode: (deviceId: string, requestId?: string) =>
+      post<RemovalCodeResponse>(`/v1/family/devices/${enc(deviceId)}/removal-code`, requestId ? { request_id: requestId } : undefined),
     setRemovalProtection: (deviceId: string, state: 'on' | 'off') =>
       put<RemovalProtectionResponse>(`/v1/family/devices/${enc(deviceId)}/removal-protection`, { state }),
   },

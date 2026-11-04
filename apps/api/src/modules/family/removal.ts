@@ -264,8 +264,10 @@ export async function approveRemoval(
   assertNotEnded(d);
   // CC-1: the approval's time is the database's, as the signed rules' `issued_at` is.
   const now = await signingNow(deps, q, 'removal_approval');
-  // CC-9: "Review, then Allow" closes the child's `removal` request in this transaction.
-  const request = body.request_id ? await closeRemovalRequest(deps, q, actor, d, body.request_id, now) : null;
+  // CC-9: "Review, then Allow" closes the child's `removal` request in this transaction; without
+  // `request_id`, the device's open removal request, if any (CCc-6).
+  const asked = body.request_id ?? (await openRemovalRequest(q, actor, d, now));
+  const request = asked ? await closeRemovalRequest(deps, q, actor, d, asked, now) : null;
   const expires = new Date(now.getTime() + REMOVAL_WINDOW_MS);
   await q.query(
     `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, request_id) VALUES ($1, $2, $3, $4, $5, 'app', $6)`,
@@ -309,8 +311,10 @@ export async function showRemovalCode(
   if (!d.removal_secret_enc) throw errors.conflict('no_removal_code', 'This device has no parent code.');
   const secret = openSecret(deps, d.removal_secret_enc);
   const now = await signingNow(deps, q, 'removal_code');
-  // CC-9: showing the code for the child's request answers it too, atomically.
-  const request = body.request_id ? await closeRemovalRequest(deps, q, actor, d, body.request_id, now, { codeView: true }) : null;
+  // CC-9: showing the code for the child's request answers it too, atomically (CCc-6: without
+  // `request_id`, the device's open removal request, if any).
+  const asked = body.request_id ?? (await openRemovalRequest(q, actor, d, now));
+  const request = asked ? await closeRemovalRequest(deps, q, actor, d, asked, now, { codeView: true }) : null;
   const counter = removalCounter(now);
   const end = (counter + 1) * STEP_MS;
   const shown = [counter];
@@ -520,6 +524,16 @@ export async function recordDeviceEvents(deps: Deps, q: Queryable, device: Devic
     await alertsWriter.removalAttempt(deps, q, { organizationId: device.organizationId, childId: device.userId, deviceId: device.deviceId, at, kind, occurredAt: new Date(e.at) });
   }
   return { accepted, results };
+}
+
+/** The device's open `removal` request (at most one, index 110), or null. */
+async function openRemovalRequest(q: Queryable, actor: UserActor, d: DeviceRow, now: Date): Promise<string | null> {
+  const r = await one<{ id: string }>(
+    q,
+    `SELECT id FROM time_requests WHERE organization_id = $1 AND device_id = $2 AND kind = 'removal' AND status IN ('open', 'talking') AND expires_at > $3 LIMIT 1`,
+    [actor.organizationId, d.id, now.toISOString()],
+  );
+  return r?.id ?? null;
 }
 
 /**
