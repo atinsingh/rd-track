@@ -16,7 +16,8 @@ import { metrics } from '../../lib/metrics';
  * - **alert data** naming `app`, `domain`, `minutes` or `browser` for a category-tier child,
  *   written after the switch;
  * - **family notifications** whose title or body is text rather than a catalogue key (OK-107);
- * - **protected rows** for any child (a protected domain or app id in sites, apps or blocks).
+ * - **protected rows** for any child (a protected domain or app id in sites, apps or blocks), of
+ *   the child's own jurisdiction chain (CR1c-2), as ingestion and the guards protect it.
  *
  * The total is the gauge `privacy_check_violations` (alarmed at Sev-1 above 0); the log line holds
  * the four counts and nothing else.
@@ -39,8 +40,15 @@ const CATEGORY_CHILDREN = `
   CROSS JOIN LATERAL (SELECT d.since, (d.since::timestamp AT TIME ZONE coalesce(u.timezone, 'UTC')) AS since_at) s
   WHERE s.since <= ($1::timestamptz AT TIME ZONE coalesce(u.timezone, 'UTC'))::date`;
 
-const PROTECTED_DOMAIN = (col: string) => `EXISTS (SELECT 1 FROM protected_resources p WHERE p.domain IS NOT NULL AND (${col} = p.domain OR ${col} LIKE '%.' || p.domain))`;
-const PROTECTED_APP = (col: string) => `EXISTS (SELECT 1 FROM protected_resources p WHERE p.app_id IS NOT NULL AND lower(${col}) = lower(p.app_id))`;
+/**
+ * A protected resource **in the child's own jurisdiction chain** (CR1c-2): the predicate of the
+ * ingestion filter and of the database guards (039, 045), so a French child who opens a Canadian
+ * help line (stored, rightly, for FR) is no violation.
+ */
+const SHIELD = (child: string) => `JOIN child_profiles cp ON cp.user_id = ${child} WHERE p.jurisdiction IN (SELECT jurisdiction_chain(cp.jurisdiction))`;
+const PROTECTED_DOMAIN = (col: string, child: string) =>
+  `EXISTS (SELECT 1 FROM protected_resources p ${SHIELD(child)} AND p.domain IS NOT NULL AND (${col} = p.domain OR ${col} LIKE '%.' || p.domain))`;
+const PROTECTED_APP = (col: string, child: string) => `EXISTS (SELECT 1 FROM protected_resources p ${SHIELD(child)} AND p.app_id IS NOT NULL AND lower(${col}) = lower(p.app_id))`;
 const FAMILY = `(SELECT id FROM organizations WHERE kind = 'family')`;
 
 export async function runPrivacyCheck(deps: Pick<Deps, 'pool' | 'now'>): Promise<PrivacyCheckResult> {
@@ -62,10 +70,10 @@ export async function runPrivacyCheck(deps: Pick<Deps, 'pool' | 'now'>): Promise
     const key = `'^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$'`;
     const notification_text = await n(`SELECT count(*)::int AS n FROM notifications WHERE organization_id IN ${FAMILY} AND (title !~ ${key} OR body !~ ${key})`);
     const protected_rows =
-      (await n(`SELECT count(*)::int AS n FROM activity_sites a WHERE ${PROTECTED_DOMAIN('a.domain')}`)) +
-      (await n(`SELECT count(*)::int AS n FROM usage_app_days a WHERE ${PROTECTED_APP('a.app_id')}`)) +
-      (await n(`SELECT count(*)::int AS n FROM blocked_attempts b WHERE b.kind = 'site' AND ${PROTECTED_DOMAIN('b.target')}`)) +
-      (await n(`SELECT count(*)::int AS n FROM blocked_attempts b WHERE b.kind = 'app' AND ${PROTECTED_APP('b.target')}`));
+      (await n(`SELECT count(*)::int AS n FROM activity_sites a WHERE ${PROTECTED_DOMAIN('a.domain', 'a.child_id')}`)) +
+      (await n(`SELECT count(*)::int AS n FROM usage_app_days a WHERE ${PROTECTED_APP('a.app_id', 'a.child_id')}`)) +
+      (await n(`SELECT count(*)::int AS n FROM blocked_attempts b WHERE b.kind = 'site' AND ${PROTECTED_DOMAIN('b.target', 'b.child_id')}`)) +
+      (await n(`SELECT count(*)::int AS n FROM blocked_attempts b WHERE b.kind = 'app' AND ${PROTECTED_APP('b.target', 'b.child_id')}`));
     return { detail_rows, alert_keys, notification_text, protected_rows };
   });
   const result: PrivacyCheckResult = { violations: r.detail_rows + r.alert_keys + r.notification_text + r.protected_rows, ...r };
