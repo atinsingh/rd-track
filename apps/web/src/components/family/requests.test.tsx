@@ -87,8 +87,9 @@ describe('a teen’s own request is shown as asked (PRD §5.9)', () => {
 
 describe('a removal request links to Allow removal (OK-164)', () => {
   it('Review opens Protection; Not now answers here', () => {
-    const out = card({ child: { ...maya, name: 'Leo' }, request: req({ kind: 'removal', minutes: undefined, note: undefined }) });
-    expect(out).toMatch(/<a[^>]*href="\/family\/protection"[^>]*>Review<\/a>/);
+    const out = card({ child: { ...maya, name: 'Leo' }, request: req({ kind: 'removal', minutes: undefined, note: undefined, device_id: 'd1' }) });
+    // CCc-6: with the device and the request, so the approval answers it.
+    expect(out).toMatch(/<a[^>]*href="\/family\/protection\?device=d1&amp;request=r1"[^>]*>Review<\/a>/);
     expect([...out.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1])).toEqual(['Not now']);
   });
 });

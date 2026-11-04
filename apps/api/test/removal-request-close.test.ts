@@ -78,3 +78,40 @@ describe('CR1c-4 / CR2c-7 an approval or a code view that closes a removal reque
     expect((await ana.post(`/v1/family/devices/${maya.id}/removal-code`, { request_id: id })).status).toBe(409);
   });
 });
+
+/**
+ * CCc-6 (code counsel): "Review, then Allow" closes the removal request even when the call
+ * carries no `request_id` (an older web build, or Allow from the device's own page): an approval
+ * or a code view for a device with an open removal request from that device answers it (there
+ * is at most one, index 110). After that the other parent's "Not now" is refused (409
+ * `already_answered`), so the child never reads "Not now" during an open removal window.
+ */
+describe('CCc-6 an approval closes the device’s open removal request; the other parent’s Not now is refused', () => {
+  it('Allow without request_id: the request is approved by Ana, its notices resolved; Marc’s Not now is 409 already_answered', async () => {
+    const id = await askRemoval(maya);
+    expect((await ana.post(`/v1/family/devices/${maya.id}/removal-approvals`)).status).toBe(201);
+    expect((await env.sys.query(`SELECT status, answered_by FROM time_requests WHERE id = $1`, [id])).rows[0]).toEqual({ status: 'approved', answered_by: a.parents[0]!.id });
+    expect(await unreadRequestNotices(id)).toBe(0);
+    expect((await env.sys.query(`SELECT request_id FROM device_removal_approvals WHERE device_id = $1 AND via = 'app'`, [maya.id])).rows[0].request_id).toBe(id);
+    const no = await marc.post(`/v1/family/requests/${id}/answer`, { decision: 'not_now' });
+    expect(no.status).toBe(409);
+    expect(no.body.error.code).toBe('already_answered');
+    // The device reads the approval.
+    const mine = await deviceInject(env, maya, { method: 'GET', url: `/v1/device/requests/${id}` });
+    expect(JSON.parse(mine.body)).toMatchObject({ status: 'approved' });
+  });
+
+  it('the code view without request_id: the same', async () => {
+    const id = await askRemoval(maya);
+    expect((await ana.post(`/v1/family/devices/${maya.id}/removal-code`)).status).toBe(200);
+    expect((await env.sys.query(`SELECT status FROM time_requests WHERE id = $1`, [id])).rows[0].status).toBe('approved');
+    expect(await outcomes(id)).toBe(1);
+  });
+
+  it('with request_id (the web’s Review): the request closes once, with Ana as the answer', async () => {
+    const id = await askRemoval(maya);
+    expect((await ana.post(`/v1/family/devices/${maya.id}/removal-approvals`, { request_id: id })).status).toBe(201);
+    expect(await outcomes(id)).toBe(1);
+    expect((await marc.post(`/v1/family/requests/${id}/answer`, { decision: 'not_now' })).status).toBe(409);
+  });
+});
