@@ -35,7 +35,9 @@ export const CHILD_ERASURE_TABLES: Readonly<Record<string, 'child_id' | 'child_u
 /**
  * Family tables keyed by a device of the child: removed for the child's devices. The `devices`
  * rows themselves stay (renamed "Erased device", revoked) so that each can still fetch its
- * signed `ended` for 7 days (arch §6.6); retention removes them after (OK-148).
+ * signed `ended` for 7 days (arch §6.6). After those 7 days retention scrubs them (CR2c-4,
+ * `DEVICE_SCRUB_DAYS`): no fingerprint HMAC, no device public key, no leaving proof. The rows
+ * themselves stay until `devices` can be deleted without its Track cascade (OK-404).
  */
 export const DEVICE_ERASURE_TABLES: readonly string[] = ['policy_receipts', 'device_removal_events', 'device_removal_approvals', 'device_rate_buckets', 'device_leases', 'device_read_minutes'];
 

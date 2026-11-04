@@ -128,6 +128,16 @@ export const FAMILY_RETENTION: readonly { table: string; days: number; where: st
   { table: 'device_read_minutes', days: 1, where: 'minute < $2' },
 ];
 
+/**
+ * CR2c-4, CCc-15 (Batch 2b gate): a family device `ended` or `released` keeps its row (`devices`
+ * is an inherited Track table whose delete cascades into Track data, OK-404) but, once its 7-day
+ * lifecycle delivery is over (arch §6.6), loses what ties the computer to the child: the
+ * fingerprint HMAC, the device public key and the leaving proof. The 90-day tombstone is its own
+ * row (`child_tombstones`). An erased child's rows are already named "Erased device"; a child
+ * still in the family keeps the family's own name for its old device.
+ */
+export const DEVICE_SCRUB_DAYS = 7;
+
 /** Removal tombstones (FR-4, R2-9): 90 days. */
 const TOMBSTONE_DAYS = 90;
 /** The keep-list (OK-161): kept after a child's erasure, deleted 3 years after the account closed. */
@@ -140,7 +150,7 @@ const KEEP_LIST_YEARS = 3;
  * scope, the global tombstones and the keep-list rows of accounts closed more than 3 years ago.
  */
 async function familyRetention(deps: Deps, now: Date): Promise<{ counts: Record<string, number>; failed: number }> {
-  const counts: Record<string, number> = Object.fromEntries([...FAMILY_RETENTION.map((r) => [r.table, 0]), ['child_tombstones', 0], ...KEEP_LIST.map((t) => [t, 0])]);
+  const counts: Record<string, number> = Object.fromEntries([...FAMILY_RETENTION.map((r) => [r.table, 0]), ['devices.scrubbed', 0], ['child_tombstones', 0], ...KEEP_LIST.map((t) => [t, 0])]);
   const families = await withSystemScope('retention.run', () => many<{ id: string }>(deps.pool, `SELECT id FROM organizations WHERE kind = 'family' ORDER BY id`));
   let failed = 0;
   for (const { id } of families) {
@@ -152,6 +162,15 @@ async function familyRetention(deps: Deps, now: Date): Promise<{ counts: Record<
             const cutoff = r.where.startsWith('local_date') ? new Date(now.getTime() - r.days * DAY_MS).toISOString().slice(0, 10) : new Date(now.getTime() - r.days * DAY_MS).toISOString();
             out[r.table] = (await tx.query(`DELETE FROM ${r.table} WHERE organization_id = $1 AND ${r.where}`, [id, cutoff])).rowCount ?? 0;
           }
+          out['devices.scrubbed'] =
+            (
+              await tx.query(
+                `UPDATE devices SET install_fingerprint_hmac = NULL, device_public_key = NULL, leaving_link_request_id = NULL, leaving_at = NULL, move_held_at = NULL
+                 WHERE organization_id = $1 AND lifecycle_state IN ('ended', 'released') AND lifecycle_at < $2
+                   AND (install_fingerprint_hmac IS NOT NULL OR device_public_key IS NOT NULL OR leaving_link_request_id IS NOT NULL)`,
+                [id, new Date(now.getTime() - DEVICE_SCRUB_DAYS * DAY_MS).toISOString()],
+              )
+            ).rowCount ?? 0;
           return out;
         }),
       );

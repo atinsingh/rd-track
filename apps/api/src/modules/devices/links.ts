@@ -255,7 +255,9 @@ export async function approveLinkRequest(
     targetId: target,
     targetUserId: target,
     requestId,
-    metadata: { device_name: r.device_name, os: r.os, ...(family ? { for_child: true, statement_version: DEVICE_ATTESTATION_STATEMENT_VERSION } : {}) },
+    // OK-140 finding: no device name in a family's audit row (it outlived the child's erasure for a
+    // year); a Track approval keeps it, as before.
+    metadata: { ...(family ? {} : { device_name: r.device_name }), os: r.os, ...(family ? { for_child: true, statement_version: DEVICE_ATTESTATION_STATEMENT_VERSION } : {}) },
   });
   if (family) {
     // The other parents hear that a device was connected (R2-8): a generic security notice that
