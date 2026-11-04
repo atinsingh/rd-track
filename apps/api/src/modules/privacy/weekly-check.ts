@@ -78,6 +78,8 @@ export async function runPrivacyCheck(deps: Pick<Deps, 'pool' | 'now'>): Promise
   });
   const result: PrivacyCheckResult = { violations: r.detail_rows + r.alert_keys + r.notification_text + r.protected_rows, ...r };
   metrics.gauge('privacy_check_violations', result.violations);
+  // CCc-10: when it last succeeded (unix s); `ops.gauges` alarms on the age (Sev-1 past 8 days).
+  metrics.gauge('privacy_check_last_success_timestamp', deps.now().getTime() / 1000);
   console.log(JSON.stringify({ msg: 'privacy.weekly_check', ...result }));
   return result;
 }

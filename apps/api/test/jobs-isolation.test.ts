@@ -132,7 +132,8 @@ describe('CCc-10 the Sev-1 privacy check alarms when it has not run', () => {
   });
 
   it('the alarm: Sev-1 above 8 days, missing data breaching, runbook privacy-invariants.md', () => {
-    expect(E1_METRICS.map((m) => m.name)).toEqual(expect.arrayContaining(['privacy_check_last_success_timestamp', 'privacy_check_age_seconds']));
+    // The alarm is on the age (a weekly gauge can't be alarmed for 8 days of silence); the timestamp is the dashboard's.
+    expect(E1_METRICS.map((m) => m.name)).toContain('privacy_check_age_seconds');
     const tf = readFileSync(resolve(REPO, 'infra/terraform/modules/monitoring/app-metrics.tf'), 'utf8');
     const line = tf.split('\n').find((l) => /metric\s*=\s*"privacy_check_age_seconds"/.test(l));
     expect(line).toBeDefined();

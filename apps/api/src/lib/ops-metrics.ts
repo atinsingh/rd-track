@@ -1,5 +1,5 @@
 import type { Deps } from '../context';
-import { many } from '../db/pool';
+import { many, one } from '../db/pool';
 import { withSystemScope } from '../db/tenant-scope';
 import { metrics } from './metrics';
 
@@ -40,11 +40,15 @@ export const E1_METRICS: readonly MetricSpec[] = [
   { name: 'db_trigger_violations_total', kind: 'counter', labels: ['reason'], source: 'visibility.recordTriggerViolation' },
   { name: 'email_refused_total', kind: 'counter', labels: ['template'], source: 'email/family-guard.ts, engine/notify.ts' },
   { name: 'privacy_check_violations', kind: 'gauge', labels: [], source: 'privacy.weekly_check job (OK-152)' },
+  // CCc-10: a check that never runs must page too (a gauge set once a week stays green when missing).
+  { name: 'privacy_check_age_seconds', kind: 'gauge', labels: [], source: 'ops.gauges job (now − the last completed privacy.weekly_check)' },
   // Consent (FR-79)
   { name: 'consent_gate_refusals_total', kind: 'counter', labels: [], source: 'consent.assertConsent' },
   // Retention (NFR-3)
   { name: 'retention_rows_deleted_total', kind: 'counter', labels: ['table'], source: 'retention.run job' },
   { name: 'retention_last_success_timestamp', kind: 'gauge', labels: [], source: 'retention.run job (unix seconds)' },
+  // System jobs (CCc-10): a family a job could not finish (isolated; the others are done).
+  { name: 'jobs_family_failures_total', kind: 'counter', labels: ['kind'], source: 'jobs/system-jobs.ts (forEachOrganization with isolate)' },
   // Device auth and clocks (CCb-11)
   { name: 'device_auth_refused_total', kind: 'counter', labels: ['code'], source: 'app.ts device auth and signature' },
   { name: 'clock_skew_seconds', kind: 'histogram', labels: [], source: 'devices/heartbeat.ts (|clock_skew_s|)' },
@@ -73,7 +77,14 @@ export function declareE1Metrics(): void {
   metrics.declare('consent_gate_refusals_total');
   metrics.declare('requests_expired_unanswered_total');
   metrics.declare('requests_expire_failures_total');
+  for (const k of ISOLATED_JOBS) metrics.declare('jobs_family_failures_total', { kind: k });
 }
+
+/** The system jobs that isolate a failing family (CCc-10): `jobs_family_failures_total{kind}`. */
+export const ISOLATED_JOBS = ['profile.apply_pending', 'family.timezone_change'] as const;
+
+/** Reported when the privacy check has never completed (far past the 8-day alarm). */
+const NEVER_S = 1e9;
 
 /** The error code of a refused ask → its `result` label. */
 export function deviceRequestResult(code: string | undefined): (typeof DEVICE_REQUEST_RESULTS)[number] {
@@ -135,6 +146,11 @@ export async function runOpsGauges(deps: Pick<Deps, 'pool' | 'now'>): Promise<vo
   // The fleet total (the alarm's series), 0 when no device heartbeats at all.
   metrics.gauge('devices_behind_24h', rows.reduce((n, r) => n + r.behind, 0));
   metrics.gauge('parent_push_enabled_share', 0, { platform: 'web' });
+  // CCc-10: how long since the weekly privacy check last completed (the queue's record).
+  const last = await withSystemScope('ops.gauges', () =>
+    one<{ at: Date | null }>(deps.pool, `SELECT max(completed_at) AS at FROM jobs WHERE kind = 'privacy.weekly_check' AND status = 'done'`),
+  );
+  metrics.gauge('privacy_check_age_seconds', last?.at ? Math.max(0, (now.getTime() - new Date(last.at).getTime()) / 1000) : NEVER_S);
 }
 
 /** An agent version as a label: `MAJOR.MINOR.PATCH` only (anything else is `other`). */

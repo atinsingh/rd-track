@@ -48,5 +48,7 @@ export async function runTimezoneChanges(deps: Deps): Promise<number> {
       await tx.query(`UPDATE child_profiles SET timezone_pending = NULL, timezone_effective_at = NULL WHERE organization_id = $1 AND timezone_effective_at <= $2::timestamptz`, [orgId, now]);
       if (applied.rowCount) await bumpRevision(tx, orgId, 'child');
     }),
+    // CCc-10: one family that fails is counted and retried; the others are applied.
+    { isolate: true },
   );
 }
