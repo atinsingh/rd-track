@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign, type KeyObject } from 'node:crypto';
 import { DEVICE_ATTESTATION_STATEMENT_VERSION, DEVICE_SIGNATURE_HEADER, deviceSignatureBase, deviceSignatureHeader } from '@openkin/contracts';
 import type { Deps } from '../../src/context';
 import { withTx } from '../../src/db/pool';
@@ -180,6 +180,11 @@ interface AppEnv {
   app: import('fastify').FastifyInstance;
 }
 
+/** A fresh computer's install fingerprint (CR2c-6: every link request carries one). */
+export function newFingerprint(): string {
+  return randomBytes(32).toString('hex');
+}
+
 /** What the real link flow produced, step by step (OK-109a; the agent side is OK-157). */
 export interface LinkedRequest {
   requestId: string;
@@ -204,7 +209,8 @@ export async function linkChild(
     const r = await env.app.inject({ method, url, payload: payload as object | undefined, headers, ...(opts.remoteAddress ? { remoteAddress: opts.remoteAddress } : {}) });
     return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
   };
-  const open = await inject('POST', '/v1/devices/link-requests', { device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos', ...(opts.fingerprint ? { install_fingerprint: opts.fingerprint } : {}) });
+  // CR2c-6: every link request names its computer; without one given, a fresh computer.
+  const open = await inject('POST', '/v1/devices/link-requests', { device_name: opts.name ?? 'Test laptop', os: opts.os ?? 'macos', install_fingerprint: opts.fingerprint ?? newFingerprint() });
   if (open.status !== 201) throw new Error(`link request: ${open.status} ${JSON.stringify(open.body)}`);
   const out: LinkedRequest = { requestId: open.body.request_id, pollSecret: open.body.poll_secret, userCode: open.body.user_code, approveUrl: open.body.approve_url };
   if (opts.stopBefore === 'approve') return out;

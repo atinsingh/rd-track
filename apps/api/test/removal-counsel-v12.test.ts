@@ -8,7 +8,7 @@ import { metrics } from '../src/lib/metrics';
 import { recordConsent, setConsentStatus } from '../src/modules/consent';
 import { issueRemovalSecret } from '../src/modules/family/removal';
 import { MAX_SIGNER_CLOCK_SKEW_MS } from '../src/modules/family/clock';
-import { approveBody, deviceInject, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { approveBody, deviceInject, enrollDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture, newFingerprint } from './fixtures';
 import { login, newDeviceKey, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -202,7 +202,7 @@ describe('CC-3 REMOVAL_PROTECTION_DEFAULT applies only when a device is enrolled
   it('the enrolment writes the default and an audit row removal_protection.default_applied (system actor)', async () => {
     const fam = await makeFamily(env.deps, { consent: 'verified', children: [{ name: 'Ka', birthYear: 2014, birthMonth: 2 }] });
     const c = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password);
-    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ka’s laptop', os: 'windows' } })).body);
+    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ka’s laptop', os: 'windows', install_fingerprint: newFingerprint() } })).body);
     expect((await c.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, fam.children[0]!.id))).status).toBe(200);
     const tok = JSON.parse((await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${open.request_id}/token`, payload: { poll_secret: open.poll_secret } })).body);
     const res = await env.app.inject({

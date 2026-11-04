@@ -24,7 +24,8 @@
   },
   "required": [
     "device_name",
-    "os"
+    "os",
+    "install_fingerprint"
   ],
   "additionalProperties": false
 }

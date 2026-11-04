@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { approveBody } from './fixtures';
+import { approveBody, newFingerprint } from './fixtures';
 import { PASSWORD, login, makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
 /** Signing in to connect a computer: the app's request, the browser's confirmation, the app's poll. */
@@ -14,7 +14,7 @@ beforeAll(async () => {
 });
 
 async function open(name = 'Studio Mac') {
-  const res = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: name, os: 'macos' } });
+  const res = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: name, os: 'macos', install_fingerprint: newFingerprint() } });
   expect(res.statusCode, res.body).toBe(201);
   return JSON.parse(res.body) as { request_id: string; user_code: string; poll_secret: string; approve_url: string; expires_at: string; interval_seconds: number };
 }
@@ -127,7 +127,7 @@ describe('device link requests', () => {
       const res = await env.app.inject({ method, url: `/v1/devices/link-requests/${req.request_id}${path}`, headers: method === 'POST' ? { 'x-rd-csrf': '1' } : {} });
       expect(res.statusCode, `${method} ${path}`).toBe(401);
     }
-    const bad = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: '', os: 'macos' } });
+    const bad = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: '', os: 'macos', install_fingerprint: newFingerprint() } });
     expect(bad.statusCode).toBe(400);
   });
 });

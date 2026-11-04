@@ -84,7 +84,7 @@ describe('CR2c-1 probe: B approves a request carrying A’s fingerprint, without
     code = link.enrollmentCode!;
     const { status, doc } = await signedDoc(avaLaptop);
     expect(status).toBe(200);
-    expect(doc.lifecycle ?? null).toBeNull();
+    expect(doc.lifecycle).toEqual({ state: 'active' });
     expect(doc).toHaveProperty('rules');
     expect(await lifecycle(avaLaptop)).toMatchObject({ lifecycle_state: 'active', credential_status: 'active', move_held_at: null });
     await env.drain();
@@ -99,7 +99,7 @@ describe('CR2c-1 probe: B approves a request carrying A’s fingerprint, without
     expect(await lifecycle(avaLaptop)).toMatchObject({ lifecycle_state: 'active', credential_status: 'active' });
     expect((await lifecycle(avaLaptop)).move_held_at).not.toBeNull();
     const { doc } = await signedDoc(avaLaptop);
-    expect(doc.lifecycle ?? null).toBeNull();
+    expect(doc.lifecycle).toEqual({ state: 'active' });
     // A's two parents: a security notice about A's own device, no child name, nothing of B.
     const inA = (await noticesOf(a.orgId)).filter((n) => n.kind === 'device.move_held');
     expect(inA.map((n) => n.user_id).sort()).toEqual(a.parents.map((p) => p.id).sort());

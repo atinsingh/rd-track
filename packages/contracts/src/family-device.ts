@@ -132,6 +132,18 @@ export type AcknowledgementV1 = z.infer<typeof acknowledgementV1>;
 export const acknowledgementV1Response = z.strictObject({ kind: z.enum(ACKNOWLEDGEMENT_KINDS), version: z.int().min(1), acknowledged_at: iso });
 export type AcknowledgementV1Response = z.infer<typeof acknowledgementV1Response>;
 
+/**
+ * `POST /v1/device/leaving` (Batch 2b gate, CCc-3, CR2c-1; FR-7, FR-78): a family device, signed
+ * with its own device key, says its computer is leaving for another family's link request (the
+ * agent sends it before `login --force`). Only this proof ends the device when that request's
+ * enrolment completes; without it the move is held in the device's family, which stays protected
+ * until one of its parents allows the removal (FR-87) or removes the child.
+ */
+export const deviceLeavingV1 = z.strictObject({ link_request_id: z.uuid() });
+export type DeviceLeavingV1 = z.infer<typeof deviceLeavingV1>;
+export const deviceLeavingV1Response = z.strictObject({ status: z.literal('recorded') });
+export type DeviceLeavingV1Response = z.infer<typeof deviceLeavingV1Response>;
+
 export const familyRulesPayloadV1 = z.strictObject({
   type: z.literal('family-rules'),
   schema: z.literal('family-rules.v1'),

@@ -5,7 +5,7 @@ import { deviceRequestCreated, deviceRequestV1 } from './device-requests';
 import { childCreate, childUpdate, familyRulesPut, familyRulesSchema, partialFamilyRulesSchema } from './family';
 import { childRemove, familyPreferencesSchema } from './family-children';
 import { lifecycleAckV1, lifecycleAckV1Response } from './family-lifecycle';
-import { acknowledgementV1, acknowledgementV1Response, deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
+import { acknowledgementV1, acknowledgementV1Response, deviceLeavingV1, deviceLeavingV1Response, deviceSyncQuery, familyRulesLifecycleV1, familyRulesPayloadV1, usageV1 } from './family-device';
 import { heartbeatV1, heartbeatV1Response } from './heartbeat';
 import { requestAnswer, requestDTO, requestList } from './requests';
 import { whoLookedList } from './who-looked';
@@ -67,6 +67,9 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   // OK-142b: the teen's device acknowledges a downgrade notice.
   'acknowledgement.v1': acknowledgementV1,
   'acknowledgement.v1.response': acknowledgementV1Response,
+  // Batch 2b gate (CCc-3): the computer's own proof that it leaves for another family's request.
+  'device-leaving.v1': deviceLeavingV1,
+  'device-leaving.v1.response': deviceLeavingV1Response,
   // OK-163a, OK-163b (CC-6): removal attempts, idempotent by event id, a result per event.
   'device-events.v1': deviceEventsRequest,
   'device-events.v1.response': deviceEventsResponse,

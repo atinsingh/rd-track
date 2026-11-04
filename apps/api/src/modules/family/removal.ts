@@ -265,6 +265,10 @@ export async function approveRemoval(
   const now = await signingNow(deps, q, 'removal_approval');
   // CC-9: "Review, then Allow" closes the child's `removal` request in this transaction.
   const request = body.request_id ? await closeRemovalRequest(deps, q, actor, d, body.request_id, now) : null;
+  // CCc-3 (b): this computer was connected to another Openkin account without its own proof, and
+  // the move is held. A parent allowing its removal lets it go: it ends here now (reason
+  // `reenrolled`), as it would have with the proof.
+  const held = await one<{ id: string }>(q, 'SELECT id FROM devices WHERE id = $1 AND move_held_at IS NOT NULL', [d.id]);
   const expires = new Date(now.getTime() + REMOVAL_WINDOW_MS);
   await q.query(
     `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, request_id) VALUES ($1, $2, $3, $4, $5, 'app', $6)`,
@@ -282,6 +286,11 @@ export async function approveRemoval(
   });
   // CC-9: an approval is the stronger action; the co-parent is told, as for a code view.
   await tellCoParents(q, actor, d.id, { kind: 'removal_approved', template: 'removal_approved' });
+  if (held) {
+    await endFamilyDevices({ now: () => now }, q, actor.organizationId, { deviceId: d.id }, 'reenrolled');
+    await q.query('UPDATE devices SET move_held_at = NULL WHERE id = $1', [d.id]);
+    await audit(q, { organizationId: actor.organizationId, actor, action: 'device.move_allowed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId });
+  }
   await bumpRevision(q, actor.organizationId, 'removal');
   metrics.inc('removal_approvals_total');
   return { device_id: d.id, approved_at: now.toISOString(), expires_at: expires.toISOString() };

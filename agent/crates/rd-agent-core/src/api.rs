@@ -73,10 +73,10 @@ pub struct LinkRequestCreate {
     pub device_name: String,
     /// Operating system.
     pub os: Os,
-    /// `SHA-256(OS machine id ‖ "openkin-device-v1")`, hex (OK-157 AC1); left out when the
-    /// machine id can't be read. The server keeps only an HMAC of it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub install_fingerprint: Option<String>,
+    /// `SHA-256(OS machine id ‖ "openkin-device-v1")`, hex (OK-157 AC1). Required (Batch 2b
+    /// gate, CR2c-6): a computer whose machine id can't be read can't connect. The server keeps
+    /// only an HMAC of it.
+    pub install_fingerprint: String,
 }
 
 /// `POST /v1/devices/link-requests` response (`201`).
@@ -940,6 +940,29 @@ impl crate::contract::Validate for Acknowledgement {
     }
 }
 
+/// `POST /v1/device/leaving` (Batch 2b gate, CCc-3): this family device, signed with its own
+/// device key, says this computer is leaving for another family's link request. Only this proof
+/// (or its own family's word) ends it there when that request's enrolment completes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceLeaving {
+    /// The link request this computer just opened.
+    pub link_request_id: Uuid,
+}
+
+impl crate::contract::Validate for DeviceLeaving {
+    fn validate(&self) -> Result<(), crate::contract::ContractError> {
+        Ok(())
+    }
+}
+
+/// The answer to `POST /v1/device/leaving`: `recorded`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceLeavingResponse {
+    /// `recorded`.
+    pub status: String,
+}
+
 /// The answer to an acknowledgement: when it was first recorded.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AcknowledgementResponse {
@@ -1685,6 +1708,16 @@ impl ApiClient {
         )
     }
 
+    /// `POST /v1/device/leaving` (CCc-3): signed with this device's key.
+    pub fn device_leaving(&self, req: &DeviceLeaving) -> Result<DeviceLeavingResponse, ApiError> {
+        self.call(
+            Method::Post,
+            self.url("/device/leaving"),
+            Some(Self::json(req)?),
+            true,
+        )
+    }
+
     /// `POST /v1/device/usage` (`usage.v1`, OK-117).
     pub fn post_usage(
         &self,
@@ -1958,7 +1991,7 @@ mod tests {
             .create_link_request(&LinkRequestCreate {
                 device_name: "laptop".into(),
                 os: Os::Windows,
-                install_fingerprint: None,
+                install_fingerprint: "0".repeat(64),
             })
             .unwrap();
         assert_eq!(created.user_code, "ABCD-2345");
@@ -1971,7 +2004,10 @@ mod tests {
         assert_eq!(req.url, "https://x.test/v1/devices/link-requests");
         assert!(!req.headers.iter().any(|(k, _)| k == "authorization"));
         let body: serde_json::Value = serde_json::from_slice(&req.body.unwrap()).unwrap();
-        assert_eq!(body, json!({"device_name": "laptop", "os": "windows"}));
+        assert_eq!(
+            body,
+            json!({"device_name": "laptop", "os": "windows", "install_fingerprint": "0".repeat(64)})
+        );
 
         // The interval defaults when the server leaves it out.
         t.push(
@@ -1983,7 +2019,7 @@ mod tests {
             .create_link_request(&LinkRequestCreate {
                 device_name: "x".into(),
                 os: Os::Linux,
-                install_fingerprint: None,
+                install_fingerprint: "0".repeat(64),
             })
             .unwrap();
         assert_eq!(c.interval_seconds, 5);
@@ -2322,7 +2358,7 @@ mod tests {
         api.create_link_request(&LinkRequestCreate {
             device_name: "Maya's laptop".into(),
             os: Os::Macos,
-            install_fingerprint: Some(fp.into()),
+            install_fingerprint: fp.into(),
         })
         .unwrap();
         let body: serde_json::Value =
@@ -2510,7 +2546,7 @@ mod tests {
         api.create_link_request(&LinkRequestCreate {
             device_name: "laptop".into(),
             os: Os::Linux,
-            install_fingerprint: None,
+            install_fingerprint: "0".repeat(64),
         })
         .unwrap();
         assert_eq!(sc.offset_s(), 7200);

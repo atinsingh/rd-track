@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { ROUTES, type RouteEntry } from '../../../apps/web/src/lib/routes';
 import { API_PORT, BASE_URL } from '../env';
@@ -41,7 +42,7 @@ async function concrete(path: string, request: APIRequestContext): Promise<strin
     // As the computer app asks (OK-109a), from its own address on this machine's network.
     const r = await request.post(`${API}/v1/devices/link-requests`, {
       headers: { 'x-forwarded-for': `127.0.0.${2 + Math.floor(Math.random() * 250)}` },
-      data: { device_name: 'Maya’s MacBook', os: 'macos' },
+      data: { device_name: 'Maya’s MacBook', os: 'macos', install_fingerprint: randomBytes(32).toString('hex') },
     });
     expect(r.ok(), await r.text()).toBe(true);
     const u = new URL(((await r.json()) as { approve_url: string }).approve_url);

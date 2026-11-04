@@ -27,6 +27,7 @@ import { deviceAlerts, listFamilyAlerts } from './alerts';
 import { deviceViews, familyChildViews } from './who-looked';
 import { acknowledgeLifecycle } from './family/lifecycle-ack';
 import { acknowledgeNotice } from './family/downgrade';
+import { recordLeaving } from './devices/rebound';
 import { metrics } from '../lib/metrics';
 import { deviceRequestResult } from '../lib/ops-metrics';
 
@@ -157,6 +158,10 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.post('/v1/device/acknowledgements', { config: { auth: 'device', vpc: true } }, async (req) =>
     withTx(pool, (tx) => acknowledgeNotice(deps, tx, deviceOf(req), req.body)),
   );
+
+  // CCc-3: this family device, signed with its key, says its computer is leaving for another
+  // family's link request on the same computer (the only proof that ends it there).
+  app.post('/v1/device/leaving', { config: { auth: 'device', vpc: true } }, async (req) => withTx(pool, (tx) => recordLeaving(deps, tx, deviceOf(req), req.body)));
 
   // The device starts an approved uninstall (RC14-7): an open approval or a shown code's step.
   app.post('/v1/device/removal-started', { config: { auth: 'device', vpc: true } }, async (req) => {

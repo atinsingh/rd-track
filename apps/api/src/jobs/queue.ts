@@ -31,6 +31,7 @@ export type JobKind =
   | 'person.erase'
   | 'profile.apply_pending'
   | 'family.device_reenrolled'
+  | 'family.device_move_held'
   | 'privacy.weekly_check';
 
 export interface Job {

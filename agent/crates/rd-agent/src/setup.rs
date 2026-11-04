@@ -167,6 +167,9 @@ pub fn start_sign_in_with(
     lang: Lang,
 ) -> Result<LinkStart, String> {
     let m = lang.messages();
+    // CR2c-6: every link request names this computer; without a machine id it can't connect.
+    let install_fingerprint =
+        install_fingerprint.ok_or_else(|| m.signin_no_machine_id.to_owned())?;
     let device_name = device_name
         .map(|n| n.trim().to_owned())
         .filter(|n| !n.is_empty())
@@ -413,6 +416,56 @@ pub fn enroll_linked(
     )
 }
 
+/// CCc-3 (Batch 2b gate): before `login --force` re-links a computer that is connected to a
+/// family, this device says, signed with its own key, that the computer is leaving for the new
+/// link request (`POST /v1/device/leaving`). Only that proof, or the old family's own word, ends
+/// the old device there. `Ok(false)`: nothing to say (not connected, or a Track device).
+pub fn announce_leaving(
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    link_request_id: &str,
+) -> Result<bool, String> {
+    let Some(identity) = config::load_identity(&paths.identity())? else {
+        return Ok(false);
+    };
+    announce_leaving_with(
+        &api_for(&identity.server_url),
+        paths,
+        creds,
+        link_request_id,
+    )
+}
+
+/// [`announce_leaving`] against a given client.
+pub fn announce_leaving_with(
+    api: &ApiClient,
+    paths: &Paths,
+    creds: &dyn CredentialStore,
+    link_request_id: &str,
+) -> Result<bool, String> {
+    if !is_enrolled(paths, creds)? {
+        return Ok(false);
+    }
+    let (identity, credential) = load_for_run(paths, creds)?;
+    let Some(signer) = load_signer(paths, creds)? else {
+        return Ok(false);
+    };
+    if !identity.is_family() {
+        return Ok(false);
+    }
+    let id = link_request_id
+        .parse::<uuid::Uuid>()
+        .map_err(|_| "the link request id is not a uuid".to_owned())?;
+    api.clone()
+        .with_signer(Arc::new(signer))
+        .with_credential(credential)
+        .device_leaving(&rd_agent_core::api::DeviceLeaving {
+            link_request_id: id,
+        })
+        .map(|_| true)
+        .map_err(|e| e.to_string())
+}
+
 /// [`enroll_linked`] against a given client.
 pub fn enroll_linked_with(
     api: &ApiClient,
@@ -643,8 +696,14 @@ mod tests {
                 "expires_at": "2026-10-31T10:10:00Z", "interval_seconds": 1}),
         ))]);
         let api = ApiClient::new("https://x.test/", t.clone());
-        let s =
-            start_sign_in_with(&api, Some("  laptop ".into()), Os::Macos, None, Lang::En).unwrap();
+        let s = start_sign_in_with(
+            &api,
+            Some("  laptop ".into()),
+            Os::Macos,
+            Some(FP.into()),
+            Lang::En,
+        )
+        .unwrap();
         assert_eq!(
             s,
             LinkStart {
@@ -656,9 +715,23 @@ mod tests {
             serde_json::from_slice(t.1.lock().unwrap()[0].body.as_ref().unwrap()).unwrap();
         assert_eq!(
             body,
-            serde_json::json!({"device_name": "laptop", "os": "macos"})
+            serde_json::json!({"device_name": "laptop", "os": "macos", "install_fingerprint": FP})
         );
+        // CR2c-6: no machine id, no request (the server would refuse it).
+        let none = Canned::with(vec![]);
+        let e = start_sign_in_with(
+            &ApiClient::new("https://x.test/", none.clone()),
+            None,
+            Os::Macos,
+            None,
+            Lang::En,
+        )
+        .unwrap_err();
+        assert!(e.contains("can't read this computer's identity"), "{e}");
+        assert!(none.1.lock().unwrap().is_empty());
     }
+
+    const FP: &str = "5f0c6a2b9e8d7c1a3b4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4";
 
     #[test]
     fn starting_explains_failures() {
@@ -668,11 +741,11 @@ mod tests {
             Ok((429, serde_json::json!({}))),
         ]);
         let api = ApiClient::new("https://x.test", t);
-        let e = start_sign_in_with(&api, None, Os::Linux, None, Lang::En).unwrap_err();
+        let e = start_sign_in_with(&api, None, Os::Linux, Some(FP.into()), Lang::En).unwrap_err();
         assert!(e.starts_with("Can't reach https://x.test"), "{e}");
-        let e = start_sign_in_with(&api, None, Os::Linux, None, Lang::Fr).unwrap_err();
+        let e = start_sign_in_with(&api, None, Os::Linux, Some(FP.into()), Lang::Fr).unwrap_err();
         assert!(e.contains("ne permet pas encore"), "{e}");
-        let e = start_sign_in_with(&api, None, Os::Linux, None, Lang::En).unwrap_err();
+        let e = start_sign_in_with(&api, None, Os::Linux, Some(FP.into()), Lang::En).unwrap_err();
         assert!(e.starts_with("Too many tries"), "{e}");
     }
 
@@ -974,6 +1047,82 @@ mod tests {
         )
         .unwrap();
         assert_ne!(creds.get(secret_names::DEVICE_KEY).unwrap().unwrap(), seed);
+    }
+
+    /// CCc-3 (Batch 2b gate): `login --force` on a computer already connected to a family first
+    /// says, signed with that family's device key, that this computer is leaving for the new
+    /// link request; only that proof (or the old family's own word) ends the old device.
+    #[test]
+    fn ccc3_a_forced_relink_says_it_is_leaving_signed_with_the_old_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path().join("data"));
+        let creds = crate::credentials::FileCredentialStore::new(paths.secrets());
+        // Not connected: nothing to say, no request.
+        let none = Canned::with(vec![]);
+        let api0 = ApiClient::new("https://x.test", none.clone());
+        assert!(!announce_leaving_with(
+            &api0,
+            &paths,
+            &creds,
+            "1d6f0f8e-2b7c-4c55-9a51-6e0d3c7b2a10"
+        )
+        .unwrap());
+        assert!(none.1.lock().unwrap().is_empty());
+
+        let t = Canned::with(vec![Ok((201, family_enrolled()))]);
+        enroll_linked_with(
+            &ApiClient::new("https://x.test", t),
+            &paths,
+            &creds,
+            "ABCD-EFGH-JKLM",
+            Some("laptop".into()),
+            false,
+            Lang::En,
+        )
+        .unwrap();
+        let said = Canned::with(vec![Ok((200, serde_json::json!({"status": "recorded"})))]);
+        let api = ApiClient::new("https://x.test", said.clone());
+        assert!(announce_leaving_with(
+            &api,
+            &paths,
+            &creds,
+            "1d6f0f8e-2b7c-4c55-9a51-6e0d3c7b2a10"
+        )
+        .unwrap());
+        let req = said.1.lock().unwrap()[0].clone();
+        assert!(req.url.ends_with("/v1/device/leaving"), "{}", req.url);
+        let body: serde_json::Value = serde_json::from_slice(req.body.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({"link_request_id": "1d6f0f8e-2b7c-4c55-9a51-6e0d3c7b2a10"})
+        );
+        let header = |name: &str| {
+            req.headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.clone())
+        };
+        assert_eq!(
+            header("authorization").as_deref(),
+            Some("Device the-credential")
+        );
+        assert!(
+            header(rd_agent_core::device_key::SIGNATURE_HEADER).is_some(),
+            "signed with the old device key"
+        );
+
+        // A refusal is reported, never fatal to the caller (it re-links all the same).
+        let refused = Canned::with(vec![Ok((
+            404,
+            serde_json::json!({"error": {"code": "not_found"}}),
+        ))]);
+        assert!(announce_leaving_with(
+            &ApiClient::new("https://x.test", refused),
+            &paths,
+            &creds,
+            "1d6f0f8e-2b7c-4c55-9a51-6e0d3c7b2a10"
+        )
+        .is_err());
     }
 
     #[test]
