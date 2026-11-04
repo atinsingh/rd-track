@@ -114,7 +114,7 @@ describe('OK-152 AC1 what it counts', () => {
     await owner.query(
       `INSERT INTO family_alerts (organization_id, child_id, kind, data, tier_at_write, dedupe_key, created_at) VALUES
        ($1, $2, 'limit_reached', '{"rule_kind":"app_limit","app":"com.discord","minutes":60}', 'detail', 'k1', $4),
-       ($1, $2, 'limit_reached', '{"rule_kind":"app_limit","category":"games"}', 'category', 'k2', $4),
+       ($1, $2, 'limit_reached', '{"rule_kind":"app_limit","category":"games"}', 'category', 'k2:app_limit:games', $4),
        ($1, $3, 'extension_off', '{"browser":"edge"}', 'detail', 'k3', $4)`,
       [a.orgId, a.children[0]!.id, a.children[1]!.id, new Date(NOW - 3_600_000).toISOString()],
     );

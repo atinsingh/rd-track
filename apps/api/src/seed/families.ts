@@ -382,7 +382,8 @@ async function seedStates(deps: Deps, app: FastifyInstance, m: SeededFamily, o: 
           deviceId: m.devices[child]?.id ?? null,
           kind,
           data: child === 'sam' && kind === 'limit_reached' ? { rule_kind: 'app_limit', app: 'com.discord', minutes: 60, category: 'communication' } : data[kind],
-          dedupeKey: `seed:${kind}:${child}`,
+          // A teen's limit key ends in its category, as the writer's (CR1c-3, migration 125).
+          dedupeKey: kind === 'limit_reached' ? `seed:${kind}:${child}:app_limit:${child === 'sam' ? 'communication' : 'games'}` : `seed:${kind}:${child}`,
           // A day back and more, the silences oldest, so a list's first page is not all the seed's.
           at: new Date(now.getTime() - 86_400_000 - (kind === 'device_silent' ? 2 * 86_400_000 : 0) - ++k * 37 * 60_000),
         });
