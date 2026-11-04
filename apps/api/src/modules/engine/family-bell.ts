@@ -18,8 +18,6 @@ import { childForTier, shapeNotification, tierAt, type NotificationRow, type Wit
  * request, an alert past retention) leaves the row unshaped: the generic text stays.
  */
 
-export const BELL_REF_TYPES = ['time_request', 'family_alert'] as const;
-
 /** A stored row as the bell reads it. */
 export interface BellRow {
   id: string;
