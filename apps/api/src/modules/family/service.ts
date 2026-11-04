@@ -76,6 +76,8 @@ import { jurisdictionRules } from './jurisdiction';
 import { assertTimezone, nextLocalMidnight } from './timezone';
 import { parentSummary, transparencyOf, youtubeTitlesOf } from '../facts';
 import { noticeHeldChange, rulesNoticeFor } from './downgrade';
+import { assertStepUp } from './removal';
+import { notify } from '../engine/notify';
 
 /**
  * Family (docs/design/08-family-plan.md, phase 1). A family is an organization of kind
@@ -425,11 +427,28 @@ export async function removeChild(
   if (same(confirmName) !== same(row.display_name)) {
     throw new AppError(422, 'confirmation_mismatch', "That isn't this child's name.", { message_key: 'error.confirmation_mismatch' });
   }
+  // CR2c-2: removing a child ends Openkin on every one of their devices (signed `ended`), so it
+  // needs what a removal approval needs: a sign-in within 5 minutes (ADR-0016 rev 3, RC14-2).
+  assertStepUp(deps, actor, 'child_removal');
   const teen = tierAt(await childForTier(q, id), deps.now()) === 'category';
   await audit(q, { organizationId: actor.organizationId, actor, action: 'child.removed', targetType: 'user', targetId: id, targetUserId: id, requestId });
   await endAccess(deps, q, actor, id, requestId);
   const erased = await eraseChild(deps, q, actor, id, teen);
   await bumpRevision(q, actor.organizationId, 'child');
+  // CR2c-2: the co-parent is told, with a template that names no child (FR-39).
+  const others = await many<{ id: string }>(
+    q,
+    `SELECT id FROM users WHERE organization_id = $1 AND org_role IN ('org_admin', 'super_admin') AND status = 'active' AND id <> $2`,
+    [actor.organizationId, actor.userId],
+  );
+  await notify(q, actor.organizationId, others.map((o) => o.id), {
+    kind: 'child.removed',
+    category: 'security',
+    title: 'child.removed',
+    body: 'child.removed',
+    emailTemplate: 'child_removed',
+    ref: { type: 'organization', id: actor.organizationId },
+  });
   return erased;
 }
 

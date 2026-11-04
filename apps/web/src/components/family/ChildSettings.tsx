@@ -19,6 +19,7 @@ import { factGroups, previewCanSee, previewNever, previewTitle, protectionLines 
 import { formatMonth, timeZoneOptions } from '@/lib/time';
 import { useAction } from '@/lib/useApi';
 import { ColorDot } from './ChildBits';
+import { useStepUp } from './StepUpSheet';
 import s from './childSettings.module.css';
 
 /** A section named by its heading (OK-158 AC7: every section has one). */
@@ -262,10 +263,13 @@ export function RemoveChild({ child }: { child: ChildDTO }) {
   };
   const formId = useId();
   const matches = removeNameMatches(typed, name);
+  // CR2c-2: removing a child ends Openkin on their devices, so it needs a recent sign-in, as a
+  // removal approval does: on 403 step_up_required, "Confirm it's you", then once more.
+  const stepUp = useStepUp();
   const remove = async () => {
     if (!matches || action.busy) return;
-    const ok = await action.run(() => rd.family.removeChild(child.id, typed.normalize('NFC').trim()));
-    if (ok === undefined) return;
+    const ok = await action.run(() => stepUp.run(() => rd.family.removeChild(child.id, typed.normalize('NFC').trim())));
+    if (ok === undefined || !ok.done) return;
     announceFamilyChanged();
     removedFlash = t('fam.members.removed', { name });
     router.push('/family/members');
@@ -315,6 +319,7 @@ export function RemoveChild({ child }: { child: ChildDTO }) {
           </p>
         ) : null}
       </Dialog>
+      {stepUp.sheet}
     </Section>
   );
 }

@@ -103,7 +103,7 @@ function openSecret(deps: Pick<Deps, 'config'>, sealed: Buffer): Buffer {
 // ───────────── the parent's side ─────────────
 
 /** The routes that need step-up, as `step_up_required_total{route}` names them (CC-11; no ids). */
-export type StepUpRoute = 'removal_approval' | 'removal_code' | 'removal_protection';
+export type StepUpRoute = 'removal_approval' | 'removal_code' | 'removal_protection' | 'child_removal';
 
 /** 403 `step_up_required` unless this session authenticated within the last 5 minutes (RC14-2). */
 export function assertStepUp(deps: Pick<Deps, 'now'>, actor: UserActor, route?: StepUpRoute): void {
