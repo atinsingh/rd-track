@@ -134,23 +134,42 @@ const TOMBSTONE_DAYS = 90;
 const KEEP_LIST_YEARS = 3;
 
 /**
- * The family part of `retention.run` (OK-148 AC3): the family ids are selected in the system
- * scope, then each family's deletes run in one transaction in `withScope(org)` (OK-101b). A
+ * The family part of `retention.run` (OK-148 AC3): the ids of the families with rows to delete
+ * are selected in the system scope (`familiesToRetain`, CCc-8), then each family's deletes run in one transaction in `withScope(org)` (OK-101b). A
  * family that fails is rolled back alone and counted; the others are done. Then, in the system
  * scope, the global tombstones and the keep-list rows of accounts closed more than 3 years ago.
  */
+/** A table's cutoff: a date for `local_date` rows, else an instant. */
+const cutoffOf = (r: (typeof FAMILY_RETENTION)[number], now: Date) =>
+  r.where.startsWith('local_date') ? new Date(now.getTime() - r.days * DAY_MS).toISOString().slice(0, 10) : new Date(now.getTime() - r.days * DAY_MS).toISOString();
+
+/**
+ * The families with at least one row past a cutoff (CCc-8): one `EXISTS` per table, in the
+ * system scope, so the hourly run opens a transaction only where there is something to delete.
+ */
+export async function familiesToRetain(deps: Pick<Deps, 'pool'>, now: Date): Promise<string[]> {
+  const args: unknown[] = [];
+  const exists = FAMILY_RETENTION.map((r) => {
+    const n = args.push(cutoffOf(r, now));
+    return `EXISTS (SELECT 1 FROM ${r.table} WHERE ${r.table}.organization_id = o.id AND ${r.where.replaceAll('$2', `$${n}`)})`;
+  });
+  const rows = await withSystemScope('retention.run', () =>
+    many<{ id: string }>(deps.pool, `SELECT o.id FROM organizations o WHERE o.kind = 'family' AND (${exists.join(' OR ')}) ORDER BY o.id`, args),
+  );
+  return rows.map((r) => r.id);
+}
+
 async function familyRetention(deps: Deps, now: Date): Promise<{ counts: Record<string, number>; failed: number }> {
   const counts: Record<string, number> = Object.fromEntries([...FAMILY_RETENTION.map((r) => [r.table, 0]), ['child_tombstones', 0], ...KEEP_LIST.map((t) => [t, 0])]);
-  const families = await withSystemScope('retention.run', () => many<{ id: string }>(deps.pool, `SELECT id FROM organizations WHERE kind = 'family' ORDER BY id`));
+  const families = await familiesToRetain(deps, now);
   let failed = 0;
-  for (const { id } of families) {
+  for (const id of families) {
     try {
       const deleted = await withScope(id, () =>
         withTx(deps.pool, async (tx) => {
           const out: Record<string, number> = {};
           for (const r of FAMILY_RETENTION) {
-            const cutoff = r.where.startsWith('local_date') ? new Date(now.getTime() - r.days * DAY_MS).toISOString().slice(0, 10) : new Date(now.getTime() - r.days * DAY_MS).toISOString();
-            out[r.table] = (await tx.query(`DELETE FROM ${r.table} WHERE organization_id = $1 AND ${r.where}`, [id, cutoff])).rowCount ?? 0;
+            out[r.table] = (await tx.query(`DELETE FROM ${r.table} WHERE organization_id = $1 AND ${r.where}`, [id, cutoffOf(r, now)])).rowCount ?? 0;
           }
           return out;
         }),

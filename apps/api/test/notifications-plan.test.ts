@@ -87,16 +87,18 @@ describe('CCc-8 the family paths on `notifications` use an index led by the fami
 });
 
 describe('CCc-8 retention visits only the families with rows to delete', () => {
-  it('a family with an expired notification (or alert, or usage day) is selected; a family with nothing old is not', async () => {
+  it('a family with an expired notification (or alert) is selected; a family with nothing old is not', async () => {
     const old = new Date(NOW - 91 * DAY).toISOString();
     await env.sys.query(
       `INSERT INTO notifications (organization_id, user_id, kind, category, title, body, email_template, ref_type, ref_id, created_at)
        VALUES ($1, $2, 'family.alert', 'devices', 'notify.family.needs_attention.title', 'notify.family.needs_attention.body', 'needs_attention', 'family_alert', $3, $4)`,
       [a.orgId, a.parents[0]!.id, crypto.randomUUID(), old],
     );
-    await env.sys.query(`INSERT INTO screen_time_days (organization_id, child_id, local_date, minutes) VALUES ($1, $2, $3, 90)`, [b.orgId, b.children[0]!.id, new Date(NOW - 31 * DAY).toISOString().slice(0, 10)]);
+    const alert = (orgId: string, child: string, key: string, at: string) =>
+      env.sys.query(`INSERT INTO family_alerts (organization_id, child_id, kind, tier_at_write, dedupe_key, created_at) VALUES ($1, $2, 'admin_account', 'detail', $3, $4)`, [orgId, child, key, at]);
+    await alert(b.orgId, b.children[0]!.id, 'old', old);
     // Gamma: only fresh rows.
-    await env.sys.query(`INSERT INTO screen_time_days (organization_id, child_id, local_date, minutes) VALUES ($1, $2, $3, 90)`, [c.orgId, c.children[0]!.id, new Date(NOW - 2 * DAY).toISOString().slice(0, 10)]);
+    await alert(c.orgId, c.children[0]!.id, 'fresh', new Date(NOW - 2 * DAY).toISOString());
     const ids = await familiesToRetain(env.deps, new Date(NOW));
     expect(ids).toContain(a.orgId);
     expect(ids).toContain(b.orgId);
