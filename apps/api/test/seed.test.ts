@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { metrics } from '../src/lib/metrics';
-import { MORENO_USAGE, assertSeedPrivacy, seedFamilies, type SeededFamilies } from '../src/seed/families';
-import { login, testEnv, type TestEnv } from './helpers';
+import { MORENO_USAGE, assertSeedPrivacy, enableSeedTitleRegions, seedFamilies, type SeededFamilies } from '../src/seed/families';
+import { login, testEnv, type TestEnv, TEST_DB } from './helpers';
 
 /**
  * OK-119: seed data v1 — the Moreno family (and a smaller second family), with 7 days of usage
@@ -16,6 +16,8 @@ afterAll(() => env.close());
 beforeAll(async () => {
   env = await testEnv();
   droppedBefore = metrics.get('ingest_dropped_total', { reason: 'protected' }) + metrics.get('ingest_dropped_total', { reason: 'tier' });
+  // CR2c-3: titles show where Maya's region's flag is on too (the owner sets it, as seed.ts does).
+  await enableSeedTitleRegions(TEST_DB);
   seeded = await seedFamilies(env.deps, env.app);
 });
 

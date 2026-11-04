@@ -37,6 +37,7 @@ import {
 import { many, one, type Queryable } from '../../db/pool';
 import { errors } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
+import { youtubeTitlesOn } from '../family/jurisdiction';
 import { isProtectedApp, isProtectedDomain, protectedFor, type ProtectedResource } from '../protected';
 
 /**
@@ -445,11 +446,13 @@ function datesBetween(from: string, to: string): string[] {
 export async function shapeActivity(q: Queryable, child: WithId, range: ActivityRange, now: Date, ctx: ActivityContext = NO_CONTEXT): Promise<ActivityDTO> {
   const { from, to } = rangeDates(range, localDateOf(now, child.timezone || 'UTC'));
   const total = await totalMinutes(q, child.child_id, from, to);
-  const profile = await one<{ birth_year: number; birth_month: number; youtube_titles: boolean; teen_age: number }>(
+  const profile = await one<{ birth_year: number; birth_month: number; teen_age: number }>(
     q,
-    `SELECT birth_year, birth_month, youtube_titles, jurisdiction_teen_age(jurisdiction) AS teen_age FROM child_profiles WHERE user_id = $1`,
+    `SELECT birth_year, birth_month, jurisdiction_teen_age(jurisdiction) AS teen_age FROM child_profiles WHERE user_id = $1`,
     [child.child_id],
   );
+  // CR2c-3: titles only while the child's flag and the region's are both on.
+  const titles = await youtubeTitlesOn(q, child.child_id);
   const base = { child_id: child.child_id, range, from, to, total, footer_facts: footerFacts(ctx.devices) };
   if (tierAt(child, now) === 'category') {
     const cats = await categoryMinutes(q, child.child_id, from, to);
@@ -486,7 +489,7 @@ export async function shapeActivity(q: Queryable, child: WithId, range: Activity
     ...base,
     sites,
     apps,
-    ...(profile?.youtube_titles ? { videos: d.videos.map(({ title, category, minutes }) => ({ title, category, minutes })).sort((a, b) => b.minutes - a.minutes) } : {}),
+    ...(titles ? { videos: d.videos.map(({ title, category, minutes }) => ({ title, category, minutes })).sort((a, b) => b.minutes - a.minutes) } : {}),
     devices: ctx.devices,
   };
 }

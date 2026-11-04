@@ -45,7 +45,7 @@ beforeAll(async () => {
   maya = await connectChildDevice(env, fam, MAYA(), { name: 'MacBook', os: 'macos' });
   sam = await connectChildDevice(env, fam, SAM(), { name: 'Sam laptop', os: 'windows' });
   await env.sys.query(`UPDATE child_profiles SET youtube_titles = true WHERE user_id = $1`, [MAYA()]);
-  // Ingestion stores titles where the jurisdiction's flag is on (LQ-2); the read checks the child's own flag.
+  // Titles are stored and shown where the child's flag and the jurisdiction's are both on (LQ-2, CR2c-3).
   const owner = new pg.Client({ connectionString: TEST_DB });
   await owner.connect();
   await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = true WHERE code = 'CA'`);
@@ -93,7 +93,7 @@ beforeAll(async () => {
       blocked: [{ kind: 'site', count: 2 }],
     },
   ]);
-  await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = NULL WHERE code = 'CA'`);
+  // The region's flag stays on for the reads below (CR2c-3: the read checks both flags).
   // Defence in depth (FR-77): a protected visit that is somehow stored (the trigger refuses it).
   await owner.query('ALTER TABLE activity_sites DISABLE TRIGGER family_detail_guard');
   await owner.query(`INSERT INTO activity_sites (organization_id, child_id, device_id, local_date, domain, category, minutes, visits) VALUES ($1, $2, $3, '2026-11-02', 'kidshelpphone.ca', 'other', 12, 1)`, [

@@ -9,7 +9,7 @@ import type { Deps } from './context';
 import { createPool } from './db/pool';
 import { migrate } from './db/migrate';
 import { ConsoleEmailSender } from './email/sender';
-import { SEED_PASSWORD, seedFamilies } from './seed/families';
+import { SEED_PASSWORD, enableSeedTitleRegions, seedFamilies } from './seed/families';
 import { MemoryObjectStore } from './storage/object-store';
 
 if (process.env.NODE_ENV === 'production') {
@@ -24,6 +24,7 @@ async function main() {
   const deps: Deps = { pool, config, store: new MemoryObjectStore(), email: new ConsoleEmailSender(), now: () => new Date() };
   // OK-119: usage goes in through the real ingestion route, so the seed needs the app.
   const app = await buildApp(deps);
+  await enableSeedTitleRegions(config.databaseUrl);
   const seeded = await seedFamilies(deps, app);
   await app.close();
 

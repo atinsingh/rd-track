@@ -1,7 +1,8 @@
+import pg from 'pg';
 import { childTransparencyV1, ruleFactsDTO } from '@openkin/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { connectChildDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
-import { login, testEnv, type Client, type TestEnv } from './helpers';
+import { TEST_DB, login, testEnv, type Client, type TestEnv } from './helpers';
 
 /**
  * OK-129: the rules summary facts and the child's transparency document (FR-2, FR-7, FR-30,
@@ -197,9 +198,16 @@ describe('OK-129 AC6, AC7 the adults, what they see and what is never seen', () 
     expect(t.parent_sees).toEqual(expect.arrayContaining(['time_by_app', 'sites']));
     expect(t.parent_sees).not.toContain('youtube_titles');
     await env.sys.query(`UPDATE child_profiles SET youtube_titles = true WHERE user_id = $1`, [MAYA()]);
+    // CR2c-3: titles are seen only while the region's flag is on too.
+    expect((await device(maya)).body.parent_sees).not.toContain('youtube_titles');
+    const owner = new pg.Client({ connectionString: TEST_DB });
+    await owner.connect();
+    await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = true WHERE code = (SELECT jurisdiction FROM child_profiles WHERE user_id = $1)`, [MAYA()]);
     const on = (await device(maya)).body;
     expect(on.parent_sees).toContain('youtube_titles');
     expect(on.can_see).toContain('Les titres des vidéos YouTube que tu regardes.');
+    await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = NULL WHERE code = (SELECT jurisdiction FROM child_profiles WHERE user_id = $1)`, [MAYA()]);
+    await owner.end();
     await env.sys.query(`UPDATE child_profiles SET youtube_titles = false WHERE user_id = $1`, [MAYA()]);
   });
 });

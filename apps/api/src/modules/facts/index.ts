@@ -19,6 +19,7 @@ import {
 import { many, one, type Queryable } from '../../db/pool';
 import type { Lang, ServerMessageKey } from '../../i18n';
 import { consentStatus } from '../consent';
+import { youtubeTitlesOn } from '../family/jurisdiction';
 
 /**
  * The `facts` module (OK-129; FR-2, FR-7, FR-30, FR-82, FR-77; architecture §3.3, §5.5 `RuleFactsDTO`,
@@ -308,7 +309,5 @@ export async function parentSummary(q: Queryable, orgId: string, childId: string
   return { facts, summary: renderFacts(facts, l, 'parent') };
 }
 
-/** The child's YouTube titles flag, stored at creation (OK-140). */
-export async function youtubeTitlesOf(q: Queryable, childId: string): Promise<boolean> {
-  return (await one<{ v: boolean }>(q, 'SELECT youtube_titles AS v FROM child_profiles WHERE user_id = $1', [childId]))?.v ?? false;
-}
+/** Whether the child's YouTube titles are on: the child's flag and the region's (CR2c-3). */
+export const youtubeTitlesOf = youtubeTitlesOn;

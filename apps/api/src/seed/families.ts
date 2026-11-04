@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { ALERT_KINDS, DEVICE_SIGNATURE_HEADER, deviceSignatureBase, deviceSignatureHeader, localDateOf, type AlertKind, type UsageDayV1 } from '@openkin/contracts';
 import type { FastifyInstance } from 'fastify';
+import pg from 'pg';
 import type { Deps, UserActor } from '../context';
 import { one, withTx } from '../db/pool';
 import { withScope, withSystemScope } from '../db/tenant-scope';
@@ -183,6 +184,24 @@ const OTHERS: Record<string, FamilySeed> = {
     children: [{ key: 'kemi', name: 'Kemi', year: 2015, month: 3, jurisdiction: 'CA', locale: null, color: 'orange', device: { name: 'Kemi’s family PC', os: 'windows' } }],
   },
 };
+
+/**
+ * OK-147 with CR2c-3 (LQ-2, FR-43b): titles are stored and shown only where the child's flag AND
+ * the region's are on, so the dev seed turns on the flag of Maya's region (CA-QC) as well as hers.
+ * `jurisdiction_rules` is written by the owner only (no app role may): the seed's caller passes
+ * the owner's connection. Development only (`seed.ts` refuses production); every region's flag
+ * stays off by default (NFR-18 (e)).
+ */
+export const SEED_TITLE_REGIONS = ['CA-QC'] as const;
+export async function enableSeedTitleRegions(ownerUrl: string): Promise<void> {
+  const c = new pg.Client({ connectionString: ownerUrl });
+  await c.connect();
+  try {
+    await c.query(`UPDATE jurisdiction_rules SET youtube_titles = true WHERE code = ANY($1)`, [[...SEED_TITLE_REGIONS]]);
+  } finally {
+    await c.end();
+  }
+}
 
 /** Creates the family (or finds it) with its parents, children, consent and rules; renews device credentials. */
 async function upsertFamily(deps: Deps, spec: FamilySeed): Promise<SeededFamily> {

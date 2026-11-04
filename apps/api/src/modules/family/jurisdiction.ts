@@ -1,5 +1,5 @@
 import { JURISDICTION_CODE } from '@openkin/contracts';
-import { many, type Queryable } from '../../db/pool';
+import { many, one, type Queryable } from '../../db/pool';
 
 /**
  * Rules per place (OK-104, FR-4, FR-13): `jurisdiction_rules` holds a row per ISO code with a
@@ -55,4 +55,17 @@ export function resolveJurisdiction(rows: readonly JurisdictionRow[], code: stri
 export async function jurisdictionRules(q: Queryable, code: string): Promise<ResolvedJurisdiction> {
   const rows = await many<JurisdictionRow>(q, 'SELECT code, parent_code, teen_age, vpc_methods, youtube_titles, teen_ack_blocking FROM jurisdiction_rules');
   return resolveJurisdiction(rows, code);
+}
+
+/**
+ * Whether a child's YouTube titles are stored and shown (LQ-2, FR-43b, NFR-18 (e); code review 2
+ * CR2c-3): the child's own flag (set from the region at creation, OK-140, so a region turning on
+ * later never turns a child on by itself) AND the region's flag now — the regional kill switch:
+ * counsel's answer applies per region with no code change (ingestion drops titles, reads hide
+ * them). Ingestion, the activity read (and its device mirror) and the transparency use it.
+ */
+export async function youtubeTitlesOn(q: Queryable, childId: string): Promise<boolean> {
+  const c = await one<{ youtube_titles: boolean; jurisdiction: string }>(q, 'SELECT youtube_titles, jurisdiction FROM child_profiles WHERE user_id = $1', [childId]);
+  if (!c?.youtube_titles) return false;
+  return (await jurisdictionRules(q, c.jurisdiction)).youtube_titles;
 }
