@@ -438,9 +438,11 @@ export function etagOf(body: unknown): string {
  */
 /**
  * OK-134 (CCb-4, CCb-15): once a request is answered or has expired, its `new_request` notice
- * is resolved (read) in every parent's bell; the outcome alert is the new notice.
+ * is resolved (read) in every parent's bell; the outcome alert is the new notice. The three
+ * paths to a closed request call it: an answer, an expiry, and an approval or a code view that
+ * closes a `removal` request (CR1c-4, `family/removal.ts`).
  */
-async function resolveRequestNotices(q: Queryable, orgId: string, ids: string[], now: Date): Promise<void> {
+export async function resolveRequestNotices(q: Queryable, orgId: string, ids: string[], now: Date): Promise<void> {
   if (!ids.length) return;
   await q.query(`UPDATE notifications SET read_at = $3 WHERE organization_id = $1 AND ref_type = 'time_request' AND ref_id = ANY($2::uuid[]) AND read_at IS NULL`, [
     orgId,

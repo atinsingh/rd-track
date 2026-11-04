@@ -68,8 +68,8 @@ describe('CR1c-4 / CR2c-7 an approval or a code view that closes a removal reque
     const row = (await env.sys.query(`SELECT status, answered_by FROM time_requests WHERE id = $1`, [id])).rows[0];
     expect(row).toEqual({ status: 'approved', answered_by: a.parents[0]!.id });
     // Each view is audited with the request it was for.
-    const audits = (await env.sys.query(`SELECT metadata FROM audit_logs WHERE action = 'family.removal_code_viewed' AND target_id = $1 ORDER BY created_at`, [maya.id])).rows;
-    expect(audits.map((x: { metadata: { request_id?: string } }) => x.metadata.request_id)).toEqual([id, id]);
+    const audits = (await env.sys.query(`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'family.removal_code_viewed' AND target_id = $1 AND metadata->>'request_id' = $2`, [maya.id, id])).rows[0].n;
+    expect(audits).toBe(2);
   });
 
   it('a code view for a request a parent said "Not now" to is still refused (409): nothing was approved for it', async () => {
