@@ -15,6 +15,7 @@
     { "fixture": "enroll.v1.json", "kind": "cases", "story": "OK-111, OK-157", "zod": "familyEnrollRequest", "zod_response": null, "rust": "enroll.family", "rust_response": "enroll.family.response" },
     { "fixture": "lifecycle-ack.v1.json", "kind": "cases", "story": "OK-144a, OK-314", "zod": "lifecycleAckV1", "zod_response": "lifecycleAckV1Response", "rust": "lifecycle-ack.v1", "rust_response": "lifecycle-ack.v1.response" },
     { "fixture": "acknowledgement.v1.json", "kind": "cases", "story": "OK-142b", "zod": "acknowledgementV1", "zod_response": "acknowledgementV1Response", "rust": "acknowledgement.v1", "rust_response": "acknowledgement.v1.response" },
+    { "fixture": "device-leaving.v1.json", "kind": "cases", "story": "Batch 2b gate CCc-3, CR2c-1", "zod": "deviceLeavingV1", "zod_response": "deviceLeavingV1Response", "rust": "device-leaving.v1", "rust_response": "device-leaving.v1.response" },
     { "fixture": "device-events.v1.json", "kind": "cases", "story": "OK-163a, OK-163b (CC-6)", "zod": "deviceEventsRequest", "zod_response": "deviceEventsResponse", "rust": "device-events.v1", "rust_response": "device-events.v1.response" },
     { "fixture": "family-rules.v1.json", "kind": "signed-envelope", "story": "OK-113, OK-115a", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
     { "fixture": "family-rules-ended.v1.json", "kind": "signed-envelope", "story": "OK-115a, CR2v-3", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
