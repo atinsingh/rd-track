@@ -3142,6 +3142,8 @@ Device identity, protection, downgrade and erasure findings of the Batch 2b Phas
 
 - `gate-mutants-2b.test.ts` (`ccc250c`), test-only: each passes on the code and fails on its mutant, run by hand — D1 (`effective_at` → `delivered_at` in the job's select **and** the definer), D4 (`<` → `<=`), E4b (the link condition matching nothing). D1 in the job's select alone is now an equivalent mutant: `rd_apply_pending_change` re-checks `effective_at` (CR2c-5).
 
+- **Follow-up** (`f3a270f`, for lane 2's side-aware `device_reenrolled` wording): B's alert of a move by proof carries B's new device id; A's parent allowing the removal of a held device queues `family.device_reenrolled` for A (A's alert with A's device id), as a move by proof does.
+
 ## Runs
 
-(filled below)
+On a fresh database after the last commit: `pnpm -r typecheck`, `pnpm lint` green; API 104 files, 1041 passed + 3 skipped (opt-in perf) + 2 todo; contracts 339; web 571; Rust `rd-agent-core` 331 lib + integration tests, `rd-agent` lib and integration tests, `cargo clippy -p rd-agent-core -p rd-agent --all-targets -D warnings` and `cargo fmt --check` clean, except `rd-agent/tests/family_sync.rs` `ok125_ask_then_the_answer_and_the_signed_bonus_arrive_after_the_wake`, which fails on Saturdays only (its stub's Saturday budget is `100 + revision`, and the answer moves the revision; pre-existing, unrelated, passes the other six days). `pnpm e2e` 664 passed, 11 skipped; `pnpm e2e:slice1` 1 passed; `scripts/e2e-agent.sh` E2E OK (Track and Family).
