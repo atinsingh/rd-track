@@ -136,3 +136,22 @@ Three Medium findings should be fixed in this batch, or moved to named stories b
 - **CR1c-3:** the teen limit-alert dedupe key is unguarded against holding an app id. A one-test fix.
 
 The Low findings are each one test (CR1c-5 to CR1c-9) or a small change (CR1c-4, CR1c-10, CR1c-11). The OK-140 finding about `device_name` in the audit log still needs an owner.
+
+
+## Resolution (Batch 2b gate fixes, 2026-11-07)
+
+Fixed in two parallel lanes, each finding test-first (red commit, then green), merged at `bc52dcd` on `sdlc/parent-web`. Details per finding: `04-implementation-notes.md`, "# Batch 2b gate fixes, lane 1" and "lane 2". Suites on the merge: API 1080 passed (3 opt-in perf skipped, 2 todo), contracts 344, web 583, Rust `rd-agent-core` 331 + integration, clippy and fmt clean; browser suites in the Phase 5 record.
+
+| ID | Resolution | Proof or owner |
+|---|---|---|
+| CR1c-1 | **Fixed (lane 2).** A reopened alert takes the new event's data in the child's tier form: a silence after a removal approval or code is `after` + informational and is not emailed; an extension alert reopened for another browser names the new one. An informational silence that reopens as a real tamper case notifies then. | `54b72ef` red → `42b3d31` green. |
+| CR1c-2 | **Fixed (lane 2).** The weekly check counts protected resources only in the child's own jurisdiction chain, the rule ingestion and the guards use. | `9697bca` red → `6ab944e` green (`privacy-weekly-check.test.ts`). |
+| CR1c-3 | **Fixed (lane 2).** Migration 125 adds a CHECK that a teen's limit-alert dedupe key ends in a category; mutant X1 is killed by the writer test. | `9fdf33f` red → `24a22ce` green; e2e `ec9d0a8`. |
+| CR1c-4 | **Fixed (lane 2)** with CR2c-7: closing a `removal` request by approval or code marks both parents' notices read. | `d106c06` red → `9b9c875` green. |
+| CR1c-5 | **Fixed (test, lane 2).** The pending-downgrade hold rule and the alert-key window after a switch are tested; mutants P3 and P4 are killed. | `9697bca` → `6ab944e`. |
+| CR1c-6 | **Fixed (test, lane 1).** Two held changes in one family; mutant D1 is killed (in the job's SELECT alone it is now equivalent: the definer re-checks `effective_at`). | `ccc250c`. |
+| CR1c-7 | **Fixed (test, lane 1).** The boundary day of the hold decision is tested; mutant D4 is killed. | `ccc250c`. |
+| CR1c-8 | **Fixed (test, lane 2).** The read-side protected-list filter on blocked targets is tested; mutant M3 fails it. | `bfaf022`. |
+| CR1c-9 | **Fixed (test, lane 1).** The erasure's delete of notices linked to the child is tested; mutant E4b is killed. | `ccc250c`. |
+| CR1c-10 | **Fixed (lane 2).** Both e2e tests pin the page clock to the time they seed from. | `18e34ce`. |
+| CR1c-11 | **Fixed (lane 2).** `BELL_REF_TYPES` removed. | `5d5c8bc`. |

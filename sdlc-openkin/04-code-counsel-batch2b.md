@@ -487,3 +487,31 @@ Record the view only for the child filter or the alert opened, or word it "Ana o
 The child's day uses the child's zone, and the alerts list groups by the parent's zone. When the two differ (a child
 travelling, CCb-7), "Earlier today" on Requests and "Maya's day" can name different dates for the same alert. Show the
 child's zone on the day screen when it differs from the parent's ("Maya's day, Paris time").
+
+
+## Resolution (Batch 2b gate fixes, 2026-11-07)
+
+Fixed in two parallel lanes, each finding test-first (red commit, then green), merged at `bc52dcd` on `sdlc/parent-web`. Details per finding: `04-implementation-notes.md`, "# Batch 2b gate fixes, lane 1" and "lane 2". Suites on the merge: API 1080 passed (3 opt-in perf skipped, 2 todo), contracts 344, web 583, Rust `rd-agent-core` 331 + integration, clippy and fmt clean; browser suites in the Phase 5 record.
+
+| ID | Resolution | Proof or owner |
+|---|---|---|
+| CCc-1 | **Fixed (lane 1).** `heartbeat.v1` minor 1 adds `capabilities` (`downgrade_notice`). A change is delivered only on a heartbeat at the notice revision from a device that declares it, or on the teen's acknowledgement. Today's desktop agent declares none, so a downgrade stays pending (the safe side). The tombstone hold follows the same rule. OK-142b AC2, OK-143 and the Q-18 wording are amended in the notes. | `51e1d81` red → `1da11a0` green. |
+| CCc-2 | **Fixed (lane 1).** `pending_profile_changes.reason` (`parent_edit` | `tombstone`, migration 120, backfilled); cancelling a tombstone hold is 409 `hold_not_cancellable`; a superseded tombstone hold signs no `downgrade_cancelled`; truthful EN/FR wording for the device and the parents; the web banner has no Cancel for a tombstone hold. | `994eaa1` red → `7e290b3` green. |
+| CCc-3 | **Fixed (lane 1)**: see CR2c-1 in `04-code-review2-batch2b.md`. | `ac4b79a` → `1d55ef8`, `f3a270f`. |
+| CCc-4 | **Fixed (lane 2).** Family A's `device_reenrolled` alert is emailed (generic `needs_attention`, no child data) and reads "<device> is no longer connected to your family"; B's stays in-app. With CCc-3 it is raised only when A's device actually leaves. | `3afa772` red → `dcece9f` green. |
+| CCc-5 | **Fixed (lane 2).** Real EN/FR wording for `removal_attempt` (count, last attempt, admin removal), the informational silence after an approval or code, and removal outcomes, in the alerts list, the bell and emails; a contracts list of every alert and notice key with tests that each has real text (no generic fallback). | `c6b9b9d` red → `7d091cb` green. |
+| CCc-6 | **Fixed (lane 2).** Review links to the device's Allow sheet with the request; Allow or the code view sends `request_id`, and without it the device's open removal request still closes; the other parent's Not now is then 409 `already_answered` (e2e with axe). | `3c94704` red → `227da07` green. |
+| CCc-7 | **Fixed (lane 2).** Reopening within 24 h writes no new notice or email (it marks the existing bell item unread); the delayed email is skipped if the alert closed before it was due. | `5ef9ae2` red → `420adaa` green. |
+| CCc-8 | **Fixed (lane 2).** Migration 126 builds `notifications_org_created` and `notifications_ref` CONCURRENTLY; retention visits only families with something to delete; plan tests pin retention, the answer/expiry update, the reopen and erasure. | `4d7de5c` red → `d1ea003` green. |
+| CCc-9 | **Next story: OK-165** (server renders the child's transparency text; clients display it). Before E2 and R2. Until then the web preview's copied catalogue is covered by the CCc-5 key tests only. | `03-stories.md` Batch 2b gate follow-ups. |
+| CCc-10 | **Fixed in part (lane 2).** `profile.apply_pending` and `family.timezone_change` isolate each family (`jobs_family_failures_total{kind}`, Sev-2 alarms); the privacy check's age (`privacy_check_age_seconds`) alarms at Sev-1 above 8 days and when missing. Job-failure alarms for `family.device_reenrolled` and `family.device_move_held`: **OK-167** (E4 ops). | `708230c` red → `8999dc1` green; runbooks `jobs.md`, `privacy-invariants.md`. |
+| CCc-11 | **Next story: OK-166** (removal request cool-down after Not now, coalesced email per device per day, answer from Requests). | `03-stories.md` follow-ups. |
+| CCc-12 | **Beta gate.** Tamper cases (a) silence and (d) attempts have writers and tests but no producer yet: the silence sweep is OK-207 (E2) and the desktop attempt events are OK-220/OK-221. Recorded as a beta-exit criterion. | `03-stories.md` follow-ups; OK-207, OK-220, OK-221. |
+| CCc-13 | **Accepted deviation.** 10k families was not run locally (disk); 1k and 3k are recorded. The staging run (`PERF_FAMILIES=10000`, k6 config in `infra/perf/`) must include the jobs, the bell and the device mirror reads: added to OK-153's staging checklist. | OK-153 notes; `03-stories.md` follow-ups. |
+| CCc-14 | **Next: before R2.** An ADR for device identity on attested keys and declared capabilities (the CCc-1 capability flag is the first step). **OK-168.** | `03-stories.md` follow-ups. |
+| CCc-15 | **Fixed (lane 1)** with CR2c-4: ended devices' fingerprint and key are scrubbed after 7 days, and a family's `device.link_approved` audit row no longer stores the device name (the OK-140 note). | `e0fd5be` → `5614a53`. |
+| CCc-16 | **Consider, backlog.** "Already applied" instead of 404 when cancel and apply race. | Backlog. |
+| CCc-17 | **Consider, adopted as a convention** for new migrations (lookup tables or NOT VALID + VALIDATE instead of drop-and-add CHECKs); existing ones stay. | Migration README note pending in OK-167. |
+| CCc-18 | **Consider, backlog** (the heartbeat's per-beat work), measured in the 10k staging run. | OK-153 staging. |
+| CCc-19 | **Consider, backlog** (who-looked rows for every child on the alerts list). | Backlog. |
+| CCc-20 | **Consider, backlog** (the day screen in the parent's vs the child's timezone): the child's stays the rule. | Backlog. |

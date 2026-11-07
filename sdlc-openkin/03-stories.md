@@ -1963,3 +1963,17 @@ Server: OK-155, OK-109a, OK-110a, OK-111, OK-156, OK-122, OK-123, OK-160, OK-161
 | v1.2 | 2026-11-02 | PRD v1.4 (removal protection, Apple HIG): slice 2g with OK-162 – OK-164; backlog OK-220, OK-221, OK-511; OK-807 updated. |
 | v1.1 | 2026-11-02 | After Review 1 and Review 2: cycles removed (OK-105a/106/105b; OK-140 AC5); forward dependencies fixed (OK-110a/b; OK-160); new OK-156 heartbeat API, OK-157 agent link/enroll, OK-158 child settings, OK-159 every-family-email privacy, OK-160 device requests read, OK-161 keep-list (RC-7); six 8-point stories and OK-110/144/150 split; OK-126/151/153 re-estimated to 5; link-code TTL reverted to 5 min; FR-1 names only; Q-18 assumption; FR-1, NFR-5, NFR-8, NFR-18 tests; shared DoD items for FR, accessibility and edit errors; MoSCoW on E2/E3; traceability regenerated; 11-sprint plan at 24–26; Batch 1 defined (§10); Appendix A. PRD v1.3.1 and architecture v1.1.1 issued alongside. 70 stories, 274 points. |
 | v1 | 2026-11-02 | First draft: 9 epics for the whole product; 55 full Epic-1 stories (244 points) in thin-first order; 11 stretch items; one-line backlogs for E2–E9; full enabling story OK-401 in E4; traceability FR/NFR/ADR; sprint plan. Includes the architecture recheck Majors RC-1 (OK-155), RC-2 (OK-401), RC-3 (10-min TTL in OK-109) and RC-4 (signed `ended` then 401 in OK-144, OK-314), and the PRD recheck carry-overs N-4 (OK-154) and N-5 (OK-143). |
+
+
+## Batch 2b gate follow-ups (recorded 2026-11-07)
+
+From the Batch 2b code counsel (`04-code-counsel-batch2b.md`); each is a story for a later batch, not part of Batch 2b's Done.
+
+| ID | Story | From | Release |
+|---|---|---|---|
+| OK-165 | The server renders the child's transparency text (parent preview, device, child rules page); clients only display it. | CCc-9 | before E2 |
+| OK-166 | The `removal` request: cool-down after Not now, one coalesced email per device per day, answer from Requests. | CCc-11 | E2 |
+| OK-167 | Ops: failure alarms for `family.device_reenrolled` and `family.device_move_held`; migration convention for widening CHECK enums. | CCc-10, CCc-17 | E4 |
+| OK-168 | ADR: device identity on attested keys and declared capabilities for mobile. | CCc-14 | before R2 |
+| Beta gate | Tamper cases (a) and (d) need their producers (OK-207 silence sweep; OK-220/221 attempt events) before the beta. | CCc-12 | beta exit |
+| OK-153 staging | 10k families with the jobs, the bell and the device mirror reads; the heartbeat's per-beat work. | CCc-13, CCc-18 | staging |
