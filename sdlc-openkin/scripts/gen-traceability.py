@@ -4,6 +4,7 @@
 Reads only the SDLC documents and the test sources; nothing is typed by hand except the rules
 documented in 07-traceability.md §1 (goal mapping by PRD section, test-kind by path).
 Run from the repository root:  python3 -I sdlc-openkin/scripts/gen-traceability.py > /tmp/trace.md
+v1.3: labels Batch 2b apart from Batch 2 and slice 2g, and writes §G, the coverage gaps.
 """
 import re, sys, glob, os
 from collections import defaultdict, OrderedDict
@@ -87,15 +88,23 @@ built = b1 | built_later
 # are Batch 2 (slice 1).
 g2 = {k for k in re.findall(r'^### (OK-\d{3}[ab]?):', st, re.M)
       if re.search(r'^### ' + k + r':.*?\n- \*\*Epic:\*\*[^\n]*\*\*Slice:\*\* 2g\b', st, re.M)}
+# v1.3: Batch 2b. A story built in Batch 2b has its notes section at or after the first top-level
+# heading of its wave A ("# OK-133 (Batch 2b, wave A)"); the bare headings in between ("# OK-140",
+# "# OK-144a") belong to it too. OK-163b is a slice 2g story built in Batch 2b, so the notes decide,
+# not the story header; OK-164 ("# OK-164 (Batch 2b, v1.2.2)", before wave A) was built with slice 2g. The gate-fix sections ("# Batch 2b gate fixes, …") name no story.
+_b2b_at = re.search(r'^# [^\n]*\(Batch 2b, wave A\)', notes, re.M)
+built_2b = set(re.findall(r'^# (OK-\d{3}[ab]?)(?=[ :(]|$)', notes[_b2b_at.start():], re.M)) - b1 if _b2b_at else set()
 def origin(k):
-    return 'Batch 1' if k in b1 else ('slice 2g' if k in g2 else 'Batch 2')
+    if k in b1: return 'Batch 1'
+    if k in built_2b: return 'Batch 2b'
+    return 'slice 2g' if k in g2 else 'Batch 2'
 def where_of(done):
-    order = ['Batch 1', 'Batch 2', 'slice 2g']
+    order = ['Batch 1', 'Batch 2', 'slice 2g', 'Batch 2b']
     found = {origin(k) for k in done}
     return ' and '.join(o for o in order if o in found) or '—'
 def tag(k):
     if k in b1: return f'**{k}**'
-    if k in built_later: return f'**{k}** (2g)' if k in g2 else f'**{k}** (B2)'
+    if k in built_later: return {'Batch 2b': f'**{k}** (B2b)', 'slice 2g': f'**{k}** (2g)'}.get(origin(k), f'**{k}** (B2)')
     if k in b2: return f'{k} (B2, planned)'
     if k in b2b: return f'{k} (B2b)'
     return k
@@ -245,7 +254,7 @@ def status(fr, prim):
     if prim and all(k in built for k in prim): return f'built and tested ({where})', done
     if done:
         rest = [k for k in prim if k not in built]
-        nxt = ' and '.join(n for n, hit in (('Batch 2', any(k in b2 for k in rest)), ('Batch 2b', any(k in b2b for k in rest)),
+        nxt = ' and '.join(n for n, hit in (('Batch 2', any(k in b2 and k not in built for k in rest)), ('Batch 2b', any(k in b2b for k in rest)),
                                             ('later', any(k not in b2 and k not in b2b for k in rest))) if hit)
         return f'partly built ({where}); rest {nxt}', done
     if any(k in b2 for k in prim): return 'planned Batch 2', done
@@ -297,7 +306,7 @@ for g in sorted(goal_rows):
     w(f"| {g} | {G_TO_BRIEF[g]} | {', '.join(r['fr'] for r in fs) or '—'} | {c('built')} / {c('partly')} / {c('planned')} / {other} |\n")
 w('\n')
 w('### A. Epic-1 FR → goal → architecture → stories → status\n\n')
-w('| FR | PRD § · pri | E1 scope | PRD goal → brief goal | Architecture § | ADRs | Primary stories (**built**: Batch 1; (B2) Batch 2; (2g) slice 2g) | Supporting | Status |\n|---|---|---|---|---|---|---|---|---|\n')
+w('| FR | PRD § · pri | E1 scope | PRD goal → brief goal | Architecture § | ADRs | Primary stories (**built**: Batch 1; (B2) Batch 2; (2g) slice 2g; (B2b) Batch 2b) | Supporting | Status |\n|---|---|---|---|---|---|---|---|---|\n')
 for r in rows:
     prim = ', '.join(tag(k) for k in r['prim'])
     w(f"| {r['fr']} | §{r['sec']} · {r['pri']} | {r['scope']} | {', '.join(r['goals'])} → {', '.join(r['briefs'])} | "
@@ -329,8 +338,9 @@ for k in sorted(b1, key=lambda x: (x[:6], x)):
     w(f"| {k} | {len(tb.get('unit', []))} | {len(tb.get('int', []))} | {len(tb.get('e2e', []))} | {', '.join(us) or '—'} |\n")
     if not (tb.get('unit') or tb.get('int')): flags.append(k)
 
-w('\n### F. Stories built after Batch 1 (Batch 2 and slice 2g) → tests\n\nThe stories with their own section in `04-implementation-notes.md`. E2E: the tests that carry the story ID (the slice-1 exit spec included), with the desktop-chromium result from 05 §2. Rust tests count under unit (`src/`) or integration (`tests/`).\n\n| Story | Built in | Unit | Integration | E2E [result] | UAT (dry-run result) |\n|---|---|---|---|---|---|\n')
-for k in sorted(built_later, key=lambda x: (origin(x), x)):
+w('\n### F. Stories built after Batch 1 (Batch 2, slice 2g and Batch 2b) → tests\n\nThe stories with their own section in `04-implementation-notes.md`. E2E: the tests that carry the story ID (the slice-1 exit spec included), with the desktop-chromium result from 05 §2. Rust tests count under unit (`src/`) or integration (`tests/`).\n\n| Story | Built in | Unit | Integration | E2E [result] | UAT (dry-run result) |\n|---|---|---|---|---|---|\n')
+ORIGIN_ORDER = {'Batch 2': 0, 'slice 2g': 1, 'Batch 2b': 2}
+for k in sorted(built_later, key=lambda x: (ORIGIN_ORDER.get(origin(x), 9), x)):
     tb = tests_for({k})
     us = [f'{u} ({uat_status(u)})' for u, r in uat_rows.items() if k in r['stories']]
     e2e = tb.get('e2e', [])
@@ -338,4 +348,29 @@ for k in sorted(built_later, key=lambda x: (origin(x), x)):
     w(f"| {k} | {origin(k)} | {len(tb.get('unit', []))} | {len(tb.get('int', []))} | {len(e2e)} [{res}] | {', '.join(us) or '—'} |\n")
     # A test-only story (OK-126, the slice-1 exit) is proved by its passing e2e journey.
     if not (tb.get('unit') or tb.get('int') or any(t['result'] == 'pass' for t in e2e)): flags.append(k)
+
+# ---------- G. Coverage gaps (v1.3) ----------
+# (1) PRD FRs whose E1 column names work in Epic 1 but which no story's "Traces to" line reaches
+#     (so stories §7.1 has no row for them); (2) §7.1 FRs with no primary story; (3) built stories
+#     with no unit or integration test and no passing e2e; (4) built stories with no e2e test (by
+#     design for server-only stories: listed for review); (5) built stories with no UAT script.
+w('\n### G. Coverage gaps (generated)\n\n')
+e1_prd = [f for f, r in prd_rows.items() if f.startswith('FR-') and len(r['cells']) > 4
+          and not r['cells'][4].strip().startswith(('—', '-')) and r['cells'][4].strip() and f not in fr_map and f not in stretch]
+e1_txt = ', '.join(f + ' (E1: ' + prd_rows[f]['cells'][4][:40] + ')' for f in e1_prd) or 'none'
+w(f'1. **PRD FRs with E1 work but no Epic-1 story** (E1 column not "—", not in stories §7.1, not stretch): {e1_txt}.\n')
+noprim = [f for f, i in fr_map.items() if not i['primary']]
+w(f"2. **Epic-1 FRs with no primary story:** {', '.join(noprim) or 'none'}.\n")
+def has_test(k):
+    tb = tests_for({k})
+    return bool(tb.get('unit') or tb.get('int') or any(t['result'] == 'pass' for t in tb.get('e2e', [])))
+untested = [k for k in sorted(built) if not has_test(k)]
+w(f"3. **Built stories with no unit or integration test and no passing e2e:** {', '.join(untested) or 'none'}.\n")
+for n, (label, group) in enumerate((('Batch 2b', built_2b), ('Batch 2', {k for k in built_later if origin(k) == 'Batch 2'}),
+                     ('slice 2g', {k for k in built_later if origin(k) == 'slice 2g'}))):
+    noe2e = [k for k in sorted(group) if not tests_for({k}).get('e2e')]
+    w(f"4{'abc'[n]}. **{label} stories with no e2e test carrying their ID** ({len(noe2e)} of {len(group)}): {', '.join(noe2e) or 'none'}.\n")
+nouat = [k for k in sorted(built_later) if not any(k in r['stories'] for r in uat_rows.values())]
+w(f"5. **Stories built after Batch 1 with no UAT script naming them:** {', '.join(nouat) or 'none'}.\n")
+w(f"\nBatch 2b stories found in the notes: {len(built_2b)} ({', '.join(sorted(built_2b))}).\n")
 sys.stderr.write(f'flags: {flags}\n')
