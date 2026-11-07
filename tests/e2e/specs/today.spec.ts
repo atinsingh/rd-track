@@ -247,6 +247,7 @@ test.describe('The request banner (OK-121 AC4, AC8; NFR-21)', () => {
     await expect(page.getByRole('region', { name: 'Waiting for you' }).getByRole('link', { name: 'Answer' })).toBeVisible();
     await page.getByRole('navigation').getByRole('button', { name: 'Menu', exact: true }).click();
     const signOutButton = page.getByRole('button', { name: 'Sign out' });
+    await signOutButton.scrollIntoViewIfNeeded(); // the sheet scrolls on a short phone (iPhone 14: 664 px)
     await expect(signOutButton).toBeVisible();
     // Found in Phase 5 (Batch 2b): the docked Answer (z-index 25) sat over the menu sheet (the
     // bar's layer, 20) and took the tap meant for Sign out. The element at the button's centre

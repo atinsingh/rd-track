@@ -95,11 +95,13 @@
   display: none;
 }
 /* Phones and tablets (< 1024 px, with the tab bar): the first Answer is a full-width filled
-   button at the bottom, above the tab bar, so it sits in the bottom 40 % (NFR-21). */
+   button at the bottom, above the tab bar, so it sits in the bottom 40 % (NFR-21). It stays
+   under the navigation's layer (shell .rail, z-index 20): the open menu sheet covers it, as it
+   covers the tab bar, so the dock never takes a tap meant for the menu (Sign out). */
 @media (max-width: 1023.98px) {
   .answerDock {
     position: fixed;
-    z-index: 25;
+    z-index: 19;
     left: max(var(--margin), env(safe-area-inset-left, 0px));
     right: max(var(--margin), env(safe-area-inset-right, 0px));
     bottom: calc(var(--chrome-bottom) + 12px);
