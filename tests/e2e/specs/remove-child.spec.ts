@@ -19,6 +19,20 @@ async function openSettings(page: Page, name: string, region = 'Children') {
   await expect(page).toHaveURL(/\/family\/children\/[0-9a-f-]{36}\/settings$/);
 }
 
+/**
+ * Opens the Remove dialog by its button. Under the full suite's load the button can be painted
+ * before the page has hydrated, so a click may land with no handler yet: click again until the
+ * dialog is open (a click on an open dialog's page is never needed).
+ */
+async function openRemoveDialog(page: Page, button: string, dialogName: string) {
+  const dialog = page.getByRole('dialog', { name: dialogName });
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await page.getByRole('button', { name: button }).click();
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  return dialog;
+}
+
 test.describe('Remove a child (OK-144b)', () => {
   test('AC1–AC3, keyboard only: the dialog explains, focus stays in it, the typed name enables Remove, and the child is removed', async ({ page }, info) => {
     const release = await holdRules();
@@ -102,8 +116,7 @@ test.describe('Remove a child (OK-144b)', () => {
       });
       await signIn(page, SEED.ana);
       await openSettings(page, 'Maya');
-      await page.getByRole('button', { name: 'Remove Maya' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Remove Maya' });
+      const dialog = await openRemoveDialog(page, 'Remove Maya', 'Remove Maya');
       await dialog.getByLabel('Type Maya to confirm').fill('Maya');
       const remove = dialog.getByRole('button', { name: 'Remove', exact: true });
       await remove.click();
@@ -127,8 +140,7 @@ test.describe('Remove a child in French (OK-144b AC3)', () => {
     const warnings = i18nWarnings(page);
     await signIn(page, SEED.ana, 'fr');
     await openSettings(page, 'Maya', 'Enfants');
-    await page.getByRole('button', { name: 'Retirer Maya' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Retirer Maya' });
+    const dialog = await openRemoveDialog(page, 'Retirer Maya', 'Retirer Maya');
     await expect(dialog).toHaveAccessibleDescription(
       'Openkin se désactivera sur les appareils de Maya et supprimera ce qu’il conserve au sujet de Maya. Les preuves de votre consentement sont gardées comme la loi l’exige.',
     );
