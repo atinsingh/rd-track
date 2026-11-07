@@ -99,6 +99,14 @@ export const RULES_NOTICE_KEYS = {
   downgrade_applied: 'notice.downgrade_applied',
 } as const satisfies Record<(typeof RULES_NOTICE_KINDS)[number], string>;
 
+/**
+ * CCc-2: the key of the `downgrade` notice when the hold is a removed teen's computer bound again
+ * (a `tombstone` hold), not a parent's edit: "This computer was recently used for an older child,
+ * so your settings stay more private for now. 7 days after you see this, your parents will see
+ * what they usually see at your age." The signed shape is unchanged (a key, as before).
+ */
+export const RULES_NOTICE_TOMBSTONE_KEY = 'notice.downgrade_tombstone';
+
 export const rulesNotice = z
   .strictObject({
     kind: z.enum(RULES_NOTICE_KINDS),
@@ -107,7 +115,10 @@ export const rulesNotice = z
     applied_at: iso.optional(),
     message_key: z.string().regex(/^notice\.[a-z_]{1,40}$/).optional(),
   })
-  .refine((n) => n.message_key === undefined || n.message_key === RULES_NOTICE_KEYS[n.kind], { path: ['message_key'], message: 'the key of its kind' })
+  .refine((n) => n.message_key === undefined || n.message_key === RULES_NOTICE_KEYS[n.kind] || (n.kind === 'downgrade' && n.message_key === RULES_NOTICE_TOMBSTONE_KEY), {
+    path: ['message_key'],
+    message: 'the key of its kind',
+  })
   .refine((n) => (n.kind === 'downgrade') === (n.version !== undefined), { path: ['version'], message: 'a downgrade notice, and only it, carries its version' })
   .refine((n) => (n.kind === 'downgrade_applied') === (n.applied_at !== undefined), { path: ['applied_at'], message: 'an applied notice, and only it, carries applied_at' });
 export type RulesNotice = z.infer<typeof rulesNotice>;
@@ -120,6 +131,18 @@ export type AcknowledgementV1 = z.infer<typeof acknowledgementV1>;
 /** Its answer: when it was first recorded (a repeat changes nothing). */
 export const acknowledgementV1Response = z.strictObject({ kind: z.enum(ACKNOWLEDGEMENT_KINDS), version: z.int().min(1), acknowledged_at: iso });
 export type AcknowledgementV1Response = z.infer<typeof acknowledgementV1Response>;
+
+/**
+ * `POST /v1/device/leaving` (Batch 2b gate, CCc-3, CR2c-1; FR-7, FR-78): a family device, signed
+ * with its own device key, says its computer is leaving for another family's link request (the
+ * agent sends it before `login --force`). Only this proof ends the device when that request's
+ * enrolment completes; without it the move is held in the device's family, which stays protected
+ * until one of its parents allows the removal (FR-87) or removes the child.
+ */
+export const deviceLeavingV1 = z.strictObject({ link_request_id: z.uuid() });
+export type DeviceLeavingV1 = z.infer<typeof deviceLeavingV1>;
+export const deviceLeavingV1Response = z.strictObject({ status: z.literal('recorded') });
+export type DeviceLeavingV1Response = z.infer<typeof deviceLeavingV1Response>;
 
 export const familyRulesPayloadV1 = z.strictObject({
   type: z.literal('family-rules'),

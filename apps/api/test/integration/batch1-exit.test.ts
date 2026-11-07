@@ -8,7 +8,7 @@ import { familyEmail } from '../../src/email/templates';
 import { lang } from '../../src/i18n';
 import { MORENO_USAGE, enableSeedTitleRegions, seedFamilies, type SeededFamilies } from '../../src/seed/families';
 import { CI_KEY_SET, CI_SIGNING_KEY } from '../fixtures/ci-keys';
-import { deviceInject, approveBody, enrollDevice, makeFamily, nextSeq } from '../fixtures';
+import { deviceInject, approveBody, enrollDevice, makeFamily, nextSeq, newFingerprint } from '../fixtures';
 import { Client, TEST_DB, login, testEnv, type TestEnv } from '../helpers';
 
 /**
@@ -139,7 +139,7 @@ describe('Batch 1 exit (§10.4)', () => {
   it('6. isolation: every endpoint with another family’s ids → 404; a family device on a Track route → 403 not_available', async () => {
     const lees = seeded.lees;
     const jin = await login(env.app, 'jin@lees.example', seeded.morenos.parents.ana.password);
-    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ada’s tablet', os: 'windows' } })).body);
+    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Ada’s tablet', os: 'windows', install_fingerprint: newFingerprint() } })).body);
     expect((await jin.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, lees.children.ada))).status).toBe(200);
     const jinId = (await env.sys.query(`SELECT id FROM users WHERE email = 'jin@lees.example'`)).rows[0].id;
     const op = await env.sys.query(`INSERT INTO platform_admins (email, display_name, password_hash, mfa_enabled) VALUES ('exit-op@vendor.test', 'Op', 'x', false) RETURNING id`);

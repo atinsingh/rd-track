@@ -10,6 +10,7 @@ import { audit } from '../audit/service';
 import { assertLicensedForTracking, currentSubscription } from '../billing/service';
 import { publish } from '../engine/events';
 import { endFamilyDevices, enrolFamilyDevice } from '../family/removal';
+import { moveComputer } from './rebound';
 import { assertInOrg } from '../org/service';
 import { orgRevision } from '../policy/service';
 import { SERVER_DEFAULT_LOCALE, lang, localesOf, type Lang } from '../../i18n';
@@ -210,6 +211,11 @@ export async function enroll(
   // and no request or response body is logged. OK-111's family enrolment keeps this.
   // CC-3: REMOVAL_PROTECTION_DEFAULT applies here, at enrolment only, with its audit row.
   const removal = child ? await enrolFamilyDevice(deps, q, { id: dev!.id, organizationId: codeRow.organization_id, userId: codeRow.user_id }, requestId) : null;
+  // CCc-3: another family's device on this computer ends only on its own signed proof; else the
+  // move is held there and that family's device stays protected.
+  if (child && codeRow.link_request_id && fingerprint) {
+    await moveComputer(deps, q, { organizationId: codeRow.organization_id, childId: codeRow.user_id, deviceId: dev!.id, linkId: codeRow.link_request_id, deviceName: link?.device_name ?? 'Device' }, new Date(now));
+  }
   const key = deps.config.policySigningKey;
   return {
     device_id: dev!.id,

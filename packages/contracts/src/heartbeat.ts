@@ -12,8 +12,20 @@ import { deviceProtectionReport } from './removal-protection';
  * `unsupported_minor`. Shared fixture: `agent/crates/rd-agent-core/tests/fixtures/heartbeat.v1.json`.
  */
 
-/** The minor of `heartbeat.v1` this server reads. */
-export const HEARTBEAT_V1_MINOR = 0;
+/**
+ * The minor of `heartbeat.v1` this server reads. Minor 1 (Batch 2b gate, CCc-1): `capabilities`.
+ */
+export const HEARTBEAT_V1_MINOR = 1;
+
+/**
+ * What a client says it can show (CCc-1; counsel CCc-14: the server decides from declared
+ * capabilities, not version tables). `downgrade_notice`: the client shows the signed
+ * `notice: {kind: 'downgrade'}` to the teen. Only such a client's heartbeat at the notice's
+ * revision delivers it (starts the 7 days, FR-4, E14); a client that applies the document
+ * without showing it never does. Today's desktop agent declares none.
+ */
+export const DEVICE_CAPABILITIES = ['downgrade_notice'] as const;
+export type DeviceCapability = (typeof DEVICE_CAPABILITIES)[number];
 
 /** Browsers whose Openkin extension a computer reports (FR-55: Chrome and Edge). */
 export const EXTENSION_BROWSERS = ['chrome', 'edge'] as const;
@@ -62,6 +74,8 @@ export const heartbeatV1 = z.strictObject({
    * clamped to ±365 days (D4, CR1b-3): a child's absurd clock is recorded, never refused.
    */
   clock_skew_s: z.number().finite().optional(),
+  /** Minor 1 (CCc-1): what this client can show (`DEVICE_CAPABILITIES`); absent means none. */
+  capabilities: z.array(z.enum(DEVICE_CAPABILITIES)).max(16).optional(),
 });
 export type HeartbeatV1 = z.infer<typeof heartbeatV1>;
 

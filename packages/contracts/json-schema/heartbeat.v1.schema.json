@@ -142,6 +142,16 @@
     },
     "clock_skew_s": {
       "type": "number"
+    },
+    "capabilities": {
+      "maxItems": 16,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "downgrade_notice"
+        ]
+      }
     }
   },
   "required": [

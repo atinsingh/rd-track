@@ -77,7 +77,7 @@ describe('CCc-10 one bad family does not stall the others', () => {
     const second = first === a ? b : a;
     await poison(first.orgId);
     const before = metrics.get('jobs_family_failures_total', { kind: 'profile.apply_pending' });
-    const { out, lines } = await captureLogs(() => runApplyPending(env.deps));
+    const { out, lines } = await captureLogs(() => runApplyPending(env.worker));
     expect(out).toBe(1);
     expect(metrics.get('jobs_family_failures_total', { kind: 'profile.apply_pending' })).toBe(before + 1);
     expect((await owner.query(`SELECT birth_year FROM child_profiles WHERE user_id = $1`, [second.children[0]!.id])).rows[0].birth_year).toBe(2014);

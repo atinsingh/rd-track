@@ -20,7 +20,7 @@ import { audit } from '../audit/service';
 import { notify } from '../engine/notify';
 import { dbNow } from '../family/clock';
 import { activeForAnotherChild, assertCanConnect, deviceBoundError, issueEnrollmentCode, lockComputer } from './service';
-import { reboundComputer } from './rebound';
+import { holdIfTombstoned } from './rebound';
 
 /**
  * Signing in to connect a computer (the browser flow, as desktop apps do it; architecture §6.2):
@@ -210,6 +210,12 @@ export async function approveLinkRequest(
     if (!(mine && r.network_prefix && mine === r.network_prefix) && body.nearby !== true) {
       throw new AppError(422, 'presence_required', 'Confirm that this computer is in front of you.');
     }
+    // CR2c-6: every family child's request names its computer, so none skips one device one
+    // child, the cross-family move rule (CCc-3) or the 90-day tombstone (FR-4). The contract
+    // requires it now; an older request without one can't be approved for a child.
+    if (!r.install_fingerprint_hmac) {
+      throw new AppError(422, 'fingerprint_required', 'Update Openkin on this computer, then connect it again.', { message_key: 'error.device_key_required' });
+    }
     target = body.child_id;
     // One computer, one child (OK-110a AC1): this computer is already active for another child
     // of this family, or approved for one and not enrolled yet (CR1b-1), under the computer's
@@ -237,8 +243,9 @@ export async function approveLinkRequest(
       `INSERT INTO device_attestations (organization_id, device_link_request_id, child_id, parent_id, statement_version, attested_at) VALUES ($1, $2, $3, $4, $5, $6)`,
       [actor.organizationId, r.id, target, actor.userId, DEVICE_ATTESTATION_STATEMENT_VERSION, now.toISOString()],
     );
-    // OK-110b: the computer ends in another family that had it; a removed teen's computer holds the new child in the category tier.
-    if (r.install_fingerprint_hmac) await reboundComputer(deps, q, actor, { id: r.id, device_name: r.device_name }, target, now);
+    // OK-110b AC2: a removed teen's computer holds the new child in the category tier. CCc-3:
+    // nothing of another family is touched or read here (the move waits for the enrolment).
+    await holdIfTombstoned(q, actor, { id: r.id }, target, now);
   }
   await audit(q, {
     organizationId: actor.organizationId,
@@ -248,7 +255,9 @@ export async function approveLinkRequest(
     targetId: target,
     targetUserId: target,
     requestId,
-    metadata: { device_name: r.device_name, os: r.os, ...(family ? { for_child: true, statement_version: DEVICE_ATTESTATION_STATEMENT_VERSION } : {}) },
+    // OK-140 finding: no device name in a family's audit row (it outlived the child's erasure for a
+    // year); a Track approval keeps it, as before.
+    metadata: { ...(family ? {} : { device_name: r.device_name }), os: r.os, ...(family ? { for_child: true, statement_version: DEVICE_ATTESTATION_STATEMENT_VERSION } : {}) },
   });
   if (family) {
     // The other parents hear that a device was connected (R2-8): a generic security notice that

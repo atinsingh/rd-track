@@ -5,7 +5,7 @@ import { RULE_DELIVERY_ROUTES, assertConsentMethodAllowed, recordConsent, setCon
 import { withScope } from '../src/db/tenant-scope';
 import { withTx } from '../src/db/pool';
 import { lang } from '../src/i18n';
-import { deviceInject, approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, newFingerprint } from './fixtures';
 import { Client, login, testEnv, type TestEnv } from './helpers';
 
 /**
@@ -40,7 +40,7 @@ async function parentOf(f: FamilyFixture): Promise<Client> {
 
 /** A pending link request opened by a computer (public), for the approval route. */
 async function openLink(): Promise<string> {
-  const r = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Maya’s laptop', os: 'macos' } });
+  const r = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Maya’s laptop', os: 'macos', install_fingerprint: newFingerprint() } });
   return JSON.parse(r.body).request_id;
 }
 

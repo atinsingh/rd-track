@@ -69,8 +69,8 @@ describe('OK-159 AC5 every family email carries no child data', () => {
     const { familyEmail } = await import('../../src/email/templates');
     const { lang } = await import('../../src/i18n');
     const sendable = FAMILY_EMAIL_TEMPLATE_KEYS.filter((k) => FAMILY_EMAIL_TEMPLATES[k].sendable);
-    // OK-163b: + removal_request, removal_approved.
-    expect(sendable.length).toBe(9);
+    // OK-163b: + removal_request, removal_approved; Batch 2b gate: + device_move_held, child_removed.
+    expect(sendable.length).toBe(11);
     env.email.sent.length = 0;
     for (const template of sendable) {
       for (const [parent, locale] of [

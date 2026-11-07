@@ -13,9 +13,10 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use rd_agent_core::api::{
     Acknowledgement, AcknowledgementResponse, DeviceEventsRequest, DeviceEventsResponse,
-    DeviceRequestCreated, DeviceRequestKind, DeviceRequestList, DeviceRequestV1,
-    FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat, HeartbeatResponse, LifecycleAck,
-    LifecycleAckResponse, LinkRequestCreate, LinkRequestCreated, Os, RequestDecision, RequestItem,
+    DeviceLeaving, DeviceLeavingResponse, DeviceRequestCreated, DeviceRequestKind,
+    DeviceRequestList, DeviceRequestV1, FamilyEnrollRequest, FamilyEnrollResponse, FamilyHeartbeat,
+    HeartbeatResponse, LifecycleAck, LifecycleAckResponse, LinkRequestCreate, LinkRequestCreated,
+    Os, RequestDecision, RequestItem,
 };
 use rd_agent_core::contract::{
     chars, check, has_control, is_iso_date, is_iso_datetime, ContractError, Validate,
@@ -157,8 +158,7 @@ impl Validate for DeviceRequestBody {
 struct LinkRequestBody {
     device_name: String,
     os: Os,
-    #[serde(default)]
-    install_fingerprint: Option<String>,
+    install_fingerprint: String,
 }
 
 impl Validate for LinkRequestBody {
@@ -169,7 +169,8 @@ impl Validate for LinkRequestBody {
             "device_name",
             "1 to 200 characters",
         )?;
-        if let Some(f) = &self.install_fingerprint {
+        {
+            let f = &self.install_fingerprint;
             check(
                 f.len() == 64
                     && f.bytes()
@@ -1185,6 +1186,7 @@ fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "lifecycle-ack.v1" => strict::<LifecycleAck>(body),
         "acknowledgement.v1" => strict::<Acknowledgement>(body),
         "device-events.v1" => strict::<DeviceEventsRequest>(body),
+        "device-leaving.v1" => strict::<DeviceLeaving>(body),
         // A server answer the agent reads (OK-160): unknown fields ignored, then validated.
         "device-request-list.v1" => strict::<DeviceRequestList>(body),
         "alert-list.v1" => strict::<AlertListT>(body),
@@ -1214,6 +1216,7 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "lifecycle-ack.v1.response" => lenient::<LifecycleAckResponse>(body),
         "acknowledgement.v1.response" => lenient::<AcknowledgementResponse>(body),
         "device-events.v1.response" => lenient::<DeviceEventsResponse>(body),
+        "device-leaving.v1.response" => lenient::<DeviceLeavingResponse>(body),
         _ => return None,
     })
 }
@@ -1235,6 +1238,7 @@ fn round_trip(rust: &str, body: &Value) {
         "lifecycle-ack.v1" => rt::<LifecycleAck>(body),
         "acknowledgement.v1" => rt::<Acknowledgement>(body),
         "device-events.v1" => rt::<DeviceEventsRequest>(body),
+        "device-leaving.v1" => rt::<DeviceLeaving>(body),
         _ => {}
     }
 }

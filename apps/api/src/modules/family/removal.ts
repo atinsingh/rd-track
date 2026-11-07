@@ -33,6 +33,7 @@ import { dbNow, signingNow } from './clock';
 import { notify } from '../engine/notify';
 import { ONLINE_WINDOW_MS, assertFamily } from './service';
 import { bumpRevision } from './revision';
+import { enqueue } from '../../jobs/queue';
 
 /**
  * Removal protection, the server core (OK-163a; PRD FR-7, FR-7b, FR-87; ADR-0016; architecture
@@ -104,7 +105,7 @@ function openSecret(deps: Pick<Deps, 'config'>, sealed: Buffer): Buffer {
 // ───────────── the parent's side ─────────────
 
 /** The routes that need step-up, as `step_up_required_total{route}` names them (CC-11; no ids). */
-export type StepUpRoute = 'removal_approval' | 'removal_code' | 'removal_protection';
+export type StepUpRoute = 'removal_approval' | 'removal_code' | 'removal_protection' | 'child_removal';
 
 /** 403 `step_up_required` unless this session authenticated within the last 5 minutes (RC14-2). */
 export function assertStepUp(deps: Pick<Deps, 'now'>, actor: UserActor, route?: StepUpRoute): void {
@@ -268,6 +269,10 @@ export async function approveRemoval(
   // `request_id`, the device's open removal request, if any (CCc-6).
   const asked = body.request_id ?? (await openRemovalRequest(q, actor, d, now));
   const request = asked ? await closeRemovalRequest(deps, q, actor, d, asked, now) : null;
+  // CCc-3 (b): this computer was connected to another Openkin account without its own proof, and
+  // the move is held. A parent allowing its removal lets it go: it ends here now (reason
+  // `reenrolled`), as it would have with the proof.
+  const held = await one<{ id: string }>(q, 'SELECT id FROM devices WHERE id = $1 AND move_held_at IS NOT NULL', [d.id]);
   const expires = new Date(now.getTime() + REMOVAL_WINDOW_MS);
   await q.query(
     `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, request_id) VALUES ($1, $2, $3, $4, $5, 'app', $6)`,
@@ -285,6 +290,13 @@ export async function approveRemoval(
   });
   // CC-9: an approval is the stronger action; the co-parent is told, as for a code view.
   await tellCoParents(q, actor, d.id, { kind: 'removal_approved', template: 'removal_approved' });
+  if (held) {
+    await endFamilyDevices({ now: () => now }, q, actor.organizationId, { deviceId: d.id }, 'reenrolled');
+    await q.query('UPDATE devices SET move_held_at = NULL WHERE id = $1', [d.id]);
+    await audit(q, { organizationId: actor.organizationId, actor, action: 'device.move_allowed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId });
+    // A's `device_reenrolled` alert, with A's device id, as for a move by proof (lane 2 words it from that side).
+    await enqueue(q, 'family.device_reenrolled', { device_id: d.id, child_id: d.user_id }, { organizationId: actor.organizationId });
+  }
   await bumpRevision(q, actor.organizationId, 'removal');
   metrics.inc('removal_approvals_total');
   return { device_id: d.id, approved_at: now.toISOString(), expires_at: expires.toISOString() };

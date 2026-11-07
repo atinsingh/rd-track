@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, routeTable } from '../src/app';
 import { withScope } from '../src/db/tenant-scope';
 import { resolveFor } from '../src/modules/policy/service';
-import { deviceInject, approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture } from './fixtures';
+import { deviceInject, approveBody, enrollDevice, makeFamily, type EnrolledDevice, type FamilyFixture, newFingerprint } from './fixtures';
 import { bucket, enrollDevice as enrollBusinessDevice, login, makeOrg, newDeviceKey, testEnv, type Client, type Device, type Org, type TestEnv } from './helpers';
 
 /**
@@ -170,7 +170,7 @@ describe('OK-102 Track residue guard', () => {
 
   it('AC5: a child with tracking off can still have a computer connected for them', async () => {
     const kid = (await ana.get('/v1/family/children')).body.items.find((c: { display_name: string }) => c.display_name === 'Leo');
-    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Leo PC', os: 'windows' } })).body);
+    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Leo PC', os: 'windows', install_fingerprint: newFingerprint() } })).body);
     expect((await ana.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, kid.id))).status).toBe(200);
     const tok = JSON.parse((await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${open.request_id}/token`, payload: { poll_secret: open.poll_secret } })).body);
     const res = await env.app.inject({

@@ -1,5 +1,5 @@
 {
-  "note": "OK-156 heartbeat.v1 (POST /v1/device/heartbeat from a family device; architecture §5.3, FR-57, FR-82, RC14-3). `valid` bodies are accepted by the API's zod schema `heartbeatV1` (packages/contracts/src/heartbeat.ts) and by the route; `invalid` ones answer 400 (`path` is the first offending path, '' for the object itself). `response` is a 200 answer the agent must deserialise (it ignores unknown fields; it reads `server_time` for its signing-time offset). `clock_skew_s` (optional, seconds, device clock minus server time as the agent measures it) is sent only when over 5 minutes. Read by packages/contracts/test/heartbeat.test.ts and apps/api/test/heartbeat.test.ts; the agent's serde types (OK-115b) should round-trip every `valid` body and the `response`.",
+  "note": "OK-156 heartbeat.v1 (POST /v1/device/heartbeat from a family device; architecture §5.3, FR-57, FR-82, RC14-3). `valid` bodies are accepted by the API's zod schema `heartbeatV1` (packages/contracts/src/heartbeat.ts) and by the route; `invalid` ones answer 400 (`path` is the first offending path, '' for the object itself). `response` is a 200 answer the agent must deserialise (it ignores unknown fields; it reads `server_time` for its signing-time offset). `clock_skew_s` (optional, seconds, device clock minus server time as the agent measures it) is sent only when over 5 minutes. `capabilities` (minor 1, CCc-1): what the client can show; `downgrade_notice` means it shows the signed downgrade notice, and only such a client delivers it. Read by packages/contracts/test/heartbeat.test.ts and apps/api/test/heartbeat.test.ts; the agent's serde types (OK-115b) should round-trip every `valid` body and the `response`.",
   "valid": [
     {
       "name": "a full interval heartbeat from a standard account",
@@ -71,6 +71,19 @@
       }
     },
     {
+      "name": "CCc-1 (minor 1): a client that can show the downgrade notice says so; only then does its heartbeat at the notice's revision deliver it",
+      "body": {
+        "schema": "heartbeat.v1",
+        "minor": 1,
+        "capabilities": ["downgrade_notice"],
+        "client_version": "1.0.0",
+        "applied_policy_revision": 8,
+        "revision_floor": 8,
+        "extension_state": {},
+        "account_type": "standard"
+      }
+    },
+    {
       "name": "a platform without an OS account type (Android, iOS)",
       "body": {
         "schema": "heartbeat.v1",
@@ -95,7 +108,8 @@
     { "name": "a version that is not semver", "path": "client_version", "body": { "schema": "heartbeat.v1", "client_version": "latest", "applied_policy_revision": 1, "revision_floor": 1, "extension_state": {}, "account_type": "standard" } },
     { "name": "a free-text protection reason", "path": "protection.reason", "body": { "schema": "heartbeat.v1", "client_version": "0.4.0", "applied_policy_revision": 1, "revision_floor": 1, "extension_state": {}, "account_type": "standard", "protection": { "state": "off", "reason": "Settings > Apps" } } },
     { "name": "a clock skew that is not a number", "path": "clock_skew_s", "body": { "schema": "heartbeat.v1", "client_version": "0.4.0", "applied_policy_revision": 1, "revision_floor": 1, "extension_state": {}, "account_type": "standard", "clock_skew_s": "400" } },
-    { "name": "an unknown trigger", "path": "trigger", "body": { "schema": "heartbeat.v1", "client_version": "0.4.0", "trigger": "manual", "applied_policy_revision": 1, "revision_floor": 1, "extension_state": {}, "account_type": "standard" } }
+    { "name": "an unknown trigger", "path": "trigger", "body": { "schema": "heartbeat.v1", "client_version": "0.4.0", "trigger": "manual", "applied_policy_revision": 1, "revision_floor": 1, "extension_state": {}, "account_type": "standard" } },
+    { "name": "CCc-1: a capability this server does not know", "path": "capabilities.0", "body": { "schema": "heartbeat.v1", "minor": 1, "capabilities": ["everything"], "client_version": "0.4.0", "applied_policy_revision": 1, "revision_floor": 1, "extension_state": {}, "account_type": "standard" } }
   ],
   "response": {
     "policy_revision": 43,

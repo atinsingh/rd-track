@@ -1,4 +1,4 @@
-import { RULES_NOTICE_KEYS, acknowledgementV1, type AcknowledgementV1Response, type PendingChangeField, type RulesNotice } from '@openkin/contracts';
+import { RULES_NOTICE_KEYS, RULES_NOTICE_TOMBSTONE_KEY, acknowledgementV1, type AcknowledgementV1Response, type PendingChangeField, type RulesNotice } from '@openkin/contracts';
 import type { Deps, DeviceActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
 import { errors } from '../../lib/errors';
@@ -13,16 +13,19 @@ import { bumpRevision } from './revision';
  *
  * 1. **Notice.** A held change moves the family revision and records it (`notice_revision`); the
  *    teen's signed rules carry `notice: {kind: 'downgrade', version: notice_revision, change_id}`.
- * 2. **Delivery.** The first heartbeat from any of the teen's devices whose
- *    `applied_policy_revision` reaches `notice_revision` sets `delivered_at`, once, and
- *    `effective_at = delivered_at + 7 days` (PRD Q-18 assumption A-1, OK-143). Never delivered,
- *    never applied.
+ * 2. **Delivery** means the notice was **shown** (Batch 2b gate, CCc-1; PRD Q-18 as amended):
+ *    the first heartbeat at or past `notice_revision` from one of the teen's devices that
+ *    declares `capabilities: ['downgrade_notice']`, or the teen's acknowledgement, sets
+ *    `delivered_at`, once, and `effective_at = delivered_at + 7 days` (OK-143). A device that only
+ *    applied the document (today's desktop agent) delivers nothing: the change stays pending.
+ *    Never delivered, never applied.
  * 3. **Acknowledgement.** `POST /v1/device/acknowledgements {kind: 'downgrade', version}` records
- *    a `child_acknowledgements` row (keep-list, OK-161) and `acknowledged_at`, once. It does not
- *    shorten the 7 days.
+ *    a `child_acknowledgements` row (keep-list, OK-161) and `acknowledged_at`, once. It delivers
+ *    an undelivered notice (the teen read it on screen); it never shortens the 7 days.
  * 4. **Apply.** The `profile.apply_pending` system job applies each effective change once, in its
- *    family's scope: the profile's tier fields (the boundary trigger allows the later boundary for
- *    that change only, 101), the revision, `profile.downgrade_applied` (field names only), and the
+ *    family's scope, through the definer `rd_apply_pending_change` (121, CR2c-5; worker only): the
+ *    profile's tier fields (the boundary trigger allows the later boundary for that change only,
+ *    in that transaction, to its values), the revision, `profile.downgrade_applied` (field names only), and the
  *    signed `notice: {kind: 'downgrade_applied', change_id, applied_at}` (S2-23).
  */
 
@@ -43,17 +46,22 @@ export async function noticeHeldChange(q: Queryable, orgId: string, changeId: st
  * latest change withdrawn or applied within a signed document's life.
  */
 export async function rulesNoticeFor(q: Queryable, childId: string, now: Date): Promise<RulesNotice | null> {
-  const last = await one<{ id: string; notice_revision: number | null; cancelled_at: Date | null; applied_at: Date | null }>(
+  const last = await one<{ id: string; notice_revision: number | null; cancelled_at: Date | null; applied_at: Date | null; reason: 'parent_edit' | 'tombstone' }>(
     q,
-    `SELECT id, notice_revision, cancelled_at, applied_at FROM pending_profile_changes WHERE child_id = $1
+    `SELECT id, notice_revision, cancelled_at, applied_at, reason FROM pending_profile_changes WHERE child_id = $1
      ORDER BY coalesce(applied_at, cancelled_at, requested_at) DESC, requested_at DESC, id DESC LIMIT 1`,
     [childId],
   );
   if (!last) return null;
   // OK-143: each notice names its catalogue key; the applied one's date is `applied_at`.
   if (!last.cancelled_at && !last.applied_at) {
-    return last.notice_revision ? { kind: 'downgrade', version: last.notice_revision, change_id: last.id, message_key: RULES_NOTICE_KEYS.downgrade } : null;
+    // CCc-2: a tombstone hold is not a parent's edit, and its words say so.
+    const key = last.reason === 'tombstone' ? RULES_NOTICE_TOMBSTONE_KEY : RULES_NOTICE_KEYS.downgrade;
+    return last.notice_revision ? { kind: 'downgrade', version: last.notice_revision, change_id: last.id, message_key: key } : null;
   }
+  // CCc-2: `downgrade_cancelled` says a parent withdrew a change that would have made the settings
+  // less private; a tombstone hold superseded by an applied edit is no such thing.
+  if (last.cancelled_at && last.reason === 'tombstone') return null;
   const closed = new Date((last.applied_at ?? last.cancelled_at)!);
   if (now.getTime() - closed.getTime() > CLOSED_NOTICE_MS) return null;
   return last.applied_at
@@ -61,14 +69,15 @@ export async function rulesNoticeFor(q: Queryable, childId: string, now: Date): 
     : { kind: 'downgrade_cancelled', change_id: last.id, message_key: RULES_NOTICE_KEYS.downgrade_cancelled };
 }
 
-/** A heartbeat of the teen's device that applied `revision` delivers the open notice (AC2), once. */
+/**
+ * The open notice of the device's child is shown (AC2, CCc-1), once: a heartbeat at `revision`
+ * from a device with the `downgrade_notice` capability (the caller checks it), or an
+ * acknowledgement (`revision` = the notice's own).
+ */
 export async function deliverDowngradeNotice(q: Queryable, device: DeviceActor, appliedRevision: number, now: Date): Promise<void> {
-  await q.query(
-    `UPDATE pending_profile_changes SET delivered_at = $3, effective_at = $4
-     WHERE organization_id = $1 AND child_id = $2 AND applied_at IS NULL AND cancelled_at IS NULL AND delivered_at IS NULL
-       AND notice_revision IS NOT NULL AND notice_revision <= $5`,
-    [device.organizationId, device.userId, now.toISOString(), new Date(now.getTime() + DOWNGRADE_DELAY_MS).toISOString(), appliedRevision],
-  );
+  // CR2c-5: through the definer (121), which alone writes delivered_at and effective_at
+  // (= delivered + DOWNGRADE_DELAY_MS, never before the parent's request).
+  await q.query('SELECT rd_deliver_pending_change($1, $2, $3)', [device.userId, appliedRevision, now.toISOString()]);
 }
 
 /** `POST /v1/device/acknowledgements` (AC1): the credential's child read the open notice of `version`. 404 for any other. */
@@ -88,6 +97,8 @@ export async function acknowledgeNotice(deps: Pick<Deps, 'now'>, q: Queryable, d
     [device.organizationId, device.userId, device.deviceId, kind, String(version), now.toISOString()],
   );
   await q.query('UPDATE pending_profile_changes SET acknowledged_at = $2 WHERE id = $1', [open.id, now.toISOString()]);
+  // CCc-1: read on screen means shown. A notice no capable device delivered is delivered now.
+  await deliverDowngradeNotice(q, device, version, now);
   return { kind, version, acknowledged_at: now.toISOString() };
 }
 
@@ -108,18 +119,13 @@ export async function runApplyPending(deps: Pick<Deps, 'pool' | 'now'>): Promise
          WHERE organization_id = $1 AND applied_at IS NULL AND cancelled_at IS NULL AND effective_at <= $2 FOR UPDATE SKIP LOCKED`,
         [orgId, now],
       );
+      let moved = false;
       for (const c of changes) {
-        await tx.query('UPDATE pending_profile_changes SET applied_at = $2 WHERE id = $1', [c.id, now]);
-        // The one override of the monotonic boundary (101): this change, this transaction.
-        await tx.query(`SELECT set_config('rd.downgrade_apply', $1, true)`, [c.id]);
-        await tx.query(
-          `UPDATE child_profiles SET birth_year = coalesce(($2::jsonb->>'birth_year')::int, birth_year),
-             birth_month = coalesce(($2::jsonb->>'birth_month')::int, birth_month),
-             jurisdiction = coalesce($2::jsonb->>'jurisdiction', jurisdiction)
-           WHERE organization_id = $3 AND user_id = $1`,
-          [c.child_id, JSON.stringify(c.changes), orgId],
-        );
-        await tx.query(`SELECT set_config('rd.downgrade_apply', '', true)`);
+        // CR2c-5: the one override of the monotonic boundary (101, 121) is the definer's: this
+        // change, due and not applied, in this transaction, to its own values. Only the worker
+        // (rd_system) may execute it.
+        const r = await one<{ ok: boolean }>(tx, 'SELECT rd_apply_pending_change($1, $2) AS ok', [c.id, now]);
+        if (!r?.ok) continue;
         await audit(tx, {
           organizationId: orgId,
           actor: { kind: 'system' },
@@ -131,8 +137,9 @@ export async function runApplyPending(deps: Pick<Deps, 'pool' | 'now'>): Promise
           metadata: { change_id: c.id, fields: Object.keys(c.changes).sort(), acknowledged: c.acknowledged_at !== null },
         });
         applied++;
+        moved = true;
       }
-      if (changes.length) await bumpRevision(tx, orgId, 'child');
+      if (moved) await bumpRevision(tx, orgId, 'child');
     }),
     // CCc-10: one family that fails is counted and retried; the others are applied.
     { isolate: true },

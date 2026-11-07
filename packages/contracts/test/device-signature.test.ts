@@ -34,7 +34,7 @@ describe('OK-111 enrol and link schemas', () => {
   });
 
   it.each(['android', 'ios'])('AC4: %s is accepted by link and enrol', (os) => {
-    expect(linkRequestCreate.safeParse({ device_name: 'Tablet', os }).success).toBe(true);
+    expect(linkRequestCreate.safeParse({ device_name: 'Tablet', os, install_fingerprint: 'a'.repeat(64) }).success).toBe(true);
     expect(familyEnrollRequest.safeParse({ code: 'ABCD-EFGH-JKLM', os, os_version: '17', device_public_key: pk }).success).toBe(true);
   });
 });

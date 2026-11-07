@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { notify } from '../src/modules/engine/notify';
 import { routineAt } from '../src/modules/family/service';
 import { hashPassword } from '../src/lib/crypto';
-import { approveBody } from './fixtures';
+import { approveBody, newFingerprint } from './fixtures';
 import { Client, PASSWORD, deviceReq, enrollDevice, login, newDeviceKey, makeOrg, testEnv, type Device, type Org, type TestEnv } from './helpers';
 
 /** Family (docs/design/08-family-plan.md, phase 1): children, rules, today, transparency, devices. */
@@ -68,7 +68,7 @@ async function addChild(body: object = maya) {
 /** Connects a computer for a child the way a parent does: sign in, confirm for the child. */
 async function connectForChild(childId: string, name = 'Maya’s laptop'): Promise<Device> {
   const open = JSON.parse(
-    (await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: name, os: 'macos' } })).body,
+    (await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: name, os: 'macos', install_fingerprint: newFingerprint() } })).body,
   );
   expect((await parent.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, childId))).body).toEqual({ status: 'approved' });
   const tok = JSON.parse(
@@ -240,7 +240,7 @@ describe('today, transparency and the child’s computer', () => {
     expect(log[0].metadata).toMatchObject({ for_child: true });
 
     const open = async () =>
-      JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'X', os: 'windows' } })).body).request_id;
+      JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'X', os: 'windows', install_fingerprint: newFingerprint() } })).body).request_id;
     const id1 = await open();
     const noChild = await parent.post(`/v1/devices/link-requests/${id1}/approve`, approveBody(env.deps, id1));
     expect(noChild.status).toBe(422);

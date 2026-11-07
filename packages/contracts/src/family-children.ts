@@ -101,6 +101,21 @@ export const DOWNGRADE_PENDING_KEY = 'family.downgrade.pending';
  */
 export const DOWNGRADE_STATUS_KEYS = { waiting: 'family.downgrade.waiting_for_device', scheduled: 'family.downgrade.takes_effect' } as const;
 
+/**
+ * Why a change is held (Batch 2b gate, CCc-2): `parent_edit`, a parent's edit (OK-142a), which a
+ * parent may withdraw; `tombstone`, a removed teen's computer bound again within 90 days
+ * (OK-110b), which guards against the parent and can't be withdrawn (409 `hold_not_cancellable`).
+ */
+export const PENDING_CHANGE_REASONS = ['parent_edit', 'tombstone'] as const;
+export type PendingChangeReason = (typeof PENDING_CHANGE_REASONS)[number];
+
+/**
+ * CCc-2: the parents' sentence for a tombstone hold, instead of `DOWNGRADE_PENDING_KEY` ("This
+ * computer was recently used for an older child, so Una's settings stay more private for now.
+ * They change 7 days after Una's device shows this. This can't be cancelled.", `{name}`).
+ */
+export const DOWNGRADE_TOMBSTONE_KEY = 'family.downgrade.tombstone';
+
 /** A change waiting to apply: which fields, never their values. `effective_at` is null until a device shows the notice (OK-142b). */
 export interface PendingChangeDTO {
   id: string;
@@ -109,6 +124,8 @@ export interface PendingChangeDTO {
   effective_at: string | null;
   /** OK-143: the status sentence's key (`DOWNGRADE_STATUS_KEYS`), worded by the web. */
   message_key?: (typeof DOWNGRADE_STATUS_KEYS)[keyof typeof DOWNGRADE_STATUS_KEYS];
+  /** CCc-2: why it is held (optional in the type for older fixtures; the server always sends it). */
+  reason?: PendingChangeReason;
 }
 
 /** `PATCH /v1/family/children/:id` → 202 when the edit would make a teen detail tier: nothing in the tier changed. */

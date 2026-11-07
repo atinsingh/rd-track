@@ -1,0 +1,36 @@
+{
+  "note": "Batch 2b gate, lane 1 (CCc-3, CR2c-1): `POST /v1/device/leaving` — a family device, signed with its own device key, says it is leaving for another family's link request on this same computer (`rd-agent login --force` sends it before it re-links). Only this proof, A's parent's removal approval, or A removing the child ends A's device when B's enrolment from that request completes. `valid` bodies are accepted by the zod schema `deviceLeavingV1` (packages/contracts/src/family-device.ts) and by the Rust type `DeviceLeaving`; `invalid` ones answer 400 at `path`. `response` is the 200 answer.",
+  "valid": [
+    {
+      "name": "the link request this computer just opened",
+      "body": {
+        "link_request_id": "1d6f0f8e-2b7c-4c55-9a51-6e0d3c7b2a10"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "no request",
+      "path": "link_request_id",
+      "body": {}
+    },
+    {
+      "name": "not a uuid",
+      "path": "link_request_id",
+      "body": {
+        "link_request_id": "KQ7M-4TZP"
+      }
+    },
+    {
+      "name": "an unknown key",
+      "path": "",
+      "body": {
+        "link_request_id": "1d6f0f8e-2b7c-4c55-9a51-6e0d3c7b2a10",
+        "family": "Beta"
+      }
+    }
+  ],
+  "response": {
+    "status": "recorded"
+  }
+}

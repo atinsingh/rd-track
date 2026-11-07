@@ -34,7 +34,8 @@ async function signedRules(d: EnrolledDevice) {
 }
 async function beat(d: EnrolledDevice, appliedRevision: number | null) {
   env.clock.advance(61_000);
-  const body = { schema: 'heartbeat.v1', client_version: '0.4.0', applied_policy_revision: appliedRevision, revision_floor: appliedRevision, extension_state: {}, account_type: 'standard' };
+  // CCc-1: a device that shows the notice says so (heartbeat.v1 minor 1); only it delivers.
+  const body = { schema: 'heartbeat.v1', minor: 1, capabilities: ['downgrade_notice'], client_version: '0.4.0', applied_policy_revision: appliedRevision, revision_floor: appliedRevision, extension_state: {}, account_type: 'standard' };
   const r = await deviceInject(env, d, { method: 'POST', url: '/v1/device/heartbeat', payload: body });
   expect(r.statusCode, r.body).toBe(200);
 }
@@ -45,7 +46,7 @@ async function hold(child: string): Promise<string> {
 }
 const job = async (at: number) => {
   env.clock.t = at;
-  return runApplyPending(env.deps);
+  return runApplyPending(env.worker);
 };
 
 beforeAll(async () => {

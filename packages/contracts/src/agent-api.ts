@@ -173,9 +173,10 @@ export const linkRequestCreate = z.strictObject({
   /**
    * OK-109a, OK-110a: `SHA-256(os_machine_id ‖ "openkin-device-v1")`, hex, computed on the
    * device (OK-157). The server stores only an HMAC of it with its pepper and never returns
-   * either. Optional within v1 (additive); a family's one-device-one-child check needs it.
+   * either. Required (Batch 2b gate, CR2c-6): no request skips one device one child, the
+   * cross-family move rule (CCc-3) or the 90-day tombstone (FR-4).
    */
-  install_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  install_fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export interface LinkRequestCreated {
   request_id: string;

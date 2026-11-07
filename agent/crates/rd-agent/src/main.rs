@@ -226,6 +226,18 @@ fn login(
     let lang = rd_agent_core::i18n::Lang::En;
     let os = rd_agent_core::api::Os::current();
     let start = setup::start_sign_in(server, device_name, os, lang)?;
+    // CCc-3: re-linking a computer connected to a family, this device first says (signed with
+    // its key) that the computer is leaving for this request; without that the old family keeps
+    // it protected until one of its parents allows it to go.
+    if force {
+        match setup::announce_leaving(paths, creds.as_ref(), &start.request_id) {
+            Ok(true) => println!("This computer told its current family it is leaving."),
+            Ok(false) => {}
+            Err(e) => eprintln!(
+                "Couldn't tell this computer's current family it is leaving ({e}); a parent there will need to allow it."
+            ),
+        }
+    }
     println!(
         "To connect this computer, sign in at:\n\n    {}\n",
         start.approve_url

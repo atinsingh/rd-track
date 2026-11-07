@@ -34,12 +34,14 @@ describe('OK-159 AC1 the registry', () => {
     expect(FAMILY_EMAIL_TEMPLATE_KEYS).toEqual([
       'new_request', 'needs_attention', 'account_security', 'consent_status', 'removal_protection_changed', 'removal_code_viewed',
       // OK-163b (CCb-5, CC-9): the removal request and a co-parent's approval notice.
-      'removal_request', 'removal_approved', 'deletion_certificate',
+      'removal_request', 'removal_approved',
+      // Batch 2b gate: a computer connected elsewhere, held (CCc-3); a child removed, to the co-parent (CR2c-2).
+      'device_move_held', 'child_removed', 'deletion_certificate',
       'verify_email', 'password_reset', 'invite', 'export_ready', 'weekly_summary_ready', 'payment', 'platform_available',
     ]);
     const sendable = FAMILY_EMAIL_TEMPLATE_KEYS.filter((k) => FAMILY_EMAIL_TEMPLATES[k].sendable);
     // v1.2 review (CR1v-4): the co-parent's removal-protection notices are registry templates too.
-    expect(sendable).toEqual(['new_request', 'needs_attention', 'account_security', 'consent_status', 'removal_protection_changed', 'removal_code_viewed', 'removal_request', 'removal_approved', 'deletion_certificate']);
+    expect(sendable).toEqual(['new_request', 'needs_attention', 'account_security', 'consent_status', 'removal_protection_changed', 'removal_code_viewed', 'removal_request', 'removal_approved', 'device_move_held', 'child_removed', 'deletion_certificate']);
     for (const k of FAMILY_EMAIL_TEMPLATE_KEYS.filter((k) => !FAMILY_EMAIL_TEMPLATES[k].sendable)) {
       expect(() => templates.familyEmail(anaEmail(), { template: k, l: L, webUrl: 'https://app.test' }), k).toThrow(/not sendable/);
     }

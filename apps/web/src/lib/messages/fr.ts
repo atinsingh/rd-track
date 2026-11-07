@@ -3776,6 +3776,7 @@ export const fr: Record<MessageKey, string> = {
   'fam.set.pendingCancel': 'Annuler le changement',
   'fam.set.pendingCancelling': 'Annulation…',
   'fam.set.pending': 'Ce changement rend les réglages de {name} moins privés. {name} en sera averti, et il prendra effet 7 jours après que l’appareil de {name} l’aura affiché.',
+  'fam.set.pendingTombstone': 'Cet ordinateur a servi récemment à un enfant plus âgé : les réglages de {name} restent donc plus privés pour l’instant. Ils changeront 7 jours après que l’appareil de {name} l’aura affiché. Ce changement ne peut pas être annulé.',
   'fam.set.timezoneNote': 'La journée de {name} suivra l’heure de {city} à partir de demain.',
   'fam.set.looked': 'Qui a regardé',
   'fam.set.lookedIntro': '{name} voit cette même liste sur ses appareils. Elle couvre les 90 derniers jours.',

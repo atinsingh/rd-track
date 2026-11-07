@@ -642,8 +642,14 @@ fn ok125_ask_then_the_answer_and_the_signed_bonus_arrive_after_the_wake() {
     let st = status(&paths);
     assert_eq!(st["requests"]["message"], "Your parent said yes: +15 min");
     assert_eq!(st["requests"]["latest"]["detail"], "+15 min from Ana");
-    if let Some(b0) = budget0.as_u64() {
-        assert_eq!(st["budget"]["effective_budget"], b0 + 15);
+    // The bonus is added to the day's budget in force. The stub's Saturday budget follows the
+    // revision (100 + revision) and the answer bumps the revision, so compare with the budget of
+    // the rules now in force, not with the one before the answer (failed only on Saturdays).
+    if budget0.as_u64().is_some() {
+        let base = st["budget"]["daily_minutes"]
+            .as_u64()
+            .expect("a limited day");
+        assert_eq!(st["budget"]["effective_budget"], base + 15);
     }
     // The reads sent the ETag back once they had one.
     let inm = stub.get(|s| s.if_none_match.clone());

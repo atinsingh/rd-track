@@ -540,6 +540,9 @@ fn ac2_heartbeats_carry_heartbeat_v1_every_60_s() {
         json!({"state": "unsupported", "reason": "platform_guard_missing"})
     );
     assert!(b.get("clock_skew_s").is_none(), "no skew to report");
+    // CCc-1: this agent can't show the downgrade notice yet, so it declares no capability (the
+    // server then never starts the 7 days from its heartbeats).
+    assert!(b.get("capabilities").is_none(), "no capability declared");
 
     // Every 60 s.
     h.run_for(Duration::from_secs(59), Duration::from_secs(59));

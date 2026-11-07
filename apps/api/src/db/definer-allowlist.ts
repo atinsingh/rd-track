@@ -25,7 +25,12 @@ export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose:
   // OK-144a: the one writer of the global erasure_ledger and child_tombstones, in the caller's own family scope.
   { name: 'rd_record_child_erasure', owner: 'OK-144a', purpose: "a removed child of the caller's family → ledger row and certificate id, a teen's tombstones" },
   // OK-139 (S2-14): the one writer of a device's sustained-read row in the global data_access_log, in the caller's family scope.
-  // OK-110b: a computer approved for this family ends in another family (its job queued there) and its removed-teen tombstone is read; returns a count and a boolean only.
-  { name: 'rd_computer_rebound', owner: 'OK-110b', purpose: "an approved link request of the caller's family → the computer ended in any other family, whether a teen's tombstone < 90 days" },
+  // OK-110b as amended by CCc-3 (Batch 2b gate): at approval only the removed-teen tombstone is read;
+  // at enrolment the computer ends in another family only on its own signed proof, else the move is held there.
+  { name: 'rd_computer_tombstoned', owner: 'OK-110b', purpose: "an approved link request of the caller's family → whether a removed teen's tombstone for its computer is < 90 days" },
+  { name: 'rd_computer_moved', owner: 'OK-110b', purpose: "a used link request of the caller's family → another family's device on that computer ended if it signed that it is leaving, else held there (counts only)" },
+  // OK-142b as amended by CR2c-5 (Batch 2b gate): the only writers of a held downgrade's delivery and apply (rd_app can't write those columns).
+  { name: 'rd_apply_pending_change', owner: 'OK-142b', purpose: "a due, unapplied change of the caller's family → applied in this transaction, the override for its own values only (worker only)" },
+  { name: 'rd_deliver_pending_change', owner: 'OK-142b', purpose: "the open change of the caller's family's child whose notice the device showed → delivered, effective 7 days later" },
   { name: 'rd_log_device_read_rate', owner: 'OK-139', purpose: "a device of the caller's family read more than 10 a minute for 5 minutes → one data_access_log row per window" },
 ];

@@ -35,7 +35,8 @@ async function signedRules(d: EnrolledDevice) {
 }
 async function beat(d: EnrolledDevice, applied: number | null) {
   env.clock.advance(61_000);
-  const body = { schema: 'heartbeat.v1', client_version: '0.4.0', applied_policy_revision: applied, revision_floor: applied, extension_state: {}, account_type: 'standard' };
+  // CCc-1: a device that shows the notice says so (heartbeat.v1 minor 1); only it delivers.
+  const body = { schema: 'heartbeat.v1', minor: 1, capabilities: ['downgrade_notice'], client_version: '0.4.0', applied_policy_revision: applied, revision_floor: applied, extension_state: {}, account_type: 'standard' };
   const r = await deviceInject(env, d, { method: 'POST', url: '/v1/device/heartbeat', payload: body });
   expect(r.statusCode, r.body).toBe(200);
 }
@@ -91,8 +92,13 @@ describe('OK-142b AC1 the signed notice and the acknowledgement', () => {
     expect(again.statusCode).toBe(200);
     expect(JSON.parse(again.body).acknowledged_at).toBe(t);
     expect((await env.sys.query(`SELECT count(*)::int AS n FROM child_acknowledgements WHERE child_id = $1`, [SAM()])).rows[0].n).toBe(1);
-    // The acknowledgement never starts the 7 days: only a delivery does.
-    expect((await change()).effective_at).toBeNull();
+    // CCc-1: the teen read it on screen, so the acknowledgement delivers an undelivered notice:
+    // the 7 days run from the first acknowledgement (never shortened by a later one).
+    const first = await change();
+    expect(new Date(first.delivered_at).toISOString()).toBe(t);
+    expect(new Date(first.effective_at).getTime()).toBe(Date.parse(t) + 7 * DAY);
+    // Undone here so AC2 below tests the heartbeat's delivery on its own.
+    await env.sys.query(`UPDATE pending_profile_changes SET delivered_at = NULL, effective_at = NULL WHERE id = $1`, [changeId]);
   });
 
   it('a version no open notice carries is 404; a bad body 400; another child’s device 404', async () => {
@@ -128,7 +134,7 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
   it('before effective_at nothing applies', async () => {
     const c = await change();
     env.clock.t = Date.parse(new Date(c.effective_at).toISOString()) - 60_000;
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect((await change()).applied_at).toBeNull();
     expect((await env.sys.query(`SELECT birth_year FROM child_profiles WHERE user_id = $1`, [SAM()])).rows[0].birth_year).toBe(2011);
   });
@@ -137,7 +143,7 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
     const c = await change();
     env.clock.t = Date.parse(new Date(c.effective_at).toISOString()) + 60_000;
     const rev = await revision();
-    expect(await runApplyPending(env.deps)).toBe(1);
+    expect(await runApplyPending(env.worker)).toBe(1);
     const p = (await env.sys.query(`SELECT birth_year, birth_month, jurisdiction, category_tier_from::text AS from FROM child_profiles WHERE user_id = $1`, [SAM()])).rows[0];
     expect(p).toEqual({ birth_year: 2014, birth_month: 3, jurisdiction: 'CA', from: '2027-03-01' });
     const applied = await change();
@@ -159,7 +165,7 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
   it('run twice, it applies once', async () => {
     const rev = await revision();
     env.clock.advance(3_600_000);
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect(await revision()).toBe(rev);
     expect(await audits('profile.downgrade_applied')).toHaveLength(1);
   });
@@ -169,11 +175,11 @@ describe('OK-142b AC3, AC4 the apply job (frozen clock)', () => {
     const r = await ana.req('PATCH', `/v1/family/children/${LEO()}`, { birth_year: 2015 });
     expect(r.status).toBe(202);
     env.clock.advance(30 * DAY);
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect((await change(r.body.pending_change.id)).applied_at).toBeNull();
     expect((await ana.req('DELETE', `/v1/family/children/${LEO()}/pending-change`)).status).toBe(204);
     await env.sys.query(`UPDATE pending_profile_changes SET delivered_at = $2, effective_at = $2 WHERE id = $1`, [r.body.pending_change.id, env.clock.iso(-DAY)]);
-    expect(await runApplyPending(env.deps)).toBe(0);
+    expect(await runApplyPending(env.worker)).toBe(0);
     expect((await env.sys.query(`SELECT birth_year FROM child_profiles WHERE user_id = $1`, [LEO()])).rows[0].birth_year).toBe(2012);
   });
 });

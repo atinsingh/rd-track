@@ -58,6 +58,17 @@ describe('a downgrade waiting to apply (AC3, OK-142a, OK-143)', () => {
       'En attente que l’appareil de Sam affiche ce changement.',
     );
   });
+
+  it('CCc-2: a tombstone hold is not the parent’s edit (EN, FR)', () => {
+    const p = { id: 'p2', fields: ['birth_year'], requested_at: '2026-11-03T21:00:00.000Z', effective_at: null, reason: 'tombstone' } as const;
+    expect(pendingChangeText(en, 'Una', { ...p, fields: [...p.fields] }, TZ).title).toBe(
+      'This computer was recently used for an older child, so Una’s settings stay more private for now. They change 7 days after Una’s device shows this. This can’t be cancelled.',
+    );
+    const fr1 = pendingChangeText(fr, 'Una', { ...p, fields: [...p.fields] }, TZ).title;
+    expect(fr1).not.toBe('fam.set.pendingTombstone');
+    expect(fr1).toContain('Una');
+    expect(fr1).not.toContain('Ce changement rend');
+  });
 });
 
 describe('a time zone edit (CCb-7)', () => {

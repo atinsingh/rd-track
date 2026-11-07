@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { routeTable } from '../src/app';
-import { approveBody, enrollDevice, makeFamily, type FamilyFixture } from './fixtures';
+import { approveBody, enrollDevice, makeFamily, type FamilyFixture, newFingerprint } from './fixtures';
 import { login, testEnv, type Client, type TestEnv } from './helpers';
 
 /**
@@ -44,7 +44,7 @@ beforeAll(async () => {
   ids['children/:id'] = b.children[0]!.id;
   ids['devices/:id'] = (await enrollDevice(env.deps, { id: b.children[0]!.id })).id;
   // A connection request family B already approved.
-  const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Bo laptop', os: 'macos' } })).body);
+  const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Bo laptop', os: 'macos', install_fingerprint: newFingerprint() } })).body);
   const approved = await bea.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, b.children[0]!.id));
   expect(approved.status, JSON.stringify(approved.body)).toBe(200);
   ids['link-requests/:id'] = open.request_id;
@@ -117,7 +117,7 @@ describe('CR1-9 another family’s id in a body', () => {
 
   it('Ana approving her own link request with the Betas’ child_id gets 404 and changes nothing in either family', async () => {
     const before = await snapshotB();
-    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Spy laptop', os: 'macos' } })).body);
+    const open = JSON.parse((await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Spy laptop', os: 'macos', install_fingerprint: newFingerprint() } })).body);
     const r = await ana.post(`/v1/devices/link-requests/${open.request_id}/approve`, approveBody(env.deps, open.request_id, b.children[0]!.id));
     expect(r.status, JSON.stringify(r.body)).toBe(404);
     expect(r.body.error.code).toBe('not_found');

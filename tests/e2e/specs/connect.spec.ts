@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { API_PORT } from '../env';
 import { SEED, signIn } from '../helpers';
@@ -27,7 +28,7 @@ const computer = () => ({ 'x-forwarded-for': `127.0.0.${2 + Math.floor(Math.rand
 
 /** What the computer app does first (OK-109a AC1): ask the API, not the web app, for a code. */
 async function newLink(request: APIRequestContext, device = 'Maya’s MacBook'): Promise<Link> {
-  const r = await request.post(`${API}/v1/devices/link-requests`, { headers: computer(), data: { device_name: device, os: 'macos' } });
+  const r = await request.post(`${API}/v1/devices/link-requests`, { headers: computer(), data: { device_name: device, os: 'macos', install_fingerprint: randomBytes(32).toString('hex') } });
   expect(r.ok(), await r.text()).toBe(true);
   return (await r.json()) as Link;
 }
