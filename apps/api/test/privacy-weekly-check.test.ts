@@ -114,7 +114,7 @@ describe('OK-152 AC1 what it counts', () => {
     await owner.query(
       `INSERT INTO family_alerts (organization_id, child_id, kind, data, tier_at_write, dedupe_key, created_at) VALUES
        ($1, $2, 'limit_reached', '{"rule_kind":"app_limit","app":"com.discord","minutes":60}', 'detail', 'k1', $4),
-       ($1, $2, 'limit_reached', '{"rule_kind":"app_limit","category":"games"}', 'category', 'k2', $4),
+       ($1, $2, 'limit_reached', '{"rule_kind":"app_limit","category":"games"}', 'category', 'k2:app_limit:games', $4),
        ($1, $3, 'extension_off', '{"browser":"edge"}', 'detail', 'k3', $4)`,
       [a.orgId, a.children[0]!.id, a.children[1]!.id, new Date(NOW - 3_600_000).toISOString()],
     );
@@ -185,5 +185,72 @@ describe('OK-152 AC3 the Sev-1 alarm', () => {
     expect(line).toMatch(/runbook\s*=\s*"privacy-invariants\.md"/);
     expect(existsSync(resolve(REPO, 'docs/runbooks/privacy-invariants.md'))).toBe(true);
     expect(readFileSync(resolve(REPO, 'docs/runbooks/privacy-invariants.md'), 'utf8')).toContain('privacy_check_violations');
+  });
+});
+
+/**
+ * Batch 2b gate, code review 1 CR1c-2 (reproduced): a protected resource is protected for the
+ * child's own jurisdiction chain (`jurisdiction_chain`), the rule ingestion and the database
+ * guards (039, 045) use; the check counts it the same way, so a French child who opens a
+ * Canadian help line raises no Sev-1.
+ */
+describe('CR1c-2 protected rows are counted in the child’s own jurisdiction chain', () => {
+  let c: FamilyFixture;
+  let louDev: EnrolledDevice;
+  beforeAll(async () => {
+    c = await makeFamily(env.deps, { name: 'The Gamma family', parents: ['Cy'], consent: 'verified', children: [{ name: 'Lou', birthYear: 2016, birthMonth: 4, jurisdiction: 'FR' }] });
+    louDev = await enrollDevice(env.deps, c.children[0]!);
+    await owner.query(
+      `INSERT INTO protected_resources (jurisdiction, domain, name_en, name_fr, kind, reviewed_at) VALUES ('FR', 'filsantejeunes.example', 'Fil Santé Jeunes', 'Fil Santé Jeunes', 'crisis', now())
+       ON CONFLICT DO NOTHING`,
+    );
+  });
+  afterAll(() => owner.query(`DELETE FROM protected_resources WHERE domain = 'filsantejeunes.example'`));
+  const site = (domain: string) =>
+    plant(
+      'activity_sites',
+      `INSERT INTO activity_sites (organization_id, child_id, device_id, local_date, domain, category, minutes, visits) VALUES ($1, $2, $3, '2026-11-01', $4, 'other', 5, 1)`,
+      [c.orgId, c.children[0]!.id, louDev.id, domain],
+    );
+
+  it('a French child on a Canadian help line: stored legitimately for FR, no violation', async () => {
+    await site('kidshelpphone.ca');
+    expect(await runPrivacyCheck(env.deps)).toMatchObject({ violations: 0, protected_rows: 0 });
+  });
+
+  it('a French child on a French protected resource: a violation', async () => {
+    await site('filsantejeunes.example');
+    expect(await runPrivacyCheck(env.deps)).toMatchObject({ violations: 1, protected_rows: 1 });
+  });
+});
+
+/**
+ * Batch 2b gate, code review 1 CR1c-5 (mutants P3, P4 survived): the check's two rules no test
+ * pinned — a child held in the category tier by an open pending downgrade (OK-142a, the
+ * tombstone hold of OK-110b) counts from the day the hold began; and an alert naming a browser
+ * written soon after a switch counts (the alert-key window starts at the switch).
+ */
+describe('CR1c-5 the pending-downgrade hold and the alert-key window right after a switch', () => {
+  afterAll(() => owner.query(`DELETE FROM pending_profile_changes`));
+
+  it('Maya (under 13 by age) held by an open change requested 3 days ago: her detail row since then is a violation', async () => {
+    await owner.query(`DELETE FROM pending_profile_changes`);
+    await owner.query(
+      `INSERT INTO pending_profile_changes (organization_id, child_id, changes, requested_by, requested_at) VALUES ($1, $2, '{"birth_year": 2016}', $3, $4)`,
+      [a.orgId, a.children[1]!.id, a.parents[0]!.id, new Date(NOW - 3 * 86_400_000).toISOString()],
+    );
+    await appRow(a.orgId, a.children[1]!.id, mayaDev.id, '2026-11-01');
+    expect(await runPrivacyCheck(env.deps)).toMatchObject({ violations: 1, detail_rows: 1 });
+    // Without the hold the same row is an under-13's detail: no violation.
+    await owner.query(`UPDATE pending_profile_changes SET cancelled_at = now()`);
+    expect(await runPrivacyCheck(env.deps)).toMatchObject({ violations: 0 });
+  });
+
+  it('Zoe switched 39 h ago; an extension alert naming the browser 30 h ago (after the switch) is a violation', async () => {
+    await owner.query(
+      `INSERT INTO family_alerts (organization_id, child_id, kind, data, tier_at_write, dedupe_key, created_at) VALUES ($1, $2, 'extension_off', '{"browser":"chrome"}', 'detail', 'zoe-ext', $3)`,
+      [b.orgId, b.children[1]!.id, new Date(NOW - 30 * 3_600_000).toISOString()],
+    );
+    expect(await runPrivacyCheck(env.deps)).toMatchObject({ violations: 1, alert_keys: 1 });
   });
 });

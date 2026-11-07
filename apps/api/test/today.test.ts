@@ -6,9 +6,9 @@ import { withTx } from '../src/db/pool';
 import { withScope } from '../src/db/tenant-scope';
 import { familyToday } from '../src/modules/family/service';
 import { shapeOpenRequest } from '../src/modules/visibility';
-import { seedFamilies, type SeededFamilies } from '../src/seed/families';
+import { enableSeedTitleRegions, seedFamilies, type SeededFamilies } from '../src/seed/families';
 import { deviceInject, enrollDevice, makeFamily, nextSeq } from './fixtures';
-import { Client, login, testEnv, type TestEnv } from './helpers';
+import { Client, login, testEnv, type TestEnv, TEST_DB } from './helpers';
 
 /**
  * OK-120: `GET /v1/family/today` — one call, one tier-shaped card per child (FR-31, FR-5,
@@ -25,6 +25,8 @@ beforeAll(async () => {
   env = await testEnv();
   // Monday 26 Oct 2026, 18:00 in Toronto: after school, before bedtime.
   env.clock.t = new Date('2026-10-26T22:00:00Z').getTime();
+  // CR2c-3: titles show where Maya's region's flag is on too (the owner sets it, as seed.ts does).
+  await enableSeedTitleRegions(TEST_DB);
   seeded = await seedFamilies(env.deps, env.app);
   // OK-147 seeds an open request for Maya; these cards start with none (the follow-up below opens its own).
   await env.sys.query(`UPDATE time_requests SET status = 'expired' WHERE status = 'open'`);

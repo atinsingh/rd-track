@@ -31,7 +31,7 @@ async function samLimit(): Promise<string> {
   const sam = await childId('Sam');
   const { rows } = await sql(
     `INSERT INTO family_alerts (organization_id, child_id, kind, data, tier_at_write, dedupe_key, created_at)
-     SELECT organization_id, id, 'limit_reached', '{"rule_kind":"app_limit","category":"games"}', 'category', 'e2e-bell:' || gen_random_uuid(), now() - interval '5 minutes'
+     SELECT organization_id, id, 'limit_reached', '{"rule_kind":"app_limit","category":"games"}', 'category', 'e2e-bell:' || gen_random_uuid() || ':app_limit:games', now() - interval '5 minutes'
        FROM users WHERE id = $1 RETURNING id`,
     [sam],
   );

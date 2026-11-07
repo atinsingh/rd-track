@@ -25,6 +25,7 @@ import { decryptSecret, encryptSecret, removalCode, removalCounter } from '../..
 import { AppError, errors } from '../../lib/errors';
 import { metrics } from '../../lib/metrics';
 import { alertsWriter } from '../alerts';
+import { resolveRequestNotices } from '../requests';
 import { audit, type AuditEntry } from '../audit/service';
 import { consentStatus } from '../consent';
 import { readerLang } from './service';
@@ -263,8 +264,10 @@ export async function approveRemoval(
   assertNotEnded(d);
   // CC-1: the approval's time is the database's, as the signed rules' `issued_at` is.
   const now = await signingNow(deps, q, 'removal_approval');
-  // CC-9: "Review, then Allow" closes the child's `removal` request in this transaction.
-  const request = body.request_id ? await closeRemovalRequest(deps, q, actor, d, body.request_id, now) : null;
+  // CC-9: "Review, then Allow" closes the child's `removal` request in this transaction; without
+  // `request_id`, the device's open removal request, if any (CCc-6).
+  const asked = body.request_id ?? (await openRemovalRequest(q, actor, d, now));
+  const request = asked ? await closeRemovalRequest(deps, q, actor, d, asked, now) : null;
   const expires = new Date(now.getTime() + REMOVAL_WINDOW_MS);
   await q.query(
     `INSERT INTO device_removal_approvals (organization_id, device_id, approved_by, approved_at, expires_at, via, request_id) VALUES ($1, $2, $3, $4, $5, 'app', $6)`,
@@ -308,8 +311,10 @@ export async function showRemovalCode(
   if (!d.removal_secret_enc) throw errors.conflict('no_removal_code', 'This device has no parent code.');
   const secret = openSecret(deps, d.removal_secret_enc);
   const now = await signingNow(deps, q, 'removal_code');
-  // CC-9: showing the code for the child's request answers it too, atomically.
-  const request = body.request_id ? await closeRemovalRequest(deps, q, actor, d, body.request_id, now) : null;
+  // CC-9: showing the code for the child's request answers it too, atomically (CCc-6: without
+  // `request_id`, the device's open removal request, if any).
+  const asked = body.request_id ?? (await openRemovalRequest(q, actor, d, now));
+  const request = asked ? await closeRemovalRequest(deps, q, actor, d, asked, now, { codeView: true }) : null;
   const counter = removalCounter(now);
   const end = (counter + 1) * STEP_MS;
   const shown = [counter];
@@ -521,12 +526,25 @@ export async function recordDeviceEvents(deps: Deps, q: Queryable, device: Devic
   return { accepted, results };
 }
 
+/** The device's open `removal` request (at most one, index 110), or null. */
+async function openRemovalRequest(q: Queryable, actor: UserActor, d: DeviceRow, now: Date): Promise<string | null> {
+  const r = await one<{ id: string }>(
+    q,
+    `SELECT id FROM time_requests WHERE organization_id = $1 AND device_id = $2 AND kind = 'removal' AND status IN ('open', 'talking') AND expires_at > $3 LIMIT 1`,
+    [actor.organizationId, d.id, now.toISOString()],
+  );
+  return r?.id ?? null;
+}
+
 /**
  * The child's open `removal` request from this device, answered by the approval or the code view
- * (CC-9): approved by the actor, now, with its outcome (CCb-4). Another family's request is 404;
- * one of another device, another kind, or no longer open is 409 (nothing is approved then).
+ * (CC-9): approved by the actor, now, with its outcome (CCb-4), and its notices resolved in every
+ * parent's bell (CR1c-4). Another family's request is 404; one of another device, another kind,
+ * or no longer open is 409 (nothing is approved then) — except a code view for a request an
+ * earlier approval or code view of this device already approved (CR2c-7): the code view is
+ * idempotent (FR-87), so the parent sees the code again, with no second outcome.
  */
-async function closeRemovalRequest(deps: Deps, q: Queryable, actor: UserActor, d: DeviceRow, requestId: string, now: Date): Promise<string> {
+async function closeRemovalRequest(deps: Deps, q: Queryable, actor: UserActor, d: DeviceRow, requestId: string, now: Date, opts: { codeView?: boolean } = {}): Promise<string> {
   const r = await one<{ id: string; kind: string; device_id: string | null; status: string; expires_at: Date }>(
     q,
     `SELECT id, kind, device_id, status, expires_at FROM time_requests WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
@@ -534,11 +552,17 @@ async function closeRemovalRequest(deps: Deps, q: Queryable, actor: UserActor, d
   );
   if (!r) throw errors.notFound('Request');
   const open = (r.status === 'open' || r.status === 'talking') && new Date(r.expires_at).getTime() > now.getTime();
-  if (r.kind !== 'removal' || r.device_id !== d.id || !open) {
+  const ours = r.kind === 'removal' && r.device_id === d.id;
+  if (ours && !open && opts.codeView && r.status === 'approved') {
+    const shown = await one(q, `SELECT 1 FROM device_removal_approvals WHERE organization_id = $1 AND device_id = $2 AND request_id = $3 LIMIT 1`, [actor.organizationId, d.id, r.id]);
+    if (shown) return r.id;
+  }
+  if (!ours || !open) {
     throw errors.conflict('request_not_open', 'This is not an open removal request from this device.');
   }
   await q.query(`UPDATE time_requests SET status = 'approved', answered_by = $2, answered_at = $3 WHERE id = $1`, [r.id, actor.userId, now.toISOString()]);
   await alertsWriter.requestOutcome(deps, q, { organizationId: actor.organizationId, childId: d.user_id, requestId: r.id, requestKind: 'removal', decision: 'approve', by: actor.userId, at: now });
+  await resolveRequestNotices(q, actor.organizationId, [r.id], now);
   return r.id;
 }
 

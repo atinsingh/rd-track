@@ -93,26 +93,34 @@ test.describe('Unblock requests (OK-135 AC1, AC8)', () => {
   }
 });
 
-/** Real alerts, as the writer stores them; returns their ids. */
-async function seedAlerts(): Promise<{ silent: string; samLimit: string; mayaLimit: string }> {
+/**
+ * Real alerts, as the writer stores them; returns their ids and the instant they are seeded before
+ * (`at`). CR1c-10: `at` is now, or 00:10 in Toronto when the suite runs between midnight and then,
+ * so every alert falls on the same local day as `at`; a test pins the page's clock to it, and
+ * "Earlier today" holds at any hour.
+ */
+async function seedAlerts(): Promise<{ ids: { silent: string; samLimit: string; mayaLimit: string }; at: Date }> {
   const [maya, sam] = [await childId('Maya'), await childId('Sam')];
+  const anchor = (
+    (await sql(`SELECT greatest(now(), (date_trunc('day', now() AT TIME ZONE 'America/Toronto') + interval '10 minutes') AT TIME ZONE 'America/Toronto') AS t`)).rows[0] as { t: Date }
+  ).t;
   const device = ((await sql(`SELECT id FROM devices WHERE user_id = $1 ORDER BY name LIMIT 1`, [maya])).rows[0] as { id: string } | undefined)?.id ?? null;
   const insert = async (child: string, kind: string, data: object, tier: string, ago: number, extra: { device?: string | null; closedAgo?: number } = {}) =>
     (
       (
         await sql(
           `INSERT INTO family_alerts (organization_id, child_id, device_id, kind, data, tier_at_write, dedupe_key, created_at, closed_at, closed_reason)
-           SELECT organization_id, id, $2, $3, $4, $5, 'e2e-ok135:' || gen_random_uuid(), now() - make_interval(secs => $6),
-                  CASE WHEN $7::int IS NULL THEN NULL ELSE now() - make_interval(secs => $7::int) END, CASE WHEN $7::int IS NULL THEN NULL ELSE 'device_back' END
+           SELECT organization_id, id, $2, $3, $4, $5, 'e2e-ok135:' || gen_random_uuid() || CASE WHEN $3 = 'limit_reached' THEN ':app_limit:' || ($4::jsonb->>'category') ELSE '' END, $8::timestamptz - make_interval(secs => $6),
+                  CASE WHEN $7::int IS NULL THEN NULL ELSE $8::timestamptz - make_interval(secs => $7::int) END, CASE WHEN $7::int IS NULL THEN NULL ELSE 'device_back' END
              FROM users WHERE id = $1 RETURNING id`,
-          [child, extra.device ?? null, kind, JSON.stringify(data), tier, ago, extra.closedAgo ?? null],
+          [child, extra.device ?? null, kind, JSON.stringify(data), tier, ago, extra.closedAgo ?? null, anchor],
         )
       ).rows[0] as { id: string }
     ).id;
   const silent = await insert(maya, 'device_silent', {}, 'detail', 300, { device, closedAgo: 120 });
   const samLimit = await insert(sam, 'limit_reached', { rule_kind: 'app_limit', category: 'games' }, 'category', 200);
   const mayaLimit = await insert(maya, 'limit_reached', { rule_kind: 'app_limit', app: 'com.mojang.minecraft', minutes: 90, category: 'games' }, 'detail', 100);
-  return { silent, samLimit, mayaLimit };
+  return { ids: { silent, samLimit, mayaLimit }, at: new Date(anchor) };
 }
 const dropAlerts = (ids: string[]) => sql(`DELETE FROM family_alerts WHERE id = ANY($1::uuid[])`, [ids]);
 const alertsList = (page: Page) => page.getByRole('region', { name: 'Alerts' });
@@ -120,8 +128,9 @@ const alertsList = (page: Page) => page.getByRole('region', { name: 'Alerts' });
 test.describe('The alerts list (OK-135 AC3, AC7)', () => {
   test('"Earlier today", newest first, each a list item with a time and a named dot; Sam’s in category form (AC3, AC7)', async ({ page }) => {
     const release = await holdRequests('write');
-    const ids = await seedAlerts();
+    const { ids, at: seededAt } = await seedAlerts();
     try {
+      await page.clock.setFixedTime(seededAt);
       await signIn(page, SEED.ana, 'en', `/family/requests?alert=${ids.silent}`);
       const list = alertsList(page);
       await expect(list.getByRole('heading', { name: 'Earlier today' })).toBeVisible();
@@ -186,8 +195,9 @@ test.describe('Requests and alerts in French (OK-135 AC7)', () => {
   test('the alerts come from the FR catalogue', async ({ page }) => {
     const warnings = i18nWarnings(page);
     const release = await holdRequests('write');
-    const ids = await seedAlerts();
+    const { ids, at: seededAt } = await seedAlerts();
     try {
+      await page.clock.setFixedTime(seededAt);
       await signIn(page, SEED.ana, 'fr', '/family/requests');
       const list = page.getByRole('region', { name: 'Alertes' });
       await expect(list.getByRole('heading', { name: 'Plus tôt aujourd’hui' })).toBeVisible();

@@ -96,3 +96,19 @@ export function groupByChild(devices: readonly FamilyDeviceDTO[]): { childId: st
  * and reloads, so the switch shows locked; it never happens from the page's own controls.
  */
 export const isConsentLocked = (e: unknown): e is ApiError => isApiError(e) && e.status === 403 && e.code === 'consent_required';
+
+/**
+ * "Review" on a removal request (CCc-6, CC-9): Protection with the Allow sheet open on the
+ * request's device, so the approval (or the code view) answers the request (`request_id`).
+ */
+export function reviewHref(r: { id: string; device_id?: string | null }): string {
+  return r.device_id ? `/family/protection?device=${encodeURIComponent(r.device_id)}&request=${encodeURIComponent(r.id)}` : '/family/protection';
+}
+
+/** What Protection was opened for (`?device=&request=`), or null. */
+export function removalReview(params: URLSearchParams): { deviceId: string; requestId?: string } | null {
+  const deviceId = params.get('device');
+  if (!deviceId) return null;
+  const requestId = params.get('request');
+  return { deviceId, ...(requestId ? { requestId } : {}) };
+}

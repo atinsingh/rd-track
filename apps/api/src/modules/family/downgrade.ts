@@ -134,6 +134,8 @@ export async function runApplyPending(deps: Pick<Deps, 'pool' | 'now'>): Promise
       }
       if (changes.length) await bumpRevision(tx, orgId, 'child');
     }),
+    // CCc-10: one family that fails is counted and retried; the others are applied.
+    { isolate: true },
   );
   return applied;
 }

@@ -257,8 +257,9 @@ export async function answerRequest(
       { path: mismatch, message: req.kind === 'more_time' ? 'approving more time needs minutes (15, 30 or 60)' : 'only more time is answered with minutes' },
     ]);
   }
-  // A `rule_change` (FR-35b, E2) and a `removal` (OK-163b: Allow is the removal approval, with
-  // step-up) are not approved here; neither can be created yet. Fail closed.
+  // A `rule_change` (FR-35b, E2) is not approved here, and a `removal` is approved only by the
+  // removal approval or the code view (OK-163b, FR-87: step-up), which close it (CC-9, CCc-6).
+  // Fail closed.
   if (body.decision === 'approve' && (req.kind === 'rule_change' || req.kind === 'removal')) {
     throw new AppError(422, 'answer_not_supported', 'This kind of request is answered elsewhere.');
   }
@@ -438,9 +439,11 @@ export function etagOf(body: unknown): string {
  */
 /**
  * OK-134 (CCb-4, CCb-15): once a request is answered or has expired, its `new_request` notice
- * is resolved (read) in every parent's bell; the outcome alert is the new notice.
+ * is resolved (read) in every parent's bell; the outcome alert is the new notice. The three
+ * paths to a closed request call it: an answer, an expiry, and an approval or a code view that
+ * closes a `removal` request (CR1c-4, `family/removal.ts`).
  */
-async function resolveRequestNotices(q: Queryable, orgId: string, ids: string[], now: Date): Promise<void> {
+export async function resolveRequestNotices(q: Queryable, orgId: string, ids: string[], now: Date): Promise<void> {
   if (!ids.length) return;
   await q.query(`UPDATE notifications SET read_at = $3 WHERE organization_id = $1 AND ref_type = 'time_request' AND ref_id = ANY($2::uuid[]) AND read_at IS NULL`, [
     orgId,

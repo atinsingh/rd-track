@@ -12,6 +12,7 @@ import { useT } from '@/lib/i18n';
 import { useLocale } from '@/lib/locale';
 import { useMe } from '@/lib/me';
 import { useOnline } from '@/lib/offline';
+import { reviewHref } from '@/lib/removal';
 import {
   NOTE_MAX,
   answerBody,
@@ -90,7 +91,7 @@ function AnswerGroup({
   return (
     <div role="group" aria-label={t('fam.requests.group', { name })} className={dock ? s.groupDock : s.group} style={{ ['--cols' as string]: String(columns) }}>
       {request.kind === 'removal' ? (
-        <Link href="/family/protection" className={`${s.choice} ${s.filled}`} aria-label={t('fam.requests.reviewLabel', { name })}>
+        <Link href={reviewHref(request)} className={`${s.choice} ${s.filled}`} aria-label={t('fam.requests.reviewLabel', { name })}>
           {t('fam.requests.review')}
         </Link>
       ) : null}

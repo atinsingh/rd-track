@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { FamilyDeviceDTO } from '@openkin/contracts';
 import { AllowRemovalSheet, type AllowChoice } from '@/components/family/AllowRemovalSheet';
 import { ProtectionList } from '@/components/family/ProtectionList';
@@ -11,7 +12,7 @@ import { ActionError, Resource } from '@/components/ui/DataState';
 import { Dialog } from '@/components/ui/Dialog';
 import { PageHeader } from '@/components/ui/Layout';
 import { rd } from '@/lib/api';
-import { isConsentLocked } from '@/lib/removal';
+import { isConsentLocked, removalReview } from '@/lib/removal';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
 import { useAction, useApi } from '@/lib/useApi';
@@ -20,7 +21,9 @@ import { useAction, useApi } from '@/lib/useApi';
  * Removal protection (OK-164 AC1, AC3, AC5; PRD FR-7, FR-87; the Protection board): each
  * child's devices with their protection, a switch per device behind a confirmation that names
  * it, "Allow removal" and the one-time parent code. The three changes go through "Confirm it's
- * you" when the parent's sign-in is more than 5 minutes old.
+ * you" when the parent's sign-in is more than 5 minutes old. Opened from a removal request's
+ * Review (`?device=&request=`, CCc-6), the Allow sheet opens on that device and its approval or
+ * code view answers the request.
  */
 export default function ProtectionPage() {
   const t = useT();
@@ -29,7 +32,15 @@ export default function ProtectionPage() {
   const stepUp = useStepUp();
   const toggle = useAction();
   const [confirm, setConfirm] = useState<{ device: FamilyDeviceDTO; next: 'on' | 'off' } | null>(null);
-  const [allow, setAllow] = useState<{ device: FamilyDeviceDTO; choice: AllowChoice } | null>(null);
+  const [allow, setAllow] = useState<{ device: FamilyDeviceDTO; choice: AllowChoice; requestId?: string } | null>(null);
+  // Review (CCc-6): open the sheet once on the request's device, when the list has it.
+  const review = removalReview(useSearchParams());
+  const [reviewed, setReviewed] = useState(false);
+  const target = !reviewed && review && devices.data ? devices.data.items.find((d) => d.id === review.deviceId) : undefined;
+  if (target) {
+    setReviewed(true);
+    setAllow({ device: target, choice: 'allow', ...(review?.requestId ? { requestId: review.requestId } : {}) });
+  }
   const [notice, setNotice] = useState<string | null>(null);
 
   const change = async () => {
@@ -96,6 +107,7 @@ export default function ProtectionPage() {
       <AllowRemovalSheet
         device={allow?.device ?? null}
         initialChoice={allow?.choice ?? 'allow'}
+        requestId={allow?.requestId}
         tz={timezone}
         run={stepUp.run}
         onClose={() => setAllow(null)}

@@ -5,9 +5,10 @@ import { TEST_DB, testEnv, type TestEnv } from './helpers';
 
 /**
  * Wave B finding (OK-136 notes; LQ-2, NFR-18 (e), OK-140): ingestion keeps YouTube titles by the
- * **child's** stored flag (`child_profiles.youtube_titles`), the same flag every read uses, never
- * the jurisdiction's current one: nothing is stored that can't be shown, and a jurisdiction
- * turning titles on later doesn't start storing them for a child created before.
+ * **child's** stored flag (`child_profiles.youtube_titles`), the same rule every read uses: a
+ * jurisdiction turning titles on later doesn't start storing them for a child created before.
+ * Since the Batch 2b gate (CR2c-3) the jurisdiction's flag must be on too: it is the regional kill
+ * switch (`youtube-titles-region.test.ts`).
  */
 const NOW = Date.parse('2026-11-02T20:00:00Z');
 let env: TestEnv;
@@ -67,8 +68,8 @@ describe('YouTube titles are stored by the child’s own flag', () => {
     expect(await titles(fam.children[1]!.id)).toBe(0);
   });
 
-  it('the child on: titles are stored (and shown), whatever the jurisdiction says now', async () => {
-    await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = NULL WHERE code = 'CA'`);
+  it('the child on (and the jurisdiction on, CR2c-3): titles are stored (and shown)', async () => {
+    await owner.query(`UPDATE jurisdiction_rules SET youtube_titles = true WHERE code = 'CA'`);
     await env.sys.query(`UPDATE child_profiles SET youtube_titles = true WHERE user_id = $1`, [fam.children[0]!.id]);
     await upload(maya);
     expect(await titles(fam.children[0]!.id)).toBe(1);

@@ -35,6 +35,10 @@ export function alertText(t: Translate, a: AlertDTO, childName: string, tz: stri
   const minutes = num(a, 'minutes');
   switch (a.kind) {
     case 'device_silent': {
+      // OK-163b AC3 (CC-8): after an approval or a shown code it is expected, not a tamper.
+      if (a.after === 'removal_approval' || a.after === 'removal_code') {
+        return { title: t(a.after === 'removal_approval' ? 'fam.alerts.silentAfterApproval' : 'fam.alerts.silentAfterCode', { device }), body: t('fam.alerts.silentAfterBody') };
+      }
       const body = t('fam.alerts.silentBody');
       return { title: t('fam.alerts.silent', { device }), body: a.closed_at ? `${body} ${t('fam.alerts.backAt', { time: alertTime(a.closed_at, tz, locale) })}` : body };
     }
@@ -63,12 +67,23 @@ export function alertText(t: Translate, a: AlertDTO, childName: string, tz: stri
     case 'age_notice':
       return { title: t('bell.alert.ageNotice', { name }), body: '' };
     case 'device_reenrolled':
-      return { title: t('fam.alerts.reenrolled', { device }), body: '' };
+      // CCc-4: the family whose device left reads it as such (its alert is about its own device).
+      return a.device_id
+        ? { title: t('fam.alerts.reenrolledLeft', { device }), body: t('fam.alerts.reenrolledLeftBody') }
+        : { title: t('fam.alerts.reenrolledJoined', { device }), body: t('fam.alerts.reenrolledJoinedBody') };
+    case 'removal_attempt': {
+      // FR-38 (d): the same words for a teen; neither names the app or the setting tried.
+      const count = a.count ?? 1;
+      const more = count > 1 ? t('fam.alerts.removalAttempts', { count, time: alertTime(a.last_at ?? a.created_at, tz, locale) }) : null;
+      if (a.admin_removal) return { title: t('fam.alerts.adminRemoval', { device }), body: more ?? t('fam.alerts.adminRemovalBody') };
+      return { title: t('fam.alerts.removalAttempt', { name, device }), body: more ?? t('fam.alerts.removalAttemptBody') };
+    }
     case 'request_outcome': {
       const by = a.by_name ? parentName(a.by_name) : t('fam.alerts.aParent');
       if (a.decision === 'expired') return { title: t('bell.alert.outcomeExpired', { name }), body: '' };
       if (a.decision === 'not_now') return { title: t('fam.alerts.saidNotNow', { by, name }), body: '' };
       if (minutes) return { title: t('fam.alerts.gave', { by, name, minutes }), body: '' };
+      if (a.request_kind === 'removal') return { title: t('fam.alerts.allowedRemoval', { by, name }), body: t('fam.alerts.allowedRemovalBody') };
       const unblock = a.request_kind === 'unblock_site' || a.request_kind === 'unblock_app';
       return { title: t('fam.alerts.allowed', { by, name }), body: unblock ? t('fam.alerts.allowedBody') : '' };
     }

@@ -101,6 +101,17 @@ export const FAMILY_NOTIFICATION_TEMPLATES: readonly FamilyNotificationTemplate[
   'removal_approved',
 ];
 
+/**
+ * The server-rendered keys of family notices (code counsel CCc-5): each template's generic bell
+ * text `notify.family.<template>[.<variant>]` (`.title` and `.body`), the only text a family row
+ * stores (OK-107). The server catalogue is tested against this list in EN and FR.
+ */
+export const FAMILY_NOTICE_KEYS: readonly string[] = [
+  ...FAMILY_NOTIFICATION_TEMPLATES.map((t) => `notify.family.${t}`),
+  'notify.family.removal_protection_changed.on',
+  'notify.family.removal_protection_changed.off',
+];
+
 /** Defaults when a person hasn't chosen: everything in-app; email for what needs action or is about you. */
 export const NOTIFICATION_DEFAULTS: Record<NotificationCategory, { in_app: boolean; email: boolean }> = {
   approvals: { in_app: true, email: true },

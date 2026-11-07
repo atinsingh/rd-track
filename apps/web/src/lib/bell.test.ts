@@ -65,7 +65,7 @@ describe('alerts (OK-134 AC1; OK-133 wording)', () => {
     expect(bellText(en, item({ tier: 'detail', message_key: 'notify.alert.request_outcome.expired', vars: { child_name: 'Maya' } })).title).toBe('Maya’s request wasn’t answered');
   });
   it('every kind has words in both languages', () => {
-    for (const k of ['device_back', 'unsupported_browser', 'admin_account', 'clock_changed', 'age_notice', 'device_reenrolled']) {
+    for (const k of ['device_back', 'unsupported_browser', 'admin_account', 'clock_changed', 'age_notice', 'device_reenrolled.left', 'device_reenrolled.joined']) {
       const e = bellText(en, item({ tier: 'detail', message_key: `notify.alert.${k}`, vars: { child_name: 'Leo' } }));
       const f = bellText(fr, item({ tier: 'detail', message_key: `notify.alert.${k}`, vars: { child_name: 'Leo' } }));
       expect(e.title).toContain('Leo');

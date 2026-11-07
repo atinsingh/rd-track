@@ -7,6 +7,7 @@ Alarms (OK-151; architecture §9: any → Sev-1):
 | `db-trigger-violations` | `db_trigger_violations_total{reason}` > 0 | Sev-1 |
 | `email-refused` | `email_refused_total{template}` > 0 | Sev-1 |
 | `privacy-check-violations` | `privacy_check_violations` > 0 (the weekly job, OK-152) | Sev-1 |
+| `privacy-check-age` | `privacy_check_age_seconds` > 8 days, or not reported (CCc-10) | Sev-1 |
 
 ## What it means
 
@@ -21,6 +22,12 @@ Alarms (OK-151; architecture §9: any → Sev-1):
   row for any child. Unlike the two above, these rows **are** stored: the job's log line gives the
   four counts (never ids); find the rows with the job's queries under a support grant, delete
   them, and record the incident (NFR-26).
+- `privacy_check_age_seconds` (Batch 2b gate, CCc-10): how long since `privacy.weekly_check` last
+  completed, from the queue's record (`jobs`), reported by `ops.gauges` every 5 minutes; the job
+  also sets `privacy_check_last_success_timestamp` (unix s) for the dashboard. Above 8 days — or
+  not reported at all (missing data breaches) — nothing is checking the invariants: the job throws,
+  times out, is parked as `failed`, or the worker or `ops.gauges` doesn't run. See
+  [jobs.md](jobs.md); run the check by hand (queue an org-less `privacy.weekly_check` job) once fixed.
 
 ## Do
 

@@ -94,12 +94,16 @@ test.describe('Child settings (OK-158)', () => {
   });
 
   test('AC4: the exact lines, from a mocked list', async ({ page }) => {
+    // CR1c-10: the page's clock is pinned (noon in Toronto), and the look is 5 minutes before it,
+    // so the "today" form holds at any hour the suite runs (00:00–00:05 included).
+    const NOW = new Date('2026-11-03T12:00:00-05:00');
+    await page.clock.setFixedTime(NOW);
     await page.route('**/v1/family/children/*/views', (route) =>
       route.fulfill({
         json: {
           child_id: '00000000-0000-4000-8000-000000000000',
           items: [
-            { kind: 'view', viewer_name: 'Ana', surface: 'day', at: new Date(Date.now() - 5 * 60_000).toISOString() },
+            { kind: 'view', viewer_name: 'Ana', surface: 'day', at: new Date(NOW.getTime() - 5 * 60_000).toISOString() },
             { kind: 'change', field_names: ['birth_year'], at: '2026-11-02T15:00:00.000Z' },
           ],
         },
@@ -108,7 +112,7 @@ test.describe('Child settings (OK-158)', () => {
     await signIn(page, SEED.ana);
     await openSettings(page, 'Maya');
     const rows = page.getByRole('region', { name: 'Who looked' }).getByRole('listitem');
-    await expect(rows).toHaveText([/^Ana looked at Maya’s day at \d{1,2}:\d{2}\s?[ap]\.m\.$/, 'Birth year changed on Nov 2']);
+    await expect(rows).toHaveText([/^Ana looked at Maya’s day at 11:55\s?a\.m\.$/, 'Birth year changed on Nov 2']);
   });
 
   test('AC5: Preview what Maya sees: her language (French) and under-13 register, the rules as a definition list', async ({ page }) => {

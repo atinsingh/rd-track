@@ -1,7 +1,7 @@
 import { ALERT_KINDS } from '@openkin/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertSeedCoverage, seedFamilies, type SeededFamilies } from '../src/seed/families';
-import { login, testEnv, type TestEnv } from './helpers';
+import { assertSeedCoverage, enableSeedTitleRegions, seedFamilies, type SeededFamilies } from '../src/seed/families';
+import { login, testEnv, type TestEnv, TEST_DB } from './helpers';
 
 /**
  * OK-147: seed data v2, every state for every screen (FR-48, FR-77, FR-82, FR-81, FR-5).
@@ -16,6 +16,8 @@ let seeded: SeededFamilies;
 afterAll(() => env.close());
 beforeAll(async () => {
   env = await testEnv();
+  // CR2c-3: titles show where Maya's region's flag is on too (the owner sets it, as seed.ts does).
+  await enableSeedTitleRegions(TEST_DB);
   seeded = await seedFamilies(env.deps, env.app);
 });
 

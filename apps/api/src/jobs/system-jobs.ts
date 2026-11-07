@@ -1,6 +1,7 @@
 import { many, type Pool } from '../db/pool';
 import { COMPUTED_REASON_FILES, SYSTEM_SCOPE_REASONS } from '../db/system-scope-registry';
 import { withScope, withSystemScope } from '../db/tenant-scope';
+import { metrics } from '../lib/metrics';
 
 export { SYSTEM_SCOPE_REASONS };
 
@@ -22,6 +23,11 @@ export function isSystemJob(kind: string): boolean {
 /**
  * Selects organization ids in the system scope (`sql` returns `organization_id`), then runs `fn`
  * for each in that organization's own scope, one after another (OK-101b AC4).
+ *
+ * `isolate` (code counsel CCc-10): one family that throws (a trigger refusal, a lock timeout) does
+ * not stop the others. Its transaction has rolled back; it is counted in
+ * `jobs_family_failures_total{kind}` (the reason) and logged with its internal organization id and
+ * the error's code — never a message, which could hold child data — and the next run retries it.
  */
 export async function forEachOrganization(
   pool: Pool,
@@ -29,9 +35,22 @@ export async function forEachOrganization(
   sql: string,
   args: unknown[],
   fn: (orgId: string) => Promise<void>,
+  opts: { isolate?: boolean } = {},
 ): Promise<number> {
   const ids = await withSystemScope(reason, () => many<{ organization_id: string }>(pool, sql, args));
-  for (const { organization_id } of ids) await withScope(organization_id, () => fn(organization_id));
+  for (const { organization_id } of ids) {
+    if (!opts.isolate) {
+      await withScope(organization_id, () => fn(organization_id));
+      continue;
+    }
+    try {
+      await withScope(organization_id, () => fn(organization_id));
+    } catch (e) {
+      metrics.inc('jobs_family_failures_total', { kind: reason });
+      const code = (e as { code?: unknown }).code;
+      console.log(JSON.stringify({ msg: 'job.family_failed', job: reason, organization_id, code: typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : 'error' }));
+    }
+  }
   return ids.length;
 }
 

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { DATABASE_URL, ROOT } from '../env';
 import { SEED, signIn } from '../helpers';
+import { holdRemoval } from '../requests';
 
 /**
  * OK-164 — removal protection screens (PRD FR-7, FR-87, NFR-21, NFR-22; boards Protection,
@@ -54,6 +55,9 @@ async function seriousViolations(page: Page) {
 test.describe('Removal protection (OK-164)', () => {
   test('turn on through "Confirm it’s you", allow for 10 minutes, show a code that goes when the sheet closes', async ({ page, context }, info) => {
     const { email, device } = BY_PROJECT[info.project.name]!;
+    // CCc-6: removal-review.spec also writes approvals on Maya's MacBook.
+    const release = device === 'Maya’s MacBook' ? await holdRemoval() : async () => undefined;
+    try {
     // A retry starts from the seed's state: protection off, no approval open.
     await sql(`UPDATE devices SET removal_protection = 'off', protection_state = NULL, protection_reason = NULL WHERE name = $1`, [device]);
     await sql(`DELETE FROM device_removal_approvals WHERE device_id IN (SELECT id FROM devices WHERE name = $1)`, [device]);
@@ -134,6 +138,9 @@ test.describe('Removal protection (OK-164)', () => {
       `UPDATE notifications SET read_at = now() WHERE read_at IS NULL AND ref_type = 'device' AND ref_id IN (SELECT id FROM devices WHERE name = $1)`,
       [device],
     );
+    } finally {
+      await release();
+    }
   });
 
   test('Rules › Removal protection shows the summary and opens the screen', async ({ page }, info) => {

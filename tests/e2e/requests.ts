@@ -27,6 +27,20 @@ export async function holdRequests(mode: 'write' | 'read'): Promise<() => Promis
   };
 }
 
+/**
+ * The removal lock (Batch 2b gate, CCc-6): removal-protection.spec and removal-review.spec both
+ * open and clear removal approvals on Maya's MacBook; each holds this while it does.
+ */
+export async function holdRemoval(): Promise<() => Promise<void>> {
+  const { Client } = require('pg') as typeof import('pg');
+  const c = new Client({ connectionString: DATABASE_URL });
+  await c.connect();
+  await c.query('SELECT pg_advisory_lock($1)', [LOCK + 1]);
+  return async () => {
+    await c.end().catch(() => undefined);
+  };
+}
+
 /** A child's id in the seeded family, by name. */
 export async function childId(name: string): Promise<string> {
   const { rows } = await sql(

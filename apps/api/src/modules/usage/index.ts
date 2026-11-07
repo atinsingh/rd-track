@@ -232,7 +232,8 @@ export async function ingestUsage(deps: Deps, q: Queryable, device: DeviceActor,
   const child = await childForTier(q, device.userId);
   const tz = child.timezone || 'UTC';
   const dev = await one<{ os: string }>(q, 'SELECT os FROM devices WHERE id = $1', [device.deviceId]);
-  // LQ-2: the child's own stored flag, the one every read uses (OK-140): nothing is stored that can't be shown.
+  // LQ-2: the child's own stored flag (OK-140) and the region's now (CR2c-3), the rule every read
+  // uses: nothing is stored that can't be shown, and the region's flag off drops titles.
   const titlesOn = await youtubeTitlesOf(q, device.userId);
   // The tier now, whatever the days' dates (FR-16: a teen's back-dated days hold no detail either).
   const tier = tierAt(child, now);
