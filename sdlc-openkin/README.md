@@ -1,6 +1,6 @@
 # Openkin: SDLC run package
 
-**Run:** complete-sdlc, Phases 0–7 · **Date:** 2026-11-03 (Batch 2 package) · **Branch:** `sdlc/parent-web` (head `13c0667`) · **Source of truth:** [brief.md](brief.md)
+**Run:** complete-sdlc, Phases 0–7 · **Date:** 2026-11-07 (Batch 2b package; Batch 2: 2026-11-03) · **Branch:** `sdlc/parent-web` (head `ccd4003` plus this package's documents; Batch 2: `13c0667`) · **Source of truth:** [brief.md](brief.md)
 
 **Scope.** Phases 0–3 specify the whole product: the parent web app (PWA), the child computer app, Android and iOS. Phases 4–6 build and test **Epic 1, the parent web app and the API it needs**. Phase 4 delivered **Batch 1**: 18 stories and 74 of Epic 1's 287 points. These are the server-side foundations and an API-level vertical slice, with every safety-critical server rule built and tested. **Then slice 2g** (two owner decisions of 2026-11-02: removal protection, and the Apple HIG design system) went through Phases 1–7 again: PRD v1.4 to v1.4.3, architecture v1.2 to v1.2.4 with ADR-0016 and ADR-0017, stories v1.2 to v1.2.4, and three stories built and tested (OK-162, OK-163a, OK-164; 11 points). See **§6**. **Then Batch 2** closed slice 1, the first end-to-end loop: 21 stories and 85 points (link and enrol with device keys, the heartbeat, requests and answers, the Rust agent's sync, usage and ask, the Rules, Today, Connect and Requests screens, the PWA shell, the quality harness and the slice-1 exit job), through two code reviews, their fixes, a code counsel and its fixes, and Phases 5–7 again. See **§7**. The rest of Epic 1 is Batch 2b and slices 2a–2f, then X.
 
@@ -9,8 +9,9 @@
 - architecture **v1.2.4**, with ADR-0001 to ADR-0017 (ADR-0016 at rev 4; ADR-0004 and ADR-0008 amended);
 - stories **v1.2.7** (v1.2.6: OK-126b; v1.2.7: the Batch 2 counsel's next-story notes);
 - architecture **v1.2.7** for the Batch 2 notes (§5.3 D1–D4, §16.1 the minimum agent version and `day_now()`);
-- functional tests **v1.2**, UAT checklist and scripts **v1.2** (Batch 2);
-- traceability **v1.2**;
+- architecture **v1.2.8** amendment note for the Batch 2b gate (§17);
+- functional tests **v1.3**, UAT checklist and scripts **v1.3** (Batch 2b);
+- traceability **v1.3**;
 - design system `docs/design/design-system.md` **rev 3**.
 
 ---
@@ -28,6 +29,7 @@
 | **6. UAT** | [06-uat-checklist.md](06-uat-checklist.md) (roles, environments, entry and exit criteria, sign-off) and [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 to UAT-30) | **Dry-run:** UAT-01 to UAT-20 (Batch 1) all ran. 19 pass, and UAT-04 failed at step 5 (DEF-UAT-01, Major; fixed since, re-run step 5). Findings F-2 to F-8 came out of the dry-run. UAT-21 to UAT-30 wait for Batch 2. | v1.0 |
 | **Slice 2g** (PRD v1.4, Phases 1–7 again) | Removal protection (FR-7, FR-7b, FR-87) and the Apple HIG design system (NFR-22): PRD v1.4 → **v1.4.3**, architecture → **v1.2.4**, ADR-0016 (rev 4), ADR-0017, stories → **v1.2.4**; built OK-162, OK-163a, OK-164 | **PRD v1.4 gate review: fail** (3 Critical, 14 Major, 8 Minor; V14-1 – V14-25) → resolutions → **recheck: pass with conditions** (RC14-1 – RC14-10, applied in v1.4.2). **Code review 1 (v1.2):** 0 Critical, 3 High, 9 Medium, 10 Low (5 of 6 mutants survived). **Code review 2 (v1.2):** OK-162 pass; OK-163a changes requested (0 Critical, 3 High, 4 Medium, 6 Low). All 6 Highs and the Mediums fixed test-first (`e35a9d7`). **Code counsel (v1.2):** `04-code-counsel-v1.2.md`, written in parallel with Phase 5–7. **E2E:** 66 pass, 0 fail, twice; 71 with the 4 tests added in Phase 5. **UAT dry-run:** UAT-31 – UAT-37 pass (3 defects, 0 Critical), UAT-38 pending build | see §6 |
 | **Batch 2 / slice 1** (Phases 4–7) | 21 stories, 85 points: link and enrol with device keys, the heartbeat, requests and answers, the Rust agent's link, sync, usage and ask, the contract gate, the Rules, Today, Connect and Requests screens, the PWA shell, the quality harness, the slice-1 exit job | **Code review 1:** 17 (2 High, 7 Medium, 8 Low; 15/17 mutants killed). **Code review 2:** 17 (1 High, 5 Medium, 10 Low, 1 Info). Fixed test-first on four shared contract decisions (D1–D4); CR1b-2 → OK-126b. **Counsel:** pass with conditions; CCb-1 – CCb-3 fixed (`13c0667`), CCb-4 – CCb-19 to named stories. **E2E:** `pnpm e2e` 394 pass, 0 fail, twice; slice-1 exit 2/2; agent ↔ API OK. **UAT dry-run:** UAT-21 – 27, 39 – 42: 11/11 pass, 2 Minor defects (06 §4.3) | see §7 |
+| **Batch 2b** (Phases 4–7) | 31 stories, 116 points: routines, web rules, rule facts and transparency, a child's day and Activity, who looked, alerts, the bell and the alerts list, the device mirrors, add, edit and remove a child with downgrade protection and re-enrolment, Connect devices and consent states, the attempt alert and the removal request, seed v2, retention, the board review, log scrubbing and metrics, the weekly privacy check, the performance budget | **Code review 1:** passed (3 Medium, Lows). **Code review 2:** passed with 1 High (CR2c-1). **Counsel:** 3 Critical (CCc-1 – CCc-3) and more. All fixed in two lanes (`bc52dcd`); follow-ups OK-165 – OK-168. **Phase 5:** two defects found and fixed (F-B2B-1, DEF-P5-B2B-01), one flake made robust; `pnpm e2e` 670/0 twice. **Phase 6:** 21 scripts, 19 pass, 2 need people or staging; DEF-UAT-B2B-01 Minor. **Phase 7:** 36 of 38 FRs built and tested, no flag (§8) | functional tests, UAT, traceability v1.3 |
 | **7. Final package** | This README, [07-traceability.md](07-traceability.md) and its generator [scripts/gen-traceability.py](scripts/gen-traceability.py) | **Traceability:** 37 Epic-1 FRs. 6 are built and tested, 6 partly built, 6 planned for Batch 2, 17 later, 1 regression and 1 docs-only. 1 flag: FR-3 is tested, but no test carries its ID. | v1.0 |
 
 **Totals across the gates:**
@@ -319,7 +321,7 @@ Two owner decisions of 2026-11-02 changed the product: **a child must not be abl
 5. Start OK-220 / OK-221 with the Windows and macOS labs of `tests/native/README.md` §4.1–4.2 (the macOS profile result decides "blocked" or "alert only"); then OK-511 after Play; OK-807 with E8.
 6. Regenerate [07-traceability.md](07-traceability.md) after each story (`python3 -I sdlc-openkin/scripts/gen-traceability.py`); a story counts as built once it has its own section in `04-implementation-notes.md`.
 
-## 7. Batch 2: slice 1, the first end-to-end loop (closed 2026-11-03)
+## 7. Batch 2: slice 1, the first end-to-end loop (closed 2026-11-03; Batch 2b, which followed it, is §8)
 
 ### 7.1 What slice 1 delivers
 
@@ -398,4 +400,74 @@ What it does **not** deliver yet: the child's UI on the computer (tray popover, 
    - **Activity** (OK-136 – OK-138) and **a child's day** (OK-130 – OK-132, "who looked");
    - turning on the six remaining `test.fixme` journeys as each lands, and UAT-28 – UAT-30.
 3. **Then E2, the child computer app** (OK-202 – OK-207, OK-220, OK-221): the tray popover, AskMore and the lock screen on the stubbed-bridge Playwright plan (`tests/native/README.md` §1), the platform guards that turn "unsupported" into real protection (and set `FAMILY_PROTECTION_MIN_VERSIONS`), and **OK-126b**'s nightly Windows/macOS run. E2 planning still waits for O-5 and Q-16.
+4. Regenerate [07-traceability.md](07-traceability.md) after each story (`python3 -I sdlc-openkin/scripts/gen-traceability.py`).
+
+## 8. Batch 2b: the rest of Epic 1's parent web app (closed 2026-11-07)
+
+### 8.1 What Batch 2b delivers
+
+**31 stories, 116 points (16 of them safeguards)** in four waves of parallel lanes (stories §8; 04 notes, "(Batch 2b, wave A–D)"), then the Phase 4 gate's fixes in two lanes, merged at `b73a70d`, and two fixes from Phase 5 (`ec3df03`, `7da0bce`). With it, every Epic-1 FR has built and tested scope (07 §2): the parent web app is feature-complete for E1; the child's side waits for E2.
+
+| Area | Stories | What now holds |
+|---|---|---|
+| **Rules** | OK-127, OK-128, OK-129 | Bedtime and school routines across midnight and DST, with "Maya differs" and Reset; websites (four categories with their source, SafeSearch, ≤ 500 sites, links normalised, **help lines refused inline and by the API**), always-allowed apps, grants from approved requests with Remove; the rule facts and **`ChildTransparencyDTO`**, one builder for the parent's preview and the device |
+| **A child's day and Activity** | OK-130, OK-131, OK-136, OK-137, OK-138 | Detail for under-13s (apps with rule notes, sites, titles where the child's **and** the region's flag are on); **category only for teens**, with "TEEN · 15" and "Blocked today: n tries" and 0 seeded strings in the DOM; help-line visits never shown |
+| **Who looked** | OK-132 | One view per viewer, child and surface per 10 minutes, audited; the parents' list and the child's list are the same, profile changes by field name only |
+| **Alerts and the bell** | OK-133, OK-134, OK-135 | Ten alert kinds with a schema per tier, shaped at read (a stored detail alert reads in category form after the 13th birthday), dedupe, the extension-off alert inline in the heartbeat; the bell's words shaped at read from catalogue keys ("9+" in its name); unblock requests with Allow; the alerts list with paging |
+| **Child parity** | OK-139 | The child's device reads its own day, Activity, alerts, requests, who looked and transparency, deep-equal to the parents', 30 reads a minute, a `data_access_log` row on sustained reads |
+| **Children** | OK-140, OK-141, OK-142a, OK-142b, OK-143, OK-144a, OK-144b, OK-158, OK-110b | Add a child (ISO jurisdiction, language, time zone, ≤ 5, under 18, **private by default**); the Family tab and child settings (edit with field names in the audit, a time zone from the next midnight, the preview); **a teen's downgrade held until a device that can show it delivers it, then 7 days**; remove a child with step-up and the typed name (erasure, keep-list, tombstone, the computer's signed `ended`); re-enrolment across families |
+| **Connect devices** | OK-145, OK-146 | Four options from `config_flags`, the lines, online and last seen, the refetch to Connected; the consent states |
+| **Removal protection, rest** | OK-163b | The attempt alert (case (d), counted 24 h, idempotent events, an administrator's removal apart), the `removal` request; Review → Allow answers it (CCc-6) |
+| **E1 exit** | OK-147, OK-148, OK-150b, OK-151, OK-152, OK-153 | Seed v2 (every state, four consent families); retention (90/30 days, ended devices scrubbed after 7); the board review (10 boards, screenshots per profile); log scrubbing and the E1 metrics with alarms and runbooks; **the weekly privacy check** (Sev-1); the performance budget (1k and 3k families locally within budget; 10k in staging) |
+
+### 8.2 Gates
+
+| Gate | Result | Resolution |
+|---|---|---|
+| [Code review 1, Batch 2b](04-code-review1-batch2b.md) | **Passed**: no Critical or High; three Medium (CR1c-1 a reopened silence lost its informational form, CR1c-2 the privacy check's false Sev-1 for a non-Canadian child on a Canadian help line, CR1c-3 the teen limit key) and Lows | All fixed test-first (gate lane 2), or tests added for the surviving mutants (CR1c-6, -7, -9) |
+| [Code review 2, Batch 2b](04-code-review2-batch2b.md) | **Passed** with **1 High** (CR2c-1: another family's approval could end a protected computer), 5 Medium, 1 Low | Fixed (lane 1 with CCc-3; CR2c-2 child removal step-up, CR2c-3 the region's titles kill switch, CR2c-4 the device scrub, CR2c-5 the teen boundary in the database, CR2c-6 the fingerprint required) |
+| [Code counsel, Batch 2b](04-code-counsel-batch2b.md) | **Three Critical** (CCc-1 the 7-day clock started on a device that shows nothing, CCc-2 the tombstone hold could be cancelled, CCc-3 a copied fingerprint ended another family's protected device) and further items | Fixed in two lanes (`bc52dcd`), resolution table in the counsel; follow-up stories **OK-165 – OK-168** and the beta-gate items (stories, "Batch 2b gate follow-ups"). Two **owner-default decisions** stand: CCc-1's "delivered means shown" (amends A-1/Q-18) and CCc-3's "no proof, no move" (FR-78/E16 vs FR-7) |
+| Phase 5 e2e (this package) | **Found two defects, both fixed test-first:** **F-B2B-1** (the e2e harness ran the API as the database owner, bypassing RLS; `5a82d9a` red → `7da0bce` green) and **DEF-P5-B2B-01** (on a phone, the Answer dock covered Sign out in the open menu; `1f60e5f` red → `ec3df03` green); one flake made robust (`ccd4003`). At **`ccd4003`**: `pnpm e2e` **670 passed, 0 failed, 0 flaky, 14 skipped**, twice; the slice-1 exit passed twice; `e2e-agent.sh` green | [05 §1.0b, §4.3](05-functional-tests.md) |
+| Phase 6 UAT dry-run (this package) | 21 scripts (UAT-28 – UAT-30 rewritten, UAT-43 – UAT-60 new): **19 pass**, 1 needs the designer, 1 needs staging; every safeguard of the batch exercised (teen category-only on day, Activity, alerts, bell and the device's mirror; who looked; erasure; the downgrade hold with CCc-1/CCc-2; the cross-family move with CCc-3; the attempt alert and the removal request; retention; the privacy check; the regional titles switch) | **DEF-UAT-B2B-01** (Minor: app ids and the 24-hour clock in the server-rendered transparency lines → OK-165); F-B2B-1 also fixed for UAT (§2b.0) ([06 scripts §4.4](06-uat-scripts.md)) |
+| Phase 7 traceability | **36 of 38 Epic-1 FRs built and tested** (the other two: FR-3, a regression; FR-9, docs); 21 of 22 NFRs complete (NFR-18 partly: OK-154 is a document change); no flag | [07 §2 – §4](07-traceability.md) |
+
+### 8.3 Test totals at `ccd4003`
+
+| Suite | Count | Source |
+|---|---|---|
+| API (integration, real PostgreSQL) | **1080 passed**, 3 skipped (the opt-in perf harness), 2 todo | The gate-fix merge (`bc52dcd`), counsel resolution |
+| Contracts (unit) | **344** | Same |
+| Web (unit) | **583** (53 files) | Re-run at `ec3df03` |
+| Rust | `rd-agent-core` 331 lib + the integration tests, `rd-agent`; clippy and fmt clean (one pre-existing Saturday-only test, 04 notes "lane 1, Runs") | The gate-fix merge |
+| Parent web E2E (`pnpm e2e`) | **670 passed, 14 skipped, 0 failed** per run (228 per project: desktop 224, iPhone 14 223, Pixel 7 223; 1 stale fixme per project and 11 project-specific checks), twice | 05 §1.0b |
+| Slice-1 exit / agent ↔ API | 1 passed per run, twice; E2E Track OK, E2E Family OK | 05 §1.0b |
+| UAT dry-run | 21 scripts: 19 pass (75 API steps, 18 screen checks), 2 need people or staging | 06 scripts §4.4 |
+
+### 8.4 Open items
+
+**Owner actions**
+
+| Item | What | Owner | Due |
+|---|---|---|---|
+| **A-1 / Q-18 as amended by CCc-1** | A downgrade is "delivered" only when a device that can show it reports it; today's desktop agent declares nothing, so a desktop-only teen's downgrade waits until E2's child app (UAT-46, checklist B2B-07) | Product owner | Before the beta |
+| **CCc-3 default** | Another family's approval never ends a protected computer without the computer's signed `leaving` or the first family's Allow (FR-78/E16 vs FR-7; PRD §11, architecture §17 v1.2.8) | Product owner | Before the beta |
+| **GitHub Actions** | Still unavailable (§7.4): no Batch 2b job has run on GitHub; every result is local | Owner (billing) | Now |
+| **UAT sign-off, Batch 2b** | Checklist §9.1: the privacy officer (SG), the designer (UAT-58, the 10 boards), the product owner (the two decisions above) | QA lead (chair) | Before Batch 2b merges to `main` |
+| **Staging** | UAT-52 step 3 (the Sev-1 privacy alarm pages on-call), UAT-57 steps 2–3, UAT-60 (10k families, k6, Lighthouse); still blocked by F-5 (no staging seed) | Ops | Beta gate |
+
+**Engineering follow-ups**
+
+| Item | What | Target |
+|---|---|---|
+| F-B2B-1 (rest) | `scripts/e2e-agent.sh` and the older UAT setup (§0.1) still run the API as the owner; move them to `rd_app` as the e2e harness now does | QA lead, next CI change |
+| The stale fixme | `batch2.fixme.spec.ts` keeps one `test.fixme` that `add-child.spec.ts` supersedes; delete the file | Next web change |
+| DEF-UAT-B2B-01 | Server-rendered transparency lines: app names, the reader's clock | OK-165 |
+| OK-165 – OK-168, beta gate | Server-rendered child text; the removal request's cool-down and coalesced email; ops alarms for the device-move jobs; the attested-key ADR; the tamper producers (OK-207, OK-220/221) | Stories, "Batch 2b gate follow-ups" |
+| DEF-UAT-B2-01, F-B2B-4 | Full display names in the agent's answer line and in `already_answered` | OK-125 follow-up / OK-139 |
+
+### 8.5 Next steps
+
+1. **Owner:** decide A-1/CCc-1 and the CCc-3 default; restore GitHub Actions and run the workflow at the branch head; sign UAT for Batch 2 (§7.3) and Batch 2b (checklist §9.1) after people run the scripts (phone and desktop, EN and FR, one Windows and one macOS computer for the agent).
+2. **E2, the child computer app** (OK-202 – OK-207, OK-220, OK-221): it shows the downgrade notice (and declares `downgrade_notice`, which starts CCc-1's clock), renders the child's transparency (with OK-165), sends removal attempts, and makes protection real on Windows and macOS; OK-126b's nightly Windows/macOS run.
+3. **Staging:** the F-5 seed task, then UAT-52/57/60 and OK-153 at 10k families.
 4. Regenerate [07-traceability.md](07-traceability.md) after each story (`python3 -I sdlc-openkin/scripts/gen-traceability.py`).
