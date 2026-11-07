@@ -240,6 +240,23 @@ test.describe('The request banner (OK-121 AC4, AC8; NFR-21)', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(780);
   });
 
+  test('on a phone the open menu covers the Answer dock: Sign out can be pressed (DEF-P5-B2B-01)', async ({ page }, info) => {
+    test.skip(info.project.name === 'desktop-chromium', 'a phone check: the dock and the menu sheet exist below 1024 px');
+    await withRequest(page);
+    await signIn(page, SEED.ana);
+    await expect(page.getByRole('region', { name: 'Waiting for you' }).getByRole('link', { name: 'Answer' })).toBeVisible();
+    await page.getByRole('navigation').getByRole('button', { name: 'Menu', exact: true }).click();
+    const signOutButton = page.getByRole('button', { name: 'Sign out' });
+    await expect(signOutButton).toBeVisible();
+    // Found in Phase 5 (Batch 2b): the docked Answer (z-index 25) sat over the menu sheet (the
+    // bar's layer, 20) and took the tap meant for Sign out. The element at the button's centre
+    // must be the button itself.
+    const box = (await signOutButton.boundingBox())!;
+    const onTop = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent ?? null, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    expect(onTop).toBe('Sign out');
+    await signOutButton.click({ trial: true, timeout: 5_000 });
+  });
+
   test('keyboard only: Tab to Answer (focus visible), Enter opens the request', async ({ page }) => {
     await withRequest(page);
     await signIn(page, SEED.ana);
