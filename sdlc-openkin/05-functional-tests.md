@@ -691,7 +691,7 @@ No product bug failed a test in the three runs. The flake, and what the UAT dry-
 - **Batch 2b (v1.3):**
   - **G-B2B-1, the child's side.** Every device mirror (OK-139) is proved by API parity tests and the UAT helper, not by a child's screen: the child app (E2: OK-202, OK-203) renders them. Until a client declares `downgrade_notice` (CCc-1), no downgrade is delivered on a desktop-only teen; UAT-46 records it.
   - **G-B2B-2, staging.** OK-153 at 10k families (k6, Lighthouse), the Sev-1 privacy alarm paging (OK-152 AC3), the RDS parameter group (OK-151 AC2) need staging (UAT-52, 57, 60).
-  - **G-B2B-3, the stale fixme.** `batch2.fixme.spec.ts` keeps one `test.fixme` that `add-child.spec.ts` supersedes; delete the file in the next web change (3 skips per run go with it).
+  - **G-B2B-3, the stale fixme.** `batch2.fixme.spec.ts` kept one `test.fixme` that `add-child.spec.ts` supersedes. **Resolved after Phase 5:** the file is deleted (3 skips per run go with it), and `scripts/e2e-agent.sh` now runs the API as `rd_app` and the worker as `rd_system` (F-B2B-1, the remaining harness), E2E OK.
   - **G-B2B-4, isolation from the UI.** v1.2 said "the Lees' ids are not tried from the Morenos' screens"; `isolation.spec.ts` now tries them through the running API (404 for day, Activity, who looked, preview, rules). The screens' 404 state is `child-day` › AC5.
   - **G-B2B-5, `e2e-agent.sh` runs its API as the owner** (F-B2B-1's remainder).
   - **G-B2B-6, real removal attempts and computer moves.** The attempt events (OK-221, OK-511) and `rd-agent login --force`'s signed `leaving` on a real second computer are lab work (tests/native/README.md §4, OK-126b).

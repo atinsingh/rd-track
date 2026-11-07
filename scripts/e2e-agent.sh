@@ -29,9 +29,31 @@ PROJECT="$(node -e "console.log(JSON.parse(process.argv[1]).project_id)" "$SETUP
 USER_ID="$(node -e "console.log(JSON.parse(process.argv[1]).user_id)" "$SETUP")"
 if [ "${E2E_FAMILY:-1}" != "0" ]; then FAMILY="$(npx tsx test/e2e/setup-family.ts)"; fi
 
-setsid npx tsx src/main.ts > "$DATA_DIR/api.log" 2>&1 &
+# The setup above runs as the database owner, but the servers never do (F-B2B-1, as in
+# tests/e2e/global-setup.ts): an owner is a superuser here and would bypass row-level security.
+# Let the server roles sign in (once per cluster; never superuser or BYPASSRLS), then run the API
+# as rd_app and the worker as rd_system, as in every deploy (ADR-0014).
+ROLE_PASSWORD="${E2E_ROLE_PASSWORD:-}"
+role_url() { # owner URL with another user: postgres://user:pass@host/db -> postgres://role:pw@host/db
+  local pw="${ROLE_PASSWORD:-$1}"
+  printf '%s' "$DATABASE_URL" | sed -E "s#^(postgres(ql)?://)[^@]*@#\1$1:$pw@#"
+}
+for role in rd_app rd_system rd_platform; do
+  flags="$(psql "$DATABASE_URL" -Atc "SELECT rolsuper OR rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = '$role'")"
+  case "$flags" in
+    t\|*) echo "role $role must not bypass row-level security" >&2; exit 1 ;;
+    f\|f) psql "$DATABASE_URL" -qc "ALTER ROLE $role LOGIN PASSWORD '${ROLE_PASSWORD:-$role}'" ;;
+    f\|t) ;;
+    *) echo "role $role is missing: the migrations create it" >&2; exit 1 ;;
+  esac
+done
+APP_URL="$(role_url rd_app)" SYSTEM_URL="$(role_url rd_system)" PLATFORM_URL="$(role_url rd_platform)"
+
+DATABASE_URL="$APP_URL" SYSTEM_DATABASE_URL="$SYSTEM_URL" PLATFORM_DATABASE_URL="$PLATFORM_URL" \
+  setsid npx tsx src/main.ts > "$DATA_DIR/api.log" 2>&1 &
 API_PID=$!
-setsid npx tsx src/worker.ts > "$DATA_DIR/worker.log" 2>&1 &
+DATABASE_URL="$SYSTEM_URL" SYSTEM_DATABASE_URL="$SYSTEM_URL" PLATFORM_DATABASE_URL="$PLATFORM_URL" \
+  setsid npx tsx src/worker.ts > "$DATA_DIR/worker.log" 2>&1 &
 WORKER_PID=$!
 # Each runs in its own process group (setsid), so the tsx child processes stop with it.
 trap 'kill -- -$API_PID -$WORKER_PID 2>/dev/null || kill $API_PID $WORKER_PID 2>/dev/null || true' EXIT
