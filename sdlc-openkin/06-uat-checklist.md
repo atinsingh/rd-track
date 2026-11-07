@@ -1,7 +1,7 @@
-# 06 — UAT checklist (Epic 1, Batch 1, Batch 2 and slice 2g)
+# 06 — UAT checklist (Epic 1, Batch 1, Batch 2, slice 2g and Batch 2b)
 
-**Version:** v1.2 (v1.1 added slice 2g: removal protection and the Apple HIG look, OK-162, OK-163a, OK-164; §8. **v1.2: Batch 2 / slice 1 is built**: §6 rewritten with B2-12 – B2-15, the roles and entry criteria updated, §7.3 lists the scripts) · **Date:** 2026-11-03 · **Branch:** `sdlc/parent-web` (head `13c0667`)
-**Scripts:** [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 – UAT-42, setup, traceability, dry-run log) · **Sources:** [01-prd.md](01-prd.md) v1.3.1 (§3 personas, §4 journeys, §5.1 safeguards, §5.9 visibility matrix) · [03-stories.md](03-stories.md) v1.1 (Epic 1, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) · `docs/design/screens/` · `.claude/skills/complete-sdlc/references/testing-guidelines.md` (UAT).
+**Version:** v1.3 (v1.1 added slice 2g: removal protection and the Apple HIG look, OK-162, OK-163a, OK-164; §8. v1.2: Batch 2 / slice 1 is built: §6 rewritten with B2-12 – B2-15, the roles and entry criteria updated, §7.3 lists the scripts. **v1.3: Batch 2b is built: §9 "Batch 2b acceptance items" (B2B-01 – B2B-22), entry criterion E-8, the local stack runs the API as `rd_app` (§2.1, F-B2B-1), sign-off §9.1; B2-09 – B2-11 move to §9**) · **Date:** 2026-11-07 · **Branch:** `sdlc/parent-web` (head `13c0667`; **`ccd4003` for Batch 2b**)
+**Scripts:** [06-uat-scripts.md](06-uat-scripts.md) (UAT-01 – UAT-60, setup, traceability, dry-run log) · **Sources:** [01-prd.md](01-prd.md) v1.3.1 (§3 personas, §4 journeys, §5.1 safeguards, §5.9 visibility matrix) · [03-stories.md](03-stories.md) v1.1 (Epic 1, §10 Batch 1, §10.5 Batch 2) · [04-implementation-notes.md](04-implementation-notes.md) · `docs/design/screens/` · `.claude/skills/complete-sdlc/references/testing-guidelines.md` (UAT).
 
 **What UAT accepts here.** Batch 1 is server-side: there are no screens yet, so acceptance is by API checks a technical tester runs with `curl`, plus database checks by the privacy officer in local dev. Batch 2 adds the screens and the slice-1 loop (connect → rules → Today → ask → answer) with **the real desktop agent** (`rd-agent`, CLI; the child's UI is E2); its items (§6) are built and were dry-run on 2026-11-03.
 
@@ -34,6 +34,7 @@ A second family, **The Lees** (`jin@lees.example`, child Ada), is the "other fam
 | Start | Scripts §0.1: export `DATABASE_URL`, `MFA_REQUIRED_FOR_ADMINS=false` and a fixed `POLICY_SIGNING_KEY_PEM`; `pnpm db:seed`; `pnpm dev:api` (http://localhost:4000); `pnpm dev:worker`; `pnpm dev:web` (http://localhost:3000, Batch 2) |
 | Email | `EMAIL_PROVIDER=console` (the default outside production): emails are printed to the API's and the worker's stdout ("── email to …"); tee both to files (UAT-17) |
 | Database checks | `psql` as the owner role with `SET ROLE rd_system; SET rd.org_id = '*'` (the `sysql` helper) — privacy officer only, dev only |
+| **Database roles (v1.3, F-B2B-1)** | The API connects as **`rd_app`** and the worker as **`rd_system`**, as in every deploy; only the seed and the `sysql` checks use the owner. The owner is a superuser and bypasses row-level security: with it, another family's child answered 500 or an empty list instead of 404 on the Batch 2b routes (scripts §2b.0, §4.4) |
 | Isolation | One database and one port per tester; never share `TEST_DATABASE_URL` (the suites drop their schema) |
 
 ### 2.2 Staging (once deployed)
@@ -71,6 +72,7 @@ Both families have a `seeded`, verified consent record. **Slice 2g:** every seed
 | E-5 | Environment variables set (scripts §0.1); tester has `curl`, `jq`, Node 22 (and `psql`, Rust for dev-only steps) | Smoke: `curl -s $API/healthz` → `{"ok":true}` | ☐ |
 | E-6 | Batch 2 only: the stories in §10.5 merged with the review and counsel fixes (`13c0667`); OK-126 (slice-1 end to end) green and required on `main`; `web-e2e` green | CI. **Locally on 2026-11-03:** `pnpm e2e` 394 passed, 0 failed, twice; `pnpm e2e:slice1` 1 passed, twice; `e2e-agent.sh` OK (05 §1.0a). **On GitHub: not yet** (Actions runners unavailable; owner) | ☐ |
 | E-7 | Slice 2g only: OK-162, OK-163a and OK-164 merged with the v1.2 review fixes; `web-e2e` green on the commit (05 §1.1: 66 passed, 0 failed, twice); code counsel v1.2 has no open "fix now" item; the web app running for the screen steps | CI; 04 implementation notes; `04-code-counsel-v1.2.md` | ☐ |
+| E-8 | Batch 2b only: the 31 stories of stories §8 (waves A–D) and both gate-fix lanes merged (`b73a70d`), the review and counsel resolution tables closed (04-code-review1/2-batch2b, 04-code-counsel-batch2b), the Phase 5 fixes (`ccd4003`); `web-e2e`, `slice1-exit` and `e2e-agent` green; the API run as `rd_app` (§2.1) | CI. **Locally on 2026-11-07:** `pnpm e2e` 670 passed, 0 failed, 0 flaky, 14 skipped, twice; `pnpm e2e:slice1` 1 passed, twice; `e2e-agent.sh` OK (05 §1.0b) | ☐ |
 
 ---
 
@@ -152,7 +154,7 @@ Batch 2 per stories §10.5, built and closed at `13c0667` (with the review and c
 | B2-10 | (Slice 2a) "What my parent can see" for a teen and an under-13, with the help lines; parent preview = device; closes DEF-UAT-01 | OK-129, OK-139 | `ChildHome.dc.html` | UAT-29 | ✔ | — | Pending build (later batch) | ☐ |
 | B2-11 | (Slices 2b, 2d) A child's day and Activity show no help line and no teen detail; "who looked" | OK-130 – OK-132, OK-136 – OK-138 | `ChildDay.dc.html`, `Activity.dc.html`, `TeenActivity.dc.html` | UAT-30 | ✔ | — | Pending build (later batch) | ☐ |
 
-B2-09 – B2-11 belong to later slices; they are listed because the safety scripts must cover teen category-only "everywhere" (alerts included) and crisis and health "never shown" on every parent surface.
+B2-09 – B2-11 belonged to later slices; **v1.3: they are built (Batch 2b) and their acceptance is §9's B2B-01 – B2B-03** (UAT-28 – UAT-30 rewritten against the build).
 
 **Dry-run summary (scripts §4.3):** 11 of 11 scripts pass (5 after a recheck of a script-side problem); 0 Critical, 0 Major; DEF-UAT-B2-01 and DEF-UAT-B2-02 are Minor; F-B2-1 – F-B2-5 are information. The SG items B2-01, B2-02, B2-04, B2-05, B2-08 and B2-13 passed.
 
@@ -242,3 +244,55 @@ Stories OK-162, OK-163a and OK-164 (built); the device side (OK-220, OK-221, OK-
 | Designer | | | | UAT-37 deviations accepted (list) |
 | QA lead | | | | FLAKE-1 (05 §4.1): owner and date |
 | Product owner (deferrals only) | | | | G-08 pending build: OK-220, OK-221, OK-511 (after RK-19), OK-807 |
+
+---
+
+## 9. Batch 2b acceptance items (the rest of Epic 1's parent web app and the gate's safeguards) — v1.3, built
+
+Batch 2b per stories §8 (waves A–D: 31 stories) and both gate-fix lanes (04 notes, "Batch 2b gate fixes, lane 1/2"), built and closed at `b73a70d`, plus Phase 5's fixes at `ccd4003` (the e2e harness's database role, F-B2B-1; the Answer dock over Sign out on phones, DEF-P5-B2B-01). Screens on a desktop (1024 and 1440 px) and a phone, EN and FR, keyboard only where the story asks, against the board named. The local stack runs **the API as `rd_app`** (§2.1, scripts 2b.0). The seed v2 accounts add the Garcias (`luz@garcias.example`, consent `pending`), the Nguyens (`linh@nguyens.example`, `rejected`), the Patels (`ravi@patels.example`, none) and the Okafors (`ola@okafors.example`, Kemi's admin-account PC). "Dry-run" is the 2026-11-07 local run (scripts §4.4).
+
+| # | Acceptance item | Stories (ACs); gate fixes | Board | Script | SG | Dev / Staging | Dry-run | Result |
+|---|---|---|---|---|---|---|---|---|
+| B2B-01 | **Teen category-only on alerts, the bell and the device's mirror:** every alert of a teen in category form (no app, site, browser, minutes or attempt kind), read-time shaping across the 13th birthday, bell rows as catalogue keys, the child's device reads the same list; alert emails generic, once per 24 h for a flapping extension | OK-133 AC1–AC6, OK-134 AC1–AC2, OK-135 AC3, OK-139 AC1; CR1c-1, CR1c-3, CCc-5, CCc-7 | `Requests.dc.html` | UAT-28 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2B-02 | **"What my parent can see"**: the adults by name; a teen's by category, never apps, sites or videos; an under-13's in French with the help lines; the parent preview's facts = the device's | OK-129 AC1–AC8, OK-139, OK-158 AC5; closes DEF-UAT-01 | `ChildHome.dc.html` (E2 renders the child side) | UAT-29 | ✔ | ✔ / ✔ | Pass, with DEF-UAT-B2B-01 (Minor, OK-165) | ☐ |
+| B2B-03 | **A child's day and Activity:** no help-line or health visit anywhere; a teen's by category ("TEEN · 15", the line, "Blocked today: n tries"), 0 seeded teen strings in the DOM; the device's day and Activity = the parents'; another family 404; 30 device reads a minute | OK-130, OK-131, OK-136, OK-137, OK-138, OK-139 AC1–AC3 | `ChildDay`, `Activity`, `TeenActivity` | UAT-30 | ✔ | ✔ / ✔ | Pass (404 with the API as `rd_app`: F-B2B-1) | ☐ |
+| B2B-04 | **Who looked:** one view per viewer, child and surface per 10 minutes, audited with the surface only; the parents' list (views and profile changes with **field names only**) = the child's | OK-132 AC1–AC4, OK-158 AC4 | `ChildSettings` | UAT-43 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2B-05 | **Add a child:** Québec / Ontario hints, under 18 only, five children, the language; **private by default** (location off, titles off unless the region's flag, web push off, email for new requests and needs-attention only; no "who looked" setting) | OK-140 AC1–AC5, OK-141 AC1–AC8 | `AddChild` | UAT-44 | | ✔ / ✔ | Pass | ☐ |
+| B2B-06 | **Connect devices and consent states:** four options with their status in the name, the three lines, online / last seen, the refetch to Connected; `none` / `pending` / `rejected` / `verified` blocks; without consent nothing connects (403) | OK-145 AC1–AC6, OK-146 AC1–AC5, OK-147 AC3 | `ConnectDevices` | UAT-45 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2B-07 | **A teen's downgrade:** 202 and held in category; **delivered only when a device that can show it reports it (CCc-1)**, then 7 days, not shortened by an acknowledgement; Cancel signs `downgrade_cancelled`; the dates written by the database only (CR2c-5) | OK-142a, OK-142b, OK-143, OK-158 AC3; CCc-1, CR2c-5. **A-1 (Q-18) as amended by CCc-1 awaits the product owner** | `ChildSettings` | UAT-46 steps 1–10 | ✔ | ✔ / ✔ (day 7: staging) | Pass | ☐ |
+| B2B-08 | **The tombstone hold:** a removed teen's computer bound to a new child starts held in category, and **the hold can't be cancelled** (409 `hold_not_cancellable`, no Cancel button) | OK-110b AC2, OK-144a AC6; CCc-2 | `ChildSettings` | UAT-46 steps 11–12 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2B-09 | **Remove a child:** step-up first (CR2c-2), the typed name, 204 with the audit before the erasure; the family's rows erased, the keep-list kept, a tombstone for a teen, the ledger; the computer gets a signed `ended` and then 401; the other parent told with no name | OK-144a AC1–AC7, OK-144b AC1–AC4; CR2c-2 | `ChildSettings` | UAT-47 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2B-10 | **A computer moved to another family:** without proof from the computer it stays active and protected in the first family, which is told (in-app and email, no names); the second family learns nothing; with the computer's signed `leaving` (or the first family's Allow) it ends and both families get `device_reenrolled` | OK-110b AC1, AC3; CCc-3, CR2c-1, CR2c-6, CCc-4. **The FR-78/E16 vs FR-7 decision (owner default) awaits the product owner** | `Protection` | UAT-48 | ✔ | ✔ / device lab (`rd-agent login --force` on a second computer) | Pass | ☐ |
+| B2B-11 | **Removal attempts and the removal request:** one alert inline, counted for 24 h, idempotent by `event_id`; a teen's names no kind; an administrator's removal its own alert; the `removal` request beside an open request, one per computer; **Review → Allow answers it** (CCc-6) and the other parent's Not now is refused; notices resolved | OK-163b AC1–AC3, OK-164 AC2, AC6; CCc-6, CR1c-4, CR2c-7 | `AllowRemoval`, `Requests` | UAT-49 | ✔ | ✔ / device lab (attempt events from OK-220/221) | Pass | ☐ |
+| B2B-12 | **The bell:** the count, words shaped at read, read and unread, the visible "9+" in its name, keyboard, FR | OK-134 AC1–AC4; the wave D "9+" fix | `Requests` (header) | UAT-50 | | ✔ / ✔ (push: a phone) | Pass | ☐ |
+| B2B-13 | **Retention:** 90 days (requests, alerts, notifications, `view_log`), 30 days (usage), an ended computer scrubbed after 7 days, audited counts, idempotent | OK-148 AC1–AC5; CR2c-4, CCc-15, CCc-8 | — | UAT-51 | ✔ | ✔ / N/A (dev moves rows in time) | Pass | ☐ |
+| B2B-14 | **The weekly privacy check:** 0 on a clean database, counts a planted violation with a log line that names nothing; the Sev-1 alarm and its 8-day silence alarm page on-call | OK-152 AC1–AC3; CR1c-2, CR1c-5, CCc-10 | — | UAT-52 | ✔ | ✔ / **staging (alarm, beta gate with OK-412)** | Pass (the alarm: needs staging) | ☐ |
+| B2B-15 | **The regional YouTube-titles switch** is a kill switch: off → nothing new stored and the stored titles hidden; on → they show | OK-136, OK-129 AC7; CR2c-3 | `Activity` | UAT-53 | ✔ | ✔ / operator only | Pass | ☐ |
+| B2B-16 | **Rules: bedtime and school, websites, always allowed:** the board's rows, "Maya differs" and Reset, the same-time error, a help line refused inline and by the API, 500 sites, the conflict; FR | OK-127 AC1–AC6, OK-128 AC1–AC7 | `Rules` | UAT-54 | ✔ | ✔ / ✔ | Pass | ☐ |
+| B2B-17 | **Unblock requests:** "Leo asks to unblock …", Allow → the grant "Allowed after Maya asked" with Remove; the error states; a teen's own request shows its site | OK-135 AC1, AC2, AC5–AC8, OK-128 AC6 | `Requests` | UAT-55 | | ✔ / ✔ | Pass | ☐ |
+| B2B-18 | **Family tab and child settings:** edit with field names only in the audit; a time zone from the next local midnight; the preview in the child's language | OK-158 AC1–AC7, OK-140 (CCb-7) | `ChildSettings` | UAT-56 | | ✔ / ✔ | Pass | ☐ |
+| B2B-19 | **No child data in the logs**; the Postgres parameter group; the E1 metrics and alarms | OK-151 AC1–AC4 | — | UAT-57 | ✔ | ✔ / **staging (steps 2–3)** | Pass (steps 2–3: needs staging) | ☐ |
+| B2B-20 | **Every E1 board matches its screen** (10 boards: checklist, three screenshots, annotated deviations) | OK-150b AC1 | all E1 boards | UAT-58 | | ✔ / ✔ | **Needs the designer** | ☐ |
+| B2B-21 | **Seed v2:** every state for every screen, idempotent | OK-147 AC1–AC3 | — | UAT-59 | | ✔ / blocked by F-5 (no staging seed) | Pass | ☐ |
+| B2B-22 | **Performance with 10k families:** p95 ≤ 300 ms for the four reads, LCP and INP on a Moto G-class profile, save → applied ≤ 60 s and ask → notification ≤ 10 s over 50 runs | OK-153 AC1–AC3, CCb-12 | — | UAT-60 | | — / **staging** | **Needs staging** (1k and 3k locally within budget, 04 notes) | ☐ |
+
+**Dry-run summary (scripts §4.4):** 21 scripts; 19 pass, 1 needs the designer (UAT-58), 1 needs staging (UAT-60), and the staging- or device-lab steps of five others are listed there; **0 Critical, 0 Major product defects**. One Major **test-environment** finding, **F-B2B-1** (the API run as the owner bypassed RLS; fixed for e2e in Phase 5, and in §2.1 for UAT), and one Minor, **DEF-UAT-B2B-01** (app ids and the 24-hour clock in the server-rendered transparency lines; no screen shows them today; OK-165). Phase 5 found and fixed one product defect on the same screens, **DEF-P5-B2B-01** (Major, phones: the Answer dock covered Sign out in the open menu while a request waited; 05 §4.3): at UAT, open the menu on a phone with a request waiting and sign out (UAT-50 step 4). The SG items B2B-01 – B2B-04, B2B-06 – B2B-11 and B2B-13 – B2B-16 and B2B-19 passed (B2B-14 and B2B-19 in dev; their staging steps are open).
+
+**Pass rule for Batch 2b:** as §5.2, for B2B-01 – B2B-21, with B2B-20 signed by the designer; B2B-22 is signed with staging. **Two owner decisions stand behind passing items and must be confirmed or changed before the beta:** A-1 (Q-18) as amended by CCc-1 (B2B-07: "delivered" means a device that can show the notice reported it, so a desktop-only teen's downgrade waits indefinitely until E2's child app ships) and the CCc-3 default (B2B-10: another family's approval never ends a protected computer without the computer's proof). **Beta-gate items carried (stories, "Batch 2b gate follow-ups"):** tamper cases (a) and (d) need their producers (OK-207 silence sweep; OK-220/221 attempt events); OK-153 in staging with the jobs, the bell and the mirror reads; OK-165 – OK-168.
+
+### 9.1 Sign-off: Epic 1 — Batch 2b
+
+**Environment(s):** ☐ local dev (API as `rd_app`) ☐ staging · **Commit:** ________ (dry-run: `b73a70d`; e2e of record: `ccd4003`) · **Scripts:** UAT-28 – UAT-30 and UAT-43 – UAT-60 · **Dry-run:** 2026-11-07 (scripts §4.4)
+
+| Role | Name | Date | Result (Accept / Accept with deferrals / Reject) | Comments (defect ids, deferrals with owner and date) |
+|---|---|---|---|---|
+| Parent (primary) | | | | UAT-44, 45, 54 – 56 (screens) |
+| Second parent (co-parent) | | | | Notices and emails: UAT-28, 47, 48, 49 |
+| Child under 13 (role-played) | | | | UAT-29 (French), UAT-49 (the removal request) |
+| Teen (role-played) | | | | UAT-28, 29, 30, 46 (over the shoulder: no app, site or attempt kind) |
+| Privacy officer / operator | | | | **Required** (SG items). F-B2B-1 closed for UAT (yes / no); UAT-51, 52, 53, 57; staging steps of UAT-52 and 57 (owner, date) |
+| Designer | | | | UAT-58: the 10 boards' deviations accepted (list) |
+| QA lead | | | | F-B2B-1 follow-up for `e2e-agent.sh` and §0.1 (owner, date); DEF-UAT-B2B-01 → OK-165 |
+| Product owner | | | | **A-1 / CCc-1 (B2B-07) and the CCc-3 default (B2B-10): confirm or change**; deferrals: UAT-60 (staging), the beta-gate tamper producers |
+
+**Totals:** SG items ___ / 15 passed · non-SG ___ / 7 passed (___ %) · open Critical ___ · open Major ___ (on SG items ___) · blocked ___ (staging / device lab / people)
