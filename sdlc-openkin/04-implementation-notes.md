@@ -3088,3 +3088,60 @@ All within budget (300 ms; 60 s; 10 s) with a wide margin, and flat from 1k to 3
 
 **Wave D (server lane) final runs.** `pnpm -r typecheck`, `pnpm lint` green; API 995 passed + 3 skipped (the opt-in perf harness) + 2 todo (97 files); contracts 332; web 531; Rust `rd-agent-core` (331 lib + integration tests), clippy `-D warnings`, fmt clean. `pnpm e2e` 613 passed, 11 skipped, 0 failed; `pnpm e2e:slice1` 1 passed; `scripts/e2e-agent.sh` E2E OK.
 - **Shared e2e spec changed deliberately:** `tests/e2e/specs/removal-protection.spec.ts` (OK-164) marks read, at its end, the co-parent notices its own device caused (turned on, code viewed, and OK-163b's new "removal allowed"). The first full run had 4 iPhone-14 Rules specs fail on axe `label-content-name-mismatch`: Marc's bell reached 10 unread ("9+" badge not in the accessible name), the known bell finding of wave C, one notice over the edge because of the new co-parent approval notice. The bell's own fix stays the web lane's.
+
+# Batch 2b gate fixes, lane 1
+
+Device identity, protection, downgrade and erasure findings of the Batch 2b Phase 4 gate (code counsel `04-code-counsel-batch2b.md`, code review 2 `04-code-review2-batch2b.md`, code review 1 `04-code-review1-batch2b.md`). Branch from `sdlc/parent-web` at `fb5cd70`; test-first, one red and one green commit per item. Migrations 120–123 (124 unused). Owner-default decisions are marked **Decision (owner default)** and recorded as amendment notes in the PRD (§11) and the architecture (§17, v1.2.8); they await the owner's confirmation.
+
+## CCc-3 + CR2c-1 + CR2c-6 (Critical): another family can't end a protected device without the computer
+
+- **Decision (owner default, FR-78/E16 vs FR-7; ADR-0013, ADR-0016).** Another family's approval never ends family A's device. A's device ends only on (a) **proof from that computer**: A's device, signed with its own device key, calls `POST /v1/device/leaving {link_request_id}` for B's request (`rd-agent login --force` sends it before re-linking), and B's enrolment from that request then completes within the hour; (b) **A's parent's word**: a removal approval (FR-87, step-up) on the held device ends it (`reenrolled`); (c) A removes the child (OK-144a). Without proof, B's enrolment completes (one device one child holds within B, 069), A's device stays active and protected, and A's parents are told (security notice and email `device_move_held`: no child, no device name, nothing of B; audit `device.move_held {device_id}`). **B is told only of a computer that left by its own proof** (`device_reenrolled {device_name}` with B's own name): B never learns whether a machine id is enrolled elsewhere (the oracle CR2c-1 names). "Both families are told what happened": A always; B only when A's device actually left by proof (telling B of a held move would be the oracle).
+- **Red** (`ac4b79a`): `apps/api/test/computer-move.test.ts` 8 failed (CR2c-1's probe reproduced: B's approval alone ended A's device); `contract_fixtures` 2 failed (new `device-leaving.v1.json`, `link-request.v1.json` with the fingerprint required); `rd-agent` `ccc3_a_forced_relink_says_it_is_leaving_signed_with_the_old_key` did not compile.
+- **Green** (`1d55ef8`):
+  - Migration **122**: `rd_computer_rebound` dropped; `rd_computer_tombstoned(link, now)` (at approval: the tombstone hold only); `rd_computer_moved(link, now) → (ended, held)` (at enrolment, from a **used** link request of the caller's family: ends another family's device that said it is leaving for this request, holds every other, queueing `family.device_reenrolled` or `family.device_move_held` in that family); `devices.leaving_link_request_id`, `leaving_at`, `move_held_at`; the `notifications_email_template_check` gains `device_move_held` and `child_removed` (NOT VALID); **123** validates it.
+  - `modules/devices/rebound.ts`: `holdIfTombstoned`, `moveComputer` (called by `enroll`), `recordLeaving`, `deviceMoveHeldJob`; `approveRemoval` ends a held device. Route `POST /v1/device/leaving` (device, signed, `vpc`), route-audience snapshot updated.
+  - **CR2c-6:** `install_fingerprint` is required on `link-request.create`; an older request without one is 422 `fingerprint_required` for a family child.
+  - Contracts: `deviceLeavingV1` (+response) in `FAMILY_WIRE_CONTRACTS` (snapshots added); templates `device_move_held`, `child_removed` (EN/FR catalogue). Rust: `DeviceLeaving`/`DeviceLeavingResponse`, `ApiClient::device_leaving`, `LinkRequestCreate.install_fingerprint: String` (no machine id → "Openkin can't read this computer's identity, so it can't connect it."), `setup::announce_leaving`, called by `login --force`. Fixture `device-leaving.v1.json` registered in `contracts.json` and `contract_fixtures.rs`.
+- **Deviation (contract):** making `install_fingerprint` required is not additive within v1. Done as the lead asked; the `link-request.create` JSON-schema snapshot was updated by hand (the additive check would otherwise refuse it). The only clients are our agent (it always sent one when it could read a machine id) and the e2e/test helpers.
+- **Shared tests changed deliberately:** every link request in the API tests and two e2e specs (`connect`, `quality-gate`) carries a fingerprint (`fixtures.newFingerprint()`, `linkChild` defaults to a fresh one); `reenrolment.test.ts` AC1 uses the proof path; the family email registry tests count the two new templates.
+- **Residual:** the fingerprint stays self-asserted; it can no longer end anything, only hold a move (one notice to A). Before R2, key this on attested device keys (CCc-14).
+
+## CCc-1 (Critical): delivered means shown
+
+- **Amends OK-142b AC2, OK-143 and Q-18:** "the notice reached a device" now means a device **that can show it** reported the notice's revision, or the teen acknowledged it. `heartbeat.v1` minor 1 adds `capabilities` (`DEVICE_CAPABILITIES = ['downgrade_notice']`, strict enum); `deliverDowngradeNotice` runs on a heartbeat only with that capability; the acknowledgement delivers an undelivered notice. Today's desktop agent declares none (Rust `FamilyHeartbeat.capabilities`, empty), so its heartbeats start no clock and the change stays pending (the safe side); the tombstone hold follows the same rule.
+- **Red** (`51e1d81`): `downgrade-shown.test.ts` 4 failed, `heartbeat.test.ts` 2 (fixture), contracts 5, Rust `contract_fixtures` 1.
+- **Green** (`1da11a0`). JSON-schema snapshot `heartbeat.v1` additive. Signed `accepts` now names heartbeat minor 1 (signed fixtures unchanged: the signed shape didn't change).
+- **Shared tests changed deliberately:** the downgrade tests' heartbeats declare the capability; OK-142b's acknowledgement test now expects delivery by the acknowledgement; `heartbeat.test.ts` "minor above the server's" uses 2.
+
+## CCc-2 (Critical): the tombstone hold can't be cancelled
+
+- Migration **120**: `pending_profile_changes.reason` (`parent_edit` | `tombstone`), backfilled from the OK-110b audit rows. `DELETE …/pending-change` on a tombstone hold is 409 `hold_not_cancellable` (`error.hold_not_cancellable`, EN/FR); a parent's replacing edit keeps the reason; a superseded tombstone hold signs no `downgrade_cancelled`. The signed `downgrade` notice of a tombstone hold carries `notice.downgrade_tombstone` (the contract refinement takes it; signed shape unchanged); the parents' sentence `family.downgrade.tombstone`. `PendingChangeDTO.reason`. Web (child settings): the banner's tombstone wording (`fam.set.pendingTombstone`, EN/FR) and no Cancel button.
+- **Red** (`994eaa1`): `downgrade-tombstone-hold.test.ts` 7 failed; web 2. **Green** (`7e290b3`).
+- The weekly privacy check needed no change: it already treats any open hold as category.
+
+## CR2c-5 (Medium): the teen boundary by the database
+
+- Migration **121**: the override in `child_profiles_tier_from()` requires `applied_txid = txid_current()` and the profile's new values to be the change's own. `rd_apply_pending_change(change, now)` (owner rd_system, **EXECUTE for rd_system only**, allow-listed) is the only path that stamps `applied_at`; `rd_deliver_pending_change(child, revision, now)` the only one that stamps `delivered_at`/`effective_at` (+7 days, never before `requested_at`). `rd_app` and `rd_platform` lose INSERT/UPDATE of `delivered_at`, `effective_at`, `applied_at`, `applied_txid` (column grants); a replacing edit clears its delivery by the trigger `pending_profile_changes_restart`.
+- **Red** (`5ec9e25`): `downgrade-boundary-guard.test.ts` 4 failed (probe 2 reproduced: 2023 → 2029). **Green** (`71724ca`).
+- **Shared test helper:** `env.worker` (deps on an rd_system pool, as `worker.ts`); the downgrade tests run the apply job through it.
+- **Residual:** the times passed to the definers are the caller's (the database clock in production via `dbNow`; frozen in tests). The API can't apply at all; it can only deliver, never earlier than the parent's request, so nothing applies sooner than 7 days after a parent asked.
+
+## CR2c-2 (Medium): removing a child needs step-up
+
+- `removeChild` asserts step-up (`step_up_required_total{route: child_removal}`) before anything is written, and tells the other parents (`child_removed`: security, ref the family, no child id or name; EN/FR email). Web: the Remove dialog runs the DELETE through `useStepUp` (the removal-approval pattern).
+- **Red** (`4f756b4`): `child-removal-step-up.test.ts` 2 failed. **Green** (`18fd3b0`).
+- Closes the open point of architecture §16 ("device and child removal release protection without step-up"); device removal by a parent (FR-20) has no route yet.
+
+## CR2c-4 (Medium, reproduced), CCc-15 and the OK-140 finding
+
+- Retention now scrubs each family's `ended`/`released` devices 7 days after `lifecycle_at` (`DEVICE_SCRUB_DAYS`): fingerprint HMAC, device public key and the leaving proof set to null; counted `devices.scrubbed`. The rows stay (an inherited Track table whose delete cascades, OK-404); an erased child's keep "Erased device", a child still in the family keeps its own device name. The 90-day tombstone is its own row and keeps its schedule. `erasure.ts`'s comment now says this.
+- OK-140 finding: a family's `device.link_approved` audit row no longer holds the device name (Track's unchanged). Rows written before this stay until the audit purge (13 months); the audit log is append-only.
+- **Red** (`e0fd5be`): `erasure-device-scrub.test.ts` 3 failed. **Green** (`5614a53`). No migration needed.
+
+## CR1c-6, CR1c-7, CR1c-9: the surviving mutants
+
+- `gate-mutants-2b.test.ts` (`ccc250c`), test-only: each passes on the code and fails on its mutant, run by hand — D1 (`effective_at` → `delivered_at` in the job's select **and** the definer), D4 (`<` → `<=`), E4b (the link condition matching nothing). D1 in the job's select alone is now an equivalent mutant: `rd_apply_pending_change` re-checks `effective_at` (CR2c-5).
+
+## Runs
+
+(filled below)

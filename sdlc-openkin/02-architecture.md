@@ -1322,6 +1322,17 @@ The move happens before the Batch 2 screens. Batch 1 shipped no new screens, so 
 
 **v1.2.1:** OK-162 also moves the shipped `apps/web` tokens and the family email templates (`apps/api/src/email/templates.ts`) to the HIG tokens. Production bundles a self-hosted, subset Inter (no Google Fonts request, NFR-5). The PWA puts a sheet's confirming action in a filled bottom button on phones (NFR-21) and uses the 260 px HIG sidebar at ≥ 1024 px. The status bar and home indicator are drawn in the design canvas only.
 
+## 17. v1.2.8 amendment note (Batch 2b Phase 4 gate, lane 1)
+
+Recorded with the owner-default decisions in `04-implementation-notes.md` ("Batch 2b gate fixes, lane 1"); PRD amendment note in §11 of the PRD.
+
+- **Cross-family re-enrolment (CCc-3, CR2c-1, CR2c-6; amends §5.2 `approve`, §6 the re-enrolment flow, ADR-0013, ADR-0016).** `rd_computer_rebound` (102) is dropped: it ended the old family's device at the new family's approval on a self-asserted fingerprint. At approval only `rd_computer_tombstoned` runs (FR-4 tombstone hold). At the new family's **enrolment**, `rd_computer_moved` ends another family's active device on that fingerprint only if that device sent `POST /v1/device/leaving {link_request_id}` (device-signed, within the hour, stored as `devices.leaving_link_request_id`); otherwise it sets `devices.move_held_at` and queues `family.device_move_held` (security notice and email `device_move_held` to the old family's parents; audit `device.move_held`). An old-family parent's removal approval (step-up) on a held device ends it (`reenrolled`). `install_fingerprint` is required on `link-request.create` (422 `fingerprint_required` for an older request). Before R2, mobile keys this on attested device keys (CCc-14).
+- **Downgrade delivery (CCc-1, amends §5.3 `heartbeat.v1`, OK-142b).** `heartbeat.v1` minor 1: `capabilities` (`downgrade_notice`). Delivery = a capable device's heartbeat at the notice revision, or the acknowledgement.
+- **The teen boundary (CR2c-5, amends 047/101).** The override needs the change applied in the same transaction (`applied_txid = txid_current()`) and the profile's new values to be the change's own. The apply runs only through `rd_apply_pending_change` (worker only), delivery only through `rd_deliver_pending_change`; `rd_app` has no write on `delivered_at`, `effective_at`, `applied_at`, `applied_txid`.
+- **Holds (CCc-2).** `pending_profile_changes.reason` (`parent_edit` | `tombstone`); a tombstone hold is not cancellable.
+- **Child removal (CR2c-2; closes the §16 open point "device and child removal release protection without step-up").** `DELETE /v1/family/children/:id` needs step-up; the co-parent gets `child_removed`.
+- **Retention (CR2c-4, CCc-15).** Seven days after a family device is `ended`/`released`, retention nulls its fingerprint HMAC, device public key and leaving proof (rows of an erased child keep the name "Erased device"); the 90-day tombstone is a separate row. `device.link_approved` audit rows no longer hold the device name (OK-140 finding).
+
 ## Appendix A — Review resolution
 
 "Fixed" means v1.1 states the mechanism (section given). "Deferred" gives the rationale and the trigger. No finding is carried silently.
