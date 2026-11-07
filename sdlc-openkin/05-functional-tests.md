@@ -1,12 +1,86 @@
 # 05 — Functional tests (Phase 5)
 
-**Branch:** `sdlc/parent-web` · **Date:** 2026-11-03 · **Version:** v1.2 (v1.0: Batch 1; v1.1: slice 2g, the removal protection and Apple HIG slice: OK-162, OK-163a, OK-164, head `269b5d8` plus the working tree; **v1.2: Batch 2, slice 1 closed, head `13c0667`**: §1.0a, §2, §2.3, §2.4, §3 "The slice-1 exit and the agent ↔ API end to end", §4.2, §5)
+**Branch:** `sdlc/parent-web` · **Date:** 2026-11-07 · **Version:** v1.3 (v1.0: Batch 1; v1.1: slice 2g, the removal protection and Apple HIG slice: OK-162, OK-163a, OK-164, head `269b5d8` plus the working tree; **v1.2: Batch 2, slice 1 closed, head `13c0667`**: §1.0a, §2, §2.3, §2.4, §3 "The slice-1 exit and the agent ↔ API end to end", §4.2, §5; **v1.3: Batch 2b, Epic 1's parent web app complete, runs of record at `ccd4003`**: §1.0b, §2 (new rows), §2.5, §3 (database roles), §4.3, §5, §6)
+**Scope (v1.3):** Batch 2b built the rest of Epic 1's parent web app, 31 stories in four waves: rules (OK-127 routines, OK-128 web rules and always-allowed, OK-129 rule facts and the child transparency DTO), a child's day and Activity (OK-130, OK-131, OK-136 – OK-138), who looked (OK-132), alerts, the bell and the alerts list (OK-133 – OK-135), the device mirrors (OK-139), add, edit and remove a child with downgrade protection (OK-140 – OK-144b, OK-158, OK-110b), Connect devices and consent states (OK-145, OK-146), the removal-attempt alert and the `removal` request (OK-163b) and the E1 exit (OK-147, OK-148, OK-150b – OK-153), then the Phase 4 gate's fixes in two lanes (CCc-1 – CCc-8, CCc-10, CCc-15, CR1c-1 – CR1c-11, CR2c-1 – CR2c-7). Phase 5 found and fixed two defects (F-B2B-1, the suite's API as the database owner; DEF-P5-B2B-01, the Answer dock over Sign out) and one flake (§4.3). The same three suites prove it.
 **Scope (v1.2):** Batch 2 built the slice-1 loop: link and enrol with device keys (OK-155, OK-109a, OK-110a, OK-111), the PWA shell (OK-149), the heartbeat (OK-156), requests and answers (OK-122, OK-123, OK-160, OK-161), the Rust agent's link, enrol and sync (OK-157, OK-115b), usage (OK-117), the contract gate (OK-118) and ask (OK-125), the Rules, Today, Connect and Requests screens (OK-114, OK-121, OK-109b, OK-124), the quality harness (OK-150a) and the slice exit (OK-126), then the review and counsel fixes. The e2e journeys written ahead as `test.fixme` for those screens are now real tests; six fixmes remain, for later slices. Three suites prove it: the parent web suite (`pnpm e2e`), the slice-1 exit with the real agent (`pnpm e2e:slice1`) and the agent ↔ API run (`scripts/e2e-agent.sh`).
 **Scope (v1.0–v1.1):** the parent web app as it stands after Batch 1 (§10 of `03-stories.md`, server-side) and slice 2g: the HIG tokens and shell (OK-162), the removal protection API (OK-163a) and its parent screens (OK-164). The other screens are still the pre-SDLC family app (`apps/web/src/app/(app)/family`); the E1 screens arrive in Batch 2 (OK-114, OK-121, OK-124, OK-109b, OK-149) and slices 2a–2f. Journeys that need those screens are written as `test.fixme`, from the stories' acceptance criteria, so the suite is ready.
 
 Suite: `tests/e2e/` (Playwright 1.63, `@axe-core/playwright` 4.14): `specs/` for `pnpm e2e`, `slice1/` for `pnpm e2e:slice1`. Native plan: `tests/native/README.md` (§1.1 there: the agent's CLI and tray journeys; §4: removal protection on the native clients; §5: OK-126b).
 
 ## 1. Result (last runs in this container)
+
+### 1.0b Batch 2b closed (v1.3; 2026-11-07, runs of record at head `ccd4003`)
+
+Phase 5 for Batch 2b: the 31 stories of waves A–D and the fixes of both gate lanes (`b73a70d`), plus this phase's fixes (§4.3): **F-B2B-1** (`5a82d9a` red, `7da0bce` green: the suite's API runs as `rd_app`), **DEF-P5-B2B-01** (`1f60e5f` red, `ec3df03` green: the Answer dock no longer covers Sign out) and **FLAKE-2** (`ccd4003`). Every suite ran on its own fresh database and ports, created for the run, in one container (4 vCPU), **one suite at a time**. The suites ran three times over: at `b73a70d` as handed over (all green), at `7da0bce` after the harness fix (one flake: FLAKE-2), and **the runs of record at `ccd4003`**:
+
+| Suite | Head | Database | Ports (API / web) | Result |
+|---|---|---|---|---|
+| `pnpm e2e` run A | `b73a70d` | `openkin_e2e_p5b2b_1` | 4621 / 3621 | 665 passed, 0 failed, 0 flaky, 13 skipped (5.9 min) |
+| `pnpm e2e` run B | `b73a70d` | `openkin_e2e_p5b2b_2` | 4631 / 3631 | 665 passed, 0 failed, 0 flaky, 13 skipped (5.9 min) |
+| `pnpm e2e:slice1` a′, b′ | `b73a70d` | `openkin_slice1_p5b2b_1`, `_2` | 4641 / 3641, 4651 / 3651 | 1 passed each (78 s wall each) |
+| `scripts/e2e-agent.sh` | `b73a70d` | `openkin_e2e_agent_p5b2b` | 4663 | E2E Track OK, E2E Family OK, E2E OK (220 s) |
+| `pnpm e2e` run C | `7da0bce` | `openkin_e2e_p5b2b_3` | 4681 / 3681 | 668 passed, 0 failed, 0 flaky, 13 skipped (6.0 min) |
+| `pnpm e2e` run D | `7da0bce` | `openkin_e2e_p5b2b_4` | 4691 / 3691 | 667 passed, **1 failed** (FLAKE-2, Pixel 7), 13 skipped (5.9 min) |
+| `pnpm e2e:slice1` c′, d′ | `7da0bce` | `openkin_slice1_p5b2b_3`, `_4` | 4685 / 3685, 4695 / 3695 | 1 passed each (78 s, 77 s) |
+| `scripts/e2e-agent.sh` | `7da0bce` | `openkin_e2e_agent_p5b2b_2` | 4673 | E2E OK (222 s) |
+| **`pnpm e2e` run 1** | **`ccd4003`** | `openkin_e2e_p5b2b_5` | 4682 / 3682 | **670 passed, 0 failed, 0 flaky, 14 skipped** (5.9 min) |
+| **`pnpm e2e` run 2** | **`ccd4003`** | `openkin_e2e_p5b2b_6` | 4692 / 3692 | **670 passed, 0 failed, 0 flaky, 14 skipped** (5.8 min) |
+| **`pnpm e2e:slice1` a, b** | **`ccd4003`** | `openkin_slice1_p5b2b_5`, `_6` | 4686 / 3686, 4696 / 3696 | **1 passed each** (78 s, 79 s wall) |
+| **`scripts/e2e-agent.sh`** | **`ccd4003`** | `openkin_e2e_agent_p5b2b_3` | 4674 | **E2E Track OK, E2E Family OK, E2E OK** (220 s) |
+
+(`e2e-agent.sh` doesn't use the Playwright harness, so the harness fix doesn't touch it; it was run again at each head for the record. Its API still connects as the owner: §5 G-B2B-5.) Each test was also run alone, red then green, for the two fixes (§4.3).
+
+**`pnpm e2e`, the parent web suite (three projects; each run with a full `next build`).** 228 tests per project (684 in all; Batch 2 had 140); no retries locally.
+
+| Run | Project | Pass | Fail | Flaky | Skipped | Of which fixme | Of which by design | Time |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `desktop-chromium` | **224** | 0 | 0 | 4 | 1 | 3 (the phone-only Today Answer, Requests sheet and the new Answer-dock check) | 5.9 min (all projects, with the build) |
+| | `iPhone 14` (emulated on Chromium) | **223** | 0 | 0 | 5 | 1 | 4 (`hig` at 1024 and 1440 px, `pwa` no-horizontal-scroll: desktop resizes; `removal-review`: desktop only) | |
+| | `Pixel 7` | **223** | 0 | 0 | 5 | 1 | 4 | |
+| 2 | `desktop-chromium` | **224** | 0 | 0 | 4 | 1 | 3 | 5.8 min |
+| | `iPhone 14` | **223** | 0 | 0 | 5 | 1 | 4 | |
+| | `Pixel 7` | **223** | 0 | 0 | 5 | 1 | 4 | |
+
+Totals at `ccd4003`: **670 passed, 0 failed, 0 flaky, 14 skipped, twice.** At `7da0bce` (with `isolation.spec.ts`): 668 + 13, and once 667 + 1 failed (FLAKE-2). At `b73a70d` (neither new test): 665 passed, 0 failed, 0 flaky, 13 skipped, twice.
+
+**The skips (14 per run at `ccd4003`, the same in both runs):**
+- **fixme (1 per project, 3):** `batch2.fixme.spec.ts` › "Québec hint, under-18 limit, then Connect devices (step 2 of 3)". It is the last Batch 2 fixme and is **stale**: `add-child.spec.ts` (OK-141) covers every one of its steps in the three projects. It should be deleted (§5); this phase leaves product and suite content alone apart from the defect fix.
+- **by design (11):** desktop: the three phone-only checks (Today's Answer and the Requests sheet in the bottom 40 % of 360×780, and the Answer dock under the open menu); each phone: `hig` at 1024 and at 1440 px and `pwa` no-horizontal-scroll (desktop resizes), and `removal-review` (one run on desktop: it writes a shared removal request and approval, `test.skip` for the phones).
+
+Per spec, per project (desktop / iPhone 14 / Pixel 7 where they differ; every run identical): `quality-gate` 69 (30 routes × EN and FR, plus 9 teen-sweep paths), `today` 10 / 12 / 12, `requests` 11 / 12 / 12, `pwa` 12 / 11 / 11, `board-review` 11, `child-settings` 9, `connect-devices` 8, `requests-alerts` 8, `hig` 7 / 5 / 5, `add-child` 7, `child-day` 6, `connect` 6, `connect-consent` 6, `rules` 6, `rules-web` 6, `activity` 5, `auth` 5, `bell` 5, `a11y` 4, `remove-child` 4, `rules-routines` 4, `teen-activity` 4, `i18n` 3, `track-routes` 3, `removal-protection` 2, `isolation` 1 (new in Phase 5), `removal-review` 1 / — / —, `rules-protected` 1. Batch 2 had 140 tests per project; Batch 2b's build waves added 86 (14 new specs), this phase 2 (`isolation`, the dock check in `today`).
+
+**`pnpm e2e:slice1`, the slice-1 exit (OK-126; desktop Chromium, the real `rd-agent`, the API, the worker; no retry).** Since `7da0bce` its API runs as `rd_app` and its worker as `rd_system`.
+
+| Run | Head | Result | Wall (incl. web build) | Test | Link → code | Approve on `/connect` (keyboard) | Enrol after approve | Rule: save → agent applied | Rule: save → heartbeat | Ask | Answer +15 → agent | Stop → uploaded | Stop → Today |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| a′ | `b73a70d` | **1 passed** | 78 s | 1.1 min | 104 ms | 1.07 s | 861 ms | **173 ms** | **184 ms** | 38 ms | **365 ms** | 81 ms | 126 ms |
+| b′ | `b73a70d` | **1 passed** | 78 s | 1.1 min | 104 ms | 1.02 s | 910 ms | **164 ms** | **176 ms** | 35 ms | **369 ms** | 88 ms | 154 ms |
+| c′ | `7da0bce` | **1 passed** | 78 s | 1.1 min | — | — | — | **179 ms** | — | — | **369 ms** | — | — |
+| d′ | `7da0bce` | **1 passed** | 77 s | 1.1 min | — | — | — | **174 ms** | — | — | **362 ms** | — | — |
+| **a** | **`ccd4003`** | **1 passed** | 78 s | 1.1 min | 104 ms | 1.11 s | 824 ms | **170 ms** | **183 ms** | 40 ms | **270 ms** | 48 ms | 117 ms |
+| **b** | **`ccd4003`** | **1 passed** | 79 s | 1.1 min | 107 ms | 1.14 s | 800 ms | **172 ms** | **185 ms** | 43 ms | **270 ms** | 60 ms | 124 ms |
+
+The bound is 60 s for each bold timing (OK-126 AC1, AC2). About 63.6 s of each run is step 7's wait for one whole counted minute. The seed's open request for Maya (seed v2, OK-147) is ended in step 5 before the agent asks.
+
+**`./scripts/e2e-agent.sh`, the real agent ↔ the real API (no browser), at `ccd4003`: `E2E Track OK`, `E2E Family OK`, `E2E OK`** (220 s; the same at `b73a70d` and `7da0bce`).
+
+| Phase | Line the script printed |
+|---|---|
+| Track | `sessions=1 buckets=3 tracked_seconds=149 app_usage=2 screenshots=1 rejected=0 pending=0` |
+| Family: link, enrol, rules | `revision 0 -> 1 in 340 ms; protection=unsupported policy=on stale=false guard=ok db_revision=2 db_protection=unsupported key+fingerprint=1 401s=0 track_events=0` |
+| Family: ask → answer | `ask: code=sent … again=request_open parent_sees=open/15/Finishing my build answer_in=445ms latest=approved detail="+15 min from Ana" bonus=15 effective_budget 240 -> 255 db_bonus=15 db_status=approved` |
+| Family: usage | `usage: seq=1 accepted_days=1 rejected_days=0 rejected_items=0 dropped=0 pending=0 db_days=1 db_minutes=1 db_app_rows=1 db_category_rows=1 4xx=0` |
+
+**Flakes.** One in this phase's 15 suite runs: **FLAKE-2** (§4.3), `pwa` › "another family page opened offline lands on the cached Today", once on Pixel 7 at `7da0bce` under the full suite; made robust in `ccd4003` (the document's own location, never a skip or a retry), then green in both runs of record. No other test failed, retried or changed result. FLAKE-1 (the sign-out race) stayed fixed: `auth` › signing out 6 of 6 in the runs of record.
+
+**Known flakes from the build waves, and how they were handled (none reproduced in this phase's six full `pnpm e2e` runs):**
+
+| Seen | Test | Under | Handling |
+|---|---|---|---|
+| Wave C (one full run) | `rules.spec.ts` › "a stale save (Marc saved first)…" timed out at 30 s | load (three projects saving under the rules lock, wave C's added Rules specs) | Passed alone and in every later full run; the Rules specs all hold `holdRules()` (`tests/e2e/rules.ts`), so the saves are serialised rather than raced. Not reproduced in this phase's runs (6 of 6 per run) |
+| Wave D, lane 1 | `remove-child.spec.ts` › the Remove dialog didn't open | load: a click before hydration was lost | **Fixed** at `b73a70d` ("open the Remove dialog until it is open"): the test retries the click until the dialog is open (`expect.toPass`), never skips; 4 of 4 per project in every run here |
+| Gate lane 2 final run | `add-child.spec.ts` › "a sixth child" on iPhone 14: `apiResponse.json: Response has been disposed` inside its route mock | load, once | Passed 21/21 alone then; 3 of 3 per run in every run here. Not reproduced, so no change: a change without a failing run would be a guess (the mock reads the response body after `route.fetch()`; if it shows again, read it once into a variable before fulfilling) |
+| Wave D, server lane | four iPhone-14 Rules specs: axe `label-content-name-mismatch` on the bell at 10 unread | a real defect, not a flake | **Fixed** in wave D (the bell's name carries its visible "9+"); `bell.spec.ts` › more than nine unread (EN, FR) pins it |
 
 ### 1.0a Batch 2, slice 1 closed (v1.2; 2026-11-03, head `13c0667`)
 
@@ -165,12 +239,7 @@ PRD journeys (`01-prd.md` §4) and stories. ✅ pass · ❌ fail (product bug, �
 | 9 | axe on Places and Family | `pwa` › Places and Family have no serious… | ✅ | ✅ | ✅ |
 | 10 | **Quality gate (OK-150a AC1, AC2, AC4):** every route in the router table (27), in EN and in FR: axe 0 serious/critical, no `[i18n]` warning or raw key, `lang`, own origins only (54 per project) | `quality-gate` › axe, catalogue and own origins only | ✅ 54/54 | ✅ 54/54 | ✅ 54/54 |
 | 10 | Teen DOM sweep on the 9 paths that can show Sam, Requests with his own request excepted (OK-150a AC3, FR-5) | `quality-gate` › shows none of Sam’s seeded detail | ✅ 9/9 | ✅ 9/9 | ✅ 9/9 |
-| P2.5 | A child's day, under 13: apps with rule notes (OK-131 AC1) | `batch2.fixme` › under-13: Maya’s day… | ⏸ | ⏸ | ⏸ |
-| P2.5 | A child's day, teen: categories only, DOM tier test (OK-131 AC2) | `batch2.fixme` › teen: Sam’s day… | ⏸ | ⏸ | ⏸ |
-| — | Activity, under 13: tabs Websites \| Apps and social, footer (OK-137) | `batch2.fixme` › under-13: Maya’s activity… | ⏸ | ⏸ | ⏸ |
-| — | Activity, teen: by category, blocked count only, no seeded string (OK-138) | `batch2.fixme` › teen: Sam’s activity… | ⏸ | ⏸ | ⏸ |
-| P1.3 | Add a child: Québec hint, Continue → Step 2 of 3 (OK-141) | `batch2.fixme` › Québec hint… | ⏸ | ⏸ | ⏸ |
-| P1.4 | Connect devices: four options with status in the name (OK-145) | `batch2.fixme` › four device options… | ⏸ | ⏸ | ⏸ |
+| P1.3 | Add a child: Québec hint, Continue → Step 2 of 3 (OK-141). **Stale (v1.3):** `add-child` covers it; to be deleted (§5) | `batch2.fixme` › Québec hint… | ⏸ | ⏸ | ⏸ |
 | 7 | **Slice 2g, HIG shell (OK-162 AC7, NFR-21):** at ≥ 1024 px the Main navigation is the 260px sidebar, the tab list hidden, the selected row `tint.soft` with the tint label; on phones the tab bar Today · Rules · Places · Family is fixed to the bottom, ≥ 49px, 44px tabs, marks the current tab, navigates, and hides under the open menu sheet | `hig` › wide screens get the 260px sidebar… | ✅ | ✅ | ✅ |
 | 7 | HIG tokens, light (OK-162 AC1, AC2): body `rgb(242, 242, 247)` (`bg.grouped`), `--tint` `#b4460c`, the system font stack, no Figtree | `hig` › the page background is the grouped… | ✅ | ✅ | ✅ |
 | 7 | No fake status bar or home indicator, no request to Google Fonts (OK-162 AC5, NFR-5) | `hig` › no fake status bar or home indicator… | ✅ | ✅ | ✅ |
@@ -182,6 +251,80 @@ PRD journeys (`01-prd.md` §4) and stories. ✅ pass · ❌ fail (product bug, �
 | 8 | Rules › Removal protection: the "Protection" row shows On, Off or "On for n of m devices" and opens `/family/protection`, which selects Rules (OK-164 AC5, DEF-UAT-2G-03) | `removal-protection` › Rules › Removal protection shows the summary… | ✅ | ✅ | ✅ |
 | S1 | **Slice-1 exit (OK-126 AC1–AC4), `pnpm e2e:slice1`:** the real `rd-agent` links (`login`), Ana approves on `/connect` keyboard only, the agent enrols with its own key (`0600`); a budget saved on Rules is applied by the agent and reported by its heartbeat ≤ 60 s; the agent reports protection `unsupported` and Protection reads "Not supported on this computer yet." (CCb-1); `rd-agent ask` 15 → +15 on Requests → the agent shows the yes and its signed budget grows by 15 ≤ 60 s; the agent stops and uploads; Today's time left follows after a focus refresh | `slice1-exit` › slice 1 exit: link and approve on /connect… | ✅ (runs a, b) | — (desktop only) | — (desktop only) |
 
+| — | **v1.3, Batch 2b:** one row per new test (the journeys per story are §2.5); the five Batch 2 fixmes for a child's day, Activity and Connect devices are real tests now (rows below), and their fixme rows are gone. Results: both runs of record at `ccd4003` (§1.0b, identical) | | | | |
+| 2b | **OK-137** · Under-13 activity (OK-137) | `activity` › AC1, AC3, AC4, AC7: Maya’s websites, the tabs, the footer; no YouTube tab | ✅ | ✅ | ✅ |
+| 2b | **OK-137** · Under-13 activity (OK-137) | `activity` › AC2: Today and 7 days both render, the selected one checked | ✅ | ✅ | ✅ |
+| 2b | **OK-137** · Under-13 activity (OK-137) | `activity` › AC1: the board’s rows, from a mocked activity | ✅ | ✅ | ✅ |
+| 2b | **OK-137** · Under-13 activity (OK-137) | `activity` › AC5, AC6: Leo (9) renders the same view, with no activity yet | ✅ | ✅ | ✅ |
+| 2b | **OK-137** · Under-13 activity in French (OK-137 AC6) | `activity` › the labels and durations are French; no key is missing | ✅ | ✅ | ✅ |
+| 2b | **OK-141** · Add a child (OK-141) | `add-child` › Step 1 of 3; the hints for Maya in Québec, then Ontario without a reload; Sam already a teen… | ✅ | ✅ | ✅ |
+| 2b | **OK-141** · Add a child (OK-141) | `add-child` › 18 or older: "Openkin is for children under 18." and Continue is disabled (AC4) | ✅ | ✅ | ✅ |
+| 2b | **OK-141** · Add a child (OK-141) | `add-child` › a sixth child: "You can add up to 5 children." and nothing is sent (AC5) | ✅ | ✅ | ✅ |
+| 2b | **OK-141** · Add a child (OK-141) | `add-child` › an empty name: the error is linked to the field and focus goes to it (AC8) | ✅ | ✅ | ✅ |
+| 2b | **OK-141** · Add a child (OK-141) | `add-child` › the language defaults to the parent’s and offers English and Français (AC7) | ✅ | ✅ | ✅ |
+| 2b | **OK-141** · Add a child (OK-141) | `add-child` › Continue saves the child and lands on Connect <Name>’s devices, Step 2 of 3 (AC6) | ✅ | ✅ | ✅ |
+| 2b | **OK-141** · Add a child in French (OK-141 AC8) | `add-child` › the hints and the labels come from the FR catalogue | ✅ | ✅ | ✅ |
+| 2b | **OK-134** | `bell` › a request and a teen’s alert: the count, the shaped words, the request opened and the count… | ✅ | ✅ | ✅ |
+| 2b | **OK-134** | `bell` › keyboard only: Tab to the bell, Enter opens the list, Tab moves through its items (AC4) | ✅ | ✅ | ✅ |
+| 2b | **OK-134** · more than nine unread (en) | `bell` › the bell’s name contains its visible "9+", and axe passes | ✅ | ✅ | ✅ |
+| 2b | **OK-134** · French | `bell` › "Notifications, 1 non lues" and the shaped words (AC4) | ✅ | ✅ | ✅ |
+| 2b | **OK-150b** | `board-review` › every board in the manifest has a screen here | ✅ | ✅ | ✅ |
+| 2b | **OK-150b** | `board-review` › ${board}: the board's copy, axe, and the review screenshot (OK-150b) — one per board, 10 | ✅ | ✅ | ✅ |
+| 2b | **OK-131** · A child’s day (OK-131) | `child-day` › AC1, AC4, AC6: Maya’s day: screen time against the budget, Apps today, devices and links; no… | ✅ | ✅ | ✅ |
+| 2b | **OK-131** · A child’s day (OK-131) | `child-day` › AC1: each app’s rule note and time, as the board writes them | ✅ | ✅ | ✅ |
+| 2b | **OK-131** · A child’s day (OK-131) | `child-day` › AC2: Sam’s day: time against the budget and by category, rules without apps; no seeded app s… | ✅ | ✅ | ✅ |
+| 2b | **OK-131** · A child’s day (OK-131) | `child-day` › AC3: a day with nothing used | ✅ | ✅ | ✅ |
+| 2b | **OK-131** · A child’s day (OK-131) | `child-day` › AC5: a child no longer in the family | ✅ | ✅ | ✅ |
+| 2b | **OK-131** · A child’s day in French (OK-131 AC6) | `child-day` › the labels and durations are French; no key is missing | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · The Family tab (OK-158 AC1) | `child-settings` › each child with initial, name, age and device count, and Add a child | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings (OK-158) | `child-settings` › AC2, AC7: edit and save with the keyboard: 200, and child.edited with field names only | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings (OK-158) | `child-settings` › AC3: a birth year that makes Sam less private waits, with Cancel the change | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings (OK-158) | `child-settings` › AC4, AC7: who looked: Ana’s look at Maya’s day, newest first, with time elements | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings (OK-158) | `child-settings` › AC4: the exact lines, from a mocked list | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings (OK-158) | `child-settings` › AC5: Preview what Maya sees: her language (French) and under-13 register, the rules as a def… | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings (OK-158) | `child-settings` › AC5: Sam’s preview lists time by category, not apps, sites or videos | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings (OK-158) | `child-settings` › AC6 (OK-144b): Remove Maya opens the dialog: typed name, Escape returns focus; Remove lands… | ✅ | ✅ | ✅ |
+| 2b | **OK-158** · Child settings in French (OK-158 AC7) | `child-settings` › sections, who looked and the preview link in French; no key is missing | ✅ | ✅ | ✅ |
+| 2b | **OK-146** · Connect devices: consent states (OK-146) | `connect-consent` › none: "Confirm you’re Maya’s parent." with the methods (placeholders), and every option disa… | ✅ | ✅ | ✅ |
+| 2b | **OK-146** · Connect devices: consent states (OK-146) | `connect-consent` › pending: "We’re checking your consent form. This usually takes 1 business day." (AC2) | ✅ | ✅ | ✅ |
+| 2b | **OK-146** · Connect devices: consent states (OK-146) | `connect-consent` › ${status}: "We couldn’t confirm you’re Maya’s parent…" — `rejected` and `revoked` (AC3) | ✅ | ✅ | ✅ |
+| 2b | **OK-146** · Connect devices: consent states (OK-146) | `connect-consent` › verified (the seed): no consent block, and the computer can be connected (AC4) | ✅ | ✅ | ✅ |
+| 2b | **OK-146** · Consent states in French (OK-146 AC5) | `connect-consent` › the block comes from the FR catalogue | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices (OK-145) | `connect-devices` › four device options with their status in the name, and the lines (AC1, AC2, AC6) | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices (OK-145) | `connect-devices` › the iPhone’s coming-soon detail has the Screen Time copy; keyboard only (AC6, PRD E3) | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices (OK-145) | `connect-devices` › a flag turned on changes the label without a deploy (AC1) | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices (OK-145) | `connect-devices` › seeded devices: "MacBook online · Windows laptop last seen 2 h ago" (AC3) | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices (OK-145) | `connect-devices` › the real seed: Sam’s Windows laptop is connected (AC3) | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices (OK-145) | `connect-devices` › the computer: download and "Sign in with your browser"; refetch on focus, then every 5 s, sh… | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices (OK-145) | `connect-devices` › setup: "Step 2 of 3", then I’ll do this later → Rules (Step 3 of 3); Today keeps the no-devi… | ✅ | ✅ | ✅ |
+| 2b | **OK-145** · Connect devices in French (OK-145 AC6) | `connect-devices` › the options and the lines come from the FR catalogue | ✅ | ✅ | ✅ |
+| 2b | **OK-101a (F-B2B-1)** · Another family’s child (OK-101a, OK-130 AC4, OK-136 AC6, OK-132 AC3) | `isolation` › the Lees’ parent gets 404 for Maya’s day, Activity, who looked, preview and rules | ✅ | ✅ | ✅ |
+| 2b | **OK-163b, CCc-6** · Review, then Allow (CCc-6) | `removal-review` › Review opens the Allow sheet on the device; Allow answers the request; the co-parent’s Not n… | ✅ | — (desktop only, by design) | — (desktop only, by design) |
+| 2b | **OK-144b** · Remove a child (OK-144b) | `remove-child` › AC1–AC3, keyboard only: the dialog explains, focus stays in it, the typed name enables Remov… | ✅ | ✅ | ✅ |
+| 2b | **OK-144b** · Remove a child (OK-144b) | `remove-child` › AC4: when ${failure} fails the removal… — the network, and a 500 | ✅ | ✅ | ✅ |
+| 2b | **OK-144b** · Remove a child in French (OK-144b AC3) | `remove-child` › the dialog and the line on the Family tab in French; no key is missing | ✅ | ✅ | ✅ |
+| 2b | **OK-135** · Unblock requests (OK-135 AC1, AC8) | `requests-alerts` › "Leo asks to unblock scratch.mit.edu" with Allow and Not now; Allow → "You allowed it. It is… | ✅ | ✅ | ✅ |
+| 2b | **OK-135** · Unblock requests (OK-135 AC1, AC8) | `requests-alerts` › Allow fails: "That didn’t work. Nothing changed. Try again in a moment." and the buttons sta… | ✅ | ✅ | ✅ |
+| 2b | **OK-135** · Unblock requests (OK-135 AC1, AC8) | `requests-alerts` › Marc answered first (409): "${words}" and no buttons (AC8) — two wordings | ✅ | ✅ | ✅ |
+| 2b | **OK-135** · The alerts list (OK-135 AC3, AC7) | `requests-alerts` › "Earlier today", newest first, each a list item with a time and a named dot; Sam’s in catego… | ✅ | ✅ | ✅ |
+| 2b | **OK-135** · The alerts list (OK-135 AC3, AC7) | `requests-alerts` › more than 20: "Show earlier" loads the next page with the before= cursor (AC4) | ✅ | ✅ | ✅ |
+| 2b | **OK-135** · The alerts list (OK-135 AC3, AC7) | `requests-alerts` › no requests and no alerts: "Nothing needs you right now." (AC5) | ✅ | ✅ | ✅ |
+| 2b | **OK-135** · Requests and alerts in French (OK-135 AC7) | `requests-alerts` › the alerts come from the FR catalogue | ✅ | ✅ | ✅ |
+| 2b | **OK-127** · Rules: routines (OK-127) | `rules-routines` › bedtime row, a child’s own bedtime (days and times), the same-time error, then Reset (AC1, A… | ✅ | ✅ | ✅ |
+| 2b | **OK-127** · Rules: routines (OK-127) | `rules-routines` › keyboard only: open Bedtime, turn Sunday off with Space, save, then Reset (shared DoD 5) | ✅ | ✅ | ✅ |
+| 2b | **OK-127** · Rules: the school row (OK-127 AC2) | `rules-routines` › School reads "Mon – Fri, 8:30 am – 3:00 pm · Khan Academy allowed" | ✅ | ✅ | ✅ |
+| 2b | **OK-127** · Rules: routines in French (OK-127 AC1, AC6) | `rules-routines` › the bedtime row in the fr-CA 24-hour clock, and the editor from the FR catalogue | ✅ | ✅ | ✅ |
+| 2b | **OK-128** · Rules: websites (OK-128 AC1–AC4, AC7) | `rules-web` › categories, a pasted link, a non-domain and 501 sites; the row reads the board’s summary | ✅ | ✅ | ✅ |
+| 2b | **OK-128** · Rules: websites (OK-128 AC1–AC4, AC7) | `rules-web` › a help line in the blocked sites: the help-line message inline, nothing added (AC3, FR-77) | ✅ | ✅ | ✅ |
+| 2b | **OK-128** · Rules: websites (OK-128 AC1–AC4, AC7) | `rules-web` › keyboard only: open Websites, turn SafeSearch off, save, then Reset to family (shared DoD 5) | ✅ | ✅ | ✅ |
+| 2b | **OK-128** · Rules: always-allowed apps and grants (OK-128 AC5, AC6) | `rules-web` › Khan Academy always allowed shows in the Apps row; a blocked app can’t be always allowed | ✅ | ✅ | ✅ |
+| 2b | **OK-128** · Rules: always-allowed apps and grants (OK-128 AC5, AC6) | `rules-web` › “Allowed after <child> asked”: Remove deletes the grant (204) | ✅ | ✅ | ✅ |
+| 2b | **OK-128** · Rules: websites in French (OK-128 AC7) | `rules-web` › the row, the categories and the inline error come from the FR catalogue | ✅ | ✅ | ✅ |
+| 2b | **OK-138** · Teen activity (OK-138) | `teen-activity` › AC1, AC2, AC5, AC6: badge, the line on what is seen, total against the budget, categories wi… | ✅ | ✅ | ✅ |
+| 2b | **OK-138** · Teen activity (OK-138) | `teen-activity` › AC3: no seeded app, site, title or blocked-category string anywhere on the page, today or 7… | ✅ | ✅ | ✅ |
+| 2b | **OK-138** · Teen activity (OK-138) | `teen-activity` › AC4: Maya in Québec after her switch reads “Since Maya turned 14” | ✅ | ✅ | ✅ |
+| 2b | **OK-138** · Teen activity in French (OK-138 AC6) | `teen-activity` › French words and durations; no key is missing | ✅ | ✅ | ✅ |
+| 2b | **DEF-P5-B2B-01** (OK-121 AC8, NFR-21): with a request waiting, the open menu sheet covers the Answer dock; Sign out can be pressed | `today` › on a phone the open menu covers the Answer dock… | — (phone check) | ✅ | ✅ |
 To turn a fixme on: remove `.fixme` in the story's PR, then adjust the selectors to the built screen
 (the copy is the story's, so it should already match).
 
@@ -364,6 +507,40 @@ Where each AC is proved: **E2E** (`pnpm e2e`, three projects), **S1** (the slice
 | G-B2-8 | Cross-device "time left as of last sync" (FR-22): the agent's time left counts only its own computer (no used minutes in the signed `facts`). | Reported by OK-125; E2. |
 | G-B2-9 | No e2e for a teen's unblock answered by the real agent, or for "Allow" on a site reaching the agent's signed grants. | API (`request-answers.test.ts` AC3) and the mocked `requests` › a teen’s own request… cover it; OK-135 owns the unblock screens. |
 
+### 2.5 Batch 2b coverage: the new journeys per story (v1.3)
+
+Every spec below is new in Batch 2b (or, where marked, changed by it) and runs in the three projects unless the row says otherwise. Results: both runs of record of §1.0b at `ccd4003` (identical). Per project per run: desktop / iPhone 14 / Pixel 7 test counts. The API, contract and Rust tests of each story are in `04-implementation-notes.md` (its section and "Batch 2b gate fixes, lane 1/2"); §4 F of [07](07-traceability.md) counts them.
+
+| Spec (tests per project) | Stories (ACs) | What the journeys prove | Result |
+|---|---|---|---|
+| `rules-routines` (4) | **OK-127** AC1–AC6 | The Bedtime row "Every day, 8:30 pm – 7:00 am", a child's own bedtime (days as `aria-pressed` toggles, labelled hour and minute fields), the same-time error "The routine needs an end time different from its start." with nothing saved, "Maya differs" and Reset; the Q-16 line; keyboard only (Space turns Sunday off, save, Reset); School "Mon – Fri, 8:30 am – 3:00 pm · Khan Academy allowed"; the fr-CA 24-hour row and the FR editor | ✅ ✅ ✅ |
+| `rules-web` (6) | **OK-128** AC1–AC7 (FR-25, FR-26, FR-77) | Categories, a pasted link normalised to its domain, "Use a domain such as example.com.", 501 sites → "You can add up to 500 sites."; a help line inline ("This is a help line…", nothing added); keyboard only (SafeSearch off, save, Reset to family); Khan Academy always allowed shows in the Apps row, a blocked app can't be ("…is blocked. Remove it from blocked apps first."); "Allowed after Maya asked" → Remove (204); FR | ✅ ✅ ✅ |
+| `rules-protected` (1, changed) | OK-106, OK-112 AC5, **OK-128** | With the inline list emptied, the API's 422 `protected_resource` is still what the parent sees: the server is the guard | ✅ ✅ ✅ |
+| `child-day` (6) | **OK-131** AC1–AC6 (on OK-130) | Maya: "Screen time 2 h 35 of 3 h"-style meter with a text value, "Apps today" with each rule note and time, the devices line, links to Activity and Rules, **no stretch control**; the board's rows from a mocked day; **Sam: time by category and rules without apps, 0 seeded app strings in the DOM**; "Nothing used yet today."; a removed child → "This child is no longer in your family." with a link to Today; FR | ✅ ✅ ✅ |
+| `activity` (5) | **OK-137** AC1–AC7 (on OK-136) | Maya's Websites \| Apps and social tabs (`tablist`), the footer "From Maya's MacBook. Maya can see this same list. Messages and posts are never shown.", no YouTube tab; Today and 7 days with the selected state; the board's rows (mocked); Leo (9): "No activity yet for this day."; FR | ✅ ✅ ✅ |
+| `teen-activity` (4) | **OK-138** AC1–AC6 (FR-44, FR-5) | "TEEN · 15", "Since Sam turned 13 you see time by category only: not the apps, sites or videos.", categories with text values ("Social, 1 h 05, 34 %"), "Blocked today: n tries · Sam saw the block page"; **0 seeded app, site, title or blocked-category strings, today and 7 days**; Maya in Québec after her switch "Since Maya turned 14"; FR | ✅ ✅ ✅ |
+| `requests-alerts` (8) | **OK-135** AC1, AC3–AC5, AC7, AC8 (on OK-133) | "Leo asks to unblock scratch.mit.edu" → Allow → "You allowed it. It is on the always-allowed list now."; Allow fails → "That didn't work. Nothing changed…", buttons stay; Marc answered first (409) ×2 wordings; the alerts list "Earlier today", newest first, list items with `<time>` and a named dot, **Sam's in category form**; > 20 → "Show earlier" with `before=`; "Nothing needs you right now."; FR | ✅ ✅ ✅ |
+| `bell` (5) | **OK-134** AC1, AC3, AC4 (+ the wave D "9+" fix) | A request and a teen's alert raise the count; the words are shaped at read ("Maya asked for 15 more minutes", "Sam reached a Games limit"); the item opens Requests on it; read → the count goes down; keyboard only; more than nine unread (EN and FR): the name contains the visible "9+", axe clean; "Notifications, 1 non lues" | ✅ ✅ ✅ |
+| `child-settings` (9) | **OK-158** AC1–AC7, **OK-142a** AC4 (the banner), **OK-132** AC4, **OK-129** (preview), OK-144b (opens) | The Family tab (initial, name, age, devices, Add a child); edit and save with the keyboard → 200 and `child.edited` with field names only; Sam's birth year that makes him less private waits, with **Cancel the change**; who looked, newest first, in `<time>` elements; the exact lines (mocked); **Preview what Maya sees** in French, under-13 register, the rules as a definition list; **Sam's preview: time by category, not apps, sites or videos**; Remove Maya opens the dialog; FR | ✅ ✅ ✅ |
+| `remove-child` (4) | **OK-144b** AC1–AC4 (on OK-144a; CR2c-2 step-up) | The dialog explains, focus is trapped, Escape returns focus, the typed name enables Remove, a real removal (a child added to the Lees) lands on Family with "<Name> was removed."; a network failure and a 500 keep the dialog open with the name; FR | ✅ ✅ ✅ |
+| `add-child` (7) | **OK-141** AC1–AC8 (on OK-140) | "Step 1 of 3"; "In Québec, teen settings start at 14." and Maya's sentence, then Ontario "…start at 13" without a reload; Sam already a teen; 18+ → "Openkin is for children under 18." and Continue disabled; a sixth child → "You can add up to 5 children." and nothing sent; an empty name linked to the field; the language defaults to the parent's (English, Français); Continue saves and lands on Connect <Name>'s devices, Step 2 of 3; FR | ✅ ✅ ✅ |
+| `connect-devices` (8) | **OK-145** AC1–AC6 | Four options with their status in the name ("Android phone or tablet, coming soon"); the three lines ("…a notice on every device…", "One device belongs to one child", "School-managed…"); the iPhone's Screen Time copy, keyboard only; a flag turned on changes a label without a deploy; "MacBook online · Windows laptop last seen 2 h ago"; the real seed's Sam's laptop; download and "Sign in with your browser", the refetch on focus then every 5 s shows Connected; setup "Step 2 of 3" → I'll do this later → Rules (Step 3 of 3) and Today's no-devices state; FR | ✅ ✅ ✅ |
+| `connect-consent` (6) | **OK-146** AC1–AC5 (FR-79) | `none`: "Confirm you're Maya's parent." with the placeholder methods and every option disabled with why; `pending`; `rejected` and `revoked` (two tests); `verified`: no block; FR | ✅ ✅ ✅ |
+| `removal-review` (1, desktop only by design) | **OK-163b** AC2 with gate fix **CCc-6** (CC-9), OK-164 AC2 | Maya's removal request → Ana: Requests → **Review** → Protection with the Allow sheet on that computer → Allow (step-up) answers the request in the same transaction (DB: `approved` by Ana, the approval's `request_id`); Marc, who had it open, taps Not now → "Ana already answered: Allowed", no buttons; both parents read "Allowed"; axe | ✅ (desktop) |
+| `removal-protection` (2, changed) | OK-164, **OK-163b** | Marks read, at its end, the co-parent notices its own device caused (incl. OK-163b's "removal allowed"), so the bell spec's counts hold | ✅ ✅ ✅ |
+| `board-review` (11) | **OK-150b** AC1 (NFR-22) | One test per board in `docs/design/review/boards.json` (10) plus "every board has a screen": the board's copy that the checklist marks as matching, axe, and the review screenshot at scale 2 (writes them with `BOARD_SCREENSHOTS=1`) | ✅ ✅ ✅ |
+| `quality-gate` (69, changed) | OK-150a on every new route | The router table now has **30 routes** (60 tests: EN and FR; 27 at Batch 2), each with axe, catalogue parity and own origins only, and **9 teen-sweep paths** (Today, Requests and alerts, Rules, Family, and Sam's day, Activity, settings and preview, and Protection) with Sam's DOM sweep | ✅ ✅ ✅ |
+| `track-routes` (3, changed) | Nav cleanup (wave C), OK-102 | A family parent's sidebar has none of Track's settings (Organization data, Support access) | ✅ ✅ ✅ |
+| `today` (10 / 11 / 11, changed) | OK-121 AC5 with **OK-145** | "Connect devices" now opens one page per child (`/family/connect?child=<id>`) | ✅ ✅ ✅ |
+| `isolation` (1, **new in Phase 5**) | OK-101a, OK-130 AC4, OK-136 AC6, OK-132 AC3; **F-B2B-1** | The Lees' parent gets 404 for Maya's day, Activity (today, 7 days), who looked, preview and rules, through the running stack with the API as `rd_app` (500 / 200 when the API ran as the owner) | ✅ ✅ ✅ |
+| `today` (+1, **new in Phase 5**) | OK-121 AC8, NFR-21; **DEF-P5-B2B-01** | On a phone with a request waiting, the open menu sheet covers the Answer dock: the element at Sign out's centre is Sign out | — ✅ ✅ (phone check) |
+| `pwa` (changed in Phase 5) | OK-149 AC4 | "Another family page opened offline" asserts the document's own `location` (FLAKE-2, §4.3) | ✅ ✅ ✅ |
+| `connect`, `quality-gate` (changed) | gate fix **CR2c-6** | Every link request carries an install fingerprint | ✅ ✅ ✅ |
+| `slice1-exit` (changed) | OK-126 with **OK-147** | Step 5 ends the seed's open request for Maya before the agent asks (one open per child) | ✅ (runs a, b) |
+| `batch2.fixme` (1 fixme) | OK-141 | The last fixme of Batch 2 ("Québec hint, under-18 limit, then Connect devices"). It is **stale**: `add-child.spec.ts` covers every step of it and more. Not removed in this phase (no product change); delete it in the next web change (§5) | ⏸ (by design: superseded) |
+
+**Server-only stories (no e2e by design; integration and contract tests, the UAT API steps of §06 4.4):** OK-129 (facts and the transparency DTO, reached by the preview in `child-settings`), OK-130 and OK-136 (reached through `child-day`, `activity`, `teen-activity`), OK-132 (reached through `child-settings` who looked), OK-133 (reached through `requests-alerts` and `bell`), OK-139 (device mirrors; Rust `contract_fixtures` and `device-parity.test.ts`), OK-140 (reached through `add-child`), OK-142a/b and OK-143 (the downgrade; the banner in `child-settings`), OK-144a (reached through `remove-child`), OK-110b (re-enrolment across families, gate fix CCc-3), OK-148 (retention), OK-151 (log scrubbing and metrics), OK-152 (the weekly privacy check), OK-153 (performance: the opt-in harness and the plan tests; staging k6 and Lighthouse configured, not run). OK-147 (seed v2) is exercised by every spec that reads the seed's states.
+
 ## 3. How to run
 
 ### Locally
@@ -386,6 +563,8 @@ The global setup (`tests/e2e/global-setup.ts`):
 2. runs `apps/api/src/seed.ts` (migrations, the Morenos and the Lees, a week of usage through the real ingestion route);
 3. starts the API on 4100 (`MFA_REQUIRED_FOR_ADMINS=false`, `STORAGE=memory`, sign-in rate limit raised to 1000/min because every test signs in through the form);
 4. builds the web app and starts it on 3100 with `/v1/*` proxied to that API, then stops both at the end.
+
+**v1.3 (F-B2B-1):** the seed runs as the owner of `E2E_DATABASE_URL`; the API then runs as **`rd_app`** (`SYSTEM_DATABASE_URL` `rd_system`, `PLATFORM_DATABASE_URL` `rd_platform`) and the slice-1 worker as `rd_system`, the roles of every deploy (ADR-0014). The setup lets the three roles sign in (`ALTER ROLE … LOGIN PASSWORD '<role>'`, once per cluster, only when they can't yet; `E2E_ROLE_PASSWORD` overrides) and refuses a role that is superuser or BYPASSRLS. An owner is a superuser and would bypass row-level security, so a route that finds its child through RLS alone would go untested (`isolation.spec.ts`).
 
 Logs are in `tests/e2e/.out/*.log`. Variables: `E2E_DATABASE_URL`, `E2E_API_PORT`, `E2E_WEB_PORT`,
 `E2E_WEB_MODE=dev` (use `next dev` instead of the production build), `E2E_SKIP_BUILD=1` (reuse the
@@ -473,6 +652,18 @@ Observed, not filed as bugs (they are Batch 2 work already in the stories):
 - The routine name "Bedtime" shows in English in French ("Bedtime jusqu'à 07 h 00"): it is the
   seed's data, not a catalogue string; seed v2 (OK-147) should name routines per the family's language.
 
+### 4.3 Batch 2b (v1.3)
+
+Two defects and one flake, each fixed in this phase with its failing run first:
+
+| ID | Severity | Where | What | Status |
+|---|---|---|---|---|
+| **F-B2B-1** | **Major (test environment; no product defect, no data exposed)** | `tests/e2e/global-setup.ts` `serverEnv()`; 06 scripts §0.1 | Found by the UAT dry-run (06 §4.4, UAT-30 step 5). The suites started the API with `DATABASE_URL` = the database owner, a superuser that **bypasses row-level security**. The Batch 2b child routes (a child's day, Activity, who looked) find the child through RLS alone (ADR-0014's fail-closed tenancy, as the architecture means them to), so as the owner the Lees' parent got **500** for Maya's day and Activity (the `view_log` write then failed its `(organization_id, child_id)` foreign key and rolled the answer back) and **200 with an empty list** for who looked, where a deploy answers **404**. The API's own tests run as `rd_app` and passed; no browser suite did. | **Fixed:** `5a82d9a` red (`isolation.spec.ts`: day 500 on desktop), `7da0bce` green (the API as `rd_app`, the worker as `rd_system`, the seed as the owner; 3/3, then every run). Open: `scripts/e2e-agent.sh` still starts its API as the owner (it tests one family) — QA lead |
+| **DEF-P5-B2B-01** | Major (usability, phones; a parent can't sign out while a request waits) | `apps/web/src/components/family/today.module.css` `.answerDock` | On a phone with a request waiting, Today's docked **Answer** (z-index 25) sat over the open menu sheet (the navigation's layer, 20) and took the tap meant for **Sign out**: `pwa.spec.ts` › "after sign-out the cache is empty…" failed **8/8 on Pixel 7** when the pwa spec ran alone (`--repeat-each 8`), because seed v2 leaves Maya a request open. In the full suite other specs answer that request first, so it never showed there. | **Fixed:** `1f60e5f` red (today.spec › "on a phone the open menu covers the Answer dock": the element at Sign out's centre is the dock, Pixel 7; iPhone 14's red was the test's own missing scroll, corrected in the green commit), `ec3df03` green (`.answerDock` z-index 19, under the navigation as the tab bar is); today, pwa and auth specs 83/83; web unit 583/583 |
+| **FLAKE-2** | Minor (test) | `pwa.spec.ts` › "another family page opened offline lands on the cached Today" | Failed **once** in the full suite (run 2 at `7da0bce`, Pixel 7): the page showed the cached Today with its "as of" notice (which renders on `/family` only, so the app's path was `/family`) while Playwright's frame URL still read `/family/rules` for 10 s. Not reproduced alone (90/90 before the change). | **Made robust** (`ccd4003`): the test polls the document's own `location.pathname` for `/family`, and still asserts the heading and the offline notice; 24/24 in a `--repeat-each 8` run, then green in both runs of record. Not skipped, not retried |
+
+The UAT dry-run's product finding (06 §4.4) is **DEF-UAT-B2B-01** (Minor: the server-rendered transparency `summary` names an app by its id, "· org.khanacademy.app allowed", and keeps the 24-hour clock in English; no screen shows it today) → OK-165.
+
 ### 4.2 Batch 2 (v1.2)
 
 **No product bug failed a test** in the five runs (§1.0a), and **no flake**: every non-fixme test passed in both `pnpm e2e` runs on the three projects, and the slice-1 exit passed both times without a retry (it has none). The Batch 2 UAT dry-run (06 scripts §4.3) found two Minor copy defects and five information items, none of which blocks Batch 2:
@@ -496,6 +687,13 @@ No product bug failed a test in the three runs. The flake, and what the UAT dry-
 
 ## 5. Gaps
 
+- **Batch 2b (v1.3):**
+  - **G-B2B-1, the child's side.** Every device mirror (OK-139) is proved by API parity tests and the UAT helper, not by a child's screen: the child app (E2: OK-202, OK-203) renders them. Until a client declares `downgrade_notice` (CCc-1), no downgrade is delivered on a desktop-only teen; UAT-46 records it.
+  - **G-B2B-2, staging.** OK-153 at 10k families (k6, Lighthouse), the Sev-1 privacy alarm paging (OK-152 AC3), the RDS parameter group (OK-151 AC2) need staging (UAT-52, 57, 60).
+  - **G-B2B-3, the stale fixme.** `batch2.fixme.spec.ts` keeps one `test.fixme` that `add-child.spec.ts` supersedes; delete the file in the next web change (3 skips per run go with it).
+  - **G-B2B-4, isolation from the UI.** v1.2 said "the Lees' ids are not tried from the Morenos' screens"; `isolation.spec.ts` now tries them through the running API (404 for day, Activity, who looked, preview, rules). The screens' 404 state is `child-day` › AC5.
+  - **G-B2B-5, `e2e-agent.sh` runs its API as the owner** (F-B2B-1's remainder).
+  - **G-B2B-6, real removal attempts and computer moves.** The attempt events (OK-221, OK-511) and `rd-agent login --force`'s signed `leaving` on a real second computer are lab work (tests/native/README.md §4, OK-126b).
 - **E1 screens (v1.2):** after Batch 2, 6 tests per project are fixme (a child's day ×2, Activity ×2, Add a child, Connect devices; slices 2b, 2d, 2e, 2f). Batch 2's screens brought the DoD items into the suite for Today, Rules, Requests and `/connect`: keyboard-only primary task, 44 px targets on the phone projects, focus visible, a screenshot per board, the 409 and network-failure cases and the `visibilitychange` refetch. The remaining screens add theirs as they land.
 - **Batch 2 (v1.2):** §2.4 G-B2-1 to G-B2-9. The largest are **OK-126b** (no Windows or macOS run, the OS keychain path never executed), **the child's UI** (E2: the tray is compiled but not run under a display; no AskMore, lock screen or child home) and **Android and iOS** (E5, E8).
 - **Child's side:** "What my parent can see" (FR-2) and parity with the parent's view (OK-139) are
@@ -517,7 +715,8 @@ No product bug failed a test in the three runs. The flake, and what the UAT dry-
 
 ## 6. Native plan
 
-`tests/native/README.md` has the plan and skeletons:
+`tests/native/README.md` has the plan and skeletons. **Batch 2b pointers (v1.3):** the child-side surfaces Batch 2b serves are tested at the API and contract level and wait for their clients: the device mirrors of a child's day, Activity, alerts, requests, who looked and transparency (OK-139; `contract_fixtures.rs` reads every Batch 2b fixture: `alert-list`, `who-looked`, `child-day`, `activity`, `transparency`, `device-events`, `device-leaving`, `lifecycle-ack`) → the child app (E2, OK-202 – OK-207; the stubbed-bridge Playwright plan of §1 there); the signed `downgrade` notice and its acknowledgement (OK-142b, OK-143) → E2 OK-203, which also declares `downgrade_notice` in the heartbeat (CCc-1); `rd-agent login --force` sending `POST /v1/device/leaving` (CCc-3; Rust `ccc3_a_forced_relink_says_it_is_leaving_signed_with_the_old_key`) → the Windows/macOS lab of OK-126b (§5 there); removal attempts (OK-163b) → OK-220, OK-221, OK-511 (§4 there), the beta-gate producers of tamper cases (a) and (d).
+
 
 - **The computer agent today (Batch 2; v1.2):** §1.1 there: each CLI journey (`login`, `run`, `ask`, `status`) with its Rust tests, its headless run against the real API (`e2e-agent.sh`, the slice-1 exit) and its UAT script; the tray's minimal "Ask for 15 / 30 / 60 more minutes" is manual. §5 there: **OK-126b**, the nightly Windows and macOS run with the OS keychain against a hosted test API (plan and workflow skeleton; not built).
 - **Child computer app (Tauri, E2):** Playwright against the popover UI (`ui/public`) with a stubbed
