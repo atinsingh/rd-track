@@ -170,7 +170,11 @@ test.describe('Offline Today (AC4, AC5)', () => {
     await signInAndCacheToday(page);
     await context.setOffline(true);
     await page.goto('/family/rules');
-    await expect(page).toHaveURL(/\/family$/);
+    // The worker answers the offline navigation with a redirect to the cached Today. Ask the
+    // document where it is: once, under the full suite's load (Pixel 7, Phase 5 run 2 at
+    // 7da0bce), the page showed the cached Today with its "as of" notice (rendered on /family
+    // only) while Playwright's frame URL still read /family/rules for 10 s.
+    await expect.poll(() => page.evaluate(() => location.pathname), { timeout: 10_000 }).toBe('/family');
     await expect(page.getByRole('heading', { level: 1, name: SEED.family })).toBeVisible();
     await expect(page.getByText(OFFLINE)).toBeVisible();
   });
