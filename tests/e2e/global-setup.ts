@@ -4,7 +4,10 @@
  * 1. Drops and re-creates a throwaway database (E2E_DATABASE_URL, default `openkin_e2e`).
  * 2. Runs the dev seed (`apps/api/src/seed.ts`): migrations, then "The Morenos" and "The Lees"
  *    with a week of usage posted through the real ingestion route (OK-119).
- * 3. Starts the API (`apps/api/src/main.ts`) on E2E_API_PORT.
+ * 3. Starts the API (`apps/api/src/main.ts`) on E2E_API_PORT, connected as `rd_app` (its system
+ *    work as `rd_system`), as in every deploy (ADR-0014). The seed runs as the database owner, but
+ *    the servers never do: an owner is a superuser here and would bypass row-level security, so a
+ *    route that finds its child through RLS alone would not be tested (F-B2B-1, isolation.spec).
  * 4. Builds and starts the parent web app on E2E_WEB_PORT, proxying `/v1/*` to that API.
  *    The production build is the default because `next dev` compiles each route on first hit
  *    (slow, and flaky across three projects in parallel); set E2E_WEB_MODE=dev to use it.
@@ -40,10 +43,44 @@ async function resetDatabase() {
   await c.end();
 }
 
-export const serverEnv = (): NodeJS.ProcessEnv => ({
+/** The roles the servers use (ADR-0014; created NOLOGIN by migration 031). */
+const SERVER_ROLES = ['rd_app', 'rd_system', 'rd_platform'] as const;
+/** E2E_DATABASE_URL with another role; locally each role's password is its name (as the API tests set it). */
+export function roleUrl(role: (typeof SERVER_ROLES)[number]): string {
+  const u = new URL(DATABASE_URL);
+  u.username = role;
+  u.password = process.env.E2E_ROLE_PASSWORD ?? role;
+  return u.toString();
+}
+
+/** After the migrations: let the server roles sign in (once per cluster; never superuser or BYPASSRLS). */
+async function ensureLoginRoles() {
+  const { Client } = require('pg') as typeof import('pg');
+  const c = new Client({ connectionString: DATABASE_URL });
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ rolname: string; rolcanlogin: boolean; rolsuper: boolean; rolbypassrls: boolean }>(
+      `SELECT rolname, rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = ANY($1)`,
+      [[...SERVER_ROLES]],
+    );
+    for (const role of SERVER_ROLES) {
+      const r = rows.find((x) => x.rolname === role);
+      if (!r) throw new Error(`role ${role} is missing: the migrations create it`);
+      if (r.rolsuper || r.rolbypassrls) throw new Error(`role ${role} must not bypass row-level security`);
+      if (!r.rolcanlogin) await c.query(`ALTER ROLE ${role} LOGIN PASSWORD '${process.env.E2E_ROLE_PASSWORD ?? role}'`);
+    }
+  } finally {
+    await c.end();
+  }
+}
+
+/** The environment of the API (`app`) and the worker (`worker`): the role each runs as in a deploy. */
+export const serverEnv = (as: 'app' | 'worker' = 'app'): NodeJS.ProcessEnv => ({
   ...process.env,
   NODE_ENV: 'development',
-  DATABASE_URL,
+  DATABASE_URL: roleUrl(as === 'app' ? 'rd_app' : 'rd_system'),
+  SYSTEM_DATABASE_URL: roleUrl('rd_system'),
+  PLATFORM_DATABASE_URL: roleUrl('rd_platform'),
   PORT: String(API_PORT),
   HOST: '127.0.0.1',
   STORAGE: 'memory',
@@ -98,12 +135,15 @@ export default async function globalSetup() {
   if (process.env.E2E_REUSE_SERVERS === '1') return;
   fs.mkdirSync(LOG_DIR, { recursive: true });
   const env = serverEnv();
+  // The seed migrates and writes as the owner (it turns on a region's titles flag, which no app role may).
+  const ownerEnv = { ...env, DATABASE_URL, SYSTEM_DATABASE_URL: DATABASE_URL, PLATFORM_DATABASE_URL: DATABASE_URL };
   const api = path.join(ROOT, 'apps/api');
   const web = path.join(ROOT, 'apps/web');
   const npx = os.platform() === 'win32' ? 'npx.cmd' : 'npx';
 
   await resetDatabase();
-  run(npx, ['tsx', 'src/seed.ts'], api, env, 'seed');
+  run(npx, ['tsx', 'src/seed.ts'], api, ownerEnv, 'seed');
+  await ensureLoginRoles();
 
   const apiProc = start(npx, ['tsx', 'src/main.ts'], api, env, 'api');
   let webProc: ChildProcess | undefined;

@@ -35,7 +35,7 @@ export default async function slice1Setup() {
   if (process.env.E2E_REUSE_SERVERS === '1') return;
 
   const npx = os.platform() === 'win32' ? 'npx.cmd' : 'npx';
-  const worker = start(npx, ['tsx', 'src/worker.ts'], path.join(ROOT, 'apps/api'), serverEnv(), 'worker');
+  const worker = start(npx, ['tsx', 'src/worker.ts'], path.join(ROOT, 'apps/api'), serverEnv('worker'), 'worker');
   try {
     await waitForLine(path.join(LOG_DIR, 'worker.log'), 'worker started', worker, 'worker');
   } catch (e) {
