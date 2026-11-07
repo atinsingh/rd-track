@@ -122,6 +122,10 @@ describe('CR2c-1 probe: B approves a request carrying A’s fingerprint, without
     expect(await lifecycle(avaLaptop)).toMatchObject({ lifecycle_state: 'ended', lifecycle_reason: 'reenrolled', credential_status: 'revoked', move_held_at: null });
     const { doc } = await signedDoc(avaLaptop);
     expect(doc.lifecycle).toEqual({ state: 'ended', reason: 'reenrolled' });
+    // A's alert, with A's device id, as for a move by proof; B still hears nothing.
+    await env.drain();
+    expect((await env.sys.query(`SELECT device_id FROM family_alerts WHERE organization_id = $1 AND kind = 'device_reenrolled'`, [a.orgId])).rows).toEqual([{ device_id: avaLaptop.id }]);
+    expect(await alertsOf(b.orgId)).toEqual([]);
   });
 });
 
@@ -152,7 +156,19 @@ describe('CCc-3 the proof: A’s own device says it is leaving for B’s request
     const { doc } = await signedDoc(avaDesktop);
     expect(doc.lifecycle).toEqual({ state: 'ended', reason: 'reenrolled' });
     await env.drain();
-    expect((await alertsOf(a.orgId)).filter((x) => x.kind === 'device_reenrolled')).toEqual([{ kind: 'device_reenrolled', data: { device_name: 'Ava’s desktop' } }]);
+    const inA = (await alertsOf(a.orgId)).filter((x) => x.kind === 'device_reenrolled');
+    expect(inA).toHaveLength(2);
+    expect(inA).toEqual(
+      expect.arrayContaining([
+        { kind: 'device_reenrolled', data: { device_name: 'Ava’s laptop' } },
+        { kind: 'device_reenrolled', data: { device_name: 'Ava’s desktop' } },
+      ]),
+    );
+    // Each family's alert carries its own device's id (the side it reads from).
+    const ids = (await env.sys.query(`SELECT organization_id, device_id FROM family_alerts WHERE kind = 'device_reenrolled' AND data->>'device_name' IN ('Ava’s desktop', 'Family PC 2')`)).rows;
+    expect(ids.find((r) => r.organization_id === a.orgId)!.device_id).toBe(avaDesktop.id);
+    expect(ids.find((r) => r.organization_id === b.orgId)!.device_id).not.toBeNull();
+    expect(ids.find((r) => r.organization_id === b.orgId)!.device_id).not.toBe(avaDesktop.id);
     expect(await alertsOf(b.orgId)).toEqual([{ kind: 'device_reenrolled', data: { device_name: 'Family PC 2' } }]);
   });
 

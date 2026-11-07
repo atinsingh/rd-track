@@ -62,6 +62,8 @@ export async function moveComputer(
     await alertsWriter.write(deps, q, {
       organizationId: b.organizationId,
       childId: b.childId,
+      // B's own device id: the alert reads from B's side ("connected", not "left").
+      deviceId: b.deviceId,
       kind: 'device_reenrolled',
       data: { device_name: b.deviceName },
       dedupeKey: `reenrolled:link:${b.linkId}`,

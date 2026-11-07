@@ -24,6 +24,7 @@ let a: FamilyFixture;
 let b: FamilyFixture;
 let c: FamilyFixture;
 let avaLaptop: EnrolledDevice;
+let bDeviceId: string;
 
 const alertsOf = async (orgId: string) =>
   (await env.sys.query(`SELECT child_id, device_id, kind, data FROM family_alerts WHERE organization_id = $1 AND kind = 'device_reenrolled' ORDER BY created_at, id`, [orgId])).rows;
@@ -68,6 +69,7 @@ describe('OK-110b AC1 a computer moves from family A to family B', () => {
       payload: { code: JSON.parse(tok.body).enrollment_code, os: 'macos', os_version: '15.6', device_public_key: devicePublicKeyB64(key.publicKey), device_name: 'Family PC', agent_version: '0.3.0' },
     });
     expect(enrol.statusCode, enrol.body).toBe(201);
+    bDeviceId = JSON.parse(enrol.body).device_id;
     const rules = await deviceInject(env, avaLaptop, { method: 'GET', url: '/v1/device/family-rules' });
     expect(rules.statusCode, rules.body).toBe(200);
     const doc = JSON.parse(Buffer.from(JSON.parse(rules.body).payload_b64, 'base64').toString('utf8'));
@@ -83,7 +85,8 @@ describe('OK-110b AC1 a computer moves from family A to family B', () => {
     const inA = await alertsOf(a.orgId);
     const inB = await alertsOf(b.orgId);
     expect(inA).toEqual([{ child_id: a.children[0]!.id, device_id: avaLaptop.id, kind: 'device_reenrolled', data: { device_name: 'Ava’s laptop' } }]);
-    expect(inB).toEqual([{ child_id: b.children[0]!.id, device_id: null, kind: 'device_reenrolled', data: { device_name: 'Family PC' } }]);
+    // B's alert names B's own new device (its side), never A's.
+    expect(inB).toEqual([{ child_id: b.children[0]!.id, device_id: bDeviceId, kind: 'device_reenrolled', data: { device_name: 'Family PC' } }]);
     for (const [fam, otherFam] of [
       [a, b],
       [b, a],

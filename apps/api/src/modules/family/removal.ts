@@ -32,6 +32,7 @@ import { dbNow, signingNow } from './clock';
 import { notify } from '../engine/notify';
 import { ONLINE_WINDOW_MS, assertFamily } from './service';
 import { bumpRevision } from './revision';
+import { enqueue } from '../../jobs/queue';
 
 /**
  * Removal protection, the server core (OK-163a; PRD FR-7, FR-7b, FR-87; ADR-0016; architecture
@@ -290,6 +291,8 @@ export async function approveRemoval(
     await endFamilyDevices({ now: () => now }, q, actor.organizationId, { deviceId: d.id }, 'reenrolled');
     await q.query('UPDATE devices SET move_held_at = NULL WHERE id = $1', [d.id]);
     await audit(q, { organizationId: actor.organizationId, actor, action: 'device.move_allowed', targetType: 'device', targetId: d.id, targetUserId: d.user_id, requestId });
+    // A's `device_reenrolled` alert, with A's device id, as for a move by proof (lane 2 words it from that side).
+    await enqueue(q, 'family.device_reenrolled', { device_id: d.id, child_id: d.user_id }, { organizationId: actor.organizationId });
   }
   await bumpRevision(q, actor.organizationId, 'removal');
   metrics.inc('removal_approvals_total');
