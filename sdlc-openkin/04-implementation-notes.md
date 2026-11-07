@@ -3264,3 +3264,7 @@ Alerts, notifications, the bell, the privacy check, the web alert wording and th
   - Infra and docs: `infra/terraform/modules/monitoring/app-metrics.tf`, `docs/runbooks/jobs.md`, `docs/runbooks/privacy-invariants.md`.
   - Web: `lib/alerts.ts`, `lib/notifications.ts`, `lib/removal.ts`, `lib/api.ts`, `components/family/RequestsScreen.tsx`, `components/family/AllowRemovalSheet.tsx`, `app/(app)/family/protection/page.tsx`, `lib/messages/{en,fr}.ts`.
   - E2E: `tests/e2e/requests.ts` (`holdRemoval`).
+
+## Final runs (lane 2)
+
+`pnpm -r typecheck` and `pnpm lint` green. Contracts 337 passed (34 files); web unit 581 passed (53 files); API on a fresh database 1034 passed, 3 skipped (the opt-in perf harness), 2 todo (105 files). `pnpm e2e`: 664 passed, 13 skipped, 1 failed — `add-child.spec.ts` "a sixth child" on iPhone 14 (`apiResponse.json: Response has been disposed` inside its route mock; a spec this lane did not touch), which passed 21/21 when the spec was rerun alone. `pnpm e2e:slice1`: 1 passed, using the existing `rd-agent` binary through `E2E_AGENT_BIN` (the agent is unchanged; no Rust build).
