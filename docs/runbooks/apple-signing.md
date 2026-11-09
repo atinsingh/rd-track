@@ -56,12 +56,29 @@ gh secret set APPLE_PASSWORD --repo atinsingh/Openkin
 `gh secret set` without `--body` prompts for the value, so it never lands in shell history.
 Delete the local `.p12` after upload, or keep it only in a password manager.
 
-### 3. Build a release
+### 3. Build, approve and publish a release
 
-Push a tag `agent-vX.Y.Z` (for example `agent-v0.1.0`). The `bundle` job builds the universal
-`.app` and `.dmg`, signs them, submits them to Apple's notary service, staples the ticket, and
-attaches them to a draft GitHub release. (GitHub Actions must have runners available: see the
-billing note on the Batch 2 PR.)
+One-time: GitHub → Settings → **Environments** → **New environment** `release` → **Required
+reviewers**: add yourself. The publish job waits there for your approval.
+
+1. Push a tag. Beta for testers: `agent-v0.1.0-1` (a numeric pre-release: Windows MSI accepts
+   only numbers after the dash). Final: `agent-v0.1.0`.
+2. The `bundle` job builds the universal `.app` and `.dmg`, signs them, notarizes and staples
+   them, and attaches them (with the Windows installers and the updater files) to a **draft**
+   release. On a tag it **fails** unless the app is signed by team `38RQQ4W946`, accepted by
+   Gatekeeper as notarized, stapled, and the `.dmg` holds that same app. Windows installers
+   must be Authenticode-signed too, unless the repository variable `ALLOW_UNSIGNED_WINDOWS` is
+   `true` (a beta without a Windows certificate).
+3. Download the draft's `.dmg` and test it on a real Mac (the verify commands below).
+4. Approve the `publish` job in the run. It checks the website's and the updater's files are
+   there, then publishes the release (a tag with a dash is published as a **pre-release**).
+5. The website offers it only when the deploy points to it: set
+   `agent_download_base_url = "https://github.com/atinsingh/Openkin/releases/download/agent-v0.1.0"`
+   and `agent_version = "0.1.0"` in that environment's Terraform variables. **Until the E2 child app ships,
+   set these on staging only**: production's download page then says installers aren't
+   published yet, and families are not offered a beta.
+
+(GitHub Actions must have runners available: see the billing note on the PR.)
 
 ### 4. Verify a downloaded build
 
