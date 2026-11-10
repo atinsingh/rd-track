@@ -119,8 +119,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Secrets cannot appear in step `if:`; expose only whether they are set.
-      # Developer ID signing only on manual runs ("Run workflow").
-      HAS_APPLE_CERT: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_CERTIFICATE != '' }}
+      # Developer ID signing only on manual runs ("Run workflow") and agent-v* release tags.
+      HAS_APPLE_CERT: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_CERTIFICATE != '' }}
       HAS_WINDOWS_PFX: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
       HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBKEY != '' }}
@@ -194,12 +194,12 @@ jobs:
         working-directory: agent/crates/rd-agent-desktop
         env:
           # macOS signing + notarization (used by the Tauri bundler only when set).
-          APPLE_CERTIFICATE: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_SIGNING_IDENTITY || '' }}
-          APPLE_ID: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ github.event_name == 'workflow_dispatch' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_CERTIFICATE: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_TEAM_ID || '' }}
           # Azure Trusted Signing (service principal).
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
