@@ -18,6 +18,8 @@ set -euo pipefail
 : "${AWS_REGION:?set AWS_REGION (e.g. ca-central-1)}"
 : "${CLUSTER:?set CLUSTER (the NAME_PREFIX, e.g. openkin-staging)}"
 : "${APP_HOST:?set APP_HOST (e.g. staging.example.com)}"
+# ECR repositories are <IMAGE_PREFIX>-api and <IMAGE_PREFIX>-web.
+IMAGE_PREFIX="${IMAGE_PREFIX:-openkin}"
 export AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION"
 
 for tool in aws docker jq curl git; do
@@ -40,16 +42,16 @@ REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
 echo "Deploying $SHA to $CLUSTER (account $ACCOUNT, $AWS_REGION) as https://$APP_HOST"
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
 
-API_IMAGE="$REGISTRY/openkin-api:$SHA"
-WEB_IMAGE="$REGISTRY/openkin-web:$SHA"
+API_IMAGE="$REGISTRY/$IMAGE_PREFIX-api:$SHA"
+WEB_IMAGE="$REGISTRY/$IMAGE_PREFIX-web:$SHA"
 build() { # repo dockerfile image [build-arg]
   if aws ecr describe-images --repository-name "$1" --image-ids imageTag="$SHA" >/dev/null 2>&1; then
     echo "$1:$SHA exists, not rebuilding"; return
   fi
   docker buildx build --platform linux/amd64 --provenance=false -f "$2" -t "$3" ${4:+--build-arg "$4"} --push .
 }
-build openkin-api apps/api/Dockerfile "$API_IMAGE"
-build openkin-web apps/web/Dockerfile "$WEB_IMAGE" "API_URL=https://$APP_HOST"
+build "$IMAGE_PREFIX-api" apps/api/Dockerfile "$API_IMAGE"
+build "$IMAGE_PREFIX-web" apps/web/Dockerfile "$WEB_IMAGE" "API_URL=https://$APP_HOST"
 
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 register() { # family container image
