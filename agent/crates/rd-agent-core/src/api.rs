@@ -794,6 +794,20 @@ pub struct HeartbeatResponse {
         skip_serializing_if = "Option::is_none"
     )]
     pub used_elsewhere: Option<UsedElsewhere>,
+    /// OK-1001: the current version of each signed site list; `None` from an older server or
+    /// when malformed. A list held at an older version is fetched again (OK-208).
+    #[serde(
+        deserialize_with = "lenient_signed_lists",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub signed_lists: Option<BTreeMap<String, i64>>,
+}
+
+fn lenient_signed_lists<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, i64>>, D::Error> {
+    let v = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(v.and_then(|v| serde_json::from_value(v).ok()))
 }
 
 /// The heartbeat `used_elsewhere` object (CCb-6): today's minutes on the child's other devices.
@@ -1916,6 +1930,23 @@ mod tests {
     use crate::testing::FakeTransport;
     use chrono::TimeZone;
     use serde_json::json;
+
+    #[test]
+    fn heartbeat_answer_reads_signed_lists_and_ignores_a_malformed_one() {
+        let r: HeartbeatResponse = serde_json::from_value(json!({
+            "policy_revision": 4, "signed_lists": {"gambling": 2, "social": 6}
+        }))
+        .unwrap();
+        let lists = r.signed_lists.expect("signed_lists");
+        assert_eq!((lists["gambling"], lists["social"]), (2, 6));
+        for bad in [json!({"social": "six"}), json!(["social"])] {
+            let r: HeartbeatResponse =
+                serde_json::from_value(json!({"policy_revision": 4, "signed_lists": bad})).unwrap();
+            assert_eq!(r.signed_lists, None);
+        }
+        let old: HeartbeatResponse = serde_json::from_value(json!({"policy_revision": 4})).unwrap();
+        assert_eq!(old.signed_lists, None);
+    }
 
     #[test]
     fn heartbeat_answer_reads_used_elsewhere_and_ignores_a_malformed_one() {

@@ -127,7 +127,8 @@ export type ConsentGate = 'gate' | 'rule_delivery';
 
 /** The routes that deliver rules to connected devices (CR2-4): `rule_delivery`, not `gate`. */
 // OK-144a: `lifecycle-ack` too (arch §5.2): a device ended after consent was revoked still acknowledges.
-export const RULE_DELIVERY_ROUTES = ['GET /v1/device/family-rules', 'GET /v1/device/sync', 'POST /v1/device/heartbeat', 'POST /v1/device/lifecycle-ack'] as const;
+// OK-1001: the signed site lists, kept like the rules.
+export const RULE_DELIVERY_ROUTES = ['GET /v1/device/family-rules', 'GET /v1/device/sync', 'POST /v1/device/heartbeat', 'POST /v1/device/lifecycle-ack', 'GET /v1/device/lists/:name'] as const;
 
 /**
  * The gate: a family organization without the consent the route needs is refused before the

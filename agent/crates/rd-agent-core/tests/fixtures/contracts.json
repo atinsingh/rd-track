@@ -17,6 +17,7 @@
     { "fixture": "acknowledgement.v1.json", "kind": "cases", "story": "OK-142b", "zod": "acknowledgementV1", "zod_response": "acknowledgementV1Response", "rust": "acknowledgement.v1", "rust_response": "acknowledgement.v1.response" },
     { "fixture": "device-leaving.v1.json", "kind": "cases", "story": "Batch 2b gate CCc-3, CR2c-1", "zod": "deviceLeavingV1", "zod_response": "deviceLeavingV1Response", "rust": "device-leaving.v1", "rust_response": "device-leaving.v1.response" },
     { "fixture": "device-events.v1.json", "kind": "cases", "story": "OK-163a, OK-163b (CC-6)", "zod": "deviceEventsRequest", "zod_response": "deviceEventsResponse", "rust": "device-events.v1", "rust_response": "device-events.v1.response" },
+    { "fixture": "signed-list.v1.json", "kind": "cases", "story": "OK-1001, OK-208", "zod": "signedListPayloadV1", "zod_response": null, "rust": "signed-list.v1", "rust_response": "signed-list.v1" },
     { "fixture": "family-rules.v1.json", "kind": "signed-envelope", "story": "OK-113, OK-115a", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
     { "fixture": "family-rules-ended.v1.json", "kind": "signed-envelope", "story": "OK-115a, CR2v-3", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
     { "fixture": "removal-protection.v1.json", "kind": "vectors", "story": "OK-163a", "ts_test": "packages/contracts/test/removal-protection.test.ts", "rust_test": "agent/crates/rd-agent-core/tests/removal_vectors.rs" },

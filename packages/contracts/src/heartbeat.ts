@@ -90,6 +90,11 @@ export const heartbeatV1Response = z.object({
   /** For this device's platform: an older client shows "Update Openkin" and keeps enforcing (§5.1 rule 3). */
   min_client_version: z.string(),
   category_map_version: z.int().min(0),
+  /**
+   * OK-1001: the current version of each signed site list (absent from an older server). A device
+   * holding an older one fetches `GET /v1/device/lists/:name`; its rules' `signed_lists` may lag.
+   */
+  signed_lists: z.record(z.string(), z.int().min(0)).optional(),
   /** CCb-6 (OK-139): minutes the child used today on their other devices (absent from an older server). */
   used_elsewhere: usedElsewhere.optional(),
 });

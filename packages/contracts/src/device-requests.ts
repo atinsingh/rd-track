@@ -36,6 +36,8 @@ export const CONTRACT_FIELD_MINORS: Record<string, Readonly<Record<string, numbe
   'request-answer.v1': {},
   // OK-144a: no field added after minor 0.
   'lifecycle-ack.v1': {},
+  // OK-1001, OK-208: no field added after minor 0.
+  'signed-list.v1': {},
 };
 
 /** The lowest minor whose shape has every field of `body` (by `CONTRACT_FIELD_MINORS[schema]`). */

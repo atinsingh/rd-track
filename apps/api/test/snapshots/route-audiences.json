@@ -203,6 +203,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/device/lists/:name": {
+  "audience": "family",
+  "auth": "device",
+  "family": "allowed",
+  "business": "not_family"
+ },
  "GET /v1/device/policy": {
   "audience": "business",
   "auth": "device",

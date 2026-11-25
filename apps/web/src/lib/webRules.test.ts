@@ -79,24 +79,28 @@ describe('apps (AC5)', () => {
 });
 
 describe('the summary rows (board: "Websites", "Apps")', () => {
-  it('Websites: "Adult sites blocked · SafeSearch on" for the defaults', () => {
-    expect(webSummary(en, rules().web)).toBe('Adult sites blocked · SafeSearch on');
+  // Once the filter is in force (OK-208): the board's "Adult sites blocked · SafeSearch on".
+  const all = new Set(['adult', 'malware', 'phishing', 'gambling', 'social'] as const);
+
+  it('Websites: never "blocked" before the filter is in force on the child’s computers (OK-1001)', () => {
+    expect(webSummary(en, rules().web)).toBe('Adult sites: not blocked yet · SafeSearch on');
+    expect(webSummary(en, rules().web, all)).toBe('Adult sites blocked · SafeSearch on');
   });
 
   it('names the lists and any category turned off', () => {
     const web = { ...rules().web, block_gambling: false, safe_search: false, blocked_domains: ['roblox.com'], allowed_domains: ['khanacademy.org', 'code.org'] };
-    expect(webSummary(en, web)).toBe('Adult sites blocked · Gambling sites allowed · SafeSearch off · 1 site blocked · 2 sites always allowed');
+    expect(webSummary(en, web, all)).toBe('Adult sites blocked · Gambling sites allowed · SafeSearch off · 1 site blocked · 2 sites always allowed');
     expect(webSummary(en, { ...web, block_adult: false })).toMatch(/^Adult sites allowed · /);
   });
 
   it('names social media only when a parent turned it on, and never as blocked before its list is in force (OK-1001)', () => {
-    expect(webSummary(en, { ...rules().web, block_social: true })).toBe('Adult sites blocked · Social media: not blocked yet · SafeSearch on');
-    expect(webSummary(fr, { ...rules().web, block_social: true })).toBe('Sites pour adultes bloqués · Réseaux sociaux : pas encore bloqués · SafeSearch activé');
-    expect(webSummary(en, { ...rules().web, block_social: true }, new Set(['social']))).toBe('Adult sites blocked · Social media blocked · SafeSearch on');
+    expect(webSummary(en, { ...rules().web, block_social: true })).toBe('Adult sites: not blocked yet · Social media: not blocked yet · SafeSearch on');
+    expect(webSummary(fr, { ...rules().web, block_social: true })).toBe('Sites pour adultes : pas encore bloqués · Réseaux sociaux : pas encore bloqués · SafeSearch activé');
+    expect(webSummary(en, { ...rules().web, block_social: true }, all)).toBe('Adult sites blocked · Social media blocked · SafeSearch on');
   });
 
   it('is in French from the FR catalogue', () => {
-    expect(webSummary(fr, rules().web)).toBe('Sites pour adultes bloqués · SafeSearch activé');
+    expect(webSummary(fr, rules().web, all)).toBe('Sites pour adultes bloqués · SafeSearch activé');
   });
 
   it('Apps: "Khan Academy always allowed", then blocked apps and limits', () => {

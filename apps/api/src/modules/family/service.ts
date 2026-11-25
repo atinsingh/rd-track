@@ -76,6 +76,7 @@ import { jurisdictionRules } from './jurisdiction';
 import { assertTimezone, nextLocalMidnight } from './timezone';
 import { parentSummary, transparencyOf, youtubeTitlesOf } from '../facts';
 import { noticeHeldChange, rulesNoticeFor } from './downgrade';
+import { currentListVersions } from '../lists';
 import { assertStepUp } from './removal';
 import { notify } from '../engine/notify';
 
@@ -1135,8 +1136,8 @@ async function signedRules(deps: Deps, q: Queryable, device: DeviceActor): Promi
     protected_domains: [...new Set(shield.flatMap((r) => (r.domain ? [r.domain] : [])))].sort(),
     protected_apps: [...new Set(shield.flatMap((r) => (r.app_id ? [r.app_id] : [])))].sort(),
     category_map_version: categoryMap?.v ?? 0,
-    // The gambling list ships with E2 (ADR-0005); nothing to hold yet.
-    signed_lists: {},
+    // OK-1001, OK-208: the current version of each site list; the device fetches what it lacks.
+    signed_lists: await currentListVersions(q),
     resolver: { endpoint_id: RESOLVER_ENDPOINT_ID },
     child: { tier: tierAt(tierChild, now), language: child.locale ?? SERVER_DEFAULT_LOCALE, timezone: tierChild.timezone || 'UTC', adults },
     facts: { budget: { daily_minutes: rules.daily_budget } },

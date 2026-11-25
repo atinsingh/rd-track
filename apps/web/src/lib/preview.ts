@@ -2,7 +2,6 @@ import {
   WEEKDAYS,
   type ChildTransparencyDTO,
   type DeviceProtectionFact,
-  type ListFactCategory,
   type NEVER_SEEN,
   type ParentSees,
   type RuleFactsDTO,
@@ -88,7 +87,13 @@ const WEB_LINE: Record<WebFactCategory, MessageKey> = {
   gambling: 'fam.kid.facts.web.gambling.in',
   social: 'fam.kid.facts.web.social.in',
 };
-const WEB_PENDING_LINE: Record<ListFactCategory, MessageKey> = { gambling: 'fam.kid.facts.web.gambling.pending', social: 'fam.kid.facts.web.social.pending' };
+const WEB_PENDING_LINE: Record<WebFactCategory, MessageKey> = {
+  adult: 'fam.kid.facts.web.adult.pending',
+  malware: 'fam.kid.facts.web.malware.pending',
+  phishing: 'fam.kid.facts.web.phishing.pending',
+  gambling: 'fam.kid.facts.web.gambling.pending',
+  social: 'fam.kid.facts.web.social.pending',
+};
 
 /** What the parents can see, as the child reads it (a teen's: time by category, never an app or a site). */
 export const previewCanSee = (t: Translate, doc: Pick<ChildTransparencyDTO, 'tier' | 'parent_sees'>): string[] =>

@@ -1,4 +1,4 @@
-import { LISTS_IN_FORCE, MAX_DOMAINS, normalizeAppId, type FamilyRules, type ListFactCategory, type PartialFamilyRules } from '@openkin/contracts';
+import { CATEGORIES_IN_FORCE, MAX_DOMAINS, normalizeAppId, type FamilyRules, type PartialFamilyRules, type WebFactCategory } from '@openkin/contracts';
 import { normalizeDomain } from './family';
 import type { Translate } from './i18n';
 import { durationText } from './rules';
@@ -99,15 +99,15 @@ export function addError(t: Translate, r: Extract<AddResult, { ok: false }>, kin
 
 const join = (parts: string[]) => parts.join(' · ');
 
-/** The Websites row: "Adult sites blocked · SafeSearch on" (board), then what differs from that. */
-export function webSummary(t: Translate, web: FamilyRules['web'], listsInForce: ReadonlySet<ListFactCategory> = LISTS_IN_FORCE): string {
-  const parts = [t(web.block_adult ? 'fam.web.adultBlocked' : 'fam.web.adultAllowed')];
+/** The Websites row: "Adult sites blocked · SafeSearch on" (board) once in force, then what differs from that. */
+export function webSummary(t: Translate, web: FamilyRules['web'], inForce: ReadonlySet<WebFactCategory> = CATEGORIES_IN_FORCE): string {
+  // Never "blocked" before the filter is in force on the child's computers (OK-1001).
+  const parts = [t(!web.block_adult ? 'fam.web.adultAllowed' : inForce.has('adult') ? 'fam.web.adultBlocked' : 'fam.web.adultPending')];
   if (!web.block_malware) parts.push(t('fam.web.malwareAllowed'));
   if (!web.block_phishing) parts.push(t('fam.web.phishingAllowed'));
   if (!web.block_gambling) parts.push(t('fam.web.gamblingAllowed'));
-  // Social media is off by default (OK-1001): say it when a parent turned it on, and never
-  // "blocked" before Openkin's list is in force on the child's computers.
-  if (web.block_social) parts.push(t(listsInForce.has('social') ? 'fam.web.socialBlocked' : 'fam.web.socialPending'));
+  // Social media is off by default (OK-1001): say it when a parent turned it on.
+  if (web.block_social) parts.push(t(inForce.has('social') ? 'fam.web.socialBlocked' : 'fam.web.socialPending'));
   parts.push(t(web.safe_search ? 'fam.web.safeSearchOn' : 'fam.web.safeSearchOff'));
   const n = web.blocked_domains.length;
   if (n) parts.push(t(n === 1 ? 'fam.web.blockedOne' : 'fam.web.blockedMany', { n }));

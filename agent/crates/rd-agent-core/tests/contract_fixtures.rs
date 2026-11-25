@@ -963,15 +963,6 @@ enum WebCategoryT {
     Social,
 }
 
-/// The categories from an Openkin list, the only ones that can be pending (OK-1001).
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[allow(dead_code)]
-enum ListCategoryT {
-    Gambling,
-    Social,
-}
-
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(dead_code)]
@@ -1032,7 +1023,7 @@ enum RuleFactGroupT {
         coverage: WebCoverageT,
         /// Minor 2 (OK-1001): list categories turned on whose list isn't in force yet.
         #[serde(default)]
-        pending_categories: Option<Vec<ListCategoryT>>,
+        pending_categories: Option<Vec<WebCategoryT>>,
         browsers: Vec<BrowserT>,
         safe_search: bool,
         blocked_domains: Vec<String>,
@@ -1191,6 +1182,92 @@ impl Validate for TransparencyT {
     }
 }
 
+/// A signed site list (`signed-list.v1`, OK-1001, OK-208): the decoded payload the device holds.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct SignedListT {
+    r#type: SignedListTypeT,
+    schema: SignedListSchemaT,
+    list: SignedListNameT,
+    version: u64,
+    issued_at: String,
+    sha256: String,
+    source: SignedListSourceT,
+    domains: Vec<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[allow(dead_code)]
+enum SignedListTypeT {
+    #[serde(rename = "signed-list")]
+    SignedList,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[allow(dead_code)]
+enum SignedListSchemaT {
+    #[serde(rename = "signed-list.v1")]
+    V1,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum SignedListNameT {
+    Gambling,
+    Social,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct SignedListSourceT {
+    name: String,
+    license: String,
+    url: String,
+}
+
+impl Validate for SignedListT {
+    fn validate(&self) -> Result<(), ContractError> {
+        check(self.version >= 1, "version", "at least 1")?;
+        check(
+            self.sha256.len() == 64 && self.sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "sha256",
+            "64 lowercase hex digits",
+        )?;
+        check(
+            (1..=200_000).contains(&self.domains.len()),
+            "domains",
+            "1 to 200000 domains",
+        )?;
+        for (i, d) in self.domains.iter().enumerate() {
+            check(
+                registrable_domain(d),
+                format!("domains.{i}"),
+                "a lowercase ASCII domain",
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// `REGISTRABLE_DOMAIN` (contracts `targets.ts`): lowercase ASCII labels of 1 to 63 characters,
+/// none starting or ending with `-`, at least two, and a last label of 2 to 63 letters or `xn--`.
+fn registrable_domain(d: &str) -> bool {
+    let labels: Vec<&str> = d.split('.').collect();
+    let label_ok = |l: &&str| {
+        (1..=63).contains(&l.len())
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    let tld = labels.last().copied().unwrap_or("");
+    let tld_ok = ((2..=63).contains(&tld.len()) && tld.bytes().all(|b| b.is_ascii_lowercase()))
+        || (tld.starts_with("xn--") && (5..=63).contains(&tld.len()) && label_ok(&tld));
+    (1..=253).contains(&d.len()) && labels.len() >= 2 && labels[..labels.len() - 1].iter().all(label_ok) && tld_ok
+}
+
 /// The Rust type registered for a request contract. `None`: no Rust type for this name.
 fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
     Some(match rust {
@@ -1211,6 +1288,7 @@ fn check_case(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "transparency.v1" => strict::<TransparencyT>(body),
         "child-day.v1" => strict::<ChildDayT>(body),
         "activity.v1" => strict::<ActivityT>(body),
+        "signed-list.v1" => strict::<SignedListT>(body),
         _ => return None,
     })
 }
@@ -1228,6 +1306,7 @@ fn check_response(rust: &str, body: &Value) -> Option<Result<(), String>> {
         "transparency.v1" => lenient::<TransparencyT>(body),
         "child-day.v1" => lenient::<ChildDayT>(body),
         "activity.v1" => lenient::<ActivityT>(body),
+        "signed-list.v1" => lenient::<SignedListT>(body),
         "link-request.create.response" => lenient::<LinkRequestCreated>(body),
         "enroll.family.response" => lenient::<FamilyEnrollResponse>(body),
         "lifecycle-ack.v1.response" => lenient::<LifecycleAckResponse>(body),

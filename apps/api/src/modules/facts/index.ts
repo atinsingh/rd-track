@@ -2,8 +2,7 @@ import {
   CHILD_PARENT_SEES,
   WEB_COVERAGE,
   WEB_COVERAGE_BROWSERS,
-  LIST_FACT_CATEGORIES,
-  LISTS_IN_FORCE,
+  CATEGORIES_IN_FORCE,
   WEB_FACT_CATEGORIES,
   WEEKDAYS,
   childProtectionLine,
@@ -16,7 +15,6 @@ import {
   type RuleFactGroup,
   type RuleFactsDTO,
   type Tier,
-  type ListFactCategory,
   type WebFactCategory,
   type Weekday,
 } from '@openkin/contracts';
@@ -70,7 +68,7 @@ function coveredBrowsers(devices: readonly FactsDevice[]): ('chrome' | 'edge')[]
 }
 
 /** The rule facts of one child (AC1): the resolved rules and what holds on their computers. */
-export function ruleFactsOf(rules: FamilyRules, devices: readonly FactsDevice[], listsInForce: ReadonlySet<ListFactCategory> = LISTS_IN_FORCE): RuleFactsDTO {
+export function ruleFactsOf(rules: FamilyRules, devices: readonly FactsDevice[], inForce: ReadonlySet<WebFactCategory> = CATEGORIES_IN_FORCE): RuleFactsDTO {
   const fact = (r: FamilyRules['routines'][number]) => ({ name: r.name, days: [...r.days], start: r.start, end: r.end });
   const web = rules.web;
   const blocked: Record<WebFactCategory, boolean> = {
@@ -80,7 +78,7 @@ export function ruleFactsOf(rules: FamilyRules, devices: readonly FactsDevice[],
     gambling: web.block_gambling,
     social: web.block_social,
   };
-  const pending = (c: WebFactCategory) => WEB_COVERAGE[c] === 'openkin_list' && !listsInForce.has(c as ListFactCategory);
+  const pending = (c: WebFactCategory) => !inForce.has(c);
   const groups: RuleFactGroup[] = [
     { group: 'daily_budget', minutes: { ...rules.daily_budget } },
     { group: 'bedtime', routines: rules.routines.filter((r) => r.kind === 'bedtime').map(fact) },
@@ -91,7 +89,7 @@ export function ruleFactsOf(rules: FamilyRules, devices: readonly FactsDevice[],
       group: 'websites',
       blocked_categories: WEB_FACT_CATEGORIES.filter((c) => blocked[c] && !pending(c)),
       coverage: { ...WEB_COVERAGE },
-      pending_categories: LIST_FACT_CATEGORIES.filter((c) => blocked[c] && pending(c)),
+      pending_categories: WEB_FACT_CATEGORIES.filter((c) => blocked[c] && pending(c)),
       browsers: coveredBrowsers(devices),
       safe_search: web.safe_search,
       blocked_domains: [...web.blocked_domains],
@@ -152,7 +150,13 @@ const WEB_FACT_LINE: Record<WebFactCategory, ServerMessageKey> = {
   gambling: 'facts.web.gambling.in',
   social: 'facts.web.social.in',
 };
-const WEB_PENDING_LINE: Record<ListFactCategory, ServerMessageKey> = { gambling: 'facts.web.gambling.pending', social: 'facts.web.social.pending' };
+const WEB_PENDING_LINE: Record<WebFactCategory, ServerMessageKey> = {
+  adult: 'facts.web.adult.pending',
+  malware: 'facts.web.malware.pending',
+  phishing: 'facts.web.phishing.pending',
+  gambling: 'facts.web.gambling.pending',
+  social: 'facts.web.social.pending',
+};
 
 /** The facts as one line per rule, in the reader's language and register (AC2). */
 export function renderFacts(facts: RuleFactsDTO, l: Lang, reader: FactsReader): string[] {

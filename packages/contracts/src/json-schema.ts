@@ -10,6 +10,7 @@ import { heartbeatV1, heartbeatV1Response } from './heartbeat';
 import { requestAnswer, requestDTO, requestList } from './requests';
 import { whoLookedList } from './who-looked';
 import { childTransparencyV1 } from './transparency';
+import { signedListPayloadV1, signedListQuery } from './signed-list';
 import { activityDTO, activityQuery, childDayDTO, childDayQuery } from './child-activity';
 import { deviceAlertsQuery } from './device-mirrors';
 import { deviceEventsRequest, deviceEventsResponse } from './removal-protection';
@@ -48,6 +49,9 @@ export const FAMILY_WIRE_CONTRACTS: Record<string, z.ZodType> = {
   'family-rules.v1': familyRulesPayloadV1,
   'family-rules.v1.lifecycle': familyRulesLifecycleV1,
   'sync.query': deviceSyncQuery,
+  // OK-1001, OK-208: a signed site list (UT1 and Openkin's additions) and its query.
+  'signed-list.v1': signedListPayloadV1,
+  'signed-list.query': signedListQuery,
   'link-request.create': linkRequestCreate,
   'link-request.approve': linkApprove,
   'link-request.token': linkTokenRequest,

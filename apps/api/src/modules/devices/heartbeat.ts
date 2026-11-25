@@ -9,6 +9,7 @@ import { alertsWriter } from '../alerts';
 import { dbNow } from '../family/clock';
 import { deliverDowngradeNotice } from '../family/downgrade';
 import { childForTier, usedElsewhereOf } from '../visibility';
+import { currentListVersions } from '../lists';
 import { takeDeviceToken } from './limits';
 
 /**
@@ -179,6 +180,9 @@ export async function familyHeartbeat(deps: Deps, q: Queryable, device: DeviceAc
     server_time: now.toISOString(),
     min_client_version: deps.config.familyMinClientVersions[before.os] ?? '0.0.0',
     category_map_version: org.category_map_version,
+    // OK-1001 (review): the current list versions, so a new version reaches a device whose rules
+    // didn't change; one behind fetches the list (OK-208).
+    signed_lists: await currentListVersions(q),
     // CCb-6 (OK-139): today's minutes on the child's other devices (a child's device only).
     ...(child ? { used_elsewhere: await usedElsewhereOf(q, child, device.deviceId, now) } : {}),
   };

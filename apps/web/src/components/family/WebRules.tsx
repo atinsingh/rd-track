@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
-import { LISTS_IN_FORCE, WEB_CATEGORIES, type FamilyRules, type ListFactCategory, type PartialFamilyRules, type RuleGrantDTO, type WebCategoryKey } from '@openkin/contracts';
+import { CATEGORIES_IN_FORCE, LIST_SOURCE, WEB_CATEGORIES, type FamilyRules, type PartialFamilyRules, type WebFactCategory, type RuleGrantDTO, type WebCategoryKey } from '@openkin/contracts';
 import { Checkbox } from '@/components/ui/Field';
 import type { MessageKey, Translate } from '@/lib/i18n';
 import { addApp, addError, addSites, appName, appsDiffer, appsSummary, effectiveWeb, resetApps, resetWeb, setWebField, webDiffers, webSummary } from '@/lib/webRules';
@@ -90,6 +90,12 @@ const CATEGORY_LABEL: Record<WebCategoryKey, MessageKey> = {
   block_social: 'fam.web.social',
 };
 
+/** Where a category is enforced, and whether it is in force yet (OK-1001). */
+const CATEGORY_HINT: Record<'resolver' | 'openkin_list', Record<'on' | 'pending', MessageKey>> = {
+  resolver: { on: 'fam.web.fromFilter', pending: 'fam.web.fromFilterPending' },
+  openkin_list: { on: 'fam.web.fromList', pending: 'fam.web.fromListPending' },
+};
+
 /**
  * Websites (OK-128 AC1–AC4, OK-1001; FR-26): the categories with where each is enforced (the family
  * filter, or Openkin's lists for gambling and social media), SafeSearch, and the blocked and always-allowed sites.
@@ -136,11 +142,18 @@ export function WebsitesRule({ protectedDomains, ...p }: RuleProps & { protected
           <Checkbox
             key={c.key}
             label={t(CATEGORY_LABEL[c.key])}
-            hint={t(c.source === 'resolver' ? 'fam.web.fromFilter' : LISTS_IN_FORCE.has(c.key.replace('block_', '') as ListFactCategory) ? 'fam.web.fromList' : 'fam.web.fromListPending')}
+            hint={t(CATEGORY_HINT[c.source][CATEGORIES_IN_FORCE.has(c.key.replace('block_', '') as WebFactCategory) ? 'on' : 'pending'])}
             checked={web[c.key] ?? false}
             onChange={(e) => onChange(setWebField(doc, c.key, e.target.checked))}
           />
         ))}
+        {/* CC BY-SA 4.0 attribution for UT1's lists (OK-1001). */}
+        <p className={s.note}>
+          {t('fam.web.listCredit')}{' '}
+          <a href={LIST_SOURCE.url} target="_blank" rel="noopener noreferrer">
+            {t('fam.web.listCreditLink')}
+          </a>
+        </p>
       </fieldset>
       <Checkbox
         label={t('fam.rules.safeSearch')}

@@ -77,9 +77,10 @@ describe('OK-129 AC1 the facts module', () => {
     expect(facts.groups.find((g) => g.group === 'apps')).toEqual({ group: 'apps', blocked: [], limits: [{ app: 'com.mojang.minecraft', minutes: 90 }] });
     expect(facts.groups.find((g) => g.group === 'websites')).toMatchObject({
       coverage: { adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list', social: 'openkin_list' },
-      // OK-1001: gambling's list isn't in force before OK-208, so it is pending, never called blocked.
-      blocked_categories: ['adult', 'malware', 'phishing'],
-      pending_categories: ['gambling'],
+      // OK-1001: nothing is in force on the child's computers before OK-208, so every category the
+      // parent turned on is pending, never called blocked.
+      blocked_categories: [],
+      pending_categories: ['adult', 'malware', 'phishing', 'gambling'],
     });
   });
 });
@@ -95,7 +96,7 @@ describe('OK-129 AC2 the parent’s summary and the child’s device have the sa
     expect(prev.facts).toEqual(parent.facts);
     expect(parent.summary).toContain('Help lines and health sites are always open and private.');
     expect(child.summary).toContain('Les lignes d’écoute et les sites de santé te sont toujours ouverts et ne sont jamais montrés à tes parents.');
-    expect(child.summary).toContain('Les sites pour adultes sont bloqués dans Chrome et Edge');
+    expect(child.summary).toContain('Les sites pour adultes ne sont pas encore bloqués : le filtre familial n’est pas en service.');
     expect(parent.summary).toContain('com.mojang.minecraft: 1 h 30 a day');
     // The device's own child, never another: Bo's device reads Bo's document.
     expect((await device(bo)).body.child_id).toBe(other.children[0]!.id);
@@ -103,19 +104,17 @@ describe('OK-129 AC2 the parent’s summary and the child’s device have the sa
 });
 
 describe('OK-129 AC3 an enforcement line names its coverage', () => {
-  it('“Adult sites blocked in Chrome and Edge”, never the unqualified line', async () => {
+  // The coverage wording once the filter is in force ("Adult sites blocked in Chrome and Edge",
+  // REC-5) is tested on the pure facts in facts-social.test.ts: nothing is in force yet (OK-1001).
+  it('never calls adult sites blocked before the filter is in force, whichever browsers have the extension', async () => {
     const parent = await summary(MAYA());
     expect(parent.facts.groups.find((g: { group: string }) => g.group === 'websites').browsers).toEqual(['chrome', 'edge']);
-    expect(parent.summary).toContain('Adult sites blocked in Chrome and Edge');
-    expect(parent.summary).not.toContain('Adult sites blocked');
-    // Chrome only on one of the computers: the line says what holds on every computer.
-    await env.sys.query(`UPDATE devices SET extension_state = $2::jsonb WHERE id = $1`, [maya.id, JSON.stringify({ chrome: BOTH.chrome, edge: { state: 'missing', alive: false } })]);
-    expect((await summary(MAYA())).summary).toContain('Adult sites blocked in Chrome');
-    // No browser with the extension: no promise at all.
+    expect(parent.summary).toContain('Adult sites aren’t blocked yet: the family filter isn’t in use yet.');
+    expect((parent.summary as string[]).filter((l) => l.startsWith('Adult sites blocked'))).toEqual([]);
     await env.sys.query(`UPDATE devices SET extension_state = NULL WHERE id = $1`, [maya.id]);
     const none = (await summary(MAYA())).summary as string[];
     expect(none.filter((l) => l.startsWith('Adult sites blocked'))).toEqual([]);
-    expect(none).toContain('Adult sites aren’t blocked yet: no browser has the Openkin extension on.');
+    expect(none).toContain('Adult sites aren’t blocked yet: the family filter isn’t in use yet.');
   });
 });
 

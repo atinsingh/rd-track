@@ -10,6 +10,8 @@ import {
   removalApprovalRequest,
   removalProtectionPut,
   removalStartedRequest,
+  SIGNED_LISTS,
+  signedListQuery,
 } from '@openkin/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -28,7 +30,10 @@ import { deviceViews, familyChildViews } from './who-looked';
 import { acknowledgeLifecycle } from './family/lifecycle-ack';
 import { acknowledgeNotice } from './family/downgrade';
 import { recordLeaving } from './devices/rebound';
+import { signedList } from './lists';
+import { one } from '../db/pool';
 import { metrics } from '../lib/metrics';
+import { errors } from '../lib/errors';
 import { deviceRequestResult } from '../lib/ops-metrics';
 
 /**
@@ -146,6 +151,27 @@ export async function familyRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/v1/device/family-rules', { config: { auth: 'device', vpc: 'rule_delivery', lifecycleDelivery: true } }, async (req) =>
     f.signedRulesForDevice(deps, deviceOf(req)),
   );
+
+  // OK-1001, OK-208 (ADR-0005, arch §5.2): a signed site list (gambling, social media). 304 when
+  // the device holds the current version (`?version=`), 404 for an unknown list, one with no
+  // version yet, or anyone but an active child's device. Rule delivery: a device keeps its lists
+  // as it keeps its rules after consent is revoked (CR2-4).
+  app.get<{ Params: { name: string } }>('/v1/device/lists/:name', { config: { auth: 'device', vpc: 'rule_delivery' } }, async (req, reply) => {
+    const { version } = parse(signedListQuery, req.query);
+    const list = SIGNED_LISTS.find((l) => l === req.params.name);
+    const device = deviceOf(req);
+    const r = await withTx(pool, async (q) => {
+      // An active child's device only: never a paused, ending or ended one (as the rules route).
+      const child = await one(
+        q,
+        `SELECT 1 FROM users u JOIN devices d ON d.user_id = u.id WHERE u.id = $1 AND u.org_role = 'child' AND u.status = 'active' AND d.id = $2 AND d.lifecycle_state = 'active'`,
+        [device.userId, device.deviceId],
+      );
+      return list && child ? signedList(deps, q, list, version) : null;
+    });
+    if (!r) throw errors.notFound('List');
+    return r === 'current' ? reply.code(304).send() : r;
+  });
 
   // OK-144a AC3 (arch §6.6): the device confirms the signed `ended`/`released` it verified; then
   // its credential is revoked for good. Reached only through lifecycle delivery (≤ 7 days).

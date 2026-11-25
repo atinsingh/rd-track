@@ -47,11 +47,11 @@ describe('ListEditor (AC7: announces add and remove; errors linked)', () => {
   });
 });
 
-describe('Websites row (AC1; board "Adult sites blocked · SafeSearch on")', () => {
+describe('Websites row (AC1; "Adult sites blocked · SafeSearch on" once the filter is in force, OK-1001)', () => {
   it('reads the board’s summary and opens its editor with Edit', () => {
     const html = renderToStaticMarkup(<WebsitesRule t={en} doc={{}} base={base} mode="family" open={false} onToggle={noop} onChange={noop} protectedDomains={[]} />);
     expect(text(html)).toContain('Websites');
-    expect(text(html)).toContain('Adult sites blocked · SafeSearch on · 1 site always allowed');
+    expect(text(html)).toContain('Adult sites: not blocked yet · SafeSearch on · 1 site always allowed');
     expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Edit<\/button>|aria-label="Edit websites"/);
   });
 
@@ -59,9 +59,13 @@ describe('Websites row (AC1; board "Adult sites blocked · SafeSearch on")', () 
     const html = renderToStaticMarkup(<WebsitesRule t={en} doc={{}} base={base} mode="family" open onToggle={noop} onChange={noop} protectedDomains={[]} />);
     const s = text(html);
     for (const label of ['Adult sites', 'Malware', 'Phishing', 'Gambling sites', 'Social media', 'Turn on SafeSearch', 'Sites that aren’t allowed', 'Sites always allowed']) expect(s).toContain(label);
-    expect(s).toContain('Family filter');
-    expect(s).toContain('Openkin’s list');
+    // OK-1001: neither source is in force on the child's computers yet, and the hints say so.
+    expect(s).toContain('Family filter, not in use yet');
+    expect(s).toContain('Openkin’s list, not in use yet');
     expect((html.match(/type="checkbox"/g) ?? []).length).toBe(6);
+    // CC BY-SA 4.0: UT1 credited where its lists are used, with a link.
+    expect(s).toContain('UT1, Université Toulouse Capitole (CC BY-SA 4.0)');
+    expect(html).toContain('href="https://dsi.ut-capitole.fr/blacklists/"');
   });
 
   it('on a child’s tab: "Maya differs" and Reset to family when she has her own web settings', () => {

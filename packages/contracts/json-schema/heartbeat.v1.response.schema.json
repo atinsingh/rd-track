@@ -20,6 +20,17 @@
       "minimum": 0,
       "maximum": 9007199254740991
     },
+    "signed_lists": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
     "used_elsewhere": {
       "type": "object",
       "properties": {

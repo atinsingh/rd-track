@@ -39,8 +39,8 @@ test.describe('Rules: websites (OK-128 AC1–AC4, AC7)', () => {
     const panel = await openChildTab(page, p.child);
     const web = websites(panel);
 
-    // The board's row: "Adult sites blocked · SafeSearch on", following the family.
-    await expect(web).toContainText('Adult sites blocked · SafeSearch on');
+    // The board's row, following the family; never "blocked" before the filter is in force (OK-1001).
+    await expect(web).toContainText('Adult sites: not blocked yet · SafeSearch on');
     await expect(web).not.toContainText(`${p.child} differs`);
     const edit = web.getByRole('button', { name: 'Edit websites' });
     await expect(edit).toHaveAttribute('aria-expanded', 'false');
@@ -193,7 +193,7 @@ test.describe('Rules: websites in French (OK-128 AC7)', () => {
     await page.goto('/family/rules');
     const panel = page.getByRole('tabpanel', { name: 'Tout le monde' });
     const web = panel.getByRole('region', { name: 'Sites Web' });
-    await expect(web).toContainText('Sites pour adultes bloqués · SafeSearch activé');
+    await expect(web).toContainText('Sites pour adultes : pas encore bloqués · SafeSearch activé');
     await web.getByRole('button', { name: 'Modifier les sites Web' }).click();
     await expect(web.getByRole('checkbox', { name: 'Sites de jeux d’argent' })).toBeChecked();
     await web.getByRole('textbox', { name: 'Sites toujours permis', exact: true }).fill('khan academy');
