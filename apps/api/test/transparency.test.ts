@@ -76,8 +76,10 @@ describe('OK-129 AC1 the facts module', () => {
     expect(facts.groups.find((g) => g.group === 'apps_always')).toEqual({ group: 'apps_always', apps: ['org.khanacademy.app'] });
     expect(facts.groups.find((g) => g.group === 'apps')).toEqual({ group: 'apps', blocked: [], limits: [{ app: 'com.mojang.minecraft', minutes: 90 }] });
     expect(facts.groups.find((g) => g.group === 'websites')).toMatchObject({
-      coverage: { adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list' },
-      blocked_categories: ['adult', 'malware', 'phishing', 'gambling'],
+      coverage: { adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list', social: 'openkin_list' },
+      // OK-1001: gambling's list isn't in force before OK-208, so it is pending, never called blocked.
+      blocked_categories: ['adult', 'malware', 'phishing'],
+      pending_categories: ['gambling'],
     });
   });
 });

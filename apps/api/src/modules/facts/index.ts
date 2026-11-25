@@ -2,6 +2,8 @@ import {
   CHILD_PARENT_SEES,
   WEB_COVERAGE,
   WEB_COVERAGE_BROWSERS,
+  LIST_FACT_CATEGORIES,
+  LISTS_IN_FORCE,
   WEB_FACT_CATEGORIES,
   WEEKDAYS,
   childProtectionLine,
@@ -14,6 +16,8 @@ import {
   type RuleFactGroup,
   type RuleFactsDTO,
   type Tier,
+  type ListFactCategory,
+  type WebFactCategory,
   type Weekday,
 } from '@openkin/contracts';
 import { many, one, type Queryable } from '../../db/pool';
@@ -66,10 +70,17 @@ function coveredBrowsers(devices: readonly FactsDevice[]): ('chrome' | 'edge')[]
 }
 
 /** The rule facts of one child (AC1): the resolved rules and what holds on their computers. */
-export function ruleFactsOf(rules: FamilyRules, devices: readonly FactsDevice[]): RuleFactsDTO {
+export function ruleFactsOf(rules: FamilyRules, devices: readonly FactsDevice[], listsInForce: ReadonlySet<ListFactCategory> = LISTS_IN_FORCE): RuleFactsDTO {
   const fact = (r: FamilyRules['routines'][number]) => ({ name: r.name, days: [...r.days], start: r.start, end: r.end });
   const web = rules.web;
-  const blocked = { adult: web.block_adult, malware: web.block_malware, phishing: web.block_phishing, gambling: web.block_gambling };
+  const blocked: Record<WebFactCategory, boolean> = {
+    adult: web.block_adult,
+    malware: web.block_malware,
+    phishing: web.block_phishing,
+    gambling: web.block_gambling,
+    social: web.block_social,
+  };
+  const pending = (c: WebFactCategory) => WEB_COVERAGE[c] === 'openkin_list' && !listsInForce.has(c as ListFactCategory);
   const groups: RuleFactGroup[] = [
     { group: 'daily_budget', minutes: { ...rules.daily_budget } },
     { group: 'bedtime', routines: rules.routines.filter((r) => r.kind === 'bedtime').map(fact) },
@@ -78,8 +89,9 @@ export function ruleFactsOf(rules: FamilyRules, devices: readonly FactsDevice[])
     { group: 'apps_always', apps: [...rules.always_allowed_apps] },
     {
       group: 'websites',
-      blocked_categories: WEB_FACT_CATEGORIES.filter((c) => blocked[c]),
+      blocked_categories: WEB_FACT_CATEGORIES.filter((c) => blocked[c] && !pending(c)),
       coverage: { ...WEB_COVERAGE },
+      pending_categories: LIST_FACT_CATEGORIES.filter((c) => blocked[c] && pending(c)),
       browsers: coveredBrowsers(devices),
       safe_search: web.safe_search,
       blocked_domains: [...web.blocked_domains],
@@ -132,6 +144,16 @@ function budgetLine(minutes: Record<Weekday, number | null>, l: Lang): string {
 /** `parent`: the rules summary ("Your children see these rules on their devices"); `child`: the child's home. */
 export type FactsReader = 'parent' | 'child';
 
+/** One line per web category: typed, so a category without its message doesn't compile (OK-1001). */
+const WEB_FACT_LINE: Record<WebFactCategory, ServerMessageKey> = {
+  adult: 'facts.web.adult.in',
+  malware: 'facts.web.malware.in',
+  phishing: 'facts.web.phishing.in',
+  gambling: 'facts.web.gambling.in',
+  social: 'facts.web.social.in',
+};
+const WEB_PENDING_LINE: Record<ListFactCategory, ServerMessageKey> = { gambling: 'facts.web.gambling.pending', social: 'facts.web.social.pending' };
+
 /** The facts as one line per rule, in the reader's language and register (AC2). */
 export function renderFacts(facts: RuleFactsDTO, l: Lang, reader: FactsReader): string[] {
   const out: string[] = [];
@@ -167,8 +189,9 @@ export function renderFacts(facts: RuleFactsDTO, l: Lang, reader: FactsReader): 
         if (g.blocked_categories.length && !g.browsers.length) {
           out.push(l.t(g.blocked_categories.includes('adult') ? 'facts.web.adult.none' : 'facts.web.none'));
         } else {
-          for (const c of g.blocked_categories) out.push(l.t(`facts.web.${c}.in` as ServerMessageKey, { browsers }));
+          for (const c of g.blocked_categories) out.push(l.t(WEB_FACT_LINE[c], { browsers }));
         }
+        for (const c of g.pending_categories ?? []) out.push(l.t(WEB_PENDING_LINE[c]));
         if (g.safe_search) out.push(l.t('facts.web.safe_search'));
         if (g.blocked_domains.length) out.push(l.t('facts.web.blocked_sites', { sites: joinList(g.blocked_domains, l) }));
         if (g.allowed_domains.length) out.push(l.t('facts.web.allowed_sites', { sites: joinList(g.allowed_domains, l) }));

@@ -22,7 +22,7 @@ const facts: RuleFactsDTO = {
     {
       group: 'websites',
       blocked_categories: ['adult'],
-      coverage: { adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list' },
+      coverage: { adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list', social: 'openkin_list' },
       browsers: ['chrome', 'edge'],
       safe_search: true,
       blocked_domains: [],
@@ -92,5 +92,27 @@ describe('the preview (OK-158 AC5)', () => {
       { device: 'Maya’s MacBook', lines: ['Only a parent can remove Openkin from your account. An adult with this computer’s admin password can also remove it.', 'An adult with this computer’s admin password can remove Openkin.'] },
     ]);
     expect(protectionLines(fr, [{ ...d, admin: false, line: 'child.protection.told' }])[0]!.lines).toEqual(['Ton parent est averti si Openkin est retiré.']);
+  });
+});
+
+describe('OK-1001 list categories in the preview', () => {
+  const withWeb = (web: Partial<Extract<RuleFactsDTO['groups'][number], { group: 'websites' }>>): RuleFactsDTO => ({
+    ...facts,
+    groups: facts.groups.map((g) => (g.group === 'websites' ? { ...g, ...web } : g)),
+  });
+  const lines = (t: Translate, f: RuleFactsDTO) => factGroups(t, f).flatMap((g) => g.lines);
+
+  it('says a list category isn’t blocked yet, never that it is, in English and French', () => {
+    const f = withWeb({ blocked_categories: ['adult'], pending_categories: ['gambling', 'social'] });
+    expect(lines(en, f)).toContain('Social media sites aren’t blocked yet: Openkin’s list isn’t in use yet.');
+    expect(lines(en, f)).toContain('Gambling sites aren’t blocked yet: Openkin’s list isn’t in use yet.');
+    expect(lines(en, f).join('\n')).not.toMatch(/(Social media|Gambling) sites blocked/);
+    expect(lines(fr, f)).toContain('Les réseaux sociaux ne sont pas encore bloqués : la liste d’Openkin n’est pas en service.');
+  });
+
+  it('has a line for every category once in force', () => {
+    const f = withWeb({ blocked_categories: ['adult', 'malware', 'phishing', 'gambling', 'social'], pending_categories: [] });
+    expect(lines(en, f)).toContain('Social media sites blocked in Chrome and Edge, from Openkin’s list');
+    expect(lines(fr, f)).toContain('Les réseaux sociaux sont bloqués dans Chrome et Edge, d’après la liste d’Openkin');
   });
 });

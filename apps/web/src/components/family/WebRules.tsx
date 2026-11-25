@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
-import { WEB_CATEGORIES, type FamilyRules, type PartialFamilyRules, type RuleGrantDTO, type WebCategoryKey } from '@openkin/contracts';
+import { LISTS_IN_FORCE, WEB_CATEGORIES, type FamilyRules, type ListFactCategory, type PartialFamilyRules, type RuleGrantDTO, type WebCategoryKey } from '@openkin/contracts';
 import { Checkbox } from '@/components/ui/Field';
 import type { MessageKey, Translate } from '@/lib/i18n';
 import { addApp, addError, addSites, appName, appsDiffer, appsSummary, effectiveWeb, resetApps, resetWeb, setWebField, webDiffers, webSummary } from '@/lib/webRules';
@@ -87,11 +87,12 @@ const CATEGORY_LABEL: Record<WebCategoryKey, MessageKey> = {
   block_malware: 'fam.web.malware',
   block_phishing: 'fam.web.phishing',
   block_gambling: 'fam.web.gambling',
+  block_social: 'fam.web.social',
 };
 
 /**
- * Websites (OK-128 AC1–AC4; FR-26): the four categories with where each is enforced (the family
- * filter, or Openkin's list for gambling), SafeSearch, and the blocked and always-allowed sites.
+ * Websites (OK-128 AC1–AC4, OK-1001; FR-26): the categories with where each is enforced (the family
+ * filter, or Openkin's lists for gambling and social media), SafeSearch, and the blocked and always-allowed sites.
  * A child's tab sets one setting at a time; the rest keep following the family.
  */
 export function WebsitesRule({ protectedDomains, ...p }: RuleProps & { protectedDomains: readonly string[] }) {
@@ -135,8 +136,8 @@ export function WebsitesRule({ protectedDomains, ...p }: RuleProps & { protected
           <Checkbox
             key={c.key}
             label={t(CATEGORY_LABEL[c.key])}
-            hint={t(c.source === 'resolver' ? 'fam.web.fromFilter' : 'fam.web.fromList')}
-            checked={web[c.key]}
+            hint={t(c.source === 'resolver' ? 'fam.web.fromFilter' : LISTS_IN_FORCE.has(c.key.replace('block_', '') as ListFactCategory) ? 'fam.web.fromList' : 'fam.web.fromListPending')}
+            checked={web[c.key] ?? false}
             onChange={(e) => onChange(setWebField(doc, c.key, e.target.checked))}
           />
         ))}

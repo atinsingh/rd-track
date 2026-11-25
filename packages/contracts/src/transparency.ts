@@ -22,8 +22,21 @@ export const RULE_FACT_GROUPS = ['daily_budget', 'bedtime', 'school', 'apps', 'a
 export type RuleFactGroupName = (typeof RULE_FACT_GROUPS)[number];
 
 /** Where each web category is enforced (ADR-0005, R1-13): the family resolver, or Openkin's signed list. */
-export const WEB_COVERAGE = { adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list' } as const;
-export const WEB_FACT_CATEGORIES = ['adult', 'malware', 'phishing', 'gambling'] as const;
+export const WEB_FACT_CATEGORIES = ['adult', 'malware', 'phishing', 'gambling', 'social'] as const;
+export type WebFactCategory = (typeof WEB_FACT_CATEGORIES)[number];
+export const WEB_COVERAGE = { adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list', social: 'openkin_list' } as const satisfies Record<
+  WebFactCategory,
+  'resolver' | 'openkin_list'
+>;
+/** The categories enforced from Openkin's signed lists: blocked only once the list is in force (OK-1001). */
+export const LIST_FACT_CATEGORIES = ['gambling', 'social'] as const satisfies readonly WebFactCategory[];
+export type ListFactCategory = (typeof LIST_FACT_CATEGORIES)[number];
+/**
+ * The Openkin lists in force on the child's devices. None yet: no extension enforces a signed
+ * list before OK-208, so gambling and social media read "not blocked yet" everywhere (OK-1001).
+ */
+// ponytail: a constant until OK-208; then the lists every computer's extension reports holding.
+export const LISTS_IN_FORCE: ReadonlySet<ListFactCategory> = new Set();
 /** The browsers the Openkin extension exists for (FR-55; Safari is FR-55c). */
 export const WEB_COVERAGE_BROWSERS = ['chrome', 'edge'] as const;
 
@@ -42,8 +55,13 @@ export const ruleFactGroup = z.discriminatedUnion('group', [
   z.strictObject({ group: z.literal('apps_always'), apps: z.array(appId).max(400) }),
   z.strictObject({
     group: z.literal('websites'),
-    blocked_categories: z.array(z.enum(WEB_FACT_CATEGORIES)).max(4),
-    coverage: z.strictObject({ adult: z.literal('resolver'), malware: z.literal('resolver'), phishing: z.literal('resolver'), gambling: z.literal('openkin_list') }),
+    blocked_categories: z.array(z.enum(WEB_FACT_CATEGORIES)).max(WEB_FACT_CATEGORIES.length),
+    coverage: z.strictObject({ adult: z.literal('resolver'), malware: z.literal('resolver'), phishing: z.literal('resolver'), gambling: z.literal('openkin_list'), social: z.literal('openkin_list').optional() }),
+    /**
+     * Minor 2 (OK-1001): categories the parent turned on whose Openkin list isn't in force yet.
+     * Never in `blocked_categories`: the facts don't call a site blocked until it is.
+     */
+    pending_categories: z.array(z.enum(LIST_FACT_CATEGORIES)).max(LIST_FACT_CATEGORIES.length).optional(),
     /** The browsers where the extension is on, on every one of the child's computers. */
     browsers: z.array(z.enum(WEB_COVERAGE_BROWSERS)).max(2),
     safe_search: z.boolean(),

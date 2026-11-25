@@ -47,9 +47,11 @@ test.describe('Rules: websites (OK-128 AC1–AC4, AC7)', () => {
     await edit.click();
     await expect(edit).toHaveAttribute('aria-expanded', 'true');
 
-    // AC1: four categories (three from the family filter, gambling from Openkin's list) and SafeSearch.
+    // AC1: the categories (three from the family filter, gambling and social media from Openkin's lists) and SafeSearch.
     for (const name of ['Adult sites', 'Malware', 'Phishing', 'Gambling sites']) await expect(web.getByRole('checkbox', { name })).toBeChecked();
     await expect(web.getByRole('checkbox', { name: 'Turn on SafeSearch' })).toBeChecked();
+    // OK-1001: social media is the one category off by default.
+    await expect(web.getByRole('checkbox', { name: 'Social media' })).not.toBeChecked();
     await web.getByRole('checkbox', { name: 'Gambling sites' }).uncheck();
     await expect(web).toContainText(`${p.child} differs`);
     await expect(web).toContainText('Gambling sites allowed');

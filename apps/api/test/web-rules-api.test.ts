@@ -49,13 +49,13 @@ describe('OK-128 AC1 categories and SafeSearch', () => {
     expect(r.body.sources['web.block_malware']).toBe('default');
   });
 
-  it('signs the categories into the device’s family-rules.v1 (minor 1)', async () => {
+  it('signs the categories into the device’s family-rules.v1 (minor 2: social media, off by default)', async () => {
     const dev = await enrollDevice(env.deps, f.children[0]!);
     const res = await deviceInject(env, dev, { method: 'GET', url: '/v1/device/family-rules' });
     expect(res.statusCode, res.body).toBe(200);
     const payload = familyRulesPayloadV1.parse(JSON.parse(Buffer.from(JSON.parse(res.body).payload_b64, 'base64').toString('utf8')));
-    expect(payload.minor).toBe(1);
-    expect(payload.rules.web).toMatchObject({ block_gambling: false, block_malware: true, block_phishing: true, block_adult: true });
+    expect(payload.minor).toBe(2);
+    expect(payload.rules.web).toMatchObject({ block_gambling: false, block_malware: true, block_phishing: true, block_adult: true, block_social: false });
   });
 });
 

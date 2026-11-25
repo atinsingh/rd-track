@@ -245,6 +245,10 @@
         "block_gambling": {
           "default": true,
           "type": "boolean"
+        },
+        "block_social": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [

@@ -236,6 +236,9 @@
             },
             "block_gambling": {
               "type": "boolean"
+            },
+            "block_social": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false

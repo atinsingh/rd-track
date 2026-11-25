@@ -55,13 +55,13 @@ describe('Websites row (AC1; board "Adult sites blocked · SafeSearch on")', () 
     expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Edit<\/button>|aria-label="Edit websites"/);
   });
 
-  it('when open: four categories with their source, SafeSearch, and the two site lists', () => {
+  it('when open: five categories with their source, SafeSearch, and the two site lists', () => {
     const html = renderToStaticMarkup(<WebsitesRule t={en} doc={{}} base={base} mode="family" open onToggle={noop} onChange={noop} protectedDomains={[]} />);
     const s = text(html);
-    for (const label of ['Adult sites', 'Malware', 'Phishing', 'Gambling sites', 'Turn on SafeSearch', 'Sites that aren’t allowed', 'Sites always allowed']) expect(s).toContain(label);
+    for (const label of ['Adult sites', 'Malware', 'Phishing', 'Gambling sites', 'Social media', 'Turn on SafeSearch', 'Sites that aren’t allowed', 'Sites always allowed']) expect(s).toContain(label);
     expect(s).toContain('Family filter');
     expect(s).toContain('Openkin’s list');
-    expect((html.match(/type="checkbox"/g) ?? []).length).toBe(5);
+    expect((html.match(/type="checkbox"/g) ?? []).length).toBe(6);
   });
 
   it('on a child’s tab: "Maya differs" and Reset to family when she has her own web settings', () => {
@@ -77,7 +77,7 @@ describe('Websites row (AC1; board "Adult sites blocked · SafeSearch on")', () 
   it('is in French', () => {
     const html = renderToStaticMarkup(<WebsitesRule t={fr} doc={{}} base={base} mode="family" open onToggle={noop} onChange={noop} protectedDomains={[]} />);
     expect(text(html)).toContain('Sites Web');
-    expect(text(html)).not.toMatch(/Adult sites|Gambling|SafeSearch on/);
+    expect(text(html)).not.toMatch(/Adult sites|Gambling|Social media|SafeSearch on/);
   });
 });
 

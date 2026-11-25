@@ -194,8 +194,9 @@ fn blocked_by_default() -> bool {
 /// Web rules.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebRules {
-    /// Adult sites, blocked by the family resolver. Before minor 1 it stood for all four
-    /// categories; an agent that doesn't know the others still blocks them with it.
+    /// Adult sites, blocked by the family resolver. Before minor 1 it stood for the four
+    /// minor-1 categories (adult, malware, phishing, gambling), never social media (minor 2);
+    /// an agent that doesn't know those still blocks them with it.
     pub block_adult: bool,
     /// SafeSearch and YouTube Restricted Mode.
     pub safe_search: bool,
@@ -212,6 +213,10 @@ pub struct WebRules {
     /// Gambling sites, from Openkin's signed `gambling` list (minor 1, OK-128; ADR-0005 R1-13).
     #[serde(default = "blocked_by_default")]
     pub block_gambling: bool,
+    /// Social media sites, from Openkin's signed `social` list (minor 2, OK-1001). Unlike the
+    /// minor-1 categories, a document that doesn't name it doesn't block it.
+    #[serde(default)]
+    pub block_social: bool,
 }
 
 /// The resolved rules (grants unioned on the server).
@@ -1025,6 +1030,23 @@ mod tests {
         let old: FamilyRulesDocument = serde_json::from_value(payload(42, at(2, 12))).unwrap();
         let web = &old.rules.as_ref().unwrap().web;
         assert!(web.block_malware && web.block_phishing && web.block_gambling);
+    }
+
+    // ── OK-1001: the social media category (minor 2) ──
+    #[test]
+    fn reads_block_social_of_minor_2_and_leaves_social_open_when_absent() {
+        let mut p = payload(41, at(2, 12));
+        p["minor"] = json!(2);
+        p["rules"]["web"]["block_social"] = json!(true);
+        let mut s = store();
+        let doc = s
+            .apply(&sign_with(&key(1), "k1", &p), tn(at(2, 13)))
+            .unwrap()
+            .clone();
+        assert!(doc.rules.as_ref().unwrap().web.block_social);
+        // A minor-0 or minor-1 document doesn't name it: social media stays open.
+        let old: FamilyRulesDocument = serde_json::from_value(payload(42, at(2, 12))).unwrap();
+        assert!(!old.rules.as_ref().unwrap().web.block_social);
     }
 
     // ── OK-163a: the removal-protection fields and `released` ──

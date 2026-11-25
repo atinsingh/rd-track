@@ -422,7 +422,7 @@
                     "const": "websites"
                   },
                   "blocked_categories": {
-                    "maxItems": 4,
+                    "maxItems": 5,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -430,7 +430,8 @@
                         "adult",
                         "malware",
                         "phishing",
-                        "gambling"
+                        "gambling",
+                        "social"
                       ]
                     }
                   },
@@ -452,6 +453,10 @@
                       "gambling": {
                         "type": "string",
                         "const": "openkin_list"
+                      },
+                      "social": {
+                        "type": "string",
+                        "const": "openkin_list"
                       }
                     },
                     "required": [
@@ -461,6 +466,17 @@
                       "gambling"
                     ],
                     "additionalProperties": false
+                  },
+                  "pending_categories": {
+                    "maxItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "gambling",
+                        "social"
+                      ]
+                    }
                   },
                   "browsers": {
                     "maxItems": 2,
@@ -878,6 +894,10 @@
             },
             "block_gambling": {
               "default": true,
+              "type": "boolean"
+            },
+            "block_social": {
+              "default": false,
               "type": "boolean"
             }
           },

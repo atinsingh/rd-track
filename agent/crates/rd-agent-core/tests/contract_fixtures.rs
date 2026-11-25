@@ -959,6 +959,17 @@ enum WebCategoryT {
     Malware,
     Phishing,
     Gambling,
+    /// Minor 2 (OK-1001).
+    Social,
+}
+
+/// The categories from an Openkin list, the only ones that can be pending (OK-1001).
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ListCategoryT {
+    Gambling,
+    Social,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -983,6 +994,9 @@ struct WebCoverageT {
     malware: ResolverSourceT,
     phishing: ResolverSourceT,
     gambling: ListSourceT,
+    /// Minor 2 (OK-1001): absent from a document written before it.
+    #[serde(default)]
+    social: Option<ListSourceT>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1016,6 +1030,9 @@ enum RuleFactGroupT {
     Websites {
         blocked_categories: Vec<WebCategoryT>,
         coverage: WebCoverageT,
+        /// Minor 2 (OK-1001): list categories turned on whose list isn't in force yet.
+        #[serde(default)]
+        pending_categories: Option<Vec<ListCategoryT>>,
         browsers: Vec<BrowserT>,
         safe_search: bool,
         blocked_domains: Vec<String>,

@@ -89,6 +89,12 @@ describe('the summary rows (board: "Websites", "Apps")', () => {
     expect(webSummary(en, { ...web, block_adult: false })).toMatch(/^Adult sites allowed · /);
   });
 
+  it('names social media only when a parent turned it on, and never as blocked before its list is in force (OK-1001)', () => {
+    expect(webSummary(en, { ...rules().web, block_social: true })).toBe('Adult sites blocked · Social media: not blocked yet · SafeSearch on');
+    expect(webSummary(fr, { ...rules().web, block_social: true })).toBe('Sites pour adultes bloqués · Réseaux sociaux : pas encore bloqués · SafeSearch activé');
+    expect(webSummary(en, { ...rules().web, block_social: true }, new Set(['social']))).toBe('Adult sites blocked · Social media blocked · SafeSearch on');
+  });
+
   it('is in French from the FR catalogue', () => {
     expect(webSummary(fr, rules().web)).toBe('Sites pour adultes bloqués · SafeSearch activé');
   });

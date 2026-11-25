@@ -1,4 +1,14 @@
-import { WEEKDAYS, type ChildTransparencyDTO, type DeviceProtectionFact, type NEVER_SEEN, type ParentSees, type RuleFactsDTO, type Weekday } from '@openkin/contracts';
+import {
+  WEEKDAYS,
+  type ChildTransparencyDTO,
+  type DeviceProtectionFact,
+  type ListFactCategory,
+  type NEVER_SEEN,
+  type ParentSees,
+  type RuleFactsDTO,
+  type WebFactCategory,
+  type Weekday,
+} from '@openkin/contracts';
 import type { MessageKey, Translate } from './i18n';
 import { appName } from './webRules';
 
@@ -69,6 +79,16 @@ const NEVER: Record<(typeof NEVER_SEEN)[number], string> = {
   contacts: 'family.never.contacts',
 };
 const kid = (t: Translate, key: string, vars?: Record<string, string | number>) => t(`fam.kid.${key}` as MessageKey, vars);
+
+/** One line per web category: typed, so a category without its message doesn't compile (OK-1001). */
+const WEB_LINE: Record<WebFactCategory, MessageKey> = {
+  adult: 'fam.kid.facts.web.adult.in',
+  malware: 'fam.kid.facts.web.malware.in',
+  phishing: 'fam.kid.facts.web.phishing.in',
+  gambling: 'fam.kid.facts.web.gambling.in',
+  social: 'fam.kid.facts.web.social.in',
+};
+const WEB_PENDING_LINE: Record<ListFactCategory, MessageKey> = { gambling: 'fam.kid.facts.web.gambling.pending', social: 'fam.kid.facts.web.social.pending' };
 
 /** What the parents can see, as the child reads it (a teen's: time by category, never an app or a site). */
 export const previewCanSee = (t: Translate, doc: Pick<ChildTransparencyDTO, 'tier' | 'parent_sees'>): string[] =>
@@ -162,7 +182,8 @@ export function factGroups(t: Translate, facts: RuleFactsDTO): FactGroupView[] {
           g.browsers.map((b) => BROWSERS[b]),
         );
         if (g.blocked_categories.length && !g.browsers.length) lines.push(kid(t, g.blocked_categories.includes('adult') ? 'facts.web.adult.none' : 'facts.web.none'));
-        else for (const c of g.blocked_categories) lines.push(kid(t, `facts.web.${c}.in`, { browsers }));
+        else for (const c of g.blocked_categories) lines.push(t(WEB_LINE[c], { browsers }));
+        for (const c of g.pending_categories ?? []) lines.push(t(WEB_PENDING_LINE[c]));
         if (g.safe_search) lines.push(kid(t, 'facts.web.safe_search'));
         if (g.blocked_domains.length) lines.push(kid(t, 'facts.web.blocked_sites', { sites: joinWords(t, g.blocked_domains) }));
         if (g.allowed_domains.length) lines.push(kid(t, 'facts.web.allowed_sites', { sites: joinWords(t, g.allowed_domains) }));

@@ -89,15 +89,26 @@ const webShape = {
   block_phishing: z.boolean(),
   /** Gambling sites (Openkin's signed `gambling` list: the resolver has no such category). */
   block_gambling: z.boolean(),
+  /** Social media sites (Openkin's signed `social` list, minor 2, OK-1001). Off unless a parent turns it on. */
+  block_social: z.boolean(),
 };
-/** The categories added in minor 1: a document written before them reads as "blocked". */
-const WEB_CATEGORY_DEFAULTS = { block_malware: z.boolean().default(true), block_phishing: z.boolean().default(true), block_gambling: z.boolean().default(true) };
+/**
+ * The categories added in minor 1 read as "blocked" in a document written before them. Social
+ * (minor 2) reads as "not blocked": an old document must not start blocking a child's apps.
+ */
+const WEB_CATEGORY_DEFAULTS = {
+  block_malware: z.boolean().default(true),
+  block_phishing: z.boolean().default(true),
+  block_gambling: z.boolean().default(true),
+  block_social: z.boolean().default(false),
+};
 /** The web categories a parent toggles, and where each is enforced (the rules facts name the source). */
 export const WEB_CATEGORIES = [
   { key: 'block_adult', source: 'resolver' },
   { key: 'block_malware', source: 'resolver' },
   { key: 'block_phishing', source: 'resolver' },
   { key: 'block_gambling', source: 'openkin_list' },
+  { key: 'block_social', source: 'openkin_list' },
 ] as const;
 export type WebCategoryKey = (typeof WEB_CATEGORIES)[number]['key'];
 
@@ -137,7 +148,7 @@ export const FAMILY_RULE_DEFAULTS: FamilyRules = {
   blocked_apps: [],
   always_allowed_apps: [],
   app_limits: [],
-  web: { block_adult: true, safe_search: true, blocked_domains: [], allowed_domains: [], block_malware: true, block_phishing: true, block_gambling: true },
+  web: { block_adult: true, safe_search: true, blocked_domains: [], allowed_domains: [], block_malware: true, block_phishing: true, block_gambling: true, block_social: false },
   pause_until: null,
   allow_requests: true,
 };

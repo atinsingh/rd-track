@@ -19,8 +19,8 @@ describe('OK-129 AC1 RuleFactsDTO', () => {
     expect([...RULE_FACT_GROUPS]).toEqual(['daily_budget', 'bedtime', 'school', 'apps', 'apps_always', 'websites', 'asking', 'protected']);
   });
 
-  it('names where each web category is enforced: the resolver, and Openkin’s list for gambling', () => {
-    expect(WEB_COVERAGE).toEqual({ adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list' });
+  it('names where each web category is enforced: the resolver, and Openkin’s lists for gambling and social media', () => {
+    expect(WEB_COVERAGE).toEqual({ adult: 'resolver', malware: 'resolver', phishing: 'resolver', gambling: 'openkin_list', social: 'openkin_list' });
     expect([...WEB_COVERAGE_BROWSERS]).toEqual(['chrome', 'edge']);
   });
 

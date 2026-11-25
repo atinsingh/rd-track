@@ -62,9 +62,12 @@ export interface SigningKeyEntry {
 /**
  * The minor version of `family-rules.v1` this server signs (F6). Minor 1 (OK-128): the web
  * categories `block_malware`, `block_phishing` and `block_gambling` (an older agent reads
- * `block_adult` as all four, which only ever blocks more).
+ * `block_adult` as all four minor-1 categories, which only ever blocks more). Minor 2 (OK-1001):
+ * `block_social`, off by default; an agent older than minor 2 ignores it and doesn't block social
+ * media, so the rule facts say where it holds (the `websites` coverage) and list a category whose
+ * Openkin list isn't in force as `pending_categories`, never as blocked.
  */
-export const FAMILY_RULES_V1_MINOR = 1;
+export const FAMILY_RULES_V1_MINOR = 2;
 const localDate = z.iso.date();
 
 /** Device lifecycle states in the signed document (arch §6.6; `released` since v1.2.1). */
