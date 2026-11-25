@@ -41,7 +41,8 @@
 | **E6** | **Location and places (paid)** | Latest-position location with places and arrive/leave alerts, two-way for teens, every view shown to the child. | R2 | FR-65, FR-66, FR-67 (FR-73 on iOS is in E8) | ADR-0010; map-tile decision (§7.2 PRD) |
 | **E7** | **Paid GA: plans, entitlements, weekly summary** | Full pricing and tiers decided by the R1 pricing test, enforced from configuration. | R2 | FR-41 (Must at GA), FR-49 (Must at GA), FR-80 (Must at GA), FR-40 (Should in R2) | ADR-0010; G-6 and §9.3 exit criteria |
 | **E8** | **iOS child and parent** | Openkin on iPhone and iPad through Apple Screen Time, with a teen-aware native parent view. | R3 | FR-1, FR-7 and FR-7b (iOS), FR-68, FR-69, FR-70, FR-71, FR-72, FR-73 | Gated on Apple's Family Controls distribution entitlement (RK-1) |
-| **E9** | **Later** | Ideas kept with their seams, not scheduled. | Later | FR-74, FR-75, FR-76 (Won't this year), FR-84, FR-85, FR-86 | ADR-0013 target model |
+| **E9** | **Later** | Ideas kept with their seams, not scheduled. | Later | FR-75, FR-76 (Won't this year), FR-84, FR-85, FR-86 | ADR-0013 target model |
+| **E10** | **Kids' digital safety: social media, school time and family setup** | Social media, short video and AI companions can be blocked; school time allows only calls to parents and SOS; new apps wait for a parent's OK; age-based starting rules; guided setup of each platform's own teen controls. Nothing reads messages. | R1–R3 (per device epic) | FR-26 (social category, OK-1001), FR-74 (SOS, Must), and the new FRs listed in §6 | docs/research/kids-digital-threats.md; ADR-0005 |
 
 Every PRD FR appears in at least one epic (FR-52 is retired and merged into FR-1). §7.1 checks this.
 
@@ -1647,12 +1648,42 @@ One full enabling story (the coordinator's recheck item RC-2), then one-line ite
 
 | Key | Title | FR traces | Pts |
 |---|---|---|---|
-| OK-901 | SOS (location only on paid plans) | FR-74 | 5 |
 | OK-902 | Chromebook (Android build) and Kindle | FR-75 | 8 |
 | OK-903 | On-device AI alert categories — Won't this year | FR-76 | — |
 | OK-904 | Per-OS-user binding on shared computers | FR-84 | 8 |
 | OK-905 | Teen graduation step at 16 | FR-85 | 5 |
 | OK-906 | Two households per child | FR-86 | 8 |
+
+### E10 — Social media and new-risk controls (v1.2.8, from `docs/research/kids-digital-threats.md`)
+
+Desktop enforcement of today's rules is already E2 (OK-202, OK-204, OK-205, OK-208–OK-210, OK-215); these
+stories add what the research found missing. **FR traces are "new"**: each needs a PRD line before the
+story is written in full. Teen tier holds throughout: no item names an app, site or browser to a parent
+of a teen (privacy invariants; `privacy.weekly_check`).
+
+| Key | Title | FR traces | Pri | Pts |
+|---|---|---|---|---|
+| OK-1001 | `block_social` web category in `WEB_CATEGORIES` (UT1 `social_networks` list, same pipeline as gambling) plus a matching desktop app-ID list, so one toggle covers the site and the app; parent and child rule screens EN/FR. **Rule in place (2026-11-24):** the toggle, `family-rules.v1` minor 2, rule facts and the agent field; open: list content (UT1 ingestion, served `signed_lists`), the app-ID list, enforcement (E2) | FR-26 | M | 5 |
+| OK-1002 | `block_ai_companions` category: a curated list we own (sites and desktop apps), reviewed monthly; child-visible wording | new, FR-26 | S | 3 |
+| OK-1003 | Short-form video off (`block_short_video`): the extension blocks `youtube.com/shorts/*`, `instagram.com/reels/*`, `facebook.com/reel/*` by path, the rest of the site stays open; paths are matched, never recorded (no full URLs, plan §3.5) | new, FR-55 | S | 5 |
+| OK-1004 | Uncategorized strict mode: only a known-good list plus the parent allow-list open; everything else goes to the block page with "Ask to unblock"; default off; no category database (A-3) | new, FR-26, FR-35 | S | 8 |
+| OK-1005 | New-app-installed alert on desktop (and later Android), with a "chat app" flag from a list we own (Telegram, Discord, Kik, Wizz and similar); under-13 names the app, teen tier says "a new messaging app" only; the child sees the same alert | new, FR-38 | S | 5 |
+| OK-1006 | Late-night use alert: device active after the bedtime routine starts (only where bedtime lock is off or overridden); teen tier names no app | new, FR-54 | C | 3 |
+| OK-1007 | VPN and disabled-extension reporting from the agents into the existing `vpn` / `extension` removal-attempt kinds (`removal-protection.ts`), alert ≤ 5 min | FR-38, FR-81 | M | 3 |
+| OK-1008 | Guided platform-controls checklist in child settings: Instagram Teen Accounts, TikTok Family Pairing, Snapchat Family Center, YouTube supervised, Discord Family Center; steps and links only, no account linking, checked state stored per child | new | S | 5 |
+| OK-1009 | Help-line card on the child home (Take It Down, Kids Help Phone, Cybertip.ca; FR equivalents): domains and apps added to `protected_resources`, so visits are never logged (the DB trigger already refuses them) | FR-77 | SG | 3 |
+| OK-1010 | Android in-app Shorts/Reels blocking: the FR-59 accessibility service detects the YouTube Shorts / Instagram Reels / TikTok For You view by view ID only (no text read) and backs out; Play pre-review of the declaration first, like OK-511 | new, FR-59 | S | 8 |
+| OK-1011 | Calls-only during block hours: while a routine with `calls_only` is running (default on for `school`), every app is blocked except the phone app, and the phone app only reaches the numbers the parent typed in (≤ 5; never read from the child's address book, plan §3). Messaging, SMS and social apps stay blocked; no per-contact messaging. Android: the agent holds the call-screening role (rejects incoming calls not on the list) and the call-redirection role (cancels outgoing calls not on the list); numbers are compared on the device and never logged or sent. Desktop: no phone app, so the routine blocks all apps but the allow-list. Emergency numbers (911/112) always go through | new, FR-54 | M | 8 |
+| OK-1012 | iOS calls-only: no API lets an app filter calls, so child settings walk the parent through Screen Time Downtime (school hours, Phone the only allowed app) and Communication Limits ("During Downtime: Specific contacts" = the parent numbers), plus "set Apple's age-range sharing to Always" (Declared Age Range, research G10); checked state stored per child, as in OK-1008 | new | M | 2 |
+| OK-901 | SOS button on the child device, open in every routine and lock screen (moved from E9, now Must): one tap notifies every parent and opens the emergency dialer; location only on paid plans, notify-only on free (FR-74, recheck N-2). PRD FR-74 to move from Could/Later to Must. Offline (research G9): the dialer still opens, the parent alert is queued on the device and sent on reconnect with the original tap time; the child sees "Your parents will be told as soon as you're online" | FR-74 | M | 5 |
+| OK-1013 | Approve new apps before they open (research G1): per-child toggle "New apps need my OK", default on under 13, off for teens. A newly seen app is blocked and sends an `unblock_app` request (FR-35b; the server must accept it, item 11b); the parent allows or keeps blocked from the request, and the child sees the outcome. Desktop: first launch of an unknown executable; Android: package-added event; iOS: Ask to Buy via the OK-1008 checklist (no API). Teen tier: the request says "a new app" unless the teen shares the name. Replaces OK-1005's alert when the toggle is on | new, FR-35b | M | 8 |
+| OK-1014 | Social-media time allowance (research G3): one daily limit across every social app and site (OK-1001's list plus the ADR-0011 Social category), counted inside the daily budget; at 0 the social apps and sites lock and the rest of the budget stays; "+15 min" (FR-33) can be applied to it. iOS: Apple's Social category limit | new, FR-54 | M | 5 |
+| OK-1015 | Starting rules by age (research G5): in onboarding step 3 (FR-15) and child settings, one tap applies a preset for 8–10, 11–12, 13–15 or 16–17 (budget, bedtime, school routine, web categories incl. `block_social` / `block_short_video`, new-app approval); presets are data in `packages/contracts` next to `FAMILY_RULE_DEFAULTS`; the parent sees every value before saving and can change any of them; the child sees the same rules | new, FR-15 | M | 3 |
+| OK-1016 | Block apps by age rating (research G2): per-child maximum rating (4+ / 9+ / 13+ / 16+ / 18+). iOS: ManagedSettings rating limit; Android: the Play content rating of the installed package, blocked like a blocked app. Desktop has no common rating, so the rule screen says it doesn't apply there | new | S | 5 |
+| OK-1017 | Games and purchases checklist (research G4): extends OK-1008 with Roblox (chat off or friends only, spend limit), Xbox / PlayStation / Nintendo family settings, Apple Ask to Buy and Google Play purchase approval; steps and links only, no account linking | new | S | 2 |
+| OK-1018 | Helper adult (research G6): a third adult role below `org_admin` (grandparent, nanny) who can answer time and unblock requests and see the lock state, but not activity or rules; invited by a parent, revocable, shown to the child by name (FR-1, FR-45); does not count toward FR-11's 2 parents | new, FR-11 | C | 8 |
+| OK-1019 | Family media agreement (research G8): a short page in the child app, in plain words, that lists the child's current rules; parent and child each tick "We agreed" (stored per child with date); a rule change marks it "changed since you agreed" for both | new | C | 3 |
+| | **E10 total** | | | **97** |
 
 ---
 
@@ -1718,7 +1749,7 @@ Primary stories deliver the FR's E1 scope; supporting stories also trace to it. 
 
 **Check:** all 37 FRs with an E1 cell other than "—" (plus the carried FR-9) have at least one primary story. **No FR is unmapped.** FRs traced by E1 stories as supporting only (delivered in another epic): FR-7b (OK-163a); FR-28 (OK-122, OK-163b); FR-38 (OK-155, OK-156, OK-133, OK-163b); FR-43b (OK-116a, OK-116b); FR-46 (OK-136, OK-137); FR-51 (OK-159); FR-57 (OK-156); FR-81 (OK-133, OK-147); FR-82 (OK-156, OK-129, OK-133, OK-147).
 
-**Every FR in the PRD has an epic** (§2): E1 as above; E2: FR-1, FR-7, FR-35b, FR-38, FR-53–FR-57, FR-54b, FR-55b, FR-55c, FR-81–FR-83; E3: FR-9–FR-12, FR-14 (agent side, OK-314), FR-15, FR-16, FR-16b, FR-17b, FR-20, FR-39, FR-40, FR-41, FR-49, FR-50, FR-51, FR-51b, FR-79 (methods), FR-80; E5: FR-19, FR-58–FR-64; E6: FR-65–FR-67; E7: FR-40, FR-41, FR-49, FR-50, FR-80 at GA; E8: FR-68–FR-73; E9: FR-74–FR-76, FR-84–FR-86. FR-52 is retired.
+**Every FR in the PRD has an epic** (§2): E1 as above; E2: FR-1, FR-7, FR-35b, FR-38, FR-53–FR-57, FR-54b, FR-55b, FR-55c, FR-81–FR-83; E3: FR-9–FR-12, FR-14 (agent side, OK-314), FR-15, FR-16, FR-16b, FR-17b, FR-20, FR-39, FR-40, FR-41, FR-49, FR-50, FR-51, FR-51b, FR-79 (methods), FR-80; E5: FR-19, FR-58–FR-64; E6: FR-65–FR-67; E7: FR-40, FR-41, FR-49, FR-50, FR-80 at GA; E8: FR-68–FR-73; E9: FR-75, FR-76, FR-84–FR-86; E10: FR-74 (OK-901, moved v1.2.8). FR-52 is retired.
 
 ### 7.2 Epic 1 NFR → stories (generated)
 
@@ -1954,6 +1985,8 @@ Server: OK-155, OK-109a, OK-110a, OK-111, OK-156, OK-122, OK-123, OK-160, OK-161
 
 | Version | Date | Change |
 |---|---|---|
+| v1.2.9 | 2026-11-24 | E10 from research round 2 (`docs/research/kids-digital-threats.md` §5): **OK-1013** approve new apps (M, 8), **OK-1014** social-media time allowance (M, 5), **OK-1015** starting rules by age (M, 3), **OK-1016** block by age rating (S, 5), **OK-1017** games and purchases checklist (S, 2), **OK-1018** helper adult (C, 8), **OK-1019** family media agreement (C, 3); OK-901 gains the offline queue (G9), OK-1012 the age-range line (G10). G7 earned time is Won't (FR-33 covers it). E10 now 97 points; FRs still to be added to the PRD. |
+| v1.2.8 | 2026-11-24 | New backlog epic **E10** (OK-1001 – OK-1012 plus OK-901 moved from E9 as Must, 63 points; OK-1011/OK-1012 calls-only to parent numbers during block hours) from `docs/research/kids-digital-threats.md`: social and AI-companion categories, short-video blocking, strict mode, new-app and late-night alerts, VPN/extension reporting, platform-controls checklist, help-line card, Android Shorts/Reels blocking. FRs to be added to the PRD before full stories. |
 | v1.2.7 | 2026-11-03 | Code counsel Batch 2 (`04-code-counsel-batch2.md`): CCb-1 to CCb-3 fixed in Batch 2; the next-story items CCb-4 to CCb-19 recorded as short notes under OK-133, OK-134, OK-135, OK-139, OK-140, OK-147, OK-149, OK-151, OK-153, OK-158, OK-163b, and in §6 under OK-126b, OK-202, OK-204, OK-206, OK-207, OK-220, OK-221, OK-407. No points changed. |
 | v1.2.6 | 2026-11-03 | Batch 2 code review fixes (`04-code-review1-batch2.md` CR1b-2, `04-code-review2-batch2.md` CR2b-6): new backlog story **OK-126b** (E2/E4 hardening, 5 points), "Nightly Windows/macOS slice run with the OS keyring against a hosted test API"; OK-126 AC1's nightly half and AC5 point to it; OK-111 records the desktop device-key deviation (owners OK-220, OK-221). |
 | v1.2.5 | 2026-11-02 | Code counsel v1.2 fixes (`04-code-counsel-v1.2.md` CC-1 – CC-5) and the slice 2g UAT findings: notes on OK-163a (the database clock, the default at enrolment only with its audit row, the ±1-step window, the consent revision bump, the protection-specific 403) and OK-164 (the effective state and the waiting line, the Android parity line, Rules selected on Removal protection); CC-6 – CC-13 recorded under OK-163b, OK-111, OK-207, OK-220, OK-221, OK-511, OK-164 (follow-up) and OK-151 (metrics). No points changed. |
