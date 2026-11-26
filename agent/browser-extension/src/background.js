@@ -1,4 +1,5 @@
 import { createTracker } from './tracker.js';
+import { createWebBlocker } from './web.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -11,4 +12,6 @@ async function instance() {
   return fresh;
 }
 
-createTracker(api, { instance }).start();
+const web = createWebBlocker(api);
+web.start();
+createTracker(api, { instance, web }).start();

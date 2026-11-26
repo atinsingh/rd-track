@@ -15,7 +15,8 @@ export const HEARTBEAT_MINUTES = 0.5;
  * site.
  *
  * @param {object} api `chrome` or `browser`
- * @param {{ instance: () => Promise<string> }} opts
+ * @param {{ instance: () => Promise<string>, web?: { onRev: Function, onPart: Function, reset: Function, blocks: (host: string) => boolean } }} opts
+ *   `web`: the site blocker (OK-208), told of every block set the app names.
  */
 export function createTracker(api, opts) {
   /** @type {any} */
@@ -36,8 +37,18 @@ export function createTracker(api, opts) {
       return null;
     }
     link = 'connecting';
+    const ask = async (/** @type {number} */ part) => {
+      try {
+        port?.postMessage({ instance: await instance, type: 'web', part });
+      } catch {
+        /* the port closed: the next report starts again */
+      }
+    };
     port.onMessage.addListener((/** @type {any} */ m) => {
       link = 'connected';
+      // A part of the block set, not an answer to a report.
+      if (m && typeof m.part === 'number') return void opts.web?.onPart(m, ask);
+      void opts.web?.onRev(m?.web, ask);
       const was = collect;
       collect = m?.collect === true;
       // Just asked to start: say where the person is now.
@@ -46,6 +57,7 @@ export function createTracker(api, opts) {
     });
     port.onDisconnect.addListener(() => {
       port = null;
+      opts.web?.reset();
       collect = false;
       link = 'no_app';
     });
@@ -63,7 +75,9 @@ export function createTracker(api, opts) {
     if (!win || !win.focused || win.incognito) return null;
     const tab = (win.tabs ?? []).find((/** @type {any} */ t) => t.active);
     if (!tab || tab.incognito) return null;
-    return domainOf(tab.url);
+    const domain = domainOf(tab.url);
+    // A blocked page was never visited: it is not reported, even while a session collects.
+    return domain && opts.web?.blocks(domain) ? null : domain;
   }
 
   /** Sends what the app may know now. `heartbeat` repeats an unchanged report. */

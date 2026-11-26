@@ -107,3 +107,32 @@ test('without the desktop app it says so and keeps nothing', async () => {
   assert.deepEqual(t.status(), { link: 'no_app', collecting: false });
   assert.equal(b.sent.length, 0);
 });
+
+test('hands the block set to the blocker without touching what it reports', async () => {
+  const b = fakeBrowser();
+  const seen = [];
+  const web = { onRev: (r) => seen.push(['rev', r]), onPart: (m) => seen.push(['part', m.part]), reset: () => seen.push(['reset']), blocks: () => false };
+  b.setCollect(true);
+  const t = createTracker(b.api, { ...opts, web });
+  t.start();
+  await b.settle();
+  await b.settle();
+  assert.deepEqual(seen[0], ['rev', undefined], 'each answer to a report goes to the blocker');
+  assert.equal(t.status().collecting, true);
+  // A part of the block set is the blocker's, and doesn't stop the collecting.
+  await b.fire('port.message', { web: 'r1', part: 0, parts: 1, block: [], allow: [] });
+  assert.deepEqual(seen.at(-1), ['part', 0]);
+  assert.equal(t.status().collecting, true);
+});
+
+test('never reports a site the blocker blocks, even while collecting', async () => {
+  const b = fakeBrowser();
+  const web = { onRev: () => {}, onPart: () => {}, reset: () => {}, blocks: (h) => h === 'github.com' };
+  b.setCollect(true);
+  const t = createTracker(b.api, { ...opts, web });
+  t.start();
+  await b.settle();
+  await b.settle();
+  assert.ok(b.sent.length > 0);
+  assert.ok(b.sent.every((m) => m.domain !== 'github.com'), JSON.stringify(b.sent));
+});

@@ -432,6 +432,21 @@ fn ac1_a_rule_change_applies_within_5_s_and_offline_keeps_the_cached_rules() {
     let agent = family::open(&paths, &creds, &identity, "cred".into()).unwrap();
     assert_eq!(agent.applied_revision(), 42);
     assert_eq!(agent.rules_in_force().unwrap().daily_budget.sat, Some(142));
+    // OK-208: the browser host, a process of its own, reads the same verified rules.
+    use rd_agent_core::browser::WebState;
+    let WebState::Set(set) = rd_agent::browser_host::web_block(&paths) else {
+        panic!("the held rules give a block set");
+    };
+    assert!(set.block.is_empty() && set.deny.is_empty() && set.allow.is_empty());
+    // Rules changed on disk by hand don't verify: the host says nothing (the extension keeps
+    // its rules) rather than offering them or clearing.
+    let mut forged: Value =
+        serde_json::from_slice(&std::fs::read(paths.rules_cache()).unwrap()).unwrap();
+    forged["signature_b64"] = json!(STANDARD.encode([0u8; 64]));
+    std::fs::write(paths.rules_cache(), serde_json::to_vec(&forged).unwrap()).unwrap();
+    assert_eq!(rd_agent::browser_host::web_block(&paths), WebState::Unknown);
+    std::fs::remove_file(paths.rules_cache()).unwrap();
+    assert_eq!(rd_agent::browser_host::web_block(&paths), WebState::Unknown);
 }
 
 #[test]
@@ -687,4 +702,56 @@ fn ok125_ask_then_the_answer_and_the_signed_bonus_arrive_after_the_wake() {
     stop.store(true, Ordering::Relaxed);
     assert_eq!(runner.join().unwrap(), FamilyExit::Stopped);
     assert_eq!(stub.get(|s| s.unsigned), 0, "every call was signed");
+}
+
+/// Signs `payload` as the server.
+fn envelope(payload: &Value) -> Value {
+    let bytes = serde_json::to_vec(payload).unwrap();
+    json!({"payload_b64": STANDARD.encode(&bytes),
+           "signature_b64": STANDARD.encode(server_key().sign(&bytes).to_bytes()), "key_id": "k1"})
+}
+
+#[test]
+fn ok208_the_browser_host_clears_only_on_a_verified_end_and_keeps_through_a_pause() {
+    use rd_agent_core::browser::WebState;
+    use rd_agent_core::family_rules::{FamilyRulesStore, FileFloor, SignedEnvelope};
+    use rd_agent_core::removal::{TrustedClock, TrustedTime};
+    let dir = tempfile::tempdir().unwrap();
+    let (paths, _creds, identity, _vk) = device(dir.path(), "http://unused");
+    let now = chrono::Utc::now();
+    let ts =
+        |t: chrono::DateTime<chrono::Utc>| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let mut store = FamilyRulesStore::new(
+        identity.signing_keys.clone().unwrap(),
+        identity.device_id.clone(),
+        Box::new(FileFloor::new(paths.rules_floor())),
+    );
+    // As the service does: apply (writes the floor), then cache the same envelope.
+    let mut hold = |env: Value| {
+        let env: SignedEnvelope = serde_json::from_value(env).unwrap();
+        let tn = TrustedClock::restore(TrustedTime { high: now }, Duration::ZERO)
+            .trusted_now(Duration::ZERO);
+        store.apply(&env, tn).unwrap();
+        std::fs::write(paths.rules_cache(), serde_json::to_vec(&env).unwrap()).unwrap();
+    };
+    let lifecycle = |revision: i64, state: &str| {
+        envelope(&json!({
+            "type": "family-rules", "schema": "family-rules.v1", "minor": 0, "device_id": DEVICE,
+            "revision": revision, "issued_at": ts(now), "server_time": ts(now),
+            "not_after": ts(now + chrono::TimeDelta::days(8)),
+            "lifecycle": {"state": state, "reason": "child_removed"},
+            "removal_protection": "off", "protection_until": "2032-05-01"
+        }))
+    };
+    hold(document(41, 0));
+    assert!(matches!(
+        rd_agent::browser_host::web_block(&paths),
+        WebState::Set(_)
+    ));
+    // Paused: the earlier rules stay in force on the device, so the extension keeps its own.
+    hold(lifecycle(42, "paused"));
+    assert_eq!(rd_agent::browser_host::web_block(&paths), WebState::Unknown);
+    // Ended, verified: the one case where the extension clears its rules.
+    hold(lifecycle(43, "ended"));
+    assert_eq!(rd_agent::browser_host::web_block(&paths), WebState::Nothing);
 }

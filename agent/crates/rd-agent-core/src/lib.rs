@@ -62,6 +62,7 @@ pub mod signed_lists;
 pub mod state;
 pub mod sync;
 pub mod ts;
+pub mod web_block;
 
 #[cfg(test)]
 pub(crate) mod testing;

@@ -24,6 +24,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::platform::{ForegroundApp, ForegroundAppInfo, PermissionStatus};
+use crate::web_block::WebBlock;
 
 /// The native messaging host's name (the same in every browser).
 pub const HOST_NAME: &str = "app.openkin.host";
@@ -300,22 +301,86 @@ struct FromExtension {
     instance: String,
     #[serde(default)]
     domain: Option<String>,
+    /// `"web"`: a request for one part of the block set (OK-208), not a report.
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
+    #[serde(default)]
+    part: usize,
 }
 
-/// What the host answers: whether the extension should send domains.
+/// What the host answers a report: whether the extension should send domains, and the block
+/// set in force. `web` is the set's revision; `null` only when the device's verified rules say
+/// it has ended or been released (the extension clears its rules); absent when the host can't
+/// verify what is held (missing, damaged, mid-update or paused rules) or is an older host: the
+/// extension then keeps what it has (fail closed).
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct HostReply {
     /// `true` while a session is collecting domains.
     pub collect: bool,
+    /// See above.
+    #[serde(skip_serializing_if = "WebState::is_unknown")]
+    pub web: WebState,
 }
 
-/// Handles one message from the extension.
+/// The block set in force, as far as the host can tell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebState {
+    /// Verified: this set.
+    Set(WebBlock),
+    /// Verified: nothing to block (the device ended or was released).
+    Nothing,
+    /// Couldn't verify: keep what is in force.
+    Unknown,
+}
+
+impl WebState {
+    fn is_unknown(&self) -> bool {
+        matches!(self, WebState::Unknown)
+    }
+}
+
+impl Serialize for WebState {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            WebState::Set(b) => s.serialize_str(&b.rev),
+            _ => s.serialize_none(),
+        }
+    }
+}
+
+/// One part of the block set, answering `{"type":"web","part":n}`. Part 0 also carries the
+/// help lines, the parent's blocked sites and the parent's allowed sites.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct WebPart<'a> {
+    /// The revision these parts belong to.
+    pub web: &'a str,
+    /// This part's index.
+    pub part: usize,
+    /// How many parts there are.
+    pub parts: usize,
+    /// The lists' domains in this part.
+    pub block: &'a [String],
+    /// Help lines (part 0 only).
+    pub help: &'a [String],
+    /// The parent's blocked sites (part 0 only).
+    pub deny: &'a [String],
+    /// The parent's allowed sites (part 0 only).
+    pub allow: &'a [String],
+}
+
+/// The block set in force, as the host computes it.
+pub type WebSource<'a> = &'a dyn Fn() -> WebState;
+
+/// Handles one message from the extension; the answer as JSON, or `None` when there is none to
+/// give (a part of a set the host can't verify, or a part that doesn't exist: the extension
+/// asks again after its next report).
 pub fn handle_message(
     bridge: &Bridge,
     family: BrowserFamily,
     body: &[u8],
     now: DateTime<Utc>,
-) -> io::Result<HostReply> {
+    web: WebSource,
+) -> io::Result<Option<Vec<u8>>> {
     let msg: FromExtension =
         serde_json::from_slice(body).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let instance: String = msg
@@ -327,8 +392,40 @@ pub fn handle_message(
     if instance.is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "no instance"));
     }
+    // ponytail: the block set is rebuilt (rules and lists re-verified) for every message, a
+    // few ms each; cache it by file times if heartbeats ever show the cost.
+    let state = web();
+    if msg.kind.as_deref() == Some("web") {
+        let WebState::Set(b) = &state else {
+            return Ok(None);
+        };
+        let parts = b.parts();
+        let Some(block) = parts.get(msg.part) else {
+            return Ok(None);
+        };
+        let first = |v: &'_ [String]| -> usize {
+            if msg.part == 0 {
+                v.len()
+            } else {
+                0
+            }
+        };
+        let reply = WebPart {
+            web: &b.rev,
+            part: msg.part,
+            parts: parts.len(),
+            block,
+            help: &b.help[..first(&b.help)],
+            deny: &b.deny[..first(&b.deny)],
+            allow: &b.allow[..first(&b.allow)],
+        };
+        return Ok(Some(serde_json::to_vec(&reply)?));
+    }
     let collect = bridge.record(family, &instance, msg.domain.as_deref(), now)?;
-    Ok(HostReply { collect })
+    Ok(Some(serde_json::to_vec(&HostReply {
+        collect,
+        web: state,
+    })?))
 }
 
 /// Runs the host until the browser closes the port.
@@ -338,15 +435,17 @@ pub fn run_host(
     input: &mut impl Read,
     output: &mut impl Write,
     now: impl Fn() -> DateTime<Utc>,
+    web: WebSource,
 ) -> io::Result<()> {
     while let Some(body) = read_message(input)? {
-        let reply = match handle_message(bridge, family, &body, now()) {
-            Ok(r) => r,
+        let reply = match handle_message(bridge, family, &body, now(), web) {
+            Ok(Some(r)) => r,
+            Ok(None) => continue,
             // A malformed message is ignored, not fatal.
             Err(e) if e.kind() == io::ErrorKind::InvalidData => continue,
             Err(e) => return Err(e),
         };
-        write_message(output, &serde_json::to_vec(&reply)?)?;
+        write_message(output, &reply)?;
     }
     Ok(())
 }
@@ -538,7 +637,10 @@ mod tests {
     fn host(b: &Bridge, family: BrowserFamily, msgs: &[Vec<u8>], at: DateTime<Utc>) -> Vec<bool> {
         let input = msgs.concat();
         let mut out = Vec::new();
-        run_host(b, family, &mut &input[..], &mut out, || at).unwrap();
+        run_host(b, family, &mut &input[..], &mut out, || at, &|| {
+            WebState::Unknown
+        })
+        .unwrap();
         let mut r = &out[..];
         let mut replies = Vec::new();
         while let Some(m) = read_message(&mut r).unwrap() {
@@ -549,6 +651,101 @@ mod tests {
             );
         }
         replies
+    }
+
+    #[test]
+    fn the_host_names_the_block_set_and_sends_it_in_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Bridge::new(dir.path());
+        let set = WebBlock {
+            rev: "abc".into(),
+            help: vec!["kidshelpphone.ca".into()],
+            deny: vec!["tiktok.com".into()],
+            allow: vec!["khanacademy.org".into()],
+            block: (0..40_000)
+                .map(|i| format!("site-number-{i:06}.example"))
+                .collect(),
+        };
+        let at = Utc::now();
+        let ask = |body: &str, web: WebSource| -> Option<serde_json::Value> {
+            handle_message(&b, BrowserFamily::Chromium, body.as_bytes(), at, web)
+                .unwrap()
+                .map(|r| serde_json::from_slice(&r).unwrap())
+        };
+        let set_src = || WebState::Set(set.clone());
+        let report = r#"{"instance":"i1"}"#;
+        assert_eq!(
+            ask(report, &set_src),
+            Some(serde_json::json!({ "collect": false, "web": "abc" }))
+        );
+        let part = |n: usize| {
+            ask(
+                &format!(r#"{{"instance":"i1","type":"web","part":{n}}}"#),
+                &set_src,
+            )
+        };
+        let first = part(0).unwrap();
+        let parts = first["parts"].as_u64().unwrap() as usize;
+        assert!(parts > 1);
+        assert_eq!(first["help"], serde_json::json!(["kidshelpphone.ca"]));
+        assert_eq!(first["deny"], serde_json::json!(["tiktok.com"]));
+        assert_eq!(first["allow"], serde_json::json!(["khanacademy.org"]));
+        let mut got: Vec<String> = Vec::new();
+        for n in 0..parts {
+            let p = part(n).unwrap();
+            assert!(
+                serde_json::to_vec(&p).unwrap().len() < 1024 * 1024,
+                "under the browser's 1 MB"
+            );
+            assert_eq!(
+                (p["web"].as_str(), p["part"].as_u64()),
+                (Some("abc"), Some(n as u64))
+            );
+            if n > 0 {
+                for k in ["help", "deny", "allow"] {
+                    assert_eq!(p[k], serde_json::json!([]));
+                }
+            }
+            got.extend(
+                p["block"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|d| d.as_str().unwrap().to_owned()),
+            );
+        }
+        assert_eq!(got, set.block);
+        assert_eq!(
+            part(parts),
+            None,
+            "a part that doesn't exist gets no answer"
+        );
+    }
+
+    #[test]
+    fn the_host_clears_only_on_a_verified_end_and_otherwise_says_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Bridge::new(dir.path());
+        let reply = |web: WebSource, body: &str| {
+            handle_message(
+                &b,
+                BrowserFamily::Chromium,
+                body.as_bytes(),
+                Utc::now(),
+                web,
+            )
+            .unwrap()
+            .map(|r| serde_json::from_slice::<serde_json::Value>(&r).unwrap())
+        };
+        let report = r#"{"instance":"i1"}"#;
+        let ended = reply(&|| WebState::Nothing, report).unwrap();
+        assert_eq!(ended, serde_json::json!({ "collect": false, "web": null }));
+        // Can't verify: `web` is left out, so the extension keeps the rules in force.
+        let unknown = reply(&|| WebState::Unknown, report).unwrap();
+        assert_eq!(unknown, serde_json::json!({ "collect": false }));
+        let part = r#"{"instance":"i1","type":"web","part":0}"#;
+        assert_eq!(reply(&|| WebState::Unknown, part), None);
+        assert_eq!(reply(&|| WebState::Nothing, part), None);
     }
 
     #[test]

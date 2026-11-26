@@ -1,9 +1,37 @@
 {
-  "name": { "message": "Openkin" },
-  "description": { "message": "Tells the Openkin desktop app which website you are on during a work session — the domain only, and only if your organization's policy records it." },
-  "popupTitle": { "message": "Openkin" },
-  "stateSharing": { "message": "A work session is recording website domains: the site in front (e.g. github.com) is shared with the desktop app." },
-  "stateIdle": { "message": "Nothing is shared right now. Domains are shared only during a work session whose policy records them." },
-  "stateNoApp": { "message": "The Openkin desktop app isn't installed or running on this computer, so nothing is shared." },
-  "popupPrivacy": { "message": "Only the domain ever leaves this browser — never the page, its address, its content or what you type. Private windows are never looked at." }
+  "name": {
+    "message": "Openkin"
+  },
+  "description": {
+    "message": "Tells the Openkin desktop app which website you are on during a work session — the domain only, and only if your organization's policy records it."
+  },
+  "popupTitle": {
+    "message": "Openkin"
+  },
+  "stateSharing": {
+    "message": "A work session is recording website domains: the site in front (e.g. github.com) is shared with the desktop app."
+  },
+  "stateIdle": {
+    "message": "Nothing is shared right now. Domains are shared only during a work session whose policy records them."
+  },
+  "stateNoApp": {
+    "message": "The Openkin desktop app isn't installed or running on this computer, so nothing is shared."
+  },
+  "popupPrivacy": {
+    "message": "Only the domain ever leaves this browser — never the page, its address, its content or what you type. Private windows are never looked at."
+  },
+  "blockedTitle": {
+    "message": "This site is blocked"
+  },
+  "blockedSite": {
+    "message": "$SITE$ is blocked by your family's rules.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "blockedAsk": {
+    "message": "If you think it should open, ask your parent in the Openkin app."
+  }
 }

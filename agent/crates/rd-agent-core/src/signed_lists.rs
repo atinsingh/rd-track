@@ -108,7 +108,7 @@ fn suffixes(domain: &str) -> impl Iterator<Item = &str> {
 }
 
 /// A lowercase ASCII domain: labels of letters, digits and inner hyphens, at least two labels.
-fn is_domain(d: &str) -> bool {
+pub(crate) fn is_domain(d: &str) -> bool {
     d.len() <= 253
         && d.contains('.')
         && d.split('.').all(|l| {
@@ -243,6 +243,24 @@ impl ListStore {
     /// The version held of `name`.
     pub fn held(&self, name: &str) -> Option<i64> {
         self.lists.get(name).map(|l| l.version)
+    }
+
+    /// The domains held of `name` (empty when none is held).
+    pub fn domains(&self, name: &str) -> &[String] {
+        self.lists.get(name).map_or(&[], |l| &l.domains)
+    }
+
+    /// Holds `domains` as `name` without a signature (tests of what reads the store).
+    #[cfg(test)]
+    pub(crate) fn hold_for_test(&mut self, name: &str, domains: &[&str]) {
+        let mut domains: Vec<String> = domains.iter().map(|d| (*d).to_owned()).collect();
+        domains.sort();
+        let list = SignedList {
+            name: name.to_owned(),
+            version: 1,
+            domains,
+        };
+        self.lists.insert(name.to_owned(), list);
     }
 
     /// The versions held.

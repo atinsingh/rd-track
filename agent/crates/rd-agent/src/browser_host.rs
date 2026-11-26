@@ -14,7 +14,9 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use rd_agent_core::browser::{self, Bridge, BrowserFamily, FIREFOX_EXTENSION_ID, HOST_NAME};
+use rd_agent_core::browser::{
+    self, Bridge, BrowserFamily, WebState, FIREFOX_EXTENSION_ID, HOST_NAME,
+};
 use serde_json::json;
 
 /// The Chromium extension's ID, fixed by the public key in its manifest. Store builds
@@ -52,13 +54,49 @@ pub fn run(data_dir: &Path, family: BrowserFamily) -> io::Result<()> {
     let bridge = Bridge::new(data_dir);
     let stdin = io::stdin();
     let stdout = io::stdout();
+    let paths = crate::config::Paths::new(data_dir.to_path_buf());
     browser::run_host(
         &bridge,
         family,
         &mut stdin.lock(),
         &mut stdout.lock(),
         chrono::Utc::now,
+        &|| web_block(&paths),
     )
+}
+
+/// The block set from the rules and lists held here, re-verified exactly as the service does
+/// at start-up (same pinned keys, same revision floor).
+///
+/// Fails closed: only rules that verify and say the device has `ended` or been `released` give
+/// [`WebState::Nothing`] (the extension clears its rules). Anything the host can't verify (no
+/// identity, a missing or damaged cache, a forged signature, the moment in an update when the
+/// floor is newer than the cache) or a `paused` device (whose earlier rules stay in force) gives
+/// [`WebState::Unknown`]: the extension keeps what it has.
+pub fn web_block(paths: &crate::config::Paths) -> WebState {
+    use rd_agent_core::family_rules::{FamilyRulesStore, FileFloor, SignedEnvelope};
+    let verified = || -> Option<WebState> {
+        let identity = crate::config::load_identity(&paths.identity()).ok()??;
+        let keys = identity.signing_keys?;
+        let env: SignedEnvelope =
+            serde_json::from_slice(&std::fs::read(paths.rules_cache()).ok()?).ok()?;
+        let mut store = FamilyRulesStore::new(
+            keys.clone(),
+            identity.device_id,
+            Box::new(FileFloor::new(paths.rules_floor())),
+        );
+        let doc = store.restore(&env).ok()?;
+        if matches!(doc.lifecycle.state.as_str(), "ended" | "released") {
+            return Some(WebState::Nothing);
+        }
+        let protected = doc.protected_domains.clone();
+        let rules = store.rules_in_force()?; // paused: unknown here, the extension keeps its rules
+        let lists = rd_agent_core::signed_lists::ListStore::open(paths.lists_dir(), &keys);
+        Some(WebState::Set(rd_agent_core::web_block::compile(
+            &rules.web, &protected, &lists,
+        )))
+    };
+    verified().unwrap_or(WebState::Unknown)
 }
 
 /// Where one browser looks for host manifests.
