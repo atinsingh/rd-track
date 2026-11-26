@@ -49,6 +49,7 @@ use crate::i18n::Lang;
 use crate::platform::ForegroundAppInfo;
 use crate::removal::{OffReason, ProtectionState};
 use crate::removal_guard::{PlatformGuard, RemovalGuard};
+use crate::signed_lists::{lists_turned_on, ListStore};
 
 /// Wall clock and trusted time may disagree by this much before the heartbeat reports it.
 pub const CLOCK_SKEW_REPORT_S: i64 = 300;
@@ -160,6 +161,8 @@ pub struct FamilyAgentDeps {
     /// What holds removal protection on this platform ([`crate::removal_guard::NoGuard`] until
     /// OK-220 and OK-221): the heartbeat reports `on` only when it holds (CCb-1).
     pub platform_guard: Box<dyn PlatformGuard>,
+    /// Openkin's signed site lists held on this computer (OK-1001).
+    pub lists: ListStore,
 }
 
 /// What the loop reports (`rd-agent status`, the tray in E2).
@@ -214,6 +217,8 @@ pub struct FamilyStatus {
     pub budget: Option<BudgetStatus>,
     /// Asking for more time and the answer (OK-125).
     pub requests: Option<RequestsStatus>,
+    /// The version held of each signed site list (OK-1001).
+    pub signed_lists: std::collections::BTreeMap<String, i64>,
 }
 
 /// The loop's state; one thread drives it (the long-poll may run on another, see
@@ -246,6 +251,11 @@ pub struct FamilyAgent {
     category_map: CategoryMap,
     requests: Option<RequestDesk>,
     platform_guard: Box<dyn PlatformGuard>,
+    lists: ListStore,
+    /// The newest version of each list the server named (rules or heartbeat).
+    list_targets: std::collections::BTreeMap<String, i64>,
+    next_list_fetch: Duration,
+    list_failures: u32,
 }
 
 impl std::fmt::Debug for FamilyAgent {
@@ -371,9 +381,17 @@ impl FamilyAgent {
             category_map: CategoryMap::default(),
             requests: deps.requests.map(|s| RequestDesk::new(s, now)),
             platform_guard: deps.platform_guard,
+            lists: deps.lists,
+            list_targets: std::collections::BTreeMap::new(),
+            next_list_fetch: now,
+            list_failures: 0,
             clock: deps.clock,
         };
         agent.child_day = agent.child_local_date();
+        if let Some(doc) = agent.current_document() {
+            let targets = doc.signed_lists.clone();
+            agent.want_lists(&targets);
+        }
         agent
     }
 
@@ -504,6 +522,80 @@ impl FamilyAgent {
             requests_allowed: self.rules_in_force().map(|r| r.allow_requests),
             budget: self.budget(),
             requests: self.requests.as_ref().map(|d| d.status(self.lang())),
+            signed_lists: self.lists.versions(),
+        }
+    }
+
+    // ----- signed site lists (OK-1001) -----------------------------------------------------
+
+    /// The list that blocks `domain` now (one the parent turned on), or `None`. Help lines
+    /// (`protected_domains`) are never blocked (ADR-0012), whatever a held list says.
+    pub fn site_blocked_by(&self, domain: &str) -> Option<&str> {
+        let doc = self.current_document()?;
+        let on = lists_turned_on(&self.rules_in_force()?.web);
+        self.lists.blocked_by(domain, &on, &doc.protected_domains)
+    }
+
+    /// The lists held.
+    pub fn lists(&self) -> &ListStore {
+        &self.lists
+    }
+
+    /// Notes the versions the server named; a newer one is fetched at the next [`Self::run_due`].
+    fn want_lists(&mut self, named: &std::collections::BTreeMap<String, i64>) {
+        for (name, &v) in named {
+            let t = self.list_targets.entry(name.clone()).or_insert(v);
+            *t = (*t).max(v);
+        }
+    }
+
+    /// Fetches the lists the server has a newer version of; a failure backs off (30 s doubling,
+    /// at most [`FamilyAgentConfig::max_fetch_backoff`]) and the list held stays in force.
+    fn lists_due(&mut self) {
+        let now = self.clock.monotonic();
+        if now < self.next_list_fetch {
+            return;
+        }
+        let due = self.lists.due(&self.list_targets);
+        let mut failed = false;
+        for (name, held) in due {
+            match self.api.signed_list(name, held) {
+                // The server's head is what it just showed: a target above it (rules naming a
+                // version the server no longer has, after a restore) is lowered, so the list
+                // isn't asked for again on every pass. A later heartbeat raises it again.
+                Ok(None) => {
+                    if let Some(h) = held {
+                        self.list_targets.insert(name.to_owned(), h);
+                    }
+                }
+                Ok(Some(env)) => {
+                    let keys = self.guard.rules().key_set().clone();
+                    match self.lists.apply(&keys, name, &env) {
+                        Ok(v) => {
+                            log::info!("holding list {name} version {v}");
+                            self.list_targets.insert(name.to_owned(), v);
+                        }
+                        Err(e) => {
+                            log::warn!("list {name} refused: {e}");
+                            self.last_error = Some(format!("list_refused: {e}"));
+                            failed = true;
+                        }
+                    }
+                }
+                Err(ApiError::DeviceRevoked) => return self.on_revoked(),
+                Err(e) => {
+                    self.note_error(&e);
+                    failed = true;
+                }
+            }
+        }
+        if failed {
+            self.list_failures = self.list_failures.saturating_add(1);
+            let wait = Duration::from_secs(30u64 << self.list_failures.min(6))
+                .min(self.cfg.max_fetch_backoff);
+            self.next_list_fetch = self.clock.monotonic() + wait;
+        } else {
+            self.list_failures = 0;
         }
     }
 
@@ -701,6 +793,9 @@ impl FamilyAgent {
         if !self.disconnected {
             self.requests_due();
         }
+        if !self.disconnected {
+            self.lists_due();
+        }
     }
 
     /// A long-poll to run now (possibly on another thread): a client and the revision to ask
@@ -798,6 +893,8 @@ impl FamilyAgent {
                         "applied family rules revision {} (protection {state:?})",
                         doc.revision
                     );
+                    let targets = doc.signed_lists.clone();
+                    self.want_lists(&targets);
                 }
                 self.child_day = self.child_local_date();
                 let jitter = self.cfg.refresh_jitter.as_secs() as i64;
@@ -889,6 +986,9 @@ impl FamilyAgent {
         }
         if resp.credential_status == "revoked" {
             return self.on_revoked();
+        }
+        if let Some(named) = resp.signed_lists.as_ref() {
+            self.want_lists(named);
         }
         if resp.policy_revision > self.applied_revision() {
             log::info!(

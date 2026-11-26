@@ -109,6 +109,8 @@ pub fn open_with(
         .get(secret_names::REMOVAL_SECRET)
         .map_err(|e| e.to_string())?
         .and_then(|b64| decode_b64(String::from_utf8_lossy(&b64).trim()));
+    // OK-1001: the signed site lists held here, re-verified against the pinned keys.
+    let lists = rd_agent_core::signed_lists::ListStore::open(paths.lists_dir(), &keys);
     let rules = FamilyRulesStore::new(
         keys,
         identity.device_id.clone(),
@@ -162,6 +164,7 @@ pub fn open_with(
             // CCb-1: nothing on a desktop holds protection until OK-220 (Windows service) and
             // OK-221 (macOS daemon); the heartbeat then says `unsupported`.
             platform_guard: Box::new(rd_agent_core::removal_guard::NoGuard),
+            lists,
         },
     ))
 }

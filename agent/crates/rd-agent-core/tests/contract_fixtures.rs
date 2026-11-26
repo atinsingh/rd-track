@@ -1232,7 +1232,11 @@ impl Validate for SignedListT {
     fn validate(&self) -> Result<(), ContractError> {
         check(self.version >= 1, "version", "at least 1")?;
         check(
-            self.sha256.len() == 64 && self.sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            self.sha256.len() == 64
+                && self
+                    .sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
             "sha256",
             "64 lowercase hex digits",
         )?;
@@ -1260,12 +1264,16 @@ fn registrable_domain(d: &str) -> bool {
         (1..=63).contains(&l.len())
             && !l.starts_with('-')
             && !l.ends_with('-')
-            && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && l.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     };
     let tld = labels.last().copied().unwrap_or("");
     let tld_ok = ((2..=63).contains(&tld.len()) && tld.bytes().all(|b| b.is_ascii_lowercase()))
         || (tld.starts_with("xn--") && (5..=63).contains(&tld.len()) && label_ok(&tld));
-    (1..=253).contains(&d.len()) && labels.len() >= 2 && labels[..labels.len() - 1].iter().all(label_ok) && tld_ok
+    (1..=253).contains(&d.len())
+        && labels.len() >= 2
+        && labels[..labels.len() - 1].iter().all(label_ok)
+        && tld_ok
 }
 
 /// The Rust type registered for a request contract. `None`: no Rust type for this name.

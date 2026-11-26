@@ -79,6 +79,10 @@ impl Paths {
     pub fn rules_cache(&self) -> PathBuf {
         self.root.join("family-rules.json")
     }
+    /// Family mode: Openkin's signed site lists, one envelope per list (OK-1001).
+    pub fn lists_dir(&self) -> PathBuf {
+        self.root.join("lists")
+    }
     /// Family mode: the removal guard's one state file (CC-5).
     pub fn removal_guard(&self) -> PathBuf {
         self.root.join("removal-guard.json")

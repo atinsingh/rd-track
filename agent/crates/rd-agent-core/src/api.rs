@@ -1745,6 +1745,24 @@ impl ApiClient {
         )
     }
 
+    /// `GET /v1/device/lists/:name?version=` (OK-1001): the signed list, or `None` when the
+    /// version `held` is current (304). Verified by the caller ([`crate::signed_lists`]).
+    pub fn signed_list(
+        &self,
+        name: &str,
+        held: Option<i64>,
+    ) -> Result<Option<crate::family_rules::SignedEnvelope>, ApiError> {
+        let mut path = format!("/device/lists/{name}");
+        if let Some(v) = held {
+            path.push_str(&format!("?version={v}"));
+        }
+        let resp = self.exchange_raw(Method::Get, self.url(&path), None, true, &[])?;
+        if resp.status == 304 {
+            return Ok(None);
+        }
+        Self::decode(&Self::check(resp)?).map(Some)
+    }
+
     /// `GET /v1/device/family-rules`: the signed envelope (verified by the caller).
     pub fn family_rules(&self) -> Result<crate::family_rules::SignedEnvelope, ApiError> {
         self.call(Method::Get, self.url("/device/family-rules"), None, true)

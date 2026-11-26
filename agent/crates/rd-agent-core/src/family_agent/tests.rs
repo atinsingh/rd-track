@@ -122,6 +122,29 @@ struct Server {
     date_header: bool,
     /// The bodies of `POST /v1/device/requests`.
     request_posts: Vec<Value>,
+    /// OK-1001: the `social` list served (version, domains); its version is in the rules only
+    /// when `social_in_rules`, and in every heartbeat answer.
+    social: Option<(i64, Vec<&'static str>)>,
+    social_in_rules: bool,
+    /// The version the rules name instead of the served one (a server rolled back one import).
+    social_rules_version: Option<i64>,
+    /// The `GET /v1/device/lists/social` asked (`?version=` as sent).
+    list_fetches: Vec<String>,
+}
+
+/// A `signed-list.v1` envelope signed with the server key.
+fn signed_list(name: &str, version: i64, domains: &[&str]) -> Value {
+    use sha2::{Digest, Sha256};
+    let digest: String = Sha256::digest(domains.join("\n").as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    sign(&json!({
+        "type": "signed-list", "schema": "signed-list.v1", "list": name, "version": version,
+        "issued_at": "2026-11-01T12:00:00.000Z", "sha256": digest,
+        "source": {"name": "UT1 (Université Toulouse Capitole) and Openkin", "license": "CC BY-SA 4.0", "url": "https://dsi.ut-capitole.fr/blacklists/"},
+        "domains": domains,
+    }))
 }
 
 /// The `t=` of a request's `x-ok-sig`.
@@ -189,7 +212,29 @@ fn answer(
             let mut p = payload_for(s.revision, now, s.protection, s.tier);
             p["bonus"]["minutes"] = json!(s.bonus);
             p["rules"]["allow_requests"] = json!(s.allow_requests);
+            if let Some((v, _)) = &s.social {
+                p["rules"]["web"]["block_social"] = json!(true);
+                if s.social_in_rules {
+                    p["signed_lists"] = json!({"social": s.social_rules_version.unwrap_or(*v)});
+                }
+            }
             return respond(200, sign(&p));
+        }
+        if req.url.contains("/v1/device/lists/social") {
+            let asked = req
+                .url
+                .split_once('?')
+                .map_or(String::new(), |(_, q)| q.to_owned());
+            s.list_fetches.push(asked.clone());
+            return match &s.social {
+                Some((v, _)) if asked == format!("version={v}") => Some(Ok(HttpResponse {
+                    headers: Vec::new(),
+                    status: 304,
+                    body: vec![],
+                })),
+                Some((v, d)) => respond(200, signed_list("social", *v, d)),
+                None => respond(404, json!({"error": {"code": "not_found"}})),
+            };
         }
         if req.url.contains("/v1/device/sync") {
             if let Some((status, code)) = s.sync_error {
@@ -216,7 +261,8 @@ fn answer(
             }
             return respond(
                 200,
-                json!({"server_time": crate::ts::format(&now), "policy_revision": s.revision, "credential_status": "active"}),
+                json!({"server_time": crate::ts::format(&now), "policy_revision": s.revision, "credential_status": "active",
+                       "signed_lists": s.social.as_ref().map_or(json!({}), |(v, _)| json!({"social": v}))}),
             );
         }
         if req.url.contains("/v1/device/usage") {
@@ -342,6 +388,7 @@ fn agent_with(
             )),
             requests: Some(crate::family_requests::RequestStore::in_memory().unwrap()),
             platform_guard: Box::new(platform.clone()),
+            lists: crate::signed_lists::ListStore::in_memory(),
         },
     )
 }
@@ -371,6 +418,10 @@ fn harness() -> H {
         refused: 0,
         date_header: false,
         request_posts: vec![],
+        social: None,
+        social_in_rules: true,
+        social_rules_version: None,
+        list_fetches: vec![],
     }));
     serve(&t, server.clone());
     let cache = MemoryEnvelopeCache::default();
@@ -1575,4 +1626,107 @@ fn ccb3_every_ask_declares_the_minor_its_fields_need() {
         let typed: crate::api::DeviceRequestV1 = serde_json::from_value(p.clone()).unwrap();
         typed.validate().unwrap();
     }
+}
+
+#[test]
+fn ok1001_the_list_the_rules_name_is_fetched_held_and_blocks_but_never_a_help_line() {
+    let mut h = harness();
+    h.server().social = Some((1, vec!["kidshelpphone.ca", "tiktok.com"]));
+    h.pass();
+    assert_eq!(
+        h.agent.status().signed_lists,
+        std::collections::BTreeMap::from([("social".to_owned(), 1)])
+    );
+    assert_eq!(h.agent.site_blocked_by("www.tiktok.com"), Some("social"));
+    assert_eq!(h.agent.site_blocked_by("example.org"), None);
+    // On the list, but a protected help line in the rules: never blocked (ADR-0012).
+    assert_eq!(h.agent.site_blocked_by("kidshelpphone.ca"), None);
+    // Held and current: not fetched again.
+    let fetched = h.server().list_fetches.len();
+    h.run_for(Duration::from_secs(600), Duration::from_secs(60));
+    assert_eq!(h.server().list_fetches.len(), fetched);
+}
+
+#[test]
+fn ok1001_a_new_list_version_in_the_heartbeat_is_fetched_without_a_rules_change() {
+    let mut h = harness();
+    h.server().social = Some((1, vec!["tiktok.com"]));
+    h.pass();
+    let revision = h.agent.applied_revision();
+    {
+        let mut s = h.server();
+        s.social = Some((2, vec!["instagram.com", "tiktok.com"]));
+        s.social_in_rules = false; // the rules don't change; only the heartbeat names v2
+    }
+    h.run_for(Duration::from_secs(180), Duration::from_secs(60));
+    assert_eq!(h.agent.applied_revision(), revision);
+    assert_eq!(h.agent.lists().held("social"), Some(2));
+    assert_eq!(
+        h.server().list_fetches.last().map(String::as_str),
+        Some("version=1")
+    );
+    assert_eq!(h.agent.site_blocked_by("instagram.com"), Some("social"));
+}
+
+#[test]
+fn ok1001_a_refused_list_keeps_the_one_held_and_backs_off() {
+    let mut h = harness();
+    h.server().social = Some((1, vec!["tiktok.com"]));
+    h.pass();
+    // v2 arrives unsorted: refused; v1 stays in force.
+    h.server().social = Some((2, vec!["tiktok.com", "instagram.com"]));
+    h.run_for(Duration::from_secs(120), Duration::from_secs(60));
+    assert_eq!(h.agent.lists().held("social"), Some(1));
+    assert_eq!(h.agent.site_blocked_by("tiktok.com"), Some("social"));
+    assert!(h
+        .agent
+        .status()
+        .last_error
+        .is_some_and(|e| e.starts_with("list_refused")));
+    let tries = h.server().list_fetches.len();
+    h.run_for(Duration::from_secs(30), Duration::from_secs(10));
+    assert_eq!(
+        h.server().list_fetches.len(),
+        tries,
+        "backs off instead of refetching at once"
+    );
+}
+
+#[test]
+fn ok1001_social_media_turned_off_blocks_nothing_from_the_list_held() {
+    let mut h = harness();
+    h.server().social = Some((1, vec!["tiktok.com"]));
+    h.pass();
+    assert_eq!(h.agent.site_blocked_by("tiktok.com"), Some("social"));
+    {
+        let mut s = h.server();
+        s.social = None; // the parent turned social media off: block_social is false again
+        s.revision += 1;
+    }
+    h.clock.advance(Duration::from_secs(60));
+    h.agent.run_due();
+    assert_eq!(h.agent.site_blocked_by("tiktok.com"), None);
+}
+
+#[test]
+fn ok1001_a_target_the_server_no_longer_has_is_not_polled_in_a_loop() {
+    let mut h = harness();
+    {
+        let mut s = h.server();
+        s.social = Some((4, vec!["tiktok.com"]));
+        s.social_rules_version = Some(5); // the rules name v5; the server's head is v4
+    }
+    h.pass();
+    assert_eq!(h.agent.lists().held("social"), Some(4));
+    let after_first = h.server().list_fetches.len();
+    // Many passes of the loop (it runs about every 100 ms): at most one more request.
+    for _ in 0..50 {
+        h.clock.advance(Duration::from_millis(100));
+        h.agent.run_due();
+    }
+    assert!(
+        h.server().list_fetches.len() <= after_first + 1,
+        "{:?}",
+        h.server().list_fetches
+    );
 }
