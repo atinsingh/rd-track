@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomToken, sha256Hex } from '../src/lib/crypto';
 import { connectChildDevice, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
-import { makeOrg, testEnv, type TestEnv } from './helpers';
+import { answerConsent, makeOrg, testEnv, type TestEnv } from './helpers';
 
 /**
  * Batch 2 review fixes on device authentication:
@@ -117,6 +117,9 @@ describe('CR2b-3: a family child’s device must have a key', () => {
     const code = (await biz.admin.post('/v1/admin/enrollment-codes', { user_id: biz.users.emp!.id })).body.code;
     const r = await env.app.inject({ method: 'POST', url: '/v1/devices/enroll', payload: { enrollment_code: code, device_name: 'Work', os: 'macos', os_version: '15', agent_version: '0.2.0' } });
     expect(r.statusCode, r.body).toBe(201);
+    // Track's monitoring agreement comes first for a business device (ADR-0019: Track's gate kept).
+    const e = JSON.parse(r.body);
+    await answerConsent(env, { id: e.device_id, credential: e.device_credential, userId: e.user_id, orgId: e.organization_id, seq: 0, publicKeyB64: '' }, 'accepted');
     const hb = await env.app.inject({
       method: 'POST',
       url: '/v1/device/heartbeat',

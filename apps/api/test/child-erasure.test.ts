@@ -111,7 +111,7 @@ describe('OK-144a AC5: the erasure registry', () => {
       expect(Object.keys(CHILD_ERASURE_TABLES)).not.toContain(t);
       expect(DEVICE_ERASURE_TABLES).not.toContain(t);
     }
-    expect(Object.keys(ERASURE_EXEMPT)).toEqual(['data_access_log']);
+    expect(Object.keys(ERASURE_EXEMPT)).toEqual(['data_access_log', 'consent_records']);
   });
 
   it('CI fails when a new table with a child_id is in neither list', async () => {

@@ -46,7 +46,7 @@ function SignupForm() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = await action.run(() => rd.auth.signup({ ...form, email: form.email.trim(), accept_terms: true, ...(family ? { kind: 'family' as const } : {}) }));
+    const r = await action.run(() => rd.auth.signup({ ...form, email: form.email.trim(), accept_terms: true, kind: 'family' as const }));
     if (r) setSentTo(form.email.trim());
   };
 

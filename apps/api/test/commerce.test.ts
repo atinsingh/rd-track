@@ -151,10 +151,12 @@ describe('self-serve signup', () => {
       payload: { org_name: 'Again', display_name: 'Ada', email: 'ada@acme.test', password: 'a-long-enough-password', accept_terms: true },
     });
     expect(res.statusCode).toBe(202);
-    // ada@acme.test is a family's parent (every signup is a family): the Track "you already have
-    // an account" email is not a family registry template, so the guard withholds it (OK-159)
-    // until E3 adds a family key for it. The answer is the same 202 either way.
-    const before = env.email.sent.length;
+    // ada@acme.test owns a business (Track) account: she alone is told, by email, with no link.
+    expect(env.email.sent.at(-1)!.to).toBe('ada@acme.test');
+    expect(env.email.sent.at(-1)!.subject).toMatch(/already have/);
+    expect(env.email.sent.at(-1)!.text).not.toContain('token=');
+    // A new address gets the same answer (ADR-0019 keeps Track's behaviour; the family guard,
+    // OK-159, withholds Track emails from family parents: test/family-email-guard.test.ts).
     const fresh = await env.app.inject({
       method: 'POST',
       url: '/v1/signup',
@@ -162,8 +164,6 @@ describe('self-serve signup', () => {
     });
     expect(fresh.statusCode).toBe(res.statusCode);
     expect(fresh.body).toBe(res.body);
-    expect(env.email.sent.filter((m) => m.to === 'ada@acme.test').some((m) => /already have/.test(m.subject))).toBe(false);
-    expect(env.email.sent.length).toBe(before + 1);
     expect(env.email.sent.at(-1)!.to).toBe('bea-new@acme.test');
   });
 });

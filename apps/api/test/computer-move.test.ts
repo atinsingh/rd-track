@@ -53,10 +53,12 @@ beforeAll(async () => {
 afterAll(() => env.close());
 
 describe('CR2c-6 every link request carries the computer’s fingerprint', () => {
-  it('a link request without install_fingerprint is 400', async () => {
+  // ADR-0019: Track's computer app sends no fingerprint, so the request is taken; a family can
+  // still never approve one without it (the next test, 422 fingerprint_required).
+  it('a link request without install_fingerprint is taken (Track’s app), and links to Track', async () => {
     const r = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: 'Laptop', os: 'macos' } });
-    expect(r.statusCode).toBe(400);
-    expect(JSON.parse(r.body).error.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'install_fingerprint' })]));
+    expect(r.statusCode).toBe(201);
+    expect(JSON.parse(r.body).approve_url).toMatch(new RegExp(`^${env.deps.config.webUrl}/connect\\?`));
   });
 
   it('an older request with none can’t be approved for a family child (422 fingerprint_required)', async () => {

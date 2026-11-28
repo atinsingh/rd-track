@@ -34,7 +34,7 @@ describe('device link requests', () => {
     expect(req.user_code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/);
     expect(req.poll_secret.length).toBeGreaterThanOrEqual(43);
     // OK-109a: the page link carries the signed nonce.
-    expect(req.approve_url).toBe(`${env.deps.config.webUrl}/connect?request=${req.request_id}&n=${approveBody(env.deps, req.request_id).nonce}`);
+    expect(req.approve_url).toBe(`${env.deps.config.openkinWebUrl}/connect?request=${req.request_id}&n=${approveBody(env.deps, req.request_id).nonce}`);
     expect(req.interval_seconds).toBe(2);
     expect(new Date(req.expires_at).getTime() - env.clock.t).toBe(5 * 60_000);
 

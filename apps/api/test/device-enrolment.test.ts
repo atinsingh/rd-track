@@ -2,7 +2,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEVICE_SIGNATURE_HEADER, deviceSignatureBase } from '@rd/contracts';
 import { connectChildDevice, devicePublicKeyB64, linkChild, makeFamily, signedHeaders, type EnrolledDevice, type FamilyFixture } from './fixtures';
-import { makeOrg, testEnv, type TestEnv } from './helpers';
+import { answerConsent, makeOrg, testEnv, type TestEnv } from './helpers';
 
 /**
  * OK-111 (FR-18, FR-29, NFR-7, ADR-0008): enrolment with a device key and a pinned signing-key
@@ -128,6 +128,8 @@ describe('OK-111 AC2 every /v1/device/* call is signed by the device key', () =>
     expect(r.statusCode, r.body).toBe(201);
     const b = JSON.parse(r.body);
     expect(b).not.toHaveProperty('signing_keys');
+    // Track's monitoring agreement comes first for a business device (ADR-0019: Track's gate kept).
+    await answerConsent(env, { id: b.device_id, credential: b.device_credential, userId: b.user_id, orgId: b.organization_id, seq: 0, publicKeyB64: '' }, 'accepted');
     const hb = await env.app.inject({ method: 'POST', url: '/v1/device/heartbeat', payload: trackHeartbeat(), headers: { authorization: `Device ${b.device_credential}` } });
     expect(hb.statusCode, hb.body).toBe(200);
   });

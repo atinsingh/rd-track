@@ -63,7 +63,7 @@ const guardian = (orgId: string, userId: string) => [
 
 describe('OK-161 AC1 the keep-list in the migration lint', () => {
   it('names the four tables, each exists, and the migrated schema passes', async () => {
-    expect([...KEEP_LIST].sort()).toEqual(['child_acknowledgements', 'family_consent_records', 'device_attestations', 'guardian_attestations']);
+    expect([...KEEP_LIST].sort()).toEqual(['child_acknowledgements', 'device_attestations', 'family_consent_records', 'guardian_attestations']);
     const t = await owner.query(`SELECT relname FROM pg_class WHERE relkind = 'r' AND relname = ANY($1) ORDER BY 1`, [[...KEEP_LIST]]);
     expect(t.rows.map((r) => r.relname)).toEqual([...KEEP_LIST].sort());
     expect(await lintFamilyTables(owner)).toEqual([]);

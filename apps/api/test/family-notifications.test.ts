@@ -89,7 +89,7 @@ describe('OK-107 AC2/AC4/AC6 the email', () => {
     expect(fr.subject).toBe('Openkin a besoin de votre attention');
     for (const m of [en, fr]) {
       expect(m.fromName).toBe('Openkin');
-      expect(m.text).toContain(`${env.deps.config.webUrl}/family/alerts`);
+      expect(m.text).toContain(`${env.deps.config.openkinWebUrl}/family/alerts`);
       expect(m.text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
       expect(m.text).not.toMatch(/Moreno|Maya|minecraft/i);
       expect(m.html).not.toMatch(/Moreno|Maya|minecraft/i);
@@ -110,7 +110,7 @@ describe('OK-107 AC2/AC4/AC6 the email', () => {
     );
     await env.drain();
     expect(env.email.sent[0]).toMatchObject({ subject: 'There’s a new request in Openkin' });
-    expect(env.email.sent[0]!.text).toContain(`${env.deps.config.webUrl}/family/requests`);
+    expect(env.email.sent[0]!.text).toContain(`${env.deps.config.openkinWebUrl}/family/requests`);
   });
 
   it('the email job never reads the stored title or body of a family row', async () => {

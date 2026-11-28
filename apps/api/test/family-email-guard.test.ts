@@ -160,7 +160,7 @@ describe('CR2-5 an email to a new address never carries the family name', () => 
   });
 
   it('the signup verification email does not repeat the family name', async () => {
-    const res = await env.app.inject({ method: 'POST', url: '/v1/signup', payload: { email: 'new.parent@lee.test', password: 'correct-horse-battery', display_name: 'Min Lee', org_name: 'The Lee family', accept_terms: true } });
+    const res = await env.app.inject({ method: 'POST', url: '/v1/signup', payload: { email: 'new.parent@lee.test', password: 'correct-horse-battery', display_name: 'Min Lee', org_name: 'The Lee family', accept_terms: true, kind: 'family' } });
     expect(res.statusCode, res.body).toBeLessThan(300);
     const mails = delivered('new.parent@lee.test');
     expect(mails).toHaveLength(1);

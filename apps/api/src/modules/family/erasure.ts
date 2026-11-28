@@ -45,6 +45,9 @@ export const DEVICE_ERASURE_TABLES: readonly string[] = ['policy_receipts', 'dev
 export const ERASURE_EXEMPT: Readonly<Record<string, string>> = {
   // RC-11: who at Openkin read a family's data; global, rd_platform/rd_system only, 2 years.
   data_access_log: 'operator access record (NFR-26, RC-11): kept 2 years, ids only',
+  // ADR-0019: Track's monitoring agreements. Business devices only (the gate never runs for a family
+  // device); append-only and kept with the organization, like audit_logs.
+  consent_records: 'Track monitoring agreement records: business devices only, kept with the organization',
 };
 
 /** Every table the registry misses, one message each (the CI check, OK-144a AC5). */
