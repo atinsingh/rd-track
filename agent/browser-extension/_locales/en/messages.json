@@ -3,22 +3,22 @@
     "message": "Openkin"
   },
   "description": {
-    "message": "Tells the Openkin desktop app which website you are on during a work session — the domain only, and only if your organization's policy records it."
+    "message": "Blocks the websites your family's rules block. It never reads pages, what you type, or private windows."
   },
   "popupTitle": {
     "message": "Openkin"
   },
   "stateSharing": {
-    "message": "A work session is recording website domains: the site in front (e.g. github.com) is shared with the desktop app."
+    "message": "Your family's rules share the site in front (e.g. wikipedia.org) with the Openkin app: the domain only."
   },
   "stateIdle": {
-    "message": "Nothing is shared right now. Domains are shared only during a work session whose policy records them."
+    "message": "Nothing is shared right now. Blocked sites stay blocked."
   },
   "stateNoApp": {
-    "message": "The Openkin desktop app isn't installed or running on this computer, so nothing is shared."
+    "message": "The Openkin app isn't running on this computer. Nothing is shared, and sites already blocked stay blocked."
   },
   "popupPrivacy": {
-    "message": "Only the domain ever leaves this browser — never the page, its address, its content or what you type. Private windows are never looked at."
+    "message": "Only a domain ever leaves this browser, never the page, its address, its content or what you type. Private windows are never looked at."
   },
   "blockedTitle": {
     "message": "This site is blocked"

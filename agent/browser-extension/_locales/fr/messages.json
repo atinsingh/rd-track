@@ -3,22 +3,22 @@
     "message": "Openkin"
   },
   "description": {
-    "message": "Indique à l’application de bureau Openkin sur quel site Web vous êtes pendant une session de travail — le domaine seulement, et seulement si la politique de votre organisation l’enregistre."
+    "message": "Bloque les sites Web que les règles de ta famille bloquent. Ne lit jamais les pages, ce que tu tapes ni les fenêtres privées."
   },
   "popupTitle": {
     "message": "Openkin"
   },
   "stateSharing": {
-    "message": "Une session de travail enregistre les domaines de sites Web : le site à l’avant-plan (p. ex. github.com) est transmis à l’application de bureau."
+    "message": "Les règles de ta famille transmettent le site à l’avant-plan (p. ex. wikipedia.org) à l’app Openkin : le domaine seulement."
   },
   "stateIdle": {
-    "message": "Rien n’est transmis pour l’instant. Les domaines ne sont transmis que pendant une session de travail dont la politique les enregistre."
+    "message": "Rien n’est transmis pour l’instant. Les sites bloqués le restent."
   },
   "stateNoApp": {
-    "message": "L’application de bureau Openkin n’est pas installée ou ne fonctionne pas sur cet ordinateur; rien n’est donc transmis."
+    "message": "L’app Openkin ne fonctionne pas sur cet ordinateur. Rien n’est transmis, et les sites déjà bloqués le restent."
   },
   "popupPrivacy": {
-    "message": "Seul le domaine quitte ce navigateur — jamais la page, son adresse, son contenu ni ce que vous tapez. Les fenêtres privées ne sont jamais consultées."
+    "message": "Seul un domaine quitte ce navigateur, jamais la page, son adresse, son contenu ni ce que tu tapes. Les fenêtres privées ne sont jamais consultées."
   },
   "blockedTitle": {
     "message": "Ce site est bloqué"
