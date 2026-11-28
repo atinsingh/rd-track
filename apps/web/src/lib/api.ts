@@ -461,9 +461,10 @@ export const rd = {
     enrollmentCode: () => post<EnrollmentCodeResponse>('/v1/me/enrollment-code', {}),
     agentDownloads: (signal?: AbortSignal) => get<AgentDownloadsResponse>('/v1/agent/downloads', { signal }),
     /** Signing in to connect: the request the desktop app opened, to confirm or cancel. */
-    linkRequest: (id: string, signal?: AbortSignal) => get<LinkRequestView>(`/v1/devices/link-requests/${enc(id)}`, { signal }),
-    approveLink: (id: string) => post<{ status: 'approved' }>(`/v1/devices/link-requests/${enc(id)}/approve`),
-    denyLink: (id: string) => post<{ status: 'denied' }>(`/v1/devices/link-requests/${enc(id)}/deny`),
+    // `nonce` is the signed `n=` of the app's link (OK-109a): without it the request is not found.
+    linkRequest: (id: string, nonce: string, signal?: AbortSignal) => get<LinkRequestView>(`/v1/devices/link-requests/${enc(id)}`, { query: { n: nonce }, signal }),
+    approveLink: (id: string, nonce: string) => post<{ status: 'approved' }>(`/v1/devices/link-requests/${enc(id)}/approve`, { nonce }),
+    denyLink: (id: string, nonce: string) => post<{ status: 'denied' }>(`/v1/devices/link-requests/${enc(id)}/deny`, { nonce }),
     /** Everything Track holds about me, as a ZIP (G18). */
     dataExports: (signal?: AbortSignal) => list<DataExportDTO>('/v1/me/data-exports', { signal }),
     requestDataExport: () => post<DataExportDTO>('/v1/me/data-exports'),

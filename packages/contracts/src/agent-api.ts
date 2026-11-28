@@ -173,10 +173,11 @@ export const linkRequestCreate = z.strictObject({
   /**
    * OK-109a, OK-110a: `SHA-256(os_machine_id ‖ "openkin-device-v1")`, hex, computed on the
    * device (OK-157). The server stores only an HMAC of it with its pepper and never returns
-   * either. Required (Batch 2b gate, CR2c-6): no request skips one device one child, the
-   * cross-family move rule (CCc-3) or the 90-day tombstone (FR-4).
+   * either. A family's approval refuses a request without one (422 `fingerprint_required`,
+   * CR2c-6), so none skips one device one child, the cross-family move rule (CCc-3) or the
+   * 90-day tombstone (FR-4). Optional here because Track's app doesn't send one (ADR-0019).
    */
-  install_fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+  install_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 export interface LinkRequestCreated {
   request_id: string;

@@ -249,7 +249,7 @@ export async function erasePerson(deps: Deps, q: Queryable, requestId: string): 
   const deletedList = Object.entries(deleted).filter(([, n]) => n > 0).map(([t, n]) => `${t.replace(/_/g, ' ')} ${n}`).join(', ');
   // A family member's confirmation is the family template: no organization name, no lists
   // (OK-159). The address is about to be replaced, so the guard could not tell; decided here.
-  if (who!.kind === 'family') return familyEmail(who!.email, { template: 'deletion_certificate', l, webUrl: deps.config.webUrl, certificateId: `cert_${requestId}` });
+  if (who!.kind === 'family') return familyEmail(who!.email, { template: 'deletion_certificate', l, webUrl: deps.config.openkinWebUrl, certificateId: `cert_${requestId}` });
   return {
     to: who!.email,
     subject: l.t('erasure.done.subject', { org: who!.org }),

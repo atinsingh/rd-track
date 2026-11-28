@@ -138,7 +138,9 @@ export async function createLinkRequest(deps: Deps, q: Queryable, input: z.infer
     now.toISOString(),
   ]);
   const id = row!.id;
-  const url = new URL('/connect', deps.config.webUrl);
+  // ADR-0019: only Openkin's app sends an install fingerprint, so a request with one is approved on Openkin's web app.
+  // ponytail: inferred from the fingerprint; an explicit product field when Track's app sends one too.
+  const url = new URL('/connect', input.install_fingerprint ? deps.config.openkinWebUrl : deps.config.webUrl);
   url.searchParams.set('request', id);
   url.searchParams.set('n', linkNonce(deps, id));
   return { request_id: id, user_code: code, poll_secret: secret, approve_url: url.toString(), expires_at: expires, interval_seconds: LINK_POLL_SECONDS };

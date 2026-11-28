@@ -1,3 +1,4 @@
+import { orgWebUrl } from '../../config';
 import { createPublicKey } from 'node:crypto';
 import { licenseState, matchLocale, type SigningKeyEntry, type DeviceDTO, type EnrollResponse, type EnrollmentCodeResponse, type HeartbeatResponse } from '@rd/contracts';
 import type { z } from 'zod';
@@ -101,8 +102,8 @@ export function deviceBoundError(l: Lang): AppError {
   return new AppError(409, 'device_bound', l.t('error.device_bound'), { message_key: 'error.device_bound' });
 }
 
-export function dashboardUrl(deps: Deps): string {
-  return `${deps.config.webUrl}/me`;
+export async function dashboardUrl(deps: Deps, q: Queryable, orgId: string): Promise<string> {
+  return `${await orgWebUrl(deps.config, q, orgId)}/me`;
 }
 
 export async function enroll(
@@ -223,7 +224,7 @@ export async function enroll(
     organization_id: codeRow.organization_id,
     device_credential: credential,
     policy_signing_key: { key_id: key.keyId, public_key_b64: key.publicKeyB64 },
-    dashboard_url: dashboardUrl(deps),
+    dashboard_url: await dashboardUrl(deps, q, codeRow.organization_id),
     // A new device: its first secret is version 1.
     ...(removal ? { removal_secret: { secret_b64: removal.toString('base64'), version: 1 } } : {}),
     // The key set a family device pins (OK-111 AC1, REC-4).
@@ -316,7 +317,7 @@ export async function heartbeat(
     policy_revision: await orgRevision(q, device.organizationId),
     credential_status: 'active',
     license: license === 'grace' && sub.grace_ends_at ? { status: license, grace_ends_at: sub.grace_ends_at } : { status: license },
-    dashboard_url: dashboardUrl(deps),
+    dashboard_url: await dashboardUrl(deps, q, device.organizationId),
     // The person's language (G27): theirs, else the organization's; null lets the computer decide.
     locale: (await localesOf(q, [device.userId], { withoutDefault: true })).get(device.userId) ?? null,
   };

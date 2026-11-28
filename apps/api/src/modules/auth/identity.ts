@@ -1,3 +1,4 @@
+import { orgWebUrl } from '../../config';
 import { createHmac, randomInt } from 'node:crypto';
 import {
   EMAIL_CHANGE_TTL_HOURS,
@@ -153,7 +154,7 @@ export async function inviteUser(deps: Deps, q: Queryable, p: { orgId: string; u
     title: l.t('invite.title', { inviter: p.invitedBy?.displayName ?? org }),
     body: l.t('invite.body', { org }),
     actionLabel: l.t('invite.action'),
-    url: `${deps.config.webUrl}/invite?token=${raw}`,
+    url: `${await orgWebUrl(deps.config, q, p.orgId)}/invite?token=${raw}`,
     expires: l.t('email.inDays', { n: INVITE_TTL_DAYS }),
     ignore: l.t('invite.ignore'),
   });
@@ -222,7 +223,7 @@ export async function requestPasswordReset(deps: Deps, q: Queryable, email: stri
     title: l.t('reset.title'),
     body: l.t('reset.body'),
     actionLabel: l.t('reset.action'),
-    url: `${deps.config.webUrl}/reset?token=${raw}`,
+    url: `${await orgWebUrl(deps.config, q, u.organization_id)}/reset?token=${raw}`,
     expires: l.t('email.inMinutes', { n: PASSWORD_RESET_TTL_MINUTES }),
     ignore: l.t('reset.ignore'),
   });
@@ -389,6 +390,7 @@ export async function requestEmailChange(
   await audit(q, { organizationId: actor.organizationId, actor, action: 'user.email_change_requested', targetType: 'user', targetId: actor.userId, requestId });
   const org = await orgName(q, actor.organizationId);
   const l = await langOfUser(q, actor.userId);
+  const web = await orgWebUrl(deps.config, q, actor.organizationId);
   return [
     actionEmail({
       l,
@@ -397,14 +399,14 @@ export async function requestEmailChange(
       title: l.t('emailChange.title'),
       body: l.t('emailChange.body', { email: me.email }),
       actionLabel: l.t('emailChange.action'),
-      url: `${deps.config.webUrl}/email-change?token=${raw}`,
+      url: `${web}/email-change?token=${raw}`,
       expires: l.t('email.inHours', { n: EMAIL_CHANGE_TTL_HOURS }),
       ignore: l.t('emailChange.ignore'),
     }),
     {
       to: me.email,
       subject: l.t('emailChange.oldSubject'),
-      text: l.t('emailChange.oldText', { email: input.new_email, url: `${deps.config.webUrl}/reset` }),
+      text: l.t('emailChange.oldText', { email: input.new_email, url: `${web}/reset` }),
     },
   ];
 }

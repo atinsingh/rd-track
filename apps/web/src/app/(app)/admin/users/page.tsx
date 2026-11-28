@@ -19,14 +19,15 @@ import { useAction, useApi } from '@/lib/useApi';
 import { NoAccess } from '../../NoAccess';
 import s from './users.module.css';
 
-const ROLE_KEY: Record<OrgRole, MessageKey> = {
+// `child` is Openkin's (ADR-0019) and never appears in a business organization.
+const ROLE_KEY: Record<Exclude<OrgRole, 'child'>, MessageKey> = {
   employee: 'role.employee',
   org_admin: 'role.orgAdmin',
   auditor: 'role.auditor',
   super_admin: 'role.superAdmin',
   finance: 'role.finance',
 };
-const roleLabel = (r: OrgRole) => t(ROLE_KEY[r]);
+const roleLabel = (r: OrgRole) => (r === 'child' ? r : t(ROLE_KEY[r]));
 
 function SeatError({ error }: { error: ApiError | null }) {
   if (!error) return null;

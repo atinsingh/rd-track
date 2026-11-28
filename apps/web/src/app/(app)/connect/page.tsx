@@ -12,7 +12,7 @@ import { formatCountdown } from '@/lib/time';
 import { useAction, useApi } from '@/lib/useApi';
 import s from './connect.module.css';
 
-const OS_LABEL = { macos: 'macOS', windows: 'Windows', linux: 'Linux' } as const;
+const OS_LABEL: Record<LinkRequestView['os'], string> = { macos: 'macOS', windows: 'Windows', linux: 'Linux', android: 'Android', ios: 'iOS' };
 
 /** Why a request can't be confirmed (anything but pending), in the person's words. */
 const UNUSABLE: Record<Exclude<LinkRequestView['status'], 'pending'> | 'unknown', MessageKey> = {
@@ -85,7 +85,7 @@ function Device({ req }: { req: LinkRequestView }) {
   );
 }
 
-function Confirm({ req }: { req: LinkRequestView }) {
+function Confirm({ req, nonce }: { req: LinkRequestView; nonce: string }) {
   const action = useAction();
   const [outcome, setOutcome] = useState<'approved' | 'denied' | null>(null);
 
@@ -147,10 +147,10 @@ function Confirm({ req }: { req: LinkRequestView }) {
         {t('connect.warning')}
       </Banner>
       <div className={s.actions}>
-        <Button variant="primary" disabled={action.busy} onClick={() => act(() => rd.my.approveLink(req.request_id), 'approved')}>
+        <Button variant="primary" disabled={action.busy} onClick={() => act(() => rd.my.approveLink(req.request_id, nonce), 'approved')}>
           {action.busy ? t('connect.connecting') : t('connect.confirm')}
         </Button>
-        <Button variant="quiet" disabled={action.busy} onClick={() => act(() => rd.my.denyLink(req.request_id), 'denied')}>
+        <Button variant="quiet" disabled={action.busy} onClick={() => act(() => rd.my.denyLink(req.request_id, nonce), 'denied')}>
           {t('connect.cancel')}
         </Button>
         <span className={`small secondary ${s.left}`}>
@@ -167,15 +167,17 @@ function Confirm({ req }: { req: LinkRequestView }) {
  * organization signs in) so the person can check the code and confirm the computer is theirs.
  */
 export default function ConnectPage() {
-  const id = useSearchParams().get('request') ?? '';
-  const res = useApi(id ? `link:${id}` : null, (signal) => rd.my.linkRequest(id, signal));
+  const params = useSearchParams();
+  const id = params.get('request') ?? '';
+  const nonce = params.get('n') ?? '';
+  const res = useApi(id && nonce ? `link:${id}` : null, (signal) => rd.my.linkRequest(id, nonce, signal));
 
   let body;
-  if (!id || res.error?.code === 'not_found') body = <Unusable why="unknown" />;
+  if (!id || !nonce || res.error?.code === 'not_found') body = <Unusable why="unknown" />;
   else if (res.error) body = <ErrorState error={res.error} onRetry={res.reload} />;
   else if (!res.data) body = <Loading label={t('connect.loading')} />;
   else if (res.data.status !== 'pending') body = <Unusable why={res.data.status} />;
-  else body = <Confirm req={res.data} />;
+  else body = <Confirm req={res.data} nonce={nonce} />;
 
   return (
     <>

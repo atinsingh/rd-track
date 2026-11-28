@@ -1,5 +1,17 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import type { BillingInterval } from '@rd/contracts';
+import type { Queryable } from './db/pool';
+
+/** The web app an organization's links open (ADR-0019): Openkin's for a family, Track's otherwise. */
+export function webUrlFor(config: Pick<Config, 'webUrl' | 'openkinWebUrl'>, kind: string | null | undefined): string {
+  return kind === 'family' ? config.openkinWebUrl : config.webUrl;
+}
+
+/** `webUrlFor` for an organization by id, read in the caller's scope. */
+export async function orgWebUrl(config: Pick<Config, 'webUrl' | 'openkinWebUrl'>, q: Queryable, orgId: string): Promise<string> {
+  const r = await q.query<{ kind: string }>('SELECT kind FROM organizations WHERE id = $1', [orgId]);
+  return webUrlFor(config, r.rows[0]?.kind);
+}
 
 export const PRODUCTS = ['track', 'openkin'] as const;
 export type Product = (typeof PRODUCTS)[number];

@@ -167,7 +167,7 @@ export async function purgeDue(deps: Deps): Promise<number> {
       // so the guard could not tell; this branch decides from the kind captured before deletion.
       await deps.email.send(
         family
-          ? familyEmail(to, { template: 'deletion_certificate', l: lang(SERVER_DEFAULT_LOCALE), webUrl: deps.config.webUrl, certificateId: `cert_${certificate.id}` })
+          ? familyEmail(to, { template: 'deletion_certificate', l: lang(SERVER_DEFAULT_LOCALE), webUrl: deps.config.openkinWebUrl, certificateId: `cert_${certificate.id}` })
           : certificateEmail(to, certificate, certificateText(certificate)),
       );
     }

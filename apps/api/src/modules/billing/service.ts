@@ -1,3 +1,4 @@
+import { orgWebUrl } from '../../config';
 import {
   GRACE_DAYS,
   PLANS,
@@ -268,8 +269,8 @@ export async function changePlan(
         price: stripePrice(deps, input.plan, interval),
         quantity: seats,
         organizationId: orgId,
-        successUrl: `${deps.config.webUrl}/admin/billing?checkout=success`,
-        cancelUrl: `${deps.config.webUrl}/admin/billing?checkout=cancelled`,
+        successUrl: `${await orgWebUrl(deps.config, q, orgId)}/admin/billing?checkout=success`,
+        cancelUrl: `${await orgWebUrl(deps.config, q, orgId)}/admin/billing?checkout=cancelled`,
       });
       checkoutUrl = session.url;
       applyLocally = false;
@@ -315,7 +316,7 @@ export async function billingPortalUrl(deps: Deps, q: Queryable, actor: UserActo
   if (deps.config.billing.provider !== 'stripe' || !sub.provider_customer_id) {
     throw errors.conflict('no_billing_account', 'This organization has no online billing account yet.');
   }
-  const r = await stripeFor(deps).createPortalSession({ customer: sub.provider_customer_id, returnUrl: `${deps.config.webUrl}/admin/billing` });
+  const r = await stripeFor(deps).createPortalSession({ customer: sub.provider_customer_id, returnUrl: `${await orgWebUrl(deps.config, q, actor.organizationId)}/admin/billing` });
   return r.url;
 }
 

@@ -22,7 +22,10 @@ import { NoAccess } from '../../NoAccess';
 import s from './billing.module.css';
 
 /** Plan cards (commercial model §2). Privacy protections are in every plan — never an upsell. */
-const PLAN_FEATURES: Record<PlanId, { key: string; on: boolean }[]> = {
+/** Track's plans: the shared contracts also hold Openkin's family plan, never offered here (ADR-0019). */
+type TrackPlan = Exclude<PlanId, 'family'>;
+const TRACK_PLANS = PLAN_IDS.filter((id): id is TrackPlan => id !== 'family');
+const PLAN_FEATURES: Record<TrackPlan, { key: string; on: boolean }[]> = {
   free: [
     { key: 'sessions', on: true },
     { key: 'selfService', on: true },
@@ -339,7 +342,7 @@ export default function BillingPage() {
           </span>
         </div>
         <div className={s.plans}>
-          {PLAN_IDS.map((id) => {
+          {TRACK_PLANS.map((id) => {
             const p = PLANS[id];
             const perMonth = p.prices[viewTerm];
             // Free has no term; a paid plan is "current" only on the term being shown.

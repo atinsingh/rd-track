@@ -48,13 +48,6 @@ export async function requestSignup(
       kind,
     ],
   );
-  if (input.kind === 'family') {
-    return {
-      to: input.email,
-      subject: 'Confirm your RoundDigital Family account',
-      text: `Welcome to RoundDigital Family.\n\nConfirm your email address to set up ${input.org_name}:\n${deps.config.webUrl}/signup/verify?token=${token}\n\nThe link expires in 24 hours. If you didn't sign up, ignore this email.`,
-    };
-  }
   return {
     to: input.email,
     subject: family ? 'Confirm your Openkin account' : 'Confirm your RoundDigital Track account',
