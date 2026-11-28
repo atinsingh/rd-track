@@ -1,6 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
 import { FakeIdp } from './fake-idp';
 import { Client, login, makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
@@ -122,9 +121,7 @@ describe('signing in', () => {
     idp.forgeWith = null;
     expect((await ssoSignIn('emp@acme.test', { sub: 'emp-sub', email: 'emp@acme.test', nonce: 'replayed' })).to).toBe('/login?sso_error=invalid_token');
     expect((await ssoSignIn('emp@acme.test', { sub: 'emp-sub', email: 'emp@acme.test', aud: 'another-app' })).to).toBe('/login?sso_error=invalid_token');
-    const denied = await withScope(SYSTEM_SCOPE, () =>
-      env.deps.pool.query(`SELECT count(*)::int AS n FROM audit_logs WHERE organization_id = $1 AND action = 'auth.sso_login' AND result = 'denied'`, [org.id]),
-    );
+    const denied = await env.sys.query(`SELECT count(*)::int AS n FROM audit_logs WHERE organization_id = $1 AND action = 'auth.sso_login' AND result = 'denied'`, [org.id]);
     expect(denied.rows[0].n).toBe(3);
     // The provider said no.
     const s = await post('/v1/auth/sso/start', { email: 'emp@acme.test' });

@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { userOf } from '../http';
+import { userOf, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import { createToken, listTokens, revokeToken } from './api-tokens/service';
 import { API_SURFACE } from './api-tokens/surface';
@@ -81,6 +81,8 @@ function openApi(base: string) {
 
 /** Settings › Developers (F5): API tokens and the API reference. */
 export async function developerRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const pub = { config: { auth: 'public' as const } };

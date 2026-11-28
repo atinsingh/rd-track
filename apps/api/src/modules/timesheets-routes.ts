@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, requireRole, userOf } from '../http';
+import { ADMIN_ROLES, requireRole, userOf, defaultAudience } from '../http';
 import { errors } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { managedTeamIds } from './authz';
@@ -31,6 +31,8 @@ type RangeReq = { Querystring: { from?: string; to?: string } };
 
 /** Weekly timesheets, approvals, work limits and overtime (plan entitlement `timesheets`). */
 export async function timesheetRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const period = (v: string) => parse(periodStartSchema, v);

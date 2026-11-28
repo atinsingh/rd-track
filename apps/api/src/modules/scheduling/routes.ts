@@ -17,7 +17,7 @@ import { z } from 'zod';
 import type { Deps, UserActor } from '../../context';
 import { isAdmin } from '../../context';
 import { withTx } from '../../db/pool';
-import { ADMIN_ROLES, requireRole, userOf } from '../../http';
+import { ADMIN_ROLES, requireRole, userOf, defaultAudience } from '../../http';
 import { errors } from '../../lib/errors';
 import { parse } from '../../lib/validate';
 import { audit } from '../audit/service';
@@ -41,6 +41,8 @@ const idOf = (req: IdReq) => {
  * calendar serve both.
  */
 export async function schedulingRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const gate = (a: UserActor, ...es: sched.SchedulingEntitlement[]) => sched.requireEntitlement(deps, pool, a.organizationId, ...es);

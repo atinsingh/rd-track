@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps, UserActor } from '../context';
 import { withTx } from '../db/pool';
-import { CLIENT_COOKIE, MONEY_ROLES, clearSessionCookie, clientOf, requireRole, setSessionCookie } from '../http';
+import { CLIENT_COOKIE, MONEY_ROLES, clearSessionCookie, clientOf, requireRole, setSessionCookie, defaultAudience } from '../http';
 import { errors } from '../lib/errors';
 import { parse, parseRange } from '../lib/validate';
 import * as portal from './client-portal/service';
@@ -11,6 +11,8 @@ import { assertMoneyPlan } from './money/time';
 
 /** The client portal (Stage 4 F9): the agency manages contacts; contacts read their own projects. */
 export async function clientPortalRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const client = { config: { auth: 'client' as const } };

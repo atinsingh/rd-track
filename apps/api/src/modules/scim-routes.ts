@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { directoryOf } from '../http';
+import { directoryOf, defaultAudience } from '../http';
 import { AppError } from '../lib/errors';
 import * as scim from './scim/service';
 
@@ -18,6 +18,8 @@ const asObject = (body: unknown): Record<string, unknown> => {
  * G26. Authenticated with a directory token (`Authorization: Bearer rdscim_…`).
  */
 export async function scimRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const base = `${deps.config.webUrl}/scim/v2`;
   const dir = { config: { auth: 'directory' as const } };

@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, deviceOf, requireRole, userOf } from '../http';
+import { ADMIN_ROLES, deviceOf, requireRole, userOf, defaultAudience } from '../http';
 import { errors } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { assertSameOrgUser, isTeamManagerOf } from './authz';
@@ -26,6 +26,8 @@ export const CONSENT_GATED_ROUTES = new Set([
 
 /** The monitoring agreement: the app's ask-and-answer, people's own record, admins' editor. */
 export async function consentRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const device = { config: { auth: 'device' as const } };

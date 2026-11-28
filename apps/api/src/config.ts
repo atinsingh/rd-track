@@ -1,6 +1,17 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import type { BillingInterval } from '@rd/contracts';
 
+export const PRODUCTS = ['track', 'openkin'] as const;
+export type Product = (typeof PRODUCTS)[number];
+
+/** `PRODUCTS`: a comma-separated list of products; unset means both. An unknown name stops the API. */
+export function parseProducts(raw: string | undefined): ReadonlySet<Product> {
+  const names = (raw ?? PRODUCTS.join(',')).split(',').map((p) => p.trim()).filter(Boolean);
+  const bad = names.filter((p) => !(PRODUCTS as readonly string[]).includes(p));
+  if (bad.length || !names.length) throw new Error(`PRODUCTS must name track and/or openkin, got "${raw}"`);
+  return new Set(names as Product[]);
+}
+
 export interface Config {
   env: 'development' | 'test' | 'production';
   port: number;
@@ -86,6 +97,11 @@ export interface Config {
   webUrl: string;
   /** Public URL of Openkin's parent web app (ADR-0019): family emails link here. */
   openkinWebUrl: string;
+  /**
+   * Which products this API serves (ADR-0019): `PRODUCTS=track,openkin` (the default) loads both;
+   * one name runs that product alone. The seam for splitting the two again later.
+   */
+  products: ReadonlySet<Product>;
   email: { provider: 'console' | 'ses' | 'memory'; from: string; region: string };
   /**
    * Where the desktop agent's installers are published (G10): a base URL and the current
@@ -203,6 +219,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     familyProtectionMinVersions: protectionMinVersions(process.env.FAMILY_PROTECTION_MIN_VERSIONS),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
     openkinWebUrl: (process.env.OPENKIN_WEB_URL ?? 'http://localhost:3100').replace(/\/$/, ''),
+    products: parseProducts(process.env.PRODUCTS),
     geoipDbPath: process.env.GEOIP_DB_PATH || null,
     agentDownloads: {
       baseUrl: process.env.AGENT_DOWNLOAD_BASE_URL?.replace(/\/$/, '') || null,

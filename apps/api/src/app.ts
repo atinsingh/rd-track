@@ -388,26 +388,34 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
     return { ok: true };
   });
 
+  // ADR-0019: one API for two products, each route group in one of them (or shared).
+  // `PRODUCTS=openkin` registers exactly what Openkin's own API had; `PRODUCTS=track`, all but the family routes.
+  const track = deps.config.products.has('track');
+  const openkin = deps.config.products.has('openkin');
   await app.register(async (s) => authRoutes(s, deps));
+  await app.register(async (s) => platformRoutes(s, deps));
+  await app.register(async (s) => localStorageRoutes(s, deps));
+  // Workforce groups Openkin's API also kept (billing, devices, people); `business` audience throughout.
   await app.register(async (s) => agentRoutes(s, deps));
   await app.register(async (s) => peopleRoutes(s, deps));
   await app.register(async (s) => adminRoutes(s, deps));
   await app.register(async (s) => commerceRoutes(s, deps));
   await app.register(async (s) => insightsRoutes(s, deps));
-  await app.register(async (s) => approvalsRoutes(s, deps));
   await app.register(async (s) => workspacesRoutes(s, deps));
   await app.register(async (s) => lifecycleRoutes(s, deps));
-  await app.register(async (s) => ssoRoutes(s, deps));
-  await app.register(async (s) => scimRoutes(s, deps));
-  await app.register(async (s) => developerRoutes(s, deps));
-  await app.register(async (s) => expensesRoutes(s, deps));
-  await app.register(async (s) => timesheetRoutes(s, deps));
-  await app.register(async (s) => schedulingRoutes(s, deps));
-  await app.register(async (s) => moneyRoutes(s, deps));
-  await app.register(async (s) => platformRoutes(s, deps));
-  await app.register(async (s) => clientPortalRoutes(s, deps));
   await app.register(async (s) => brandingRoutes(s, deps));
-  await app.register(async (s) => consentRoutes(s, deps));
-  await app.register(async (s) => localStorageRoutes(s, deps));
+  if (track) {
+    await app.register(async (s) => approvalsRoutes(s, deps));
+    await app.register(async (s) => ssoRoutes(s, deps));
+    await app.register(async (s) => scimRoutes(s, deps));
+    await app.register(async (s) => developerRoutes(s, deps));
+    await app.register(async (s) => expensesRoutes(s, deps));
+    await app.register(async (s) => timesheetRoutes(s, deps));
+    await app.register(async (s) => schedulingRoutes(s, deps));
+    await app.register(async (s) => moneyRoutes(s, deps));
+    await app.register(async (s) => clientPortalRoutes(s, deps));
+    await app.register(async (s) => consentRoutes(s, deps));
+  }
+  if (openkin) await app.register(async (s) => familyRoutes(s, deps));
   return app;
 }

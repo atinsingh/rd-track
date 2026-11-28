@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
 import { FakeSamlIdp, makeSigner, type Answer } from './fake-saml-idp';
 import { Client, makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
@@ -105,7 +104,7 @@ describe('signing in', () => {
   it('a transient name ID is matched by address, never bound', async () => {
     const r = await signIn('emp2@samlco.test', { nameId: '_t8f2', nameIdFormat: 'urn:oasis:names:tc:SAML:2.0:nameid-format:transient', attributes: { email: 'emp2@samlco.test' } });
     expect(r.to).toBe('/');
-    const u = await withScope(SYSTEM_SCOPE, () => env.deps.pool.query('SELECT sso_subject FROM users WHERE id = $1', [org.users.emp2!.id]));
+    const u = await env.sys.query('SELECT sso_subject FROM users WHERE id = $1', [org.users.emp2!.id]);
     expect(u.rows[0].sso_subject).toBe('email:emp2@samlco.test');
   });
 
@@ -119,9 +118,7 @@ describe('signing in', () => {
       [{ nameId: 'emp@samlco.test', status: 'urn:oasis:names:tc:SAML:2.0:status:Responder' }, 'provider'],
     ];
     for (const [a, code] of tries) expect((await signIn('emp@samlco.test', a)).to, JSON.stringify(a)).toBe(`/login?sso_error=${code}`);
-    const denied = await withScope(SYSTEM_SCOPE, () =>
-      env.deps.pool.query(`SELECT count(*)::int AS n FROM audit_logs WHERE organization_id = $1 AND action = 'auth.sso_login' AND result = 'denied'`, [org.id]),
-    );
+    const denied = await env.sys.query(`SELECT count(*)::int AS n FROM audit_logs WHERE organization_id = $1 AND action = 'auth.sso_login' AND result = 'denied'`, [org.id]);
     expect(denied.rows[0].n).toBe(tries.length);
   });
 

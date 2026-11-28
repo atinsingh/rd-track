@@ -15,7 +15,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, requireRole, SESSION_COOKIE, setSessionCookie } from '../http';
+import { ADMIN_ROLES, requireRole, SESSION_COOKIE, setSessionCookie, defaultAudience } from '../http';
 import { randomToken } from '../lib/crypto';
 import { parse } from '../lib/validate';
 import { audit } from './audit/service';
@@ -45,6 +45,8 @@ function land(reply: FastifyReply, to: string) {
 }
 
 export async function ssoRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const admin = (req: Parameters<typeof requireRole>[0]) => requireRole(req, ADMIN_ROLES);

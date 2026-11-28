@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { MONEY_ROLES, requireRole, userOf } from '../http';
+import { MONEY_ROLES, requireRole, userOf, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import * as exp from './expenses/service';
 
@@ -15,6 +15,8 @@ const decision = z.strictObject({ note: z.string().trim().max(1000).optional() }
 
 /** Stage 4 F7: expense claims, their review, and their receipts. */
 export async function expensesRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const defaultSince = () => new Date(deps.now().getTime() - 92 * 86_400_000).toISOString().slice(0, 10);

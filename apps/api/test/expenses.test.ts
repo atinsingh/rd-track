@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
 import { makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
 /** Stage 4 F7: expenses. */
@@ -8,7 +7,7 @@ let env: TestEnv;
 let org: Org;
 let clientProject: string;
 
-const db = (sql: string, args: unknown[]) => withScope(SYSTEM_SCOPE, () => env.deps.pool.query(sql, args)).then((r) => r.rows);
+const db = (sql: string, args: unknown[]) => env.sys.query(sql, args).then((r) => r.rows);
 const claim = (client: Org['admin'], body: Record<string, unknown>) =>
   client.post('/v1/me/expenses', { amount_cents: 4860, currency: 'USD', spent_on: '2026-10-20', category: 'meals', note: 'Lunch with Client A', ...body });
 

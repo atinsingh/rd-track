@@ -11,6 +11,7 @@ import {
 import type { Deps, UserActor } from '../../context';
 import { isAdmin } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
+import { forEachOrganization } from '../../jobs/system-jobs';
 import { audit } from '../audit/service';
 import { currentSubscription } from '../billing/service';
 import { dateInTz, isValidTimeZone, isoWeekday, zonedTimeToMs } from '../scheduling/tz';
@@ -137,9 +138,9 @@ const dueLabel = (ms: number, tz: string) =>
 /** Hourly: reminders, overdue notices and reviewer digests for every org with the rule on. */
 export async function runTimesheetRules(deps: Pick<Deps, 'now' | 'pool'>): Promise<number> {
   const now = deps.now().getTime();
-  const orgs = await many<{ organization_id: string }>(deps.pool, 'SELECT organization_id FROM timesheet_rules WHERE enabled');
   let published = 0;
-  for (const { organization_id: orgId } of orgs) {
+  // ADR-0019 on ADR-0014: the organizations are found in the system scope, each one's work runs in its own.
+  await forEachOrganization(deps.pool, 'timesheets.rules', 'SELECT organization_id FROM timesheet_rules WHERE enabled', [], async (orgId) => {
     published += await withTx(deps.pool, async (q) => {
       const sub = await currentSubscription(q, orgId, deps.now());
       if (sub.status !== 'trialing' && !hasEntitlement(sub.plan, 'timesheets')) return 0;
@@ -187,7 +188,7 @@ export async function runTimesheetRules(deps: Pick<Deps, 'now' | 'pool'>): Promi
       }
       return n;
     });
-  }
+  });
   return published;
 }
 
@@ -208,26 +209,27 @@ export function workingDaysBetween(fromMs: number, toMs: number): number {
 /** Hourly: a computer that hasn't synced for a few working days nudges its owner (only them). */
 export async function runDeviceHealth(deps: Pick<Deps, 'now' | 'pool'>): Promise<number> {
   const now = deps.now().getTime();
-  const rows = await many<{ id: string; organization_id: string; user_id: string; name: string; last_seen_at: string }>(
-    deps.pool,
-    `SELECT d.id, d.organization_id, d.user_id, d.name, d.last_seen_at FROM devices d JOIN users u ON u.id = d.user_id
-     WHERE d.credential_status = 'active' AND d.last_seen_at IS NOT NULL AND d.last_seen_at < $1 AND u.status = 'active' AND u.tracking_enabled`,
-    [new Date(now - DEVICE_STALE_WORKING_DAYS * 24 * HOUR).toISOString()],
-  );
+  const stale = `SELECT d.id, d.organization_id, d.user_id, d.name, d.last_seen_at FROM devices d JOIN users u ON u.id = d.user_id
+     WHERE d.credential_status = 'active' AND d.last_seen_at IS NOT NULL AND d.last_seen_at < $1 AND u.status = 'active' AND u.tracking_enabled`;
+  const since = new Date(now - DEVICE_STALE_WORKING_DAYS * 24 * HOUR).toISOString();
   let n = 0;
-  for (const d of rows) {
-    if (workingDaysBetween(Date.parse(d.last_seen_at), now) < DEVICE_STALE_WORKING_DAYS) continue;
-    const ok = await withTx(deps.pool, (q) =>
-      publish(q, {
-        organizationId: d.organization_id,
-        type: 'device.stale',
-        subjectUserId: d.user_id,
-        data: { device_id: d.id, device_name: d.name, last_seen_at: d.last_seen_at },
-        dedupeKey: `stale:${d.id}:${d.last_seen_at}`,
-      }),
-    );
-    if (ok) n++;
-  }
+  // ADR-0019 on ADR-0014: the organizations are found in the system scope, each one's devices read and nudged in its own.
+  await forEachOrganization(deps.pool, 'devices.health', `SELECT DISTINCT organization_id FROM (${stale}) s`, [since], async (orgId) => {
+    const rows = await many<{ id: string; organization_id: string; user_id: string; name: string; last_seen_at: string }>(deps.pool, `${stale} AND d.organization_id = $2`, [since, orgId]);
+    for (const d of rows) {
+      if (workingDaysBetween(Date.parse(d.last_seen_at), now) < DEVICE_STALE_WORKING_DAYS) continue;
+      const ok = await withTx(deps.pool, (q) =>
+        publish(q, {
+          organizationId: d.organization_id,
+          type: 'device.stale',
+          subjectUserId: d.user_id,
+          data: { device_id: d.id, device_name: d.name, last_seen_at: d.last_seen_at },
+          dedupeKey: `stale:${d.id}:${d.last_seen_at}`,
+        }),
+      );
+      if (ok) n++;
+    }
+  });
   return n;
 }
 

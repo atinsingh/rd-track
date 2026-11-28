@@ -71,7 +71,7 @@ describe('timesheet deadline rule', () => {
     const org = await makeOrg(env, 'rule1', 'standard');
     await org.admin.req('PUT', '/v1/admin/timesheet-rule', { enabled: true, due_weekday: 1, due_time: '10:00', escalate_after_hours: 24 });
     await trackWeek(org, 'emp', '2026-10-27');
-    const run = () => withScope(SYSTEM_SCOPE, () => runTimesheetRules(env.deps));
+    const run = () => runTimesheetRules(env.deps);
     const relogin = async () => {
       for (const who of ['emp', 'emp2', 'manager']) org.users[who]!.client = await login(env.app, `${who}@rule1.test`);
     };
@@ -128,7 +128,7 @@ describe('device health', () => {
     const org = await makeOrg(env, 'dev1');
     const d = await enrollDevice(env, org, 'emp');
     await env.deps.pool.query(`UPDATE devices SET last_seen_at = '2026-10-27T16:00:00Z' WHERE id = $1`, [d.id]);
-    const run = () => withScope(SYSTEM_SCOPE, () => runDeviceHealth(env.deps));
+    const run = () => runDeviceHealth(env.deps);
     await run();
     await run();
     const notes = (await kinds(org, 'emp')).filter((n) => n.kind === 'device_stale');

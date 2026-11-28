@@ -20,7 +20,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps, UserActor } from '../context';
 import { withTx } from '../db/pool';
-import { MONEY_ROLES, requireRole, userOf } from '../http';
+import { MONEY_ROLES, requireRole, userOf, defaultAudience } from '../http';
 import { errors } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { deleteProjectBudget, getProjectBudget, listBudgets, putProjectBudget } from './money/budgets';
@@ -38,6 +38,8 @@ import { assertMoneyPlan } from './money/time';
  * (402 plan_upgrade_required otherwise), checked after the role check.
  */
 export async function moneyRoutes(app: FastifyInstance, deps: Deps) {
+  // Track's workforce routes (ADR-0019): a family credential is refused before the handler.
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const optionalUuid = z.object({ user_id: z.uuid().optional(), project_id: z.uuid().optional() });

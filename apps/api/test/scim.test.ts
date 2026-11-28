@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
 import { makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
 /** Slice 6b (G26): the organization's directory keeps people and teams in step over SCIM 2.0. */
@@ -18,7 +17,7 @@ async function scim(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: st
   return { status: res.statusCode, type: res.headers['content-type'], body: res.body ? JSON.parse(res.body) : null };
 }
 
-const db = (sql: string, args: unknown[]) => withScope(SYSTEM_SCOPE, () => env.deps.pool.query(sql, args)).then((r) => r.rows);
+const db = (sql: string, args: unknown[]) => env.sys.query(sql, args).then((r) => r.rows);
 const patch = (...Operations: unknown[]) => ({ schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations });
 
 afterAll(() => env.close());

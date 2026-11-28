@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
 import { makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
 /** Stage 4 F8: bonuses, deductions and reimbursements in the payroll file. */
@@ -49,9 +48,7 @@ describe('payroll adjustments', () => {
     expect(mine.map((a: { kind: string }) => a.kind).sort()).toEqual(['bonus', 'deduction', 'reimbursement']);
     expect((await org.users.emp2!.client.get('/v1/me/payroll-adjustments')).body.items).toEqual([]);
     expect((await org.users.manager!.client.get('/v1/admin/payroll-adjustments')).status).toBe(403);
-    const rows = await withScope(SYSTEM_SCOPE, () =>
-      env.deps.pool.query(`SELECT metadata FROM audit_logs WHERE organization_id = $1 AND action LIKE 'payroll_adjustment.%'`, [org.id]),
-    );
+    const rows = await env.sys.query(`SELECT metadata FROM audit_logs WHERE organization_id = $1 AND action LIKE 'payroll_adjustment.%'`, [org.id]);
     expect(rows.rows.length).toBeGreaterThan(0);
     expect(JSON.stringify(rows.rows)).not.toMatch(/50000|5000|2500/);
   });

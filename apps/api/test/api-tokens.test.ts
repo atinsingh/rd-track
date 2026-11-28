@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
 import { remindExpiringTokens } from '../src/modules/api-tokens/service';
 import { API_SURFACE } from '../src/modules/api-tokens/surface';
 import { makeOrg, testEnv, type Org, type TestEnv } from './helpers';
@@ -13,7 +12,7 @@ async function api(token: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', u
   const res = await env.app.inject({ method, url, headers: { authorization: `Bearer ${token}` }, payload: body as object | undefined });
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
 }
-const db = (sql: string, args: unknown[]) => withScope(SYSTEM_SCOPE, () => env.deps.pool.query(sql, args)).then((r) => r.rows);
+const db = (sql: string, args: unknown[]) => env.sys.query(sql, args).then((r) => r.rows);
 const newToken = (client: Org['admin'], body: Record<string, unknown>) => client.post('/v1/api-tokens', { expires_in_days: 30, ...body });
 
 afterAll(() => env.close());

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
+import { withScope } from '../src/db/tenant-scope';
 import { pendingDueAt, runConsentReminders } from '../src/modules/consent/service';
 import { answerConsent, bucket, deviceReq, enrollDevice, event, makeOrg, sendBatch, testEnv, type TestEnv } from './helpers';
 
@@ -307,7 +307,7 @@ describe('monitoring consent', () => {
     const d = await enrollDevice(env, org, 'emp', { consent: false });
     await enrollDevice(env, org, 'emp2'); // answered: never reported
     await env.deps.pool.query(`UPDATE devices SET enrolled_at = '2026-11-02T10:00:00Z' WHERE organization_id = $1`, [org.id]);
-    const run = () => withScope(SYSTEM_SCOPE, () => runConsentReminders(env.deps));
+    const run = () => runConsentReminders(env.deps);
     const pending = async () =>
       (
         await env.deps.pool.query(

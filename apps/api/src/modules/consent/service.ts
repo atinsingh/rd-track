@@ -17,6 +17,7 @@ import {
 } from '@rd/contracts';
 import type { Deps, DeviceActor, UserActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
+import { forEachOrganization } from '../../jobs/system-jobs';
 import { localesOf } from '../../i18n';
 import { AppError, errors } from '../../lib/errors';
 import { ADMIN_ROLES } from '../../http';
@@ -385,9 +386,7 @@ export function pendingDueAt(sinceMs: number, days: readonly number[], tz: strin
  */
 export async function runConsentReminders(deps: Pick<Deps, 'now' | 'pool'>): Promise<number> {
   const now = deps.now().getTime();
-  const people = await many<{ id: string; organization_id: string; display_name: string; timezone: string | null; since: string; version: number }>(
-    deps.pool,
-    `SELECT u.id, u.organization_id, u.display_name, u.timezone, v.version,
+  const pendingSql = `SELECT u.id, u.organization_id, u.display_name, u.timezone, v.version,
             greatest(min(d.enrolled_at), coalesce(v.created_at, '-infinity'::timestamptz)) AS since
      FROM users u
      JOIN devices d ON d.user_id = u.id AND d.credential_status = 'active'
@@ -398,25 +397,32 @@ export async function runConsentReminders(deps: Pick<Deps, 'now' | 'pool'>): Pro
        AND NOT EXISTS (SELECT 1 FROM domain_events e WHERE e.organization_id = u.organization_id
                        AND e.dedupe_key = 'consent_pending:' || u.id || ':' || v.version)
      GROUP BY u.id, v.version, v.created_at
-     HAVING greatest(min(d.enrolled_at), coalesce(v.created_at, '-infinity'::timestamptz)) < $1`,
-    [new Date(now - 24 * 3600_000).toISOString()],
-  );
+     HAVING greatest(min(d.enrolled_at), coalesce(v.created_at, '-infinity'::timestamptz)) < $1`;
+  const since = new Date(now - 24 * 3600_000).toISOString();
   let n = 0;
-  for (const p of people) {
-    const hours = (await resolveFor(deps, deps.pool, p.organization_id, p.id)).settings.work_hours;
-    const tz = hours?.timezone ?? (p.timezone && isValidTimeZone(p.timezone) ? p.timezone : 'UTC');
-    if (now < pendingDueAt(Date.parse(p.since), hours?.days ?? [1, 2, 3, 4, 5], tz)) continue;
-    const ok = await withTx(deps.pool, async (q) => {
-      if ((await personAnswer(deps, q, p.organization_id, p.id)).status !== 'pending') return null;
-      return publish(q, {
-        organizationId: p.organization_id,
-        type: 'consent.pending',
-        subjectUserId: p.id,
-        data: { user_name: p.display_name, version: p.version },
-        dedupeKey: `consent_pending:${p.id}:${p.version}`,
+  // ADR-0019 on ADR-0014: the organizations are found in the system scope, each one's people read and reported in its own.
+  await forEachOrganization(deps.pool, 'consent.reminders', `SELECT DISTINCT organization_id FROM (${pendingSql}) p`, [since], async (orgId) => {
+    const people = await many<{ id: string; organization_id: string; display_name: string; timezone: string | null; since: string; version: number }>(
+      deps.pool,
+      `SELECT * FROM (${pendingSql}) p WHERE organization_id = $2`,
+      [since, orgId],
+    );
+    for (const p of people) {
+      const hours = (await resolveFor(deps, deps.pool, p.organization_id, p.id)).settings.work_hours;
+      const tz = hours?.timezone ?? (p.timezone && isValidTimeZone(p.timezone) ? p.timezone : 'UTC');
+      if (now < pendingDueAt(Date.parse(p.since), hours?.days ?? [1, 2, 3, 4, 5], tz)) continue;
+      const ok = await withTx(deps.pool, async (q) => {
+        if ((await personAnswer(deps, q, p.organization_id, p.id)).status !== 'pending') return null;
+        return publish(q, {
+          organizationId: p.organization_id,
+          type: 'consent.pending',
+          subjectUserId: p.id,
+          data: { user_name: p.display_name, version: p.version },
+          dedupeKey: `consent_pending:${p.id}:${p.version}`,
+        });
       });
-    });
-    if (ok) n++;
-  }
+      if (ok) n++;
+    }
+  });
   return n;
 }
