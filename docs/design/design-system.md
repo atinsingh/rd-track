@@ -25,57 +25,56 @@ Inside each platform's controls, the content stays as in §2: inset grouped sect
 
 ### Colour (light)
 
+ADR-0018 (2026-11-24) replaced ADR-0017's orange with **RoundDigital's colours**, read from rounddigital.co. The HIG structure (inset grouped lists, sidebar, tab bar, sizes) is unchanged.
+
 | Token | Value | Use |
 |---|---|---|
-| `bg.grouped` | `#F2F2F7` | Screen background (systemGroupedBackground) |
-| `bg.cell` | `#FFFFFF` | Cells and cards in inset grouped lists |
+| `bg.grouped` | `#F7F8F9` | Screen background (RoundDigital bg-2) |
+| `bg.cell` | `#FFFFFF` | Cells and cards |
 | `bg.bar` | `rgba(249,249,249,0.94)` with `backdrop-filter: blur(20px)` | Tab bar, a scrolled navigation bar, toolbars |
-| `label` | `#000000` | Primary text |
-| `label.secondary` | `#6C6C70` | Secondary text. It is solid, not iOS's 60% alpha, so it keeps ≥ 4.5:1 on `bg.grouped`. |
-| `label.tertiary` | `#8E8E93` | **Non-text only:** chevrons, placeholder glyphs |
-| `separator` | `#C6C6C8` | Hairlines, 0.5px. In cells they are inset to the text's leading edge. |
-| `fill` | `#E5E5EA` | Progress tracks, the segmented-control track, unselected chips |
-| `tint` | `#B4460C` | Openkin orange: links, plain buttons, selected tab, filled buttons, switch on-state, progress fill, badge dots. **5.49:1** on white and **4.92:1** on `bg.grouped`. |
-| `tint.pressed` | `#8A3409` | Pressed state of tint controls |
-| `tint.soft` | `#FBEADF` | Tinted button background (the "gray" button style, tinted) |
-| `lamp` | `#F5A524` | Brand accent, **decorative only**: always next to a text label, never the only signal, never text on light, and never a badge dot or progress fill (rev 1; it is 2.04:1 on white) |
-| `destructive` | `#D70015` | Destructive text and buttons (iOS accessible red) |
-| `success` | `#1F7A35` | Success text and check glyphs. It is 5.4:1 on white and 4.8:1 on `bg.grouped`; iOS's accessible green `#248A3D` is 4.4:1 on white, so it is not used for text. |
-| `ink` | `#0B0C0F` | Full-screen child lock surfaces (time's up, bedtime) |
+| `label` | `#0B0F14` | Primary text (RoundDigital fg) |
+| `label.secondary` | `#47515C` | Secondary text: **7.60:1** on `bg.grouped`, 8.08:1 on white |
+| `label.tertiary` | `#8A95A1` | **Non-text only:** chevrons, placeholder glyphs |
+| `separator` | `#DDE1E6` | Hairlines, inset to the text's leading edge |
+| `fill` | `#EDEFF2` | Progress tracks, the segmented-control track, unselected chips |
+| `tint` | `#C81E22` | RoundDigital red: links, filled buttons, selected tab, switch on-state, progress fill, badge dots. **5.73:1** on white, 5.39:1 on `bg.grouped`. The logo uses the brighter `#FD3F42`, for marks only. |
+| `tint.pressed` | `#A3171B` | Pressed state of tint controls |
+| `tint.soft` | `#FDE8E8` | Tinted button background; the tint on it is 4.88:1 |
+| `lamp` | `#F5A524` | The lamp window in the mark, **decorative only**, never text on light |
+| `destructive` | `#9F1239` | Crimson, set apart from the brand red. A destructive button **always** shows a warning glyph too, so it never reads as a normal action (8.02:1 on white). |
+| `success` | `#1F7A35` | Success text and check glyphs (5.39:1 on white) |
+| `ink` | `#0B0F14` | Full-screen child lock surfaces (time's up, bedtime) |
 
 Child identity colours are unchanged: Maya `#B4460C`, Leo `#0E7490`, Sam `#7C3AED`, Ada `#8E4F7A`.
 
 ### Colour (dark)
 
-Dark mode is required in the native apps. The design canvas shows light mode only.
-
 | Token | Dark value |
 |---|---|
-| `bg.grouped` | `#000000` |
-| `bg.cell` | `#1C1C1E` |
-| `bg.bar` | `rgba(30,30,30,0.94)` |
+| `bg.grouped` | `#0B0F14` |
+| `bg.cell` | `#131A21` |
+| `bg.bar` | `rgba(19,26,33,0.94)` |
 | `label` | `#FFFFFF` |
-| `label.secondary` | `#AEAEB2` |
-| `separator` | `#38383A` |
-| `fill` | `#2C2C2E` |
-| `tint` | `#FF8A4C` |
-| `tint.soft` | `#3A2015` |
-| `destructive` | `#FF6961` |
-| `success` | `#30D158` (rev 2): 10.39:1 on `#000000`, 8.42:1 on `#1C1C1E` |
-| `tint.pressed` | `#FFA574` (rev 2): lighter than the dark tint, so a pressed control stays ≥ 4.5:1 on dark cells (8.82:1 on `#1C1C1E`) |
-| `on-tint` | `#0B0C0F` (rev 2): ink text on filled tint buttons (8.37:1 on `#FF8A4C`); the light value is `#FFFFFF` |
-| `lamp` | `#F5A524`, unchanged (rev 2): decorative only, as in light mode |
-| `label.tertiary` | `#8E8E93`, unchanged (rev 2): non-text only (5.22:1 on `#1C1C1E`) |
-
-**Filled buttons in dark mode (rev 1):** `background: #FF8A4C` with **ink** text `#0B0C0F` (8.37:1), never white (white on `#FF8A4C` is 2.34:1). This is the same rule as the ink surfaces (§3), applied to every dark screen.
+| `label.secondary` | `#B9C2CC`: 10.66:1 on `#0B0F14` |
+| `separator` | `#333F4A` |
+| `fill` | `#1C242D` |
+| `tint` | `#FF7175`: 7.20:1 on `#0B0F14`, 6.57:1 on `#131A21` |
+| `tint.soft` | `#3B1418` |
+| `destructive` | `#FDA4AF`, with the warning glyph as in light mode |
+| `success` | `#30D158` |
+| `tint.pressed` | `#FF9598` |
+| `on-tint` | `#0B0F14`: ink text on filled tint buttons (7.20:1); white on `#FF7175` is 2.67:1, so never white. The light value is `#FFFFFF`. |
+| `lamp` | `#F5A524`, unchanged: decorative only |
+| `label.tertiary` | `#8A95A1`: non-text only |
 
 ### Type
 
-Use San Francisco through the system font stack. On non-Apple systems, Inter is the fallback. The design files may load it from Google Fonts; **production makes no Google Fonts request** (rev 1; NFR-5 egress test):
+RoundDigital's type: **Nunito** for the interface and **Bricolage Grotesque** for headings. Both are OFL fonts **bundled with the app** from `@fontsource-variable` and served by Openkin itself, so production still makes no Google Fonts request (NFR-5):
 
-`font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, system-ui, sans-serif;`
+`font-family: "Nunito Variable", Nunito, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;`
 
-**Production uses the system stack only; Inter is used only if it is installed locally** (v1.2 code review, CR1v-10: no font is bundled or fetched, NFR-5).
+Headings: `"Bricolage Grotesque Variable"`, then the stack above, with tight tracking (-0.025em on Large Title).
+
 
 | Style | Size / line height | Weight | Letter spacing |
 |---|---|---|---|
@@ -107,12 +106,12 @@ Big numbers (time left) use Large Title with `font-variant-numeric: tabular-nums
   - the selected row is `tint.soft` with the tint glyph and label (the filled glyph, as in the tab bar); the others are `label` with a `label.secondary` glyph;
   - the content column sits to the right of the sidebar, with the same inset grouped layout as on phones; the large title stays at the top of the content.
 - **Inset grouped list:**
-  - 16px side margins, 10px corner radius;
+  - 16px side margins, 16px corner radius;
   - rows at least 44px tall, 16px leading padding, 11px vertical padding;
   - 35px between sections;
   - section header: Footnote, uppercase, `label.secondary`, 16px from the cell edge and 7px above the cell;
   - section footer: Footnote, `label.secondary`.
-- **Corner radii:** cells and cards 10; large cards 16; buttons 12; sheets 10 (top corners); alerts 14; app icons 22.37%.
+- **Corner radii (ADR-0018):** cells and cards 16; large cards and sign-in panels 28 (RoundDigital's "bowl"); buttons are pills; controls 12; alerts 20; app icons 22.37%.
 - **Touch targets:** at least 44 × 44.
 
 ## 2. Components

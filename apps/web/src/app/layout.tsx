@@ -2,10 +2,12 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { DocumentLang } from '@/components/DocumentLang';
 import { ServiceWorker } from '@/components/ServiceWorker';
+import '@fontsource-variable/nunito';
+import '@fontsource-variable/bricolage-grotesque';
 import '@/styles/globals.css';
 
-// No web fonts (OK-162, NFR-5): the system stack in tokens.css names Inter only as an installed
-// font, so production never fetches a font from a third party.
+// RoundDigital's type (ADR-0018): Nunito and Bricolage Grotesque are bundled from npm and served
+// by Openkin itself, so production never fetches a font from a third party (NFR-5).
 
 export const metadata: Metadata = {
   title: { default: 'Openkin', template: '%s · Openkin' },
@@ -19,8 +21,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   // The bar colours of the HIG tokens (bg.bar), light and dark.
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F9F9F9' },
-    { media: '(prefers-color-scheme: dark)', color: '#1E1E1E' },
+    { media: '(prefers-color-scheme: light)', color: '#F7F8F9' },
+    { media: '(prefers-color-scheme: dark)', color: '#131A21' },
   ],
   colorScheme: 'light dark',
   width: 'device-width',

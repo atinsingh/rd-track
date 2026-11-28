@@ -5,10 +5,10 @@
   background: var(--backdrop);
 }
 .aside {
-  /* A warm lamp glow over the dark surface: the home in the brand. */
+  /* RoundDigital red glowing up from the corner over the dark surface (ADR-0018). */
   background:
-    radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--lamp) 30%, transparent), transparent 70%),
-    radial-gradient(60% 50% at 100% 0%, color-mix(in srgb, var(--lamp) 10%, transparent), transparent 70%),
+    radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--brand) 34%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 70%),
     var(--ink);
   color: var(--ink-text);
   padding: 48px 56px;
@@ -45,7 +45,7 @@
   gap: 12px;
 }
 .aside li::before {
-  /* A check in a lamp-coloured dot. */
+  /* A check in a red dot. */
   content: '';
   flex: none;
   width: 20px;
@@ -53,8 +53,8 @@
   margin-top: 1px;
   border-radius: 50%;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.5' fill='none' stroke='%230b0c0f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px no-repeat,
-    var(--lamp);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.5' fill='none' stroke='%230b0f14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px no-repeat,
+    var(--brand);
 }
 .privacy {
   display: flex;
@@ -231,7 +231,7 @@
   padding: 0 18px;
   border-radius: var(--radius-control);
   background: var(--action-red);
-  /* OK-162 AC8: white on the light tint, ink on the dark one (never white on #FF8A4C). */
+  /* OK-162 AC8: white on the light tint, ink on the dark one (never white on the dark tint #FF7175). */
   color: var(--on-tint);
   font-weight: 600;
   text-decoration: none;

@@ -1,4 +1,4 @@
-/* ───── Buttons (HIG: filled, tinted, gray, destructive; radius 12) ───── */
+/* ───── Buttons (filled, tinted, gray, destructive; pill-shaped, RoundDigital) ───── */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -8,8 +8,9 @@
   padding: 0 18px;
   border: 1px solid transparent;
   border-radius: var(--radius-button);
-  font: 600 17px/22px var(--font-ui);
-  letter-spacing: -0.41px;
+  font: 700 16px/22px var(--font-ui);
+  letter-spacing: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -61,6 +62,19 @@
 .danger:hover:not(:disabled) {
   border-color: var(--destructive);
   color: var(--destructive);
+}
+/* ADR-0018: the brand is red too, so a destructive button is crimson *and* marked with a warning glyph. */
+.danger::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5 15 14H1z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M8 6v3.5M8 11.5v.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5 15 14H1z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M8 6v3.5M8 11.5v.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 .inverse {
   background: var(--bg-cell);

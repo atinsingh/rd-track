@@ -119,7 +119,7 @@ export const en = {
   'common.noAccess': 'No access',
   'common.noAccessTitle': 'This page isn\'t available to you',
   'common.goHome': 'Go to your home page',
-  'common.loadingWorkspace': 'Loading your workspace',
+  'common.loadingWorkspace': 'Loading Openkin',
   'common.redirectingSignIn': 'Redirecting to sign in',
   'common.mfaRequired': 'Two-factor verification required',
 

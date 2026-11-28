@@ -30,9 +30,9 @@ describe('the web app manifest (AC3)', () => {
     expect(m.prefer_related_applications).not.toBe(true);
   });
 
-  it('uses the HIG colours: the grouped background and the bar colour', () => {
-    expect(m.background_color).toBe('#F2F2F7');
-    expect(m.theme_color).toBe('#F9F9F9');
+  it('uses the token colours: bg.grouped behind the splash and in the title bar (ADR-0018)', () => {
+    expect(m.background_color).toBe('#F7F8F9');
+    expect(m.theme_color).toBe('#F7F8F9');
   });
 
   it('has 192 and 512 px PNG icons, a maskable one, each file the size it claims', () => {
@@ -48,10 +48,10 @@ describe('the web app manifest (AC3)', () => {
     }
   });
 
-  it('draws the icons from the lamp mark: the tint, the white house and the lamp window', () => {
+  it('draws the icons from the lamp mark: RoundDigital red, the white house and the lamp window', () => {
     // The 512 icon's pixels at the house and the window (the mark is 64 units; 8x).
     const mark = fs.readFileSync(path.join(PUBLIC, 'brand/openkin-mark.svg'), 'utf8');
-    expect(mark).toMatch(/#b4460c/i);
+    expect(mark).toMatch(/#fd3f42/i);
     expect(mark).toMatch(/#f5a524/i);
     expect(fs.existsSync(path.join(PUBLIC, 'icons/icon-512.png'))).toBe(true);
   });

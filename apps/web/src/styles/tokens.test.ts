@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '@/lib/contrast';
 
 /**
- * OK-162 AC1 and AC4 (NFR-22, ADR-0017): the web tokens are the Apple HIG tokens of
- * docs/design/design-system.md §1, light and dark, and secondary text keeps ≥ 4.5:1.
+ * OK-162 AC1 and AC4 (NFR-22, ADR-0017, ADR-0018): the web tokens are those of
+ * docs/design/design-system.md §1 (RoundDigital's colours on the HIG structure), light and dark,
+ * and every text colour keeps ≥ 4.5:1.
  */
 const WEB = path.resolve(__dirname, '../..');
 const SPEC_FILE = path.resolve(WEB, '../../docs/design/design-system.md');
@@ -13,42 +14,41 @@ const TOKENS_FILE = path.join(WEB, 'src/styles/tokens.css');
 
 /** design-system.md §1, "Colour (light)". */
 const SPEC_LIGHT: Record<string, string> = {
-  'bg.grouped': '#F2F2F7',
+  'bg.grouped': '#F7F8F9',
   'bg.cell': '#FFFFFF',
   'bg.bar': 'rgba(249,249,249,0.94)',
-  label: '#000000',
-  'label.secondary': '#6C6C70',
-  'label.tertiary': '#8E8E93',
-  separator: '#C6C6C8',
-  fill: '#E5E5EA',
-  tint: '#B4460C',
-  'tint.pressed': '#8A3409',
-  'tint.soft': '#FBEADF',
+  label: '#0B0F14',
+  'label.secondary': '#47515C',
+  'label.tertiary': '#8A95A1',
+  separator: '#DDE1E6',
+  fill: '#EDEFF2',
+  tint: '#C81E22',
+  'tint.pressed': '#A3171B',
+  'tint.soft': '#FDE8E8',
   lamp: '#F5A524',
-  destructive: '#D70015',
+  destructive: '#9F1239',
   success: '#1F7A35',
-  ink: '#0B0C0F',
+  ink: '#0B0F14',
 };
 /** design-system.md §1, "Colour (dark)". */
 const SPEC_DARK: Record<string, string> = {
-  'bg.grouped': '#000000',
-  'bg.cell': '#1C1C1E',
-  'bg.bar': 'rgba(30,30,30,0.94)',
+  'bg.grouped': '#0B0F14',
+  'bg.cell': '#131A21',
+  'bg.bar': 'rgba(19,26,33,0.94)',
   label: '#FFFFFF',
-  'label.secondary': '#AEAEB2',
-  separator: '#38383A',
-  fill: '#2C2C2E',
-  tint: '#FF8A4C',
-  'tint.soft': '#3A2015',
-  destructive: '#FF6961',
-  // rev 2 (CR1v-13): the values the dark table added.
+  'label.secondary': '#B9C2CC',
+  separator: '#333F4A',
+  fill: '#1C242D',
+  tint: '#FF7175',
+  'tint.soft': '#3B1418',
+  destructive: '#FDA4AF',
   success: '#30D158',
-  'tint.pressed': '#FFA574',
-  'on-tint': '#0B0C0F',
+  'tint.pressed': '#FF9598',
+  'on-tint': '#0B0F14',
   lamp: '#F5A524',
-  'label.tertiary': '#8E8E93',
+  'label.tertiary': '#8A95A1',
 };
-const SPEC_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, system-ui, sans-serif';
+const SPEC_FONT = '"Nunito Variable", Nunito, -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
 
 const norm = (v: string) => v.replace(/\s+/g, '').replace(/'/g, '"').toLowerCase();
 /** `bg.grouped` is `--bg-grouped` in CSS. */
@@ -106,7 +106,7 @@ describe('OK-162 AC1: the spec table', () => {
     const rows = spec.slice(start, end).filter((l) => /^\| `[a-z.-]+` \|/.test(l));
     expect(rows.map((l) => /`([a-z.-]+)`/.exec(l)![1]).sort()).toEqual(Object.keys(SPEC_DARK).sort());
   });
-  it('design-system.md §1 gives the system font stack', () => {
+  it('design-system.md §1 gives the UI font stack', () => {
     expect(spec.some((l) => norm(l).includes(norm(SPEC_FONT)))).toBe(true);
   });
 });
@@ -123,15 +123,17 @@ describe('OK-162 AC1: tokens.css matches design-system.md §1', () => {
   it('the bar material blurs 20px', () => {
     expect(norm(light('bg.bar.blur') ?? '')).toBe('blur(20px)');
   });
-  it('the UI font is the system stack, Inter only as an installed fallback (no web font variable)', () => {
+  it('the UI font is Nunito, bundled with the app, then the system stack (no web font variable)', () => {
     expect(norm(tokens.light.get('--font-ui') ?? '')).toBe(norm(SPEC_FONT));
+    expect(norm(tokens.light.get('--font-display') ?? '')).toMatch(/^"bricolagegrotesquevariable"/);
     for (const [name, value] of tokens.light) expect(value, name).not.toMatch(/var\(--font-(inter|jetbrains)/);
   });
-  it('the layout tokens: 16px margins, 44px targets, 10px cells, the 260px sidebar', () => {
+  it('the layout tokens: 16px margins, 44px targets, 16px cells, 28px large cards, pill buttons, the 260px sidebar', () => {
     expect(tokens.light.get('--margin')).toBe('16px');
     expect(tokens.light.get('--target')).toBe('44px');
-    expect(tokens.light.get('--radius-cell')).toBe('10px');
-    expect(tokens.light.get('--radius-button')).toBe('12px');
+    expect(tokens.light.get('--radius-cell')).toBe('16px');
+    expect(tokens.light.get('--radius-card-lg')).toBe('28px');
+    expect(tokens.light.get('--radius-button')).toBe('999px');
     expect(tokens.light.get('--sidebar-width')).toBe('260px');
     expect(tokens.light.get('--tab-bar-height')).toBe('49px');
   });
@@ -165,7 +167,7 @@ describe('OK-162 AC4: text contrast over the tokens (WCAG 2.x, ≥ 4.5:1)', () =
   it('white on a filled tint button, light', () => {
     expect(contrastRatio('#FFFFFF', light('tint')!)).toBeGreaterThanOrEqual(4.5);
   });
-  it('OK-162 AC8: text on a filled tint button (on-tint) is white in light, ink #0B0C0F in dark, never white', () => {
+  it('OK-162 AC8: text on a filled tint button (on-tint) is white in light, ink in dark, never white', () => {
     expect(norm(light('on-tint')!)).toBe(norm('#FFFFFF'));
     expect(norm(dark('on-tint')!)).toBe(norm(light('ink')!));
     expect(contrastRatio(light('on-tint')!, light('tint')!)).toBeGreaterThanOrEqual(4.5);
@@ -176,8 +178,12 @@ describe('OK-162 AC4: text contrast over the tokens (WCAG 2.x, ≥ 4.5:1)', () =
     expect(contrastRatio(light('tint')!, light('tint.soft')!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(dark('tint')!, dark('tint.soft')!)).toBeGreaterThanOrEqual(4.5);
   });
-  it('the tint is 5.49:1 on white (rev 1 note)', () => {
-    expect(contrastRatio(light('tint')!, '#FFFFFF')).toBeCloseTo(5.49, 2);
+  it('the tint is 5.73:1 on white (ADR-0018)', () => {
+    expect(contrastRatio(light('tint')!, '#FFFFFF')).toBeCloseTo(5.73, 2);
+  });
+  it('ADR-0018: destructive is not the brand red, in either mode', () => {
+    expect(norm(light('destructive')!)).not.toBe(norm(light('tint')!));
+    expect(norm(dark('destructive')!)).not.toBe(norm(dark('tint')!));
   });
 });
 
@@ -197,7 +203,7 @@ function stylesheets(): [string, string][] {
 
 describe('OK-162 AC8: no white text on the tint (CR1v-8)', () => {
   it('no rule sets white text on a tint background; filled tint buttons use var(--on-tint)', () => {
-    const tintBg = /background(-color)?\s*:\s*[^;]*(var\(--(tint|action-red|action-red-hover|brand-red|tint-pressed)\)|#b4460c|#ff8a4c)/i;
+    const tintBg = /background(-color)?\s*:\s*[^;]*(var\(--(tint|action-red|action-red-hover|brand-red|tint-pressed)\)|#b4460c|#ff8a4c|#c81e22|#ff7175|#fd3f42)/i;
     const whiteText = /(^|[;{\s])color\s*:\s*(#fff\b|#ffffff\b|white\b)/i;
     const bad: string[] = [];
     for (const [file, css] of stylesheets()) {

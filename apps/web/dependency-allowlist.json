@@ -2,6 +2,8 @@
   "reviewed": "2026-11-02",
   "note": "OK-150a AC4 (NFR-5): every dependency of the parent web app, reviewed. None sends data to a third party. Add a package here only after checking it makes no network request of its own; src/quality/dependencies.test.ts fails until you do.",
   "packages": {
+    "@fontsource-variable/bricolage-grotesque": "RoundDigital heading font (ADR-0018), OFL; font files bundled and served by Openkin, no network request of its own",
+    "@fontsource-variable/nunito": "RoundDigital interface font (ADR-0018), OFL; font files bundled and served by Openkin, no network request of its own",
     "@openkin/contracts": "Openkin's own wire contracts (workspace package)",
     "next": "The framework; telemetry is off in every build (NEXT_TELEMETRY_DISABLED) and it runs no client analytics",
     "react": "UI library, no network access",

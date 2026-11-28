@@ -41,13 +41,13 @@ h1 {
   font-size: 34px;
   line-height: 41px;
   font-weight: 700;
-  letter-spacing: 0.37px;
+  letter-spacing: -0.025em;
 }
 h2 {
   font-size: 20px;
   line-height: 25px;
-  font-weight: 600;
-  letter-spacing: 0.38px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 h3 {
   font-size: 17px;

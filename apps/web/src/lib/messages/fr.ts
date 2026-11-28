@@ -121,7 +121,7 @@ export const fr: Record<MessageKey, string> = {
   'common.noAccess': 'Aucun accès',
   'common.noAccessTitle': 'Cette page ne vous est pas accessible',
   'common.goHome': 'Aller à votre page d’accueil',
-  'common.loadingWorkspace': 'Chargement de votre espace',
+  'common.loadingWorkspace': 'Chargement d’Openkin',
   'common.redirectingSignIn': 'Redirection vers la connexion',
   'common.mfaRequired': 'Vérification en deux étapes requise',
 

@@ -15,9 +15,9 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/family',
     scope: '/',
     display: 'standalone',
-    // The HIG tokens: bg.grouped behind the splash, bg.bar for the title bar.
-    background_color: '#F2F2F7',
-    theme_color: '#F9F9F9',
+    // The tokens: bg.grouped behind the splash and in the title bar.
+    background_color: '#F7F8F9',
+    theme_color: '#F7F8F9',
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
