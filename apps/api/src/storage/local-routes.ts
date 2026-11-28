@@ -19,15 +19,15 @@ export async function localStorageRoutes(app: FastifyInstance, deps: Deps) {
   // Browsers upload receipts from the web app's origin, as they would to the S3 bucket (its CORS rule allows PUT from there).
   const cors = (reply: FastifyReply) =>
     reply.header('access-control-allow-origin', deps.config.webUrl).header('access-control-allow-methods', 'GET, PUT').header('access-control-allow-headers', 'content-type');
-  app.options('/v1/_storage/*', { config: { auth: 'public' } }, async (_req, reply) => cors(reply).code(204).send());
-  app.put<Req>('/v1/_storage/*', { config: { auth: 'public' } }, async (req, reply) => {
+  app.options('/v1/_storage/*', { config: { auth: 'public', audience: 'public' } }, async (_req, reply) => cors(reply).code(204).send());
+  app.put<Req>('/v1/_storage/*', { config: { auth: 'public', audience: 'public' } }, async (req, reply) => {
     const key = decodeURIComponent(req.params['*']);
     check('PUT', key, req.query);
     await store.put(key, req.body as Buffer, String(req.headers['content-type'] ?? 'application/octet-stream'));
     cors(reply);
     return { ok: true };
   });
-  app.get<Req>('/v1/_storage/*', { config: { auth: 'public' } }, async (req, reply) => {
+  app.get<Req>('/v1/_storage/*', { config: { auth: 'public', audience: 'public' } }, async (req, reply) => {
     const key = decodeURIComponent(req.params['*']);
     check('GET', key, req.query);
     const body = await store.get(key);

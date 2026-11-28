@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Requests and alerts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #F2F2F7; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column">
+<div aria-hidden="true" style="height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
+<div style="position: relative; height: 44px; flex: none; display: flex; align-items: center; padding: 0 8px">
+<a href="ParentToday.dc.html" aria-label="Back to Today" style="position: relative; z-index: 1; display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; color: #B4460C; text-decoration: none; font-size: 17px; letter-spacing: -0.41px"><svg width="13" height="21" viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Today</a>
+<h1 style="position: absolute; left: 0; right: 0; margin: 0; text-align: center; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.41px">Requests and alerts</h1>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding-top: 12px">
+<section aria-label="Maya asks for more time" style="margin: 0 16px 35px">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 10px; background: #FFFFFF">
+<div style="display: flex; align-items: center; gap: 12px"><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 18px; background: #B4460C; color: #FFFFFF; display: grid; place-items: center; font-size: 17px; font-weight: 600; flex: none">M</span><span style="display: flex; flex-direction: column"><span style="font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.41px">Maya asks for more time</span><span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">2 min ago · 25 min left today</span></span></div>
+<p style="margin: 0; font-size: 17px; line-height: 22px; letter-spacing: -0.41px; padding: 11px 14px; border-radius: 10px; background: #F2F2F7">"Finishing my Minecraft build with Zoe"</p>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="height: 50px; border-radius: 12px; border: 0; background: #B4460C; color: #FFFFFF; font-family: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.41px">+15 min</button>
+<button type="button" style="height: 50px; border-radius: 12px; border: 0; background: #FBEADF; color: #B4460C; font-family: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.41px">+30 min</button>
+<button type="button" style="height: 50px; border-radius: 12px; border: 0; background: #FBEADF; color: #B4460C; font-family: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.41px">Not now</button>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Add a note for Maya (optional)
+<input placeholder="Dinner at 6, ok?" style="height: 44px; box-sizing: border-box; border-radius: 10px; border: 0; background: #F2F2F7; padding: 0 12px; font-family: inherit; font-size: 17px; letter-spacing: -0.41px; color: #000000"></label>
+</div>
+</section>
+<section style="margin: 0 16px">
+<h2 style="margin: 0 16px 7px; font-size: 13px; line-height: 18px; font-weight: 400; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px">Earlier today</h2>
+<div style="background: #FFFFFF; border-radius: 10px; overflow: hidden">
+<sc-for list="{{alerts}}" as="a" hint-placeholder-count="5">
+<div style="position: relative; display: flex; gap: 12px; align-items: flex-start; min-height: 44px; padding: 11px 16px">
+<span aria-hidden="true" style="position: absolute; left: 38px; right: 0; top: 0; border-top: {{a.rule}}"></span>
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 5px; margin-top: 5px; flex: none; background: {{a.dot}}"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.24px">{{a.title}}</span><span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">{{a.body}}</span></span>
+<span style="flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+<span style="font-size: 13px; line-height: 20px; letter-spacing: -0.08px; color: #6C6C70">{{a.time}}</span>
+<sc-if value="{{a.action}}" hint-placeholder-val="{{ false }}"><a href="{{a.href}}" aria-label="{{a.actionLabel}}" style="display: flex; align-items: center; min-height: 44px; margin: -7px -8px -11px 0; padding: 0 8px; text-decoration: none"><span style="padding: 5px 12px; border-radius: 15px; background: #FBEADF; color: #B4460C; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.24px">{{a.action}}</span></a></sc-if>
+</span>
+</div>
+</sc-for>
+</div>
+</section>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #000000"></div>
+</div>
+</x-dc>
+<aside data-annotations aria-label="Annotations (stories §9 O-7; checked by OK-150b)" style="width: 390px; margin: 24px 0; font: 13px/18px -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; color: #6C6C70">
+<p data-annotation="O-7.5">PRD wins (FR-36): a time request is answered +15, +30 or +60 min, or Not now (the board shows +15 and +30). On phones the answers sit in a sheet with the buttons at the bottom (NFR-21).</p>
+<p data-annotation="O-7.6">“Maya arrived at School” is a Places alert (Family Plus, R2): not in R1.</p>
+</aside>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const alerts = [
+{ dot: '#0E7490', title: 'Leo tried to turn off Openkin on his tablet', body: 'Blocked. Leo asked you to allow it.', time: '4:58 pm', action: 'Review', href: 'AllowRemoval.dc.html', actionLabel: "Review Leo's request to remove Openkin" },
+{ dot: '#0E7490', title: 'Leo asked to unblock scratch.mit.edu', body: 'You allowed it. It is on the always-allowed list now.', time: '4:12 pm' },
+{ dot: '#F5A524', title: "Leo's tablet stopped checking in", body: 'It may be off or out of battery. Back online at 2:05 pm.', time: '1:40 pm' },
+{ dot: '#B4460C', title: 'Maya arrived at School', body: 'Places alert (Family Plus).', time: '8:22 am' },
+{ dot: '#6C6C70', title: 'Bedtime ended for both', body: 'Devices unlocked at 7:00 am.', time: '7:00 am' },
+];
+return {
+alerts: alerts.map((a, i) => ({ action: '', href: '#', actionLabel: '', ...a, rule: i ? '0.5px solid #C6C6C8' : 'none' })),
+};
+}
+}
+</script>
+</body>
+</html>

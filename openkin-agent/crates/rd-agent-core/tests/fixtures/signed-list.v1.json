@@ -1,0 +1,259 @@
+{
+  "note": "OK-1001, OK-208 (ADR-0005, ADR-0011; architecture §4.3 `signed_lists`, §5.2): a signed site list, the decoded payload of `GET /v1/device/lists/:name?version=` (envelope `{payload_b64, signature_b64, key_id}`, the policy key). `sha256` is the hex SHA-256 of `domains` joined by `\\n`. Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    {
+      "name": "the gambling list, version 3, with an internationalised domain in punycode",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "betway.ug",
+          "example-casino.com",
+          "xn--casin-zqa.es"
+        ]
+      }
+    },
+    {
+      "name": "the social media list, version 1, with an Openkin addition (bsky.app)",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "social",
+        "version": 1,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cbcf05393ab80ad594ab228d6aa88db4d40e519090f5c55bfcae5dbb10214bed",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "bsky.app",
+          "facebook.com",
+          "instagram.com",
+          "tiktok.com"
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "a list Openkin doesn't serve",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "news",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "betway.ug",
+          "example-casino.com",
+          "xn--casin-zqa.es"
+        ]
+      },
+      "path": "list"
+    },
+    {
+      "name": "a digest that isn't 64 hex digits",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "ABC",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "betway.ug",
+          "example-casino.com",
+          "xn--casin-zqa.es"
+        ]
+      },
+      "path": "sha256"
+    },
+    {
+      "name": "no domains",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": []
+      },
+      "path": "domains"
+    },
+    {
+      "name": "a domain not in canonical form",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "Casino.COM"
+        ]
+      },
+      "path": "domains.0"
+    },
+    {
+      "name": "version 0",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 0,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "betway.ug",
+          "example-casino.com",
+          "xn--casin-zqa.es"
+        ]
+      },
+      "path": "version"
+    },
+    {
+      "name": "an unknown field (the payload is closed)",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "betway.ug",
+          "example-casino.com",
+          "xn--casin-zqa.es"
+        ],
+        "urls": [
+          "casino.com/x"
+        ]
+      },
+      "path": ""
+    },
+    {
+      "name": "a label starting with a hyphen",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "-x.com"
+        ]
+      },
+      "path": "domains.0"
+    },
+    {
+      "name": "an empty label",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "a..b.com"
+        ]
+      },
+      "path": "domains.0"
+    },
+    {
+      "name": "a leading dot",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          ".com"
+        ]
+      },
+      "path": "domains.0"
+    },
+    {
+      "name": "a bare TLD",
+      "body": {
+        "type": "signed-list",
+        "schema": "signed-list.v1",
+        "list": "gambling",
+        "version": 3,
+        "issued_at": "2026-11-25T16:00:00.000Z",
+        "sha256": "cc6cea2d0ac65257b111589210e312b08766d647157fe45ff74a415598655c0c",
+        "source": {
+          "name": "UT1 (Université Toulouse Capitole) and Openkin",
+          "license": "CC BY-SA 4.0",
+          "url": "https://dsi.ut-capitole.fr/blacklists/"
+        },
+        "domains": [
+          "com"
+        ]
+      },
+      "path": "domains.0"
+    }
+  ]
+}

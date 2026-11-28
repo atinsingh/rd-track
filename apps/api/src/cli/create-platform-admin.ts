@@ -15,7 +15,8 @@ if (!email || !name) {
   process.exit(2);
 }
 const config = loadConfig();
-const pool = createPool(config.databaseUrl);
+// Operators live in the platform realm (rd_platform, CR2-7).
+const pool = createPool(config.platformDatabaseUrl);
 const password = randomToken(18);
 const secret = newTotpSecret();
 await createPlatformAdmin(pool, email, name, password, encryptSecret(config.appEncryptionKey, secret));

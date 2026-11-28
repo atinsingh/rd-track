@@ -1,0 +1,243 @@
+.page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--backdrop);
+}
+.aside {
+  /* RoundDigital red glowing up from the corner over the dark surface (ADR-0018). */
+  background:
+    radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--brand) 34%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 70%),
+    var(--ink);
+  color: var(--ink-text);
+  padding: 48px 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 40px;
+}
+.pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 460px;
+}
+.aside h2 {
+  color: #fff;
+  font-size: clamp(32px, 3.4vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+.aside ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.aside li {
+  display: flex;
+  gap: 12px;
+}
+.aside li::before {
+  /* A check in a red dot. */
+  content: '';
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.5' fill='none' stroke='%230b0f14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px no-repeat,
+    var(--brand);
+}
+.privacy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 460px;
+  padding: 14px 16px;
+  border: 1px solid var(--ink-rule);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.privacy strong {
+  color: var(--ink-text);
+  font-weight: 600;
+}
+.reversed {
+  display: block;
+  height: 24px;
+  width: auto;
+}
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+}
+.card {
+  width: min(420px, 100%);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  border-radius: var(--radius-panel);
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.logo {
+  display: block;
+  height: 28px;
+  width: auto;
+  align-self: flex-start;
+}
+/* The left panel carries the logo on wide screens; the card shows it only on phones. */
+@media (min-width: 861px) {
+  .card:has(.heading) .logo {
+    display: none;
+  }
+}
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.heading h1 {
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  margin-top: -4px;
+}
+.footer {
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: center;
+  padding-top: 16px;
+  margin-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+.qr {
+  display: block;
+  width: 196px;
+  height: 196px;
+  align-self: center;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+}
+.manual {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.manual summary {
+  cursor: pointer;
+  color: var(--link);
+}
+.manual[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.secret {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  word-break: break-all;
+  background: var(--canvas);
+  border: 1px solid var(--rule);
+  padding: 12px;
+  user-select: all;
+}
+.otpauth {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--text-2);
+  background: var(--canvas);
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+  user-select: all;
+}
+.steps {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fine {
+  font-size: 12px;
+  color: var(--text-3);
+}
+@media (max-width: 860px) {
+  .page {
+    grid-template-columns: 1fr;
+  }
+  .aside {
+    display: none;
+  }
+  .panel {
+    padding: 24px 16px;
+    align-items: flex-start;
+  }
+  .card {
+    padding: 24px 20px;
+  }
+}
+
+/* An inline text button that reads like a link. */
+.linkButton {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--link);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+.linkButton:hover {
+  color: var(--link-hover);
+}
+
+/* A primary-looking link (e.g. "Sign in" after a finished flow). */
+.primaryLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  padding: 0 18px;
+  border-radius: var(--radius-control);
+  background: var(--action-red);
+  /* OK-162 AC8: white on the light tint, ink on the dark one (never white on the dark tint #FF7175). */
+  color: var(--on-tint);
+  font-weight: 600;
+  text-decoration: none;
+  align-self: flex-start;
+}
+.primaryLink:hover {
+  background: var(--action-red-hover);
+  color: var(--on-tint);
+}

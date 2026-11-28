@@ -1,0 +1,220 @@
+/* The Rules screen's rule rows (OK-127, OK-128; board Rules.dc.html, design-system.md §2). */
+
+/* ───── A rule: title, "<Name> differs", summary; Reset to family and Edit; its editor below ───── */
+.row {
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  padding: 11px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.title {
+  margin: 0;
+  font: 400 17px/22px var(--font-ui);
+  letter-spacing: -0.41px;
+  color: var(--label);
+}
+.detail {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+  color: var(--label-secondary);
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -6px -8px -6px 0;
+}
+/* A plain tint button, a 44px target (NFR-21). */
+.plain {
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: 400 15px/20px var(--font-ui);
+  letter-spacing: -0.24px;
+  color: var(--tint);
+  cursor: pointer;
+}
+.plain:hover {
+  color: var(--tint-pressed);
+}
+.plain:focus-visible,
+.remove:focus-visible,
+.day:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
+}
+.plain:disabled,
+.remove:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: var(--hairline) solid var(--separator);
+}
+.intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-secondary);
+}
+.group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+.lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+/* ───── A list editor (OK-128 AC7) ───── */
+.listEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.listItems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.listItems:empty {
+  display: none;
+}
+.listItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--row-min);
+  border-bottom: var(--hairline) solid var(--separator);
+}
+.listText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.listEmpty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--label-secondary);
+}
+.remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--target);
+  height: var(--target);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--destructive);
+  cursor: pointer;
+}
+.listAdd {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.listAdd > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ───── Routines (OK-127) ───── */
+.routines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* A day toggle: a 44px target (NFR-21), filled with the tint when pressed. */
+.day {
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: 22px;
+  background: var(--bg-cell);
+  font: 500 15px/20px var(--font-ui);
+  color: var(--label);
+  cursor: pointer;
+}
+.day[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--tint);
+  color: var(--on-tint);
+}
+.note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-secondary);
+}
+.addRoutine {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Checkboxes in a rule's editor: a 24px target at least (WCAG 2.5.8, NFR-21). */
+.body input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}

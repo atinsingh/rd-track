@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { NotificationShapedDTO } from './visibility';
 
 /**
  * The product engine (docs/design/07-product-review.md §3): domain events written in the
@@ -52,6 +53,76 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 export const MANDATORY_CATEGORIES: readonly NotificationCategory[] = ['privacy', 'billing', 'security'];
 
+/**
+ * The registry of every email a member of a family organization can receive (OK-159, FR-39,
+ * NFR-4, ADR-0009). A family email is built only from one of these keys and carries no child
+ * data and no family name. `sendable` keys have their copy in the server catalogue
+ * (`email.family.<key>.{subject,body}`, EN and FR); the reserved keys belong to stories not yet
+ * built (E3, E7) and the sender refuses them until they ship. Family notification categories are
+ * not in MANDATORY_CATEGORIES.
+ */
+export const FAMILY_EMAIL_TEMPLATES = {
+  new_request: { sendable: true, notification: true },
+  needs_attention: { sendable: true, notification: true },
+  account_security: { sendable: true, notification: true },
+  consent_status: { sendable: true, notification: true },
+  // Removal protection (OK-163a; v1.2 review CR1v-4, CR2v-10): the co-parent's notices.
+  removal_protection_changed: { sendable: true, notification: true },
+  removal_code_viewed: { sendable: true, notification: true },
+  // OK-163b (CCb-5, CC-9): a child asked to remove Openkin; a parent allowed a removal (to the co-parent).
+  removal_request: { sendable: true, notification: true },
+  removal_approved: { sendable: true, notification: true },
+  // Batch 2b gate: another Openkin account connected this family's computer, held (CCc-3); a
+  // co-parent removed a child (CR2c-2). Neither names a child, a device or the other family.
+  device_move_held: { sendable: true, notification: true },
+  child_removed: { sendable: true, notification: true },
+  deletion_certificate: { sendable: true, notification: false },
+  verify_email: { sendable: false, notification: false },
+  password_reset: { sendable: false, notification: false },
+  invite: { sendable: false, notification: false },
+  export_ready: { sendable: false, notification: false },
+  weekly_summary_ready: { sendable: false, notification: false },
+  payment: { sendable: false, notification: false },
+  platform_available: { sendable: false, notification: false },
+} as const;
+export type FamilyEmailTemplate = keyof typeof FAMILY_EMAIL_TEMPLATES;
+export const FAMILY_EMAIL_TEMPLATE_KEYS = Object.keys(FAMILY_EMAIL_TEMPLATES) as FamilyEmailTemplate[];
+export type FamilyNotificationTemplate =
+  | 'new_request'
+  | 'needs_attention'
+  | 'account_security'
+  | 'consent_status'
+  | 'removal_protection_changed'
+  | 'removal_code_viewed'
+  | 'removal_request'
+  | 'removal_approved'
+  | 'device_move_held'
+  | 'child_removed';
+/** The templates a family notification may carry (OK-107). */
+export const FAMILY_NOTIFICATION_TEMPLATES: readonly FamilyNotificationTemplate[] = [
+  'new_request',
+  'needs_attention',
+  'account_security',
+  'consent_status',
+  'removal_protection_changed',
+  'removal_code_viewed',
+  'removal_request',
+  'removal_approved',
+  'device_move_held',
+  'child_removed',
+];
+
+/**
+ * The server-rendered keys of family notices (code counsel CCc-5): each template's generic bell
+ * text `notify.family.<template>[.<variant>]` (`.title` and `.body`), the only text a family row
+ * stores (OK-107). The server catalogue is tested against this list in EN and FR.
+ */
+export const FAMILY_NOTICE_KEYS: readonly string[] = [
+  ...FAMILY_NOTIFICATION_TEMPLATES.map((t) => `notify.family.${t}`),
+  'notify.family.removal_protection_changed.on',
+  'notify.family.removal_protection_changed.off',
+];
+
 /** Defaults when a person hasn't chosen: everything in-app; email for what needs action or is about you. */
 export const NOTIFICATION_DEFAULTS: Record<NotificationCategory, { in_app: boolean; email: boolean }> = {
   approvals: { in_app: true, email: true },
@@ -85,6 +156,12 @@ export interface NotificationDTO {
   link: string | null;
   created_at: string;
   read_at: string | null;
+  /**
+   * A family notice about a request or an alert (OK-134): rebuilt at read by
+   * `visibility.shapeNotification` from its reference, with the child's tier now. The client
+   * words it from `message_key` and `vars`; `title` and `body` stay the generic catalogue text.
+   */
+  shaped?: NotificationShapedDTO;
 }
 
 export interface NotificationsResponse {

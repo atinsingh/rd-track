@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "acknowledged": {
+      "type": "boolean",
+      "const": true
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "ended",
+        "released"
+      ]
+    }
+  },
+  "required": [
+    "acknowledged",
+    "state"
+  ],
+  "additionalProperties": false
+}

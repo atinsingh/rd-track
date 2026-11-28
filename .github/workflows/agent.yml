@@ -1,7 +1,8 @@
 # Desktop agent: lint/test on all three OSes, build the tray app, and produce
 # installable bundles (macOS .app/.dmg, Windows .msi/.exe) as workflow artifacts.
-# Signing, notarization and updater signatures run only when their secrets exist;
-# without them the installers are unsigned (see agent/README.md, "Desktop app").
+# Signing, notarization and updater signatures run only when their secrets exist; a tagged
+# release (agent-v*) fails unless it is signed and notarized, and is published only after a
+# person approves the `release` environment (docs/runbooks/apple-signing.md).
 name: Agent
 
 on:
@@ -126,7 +127,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Secrets cannot appear in step `if:`; expose only whether they are set.
-      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      # Developer ID signing only on manual runs ("Run workflow") and agent-v* release tags.
+      HAS_APPLE_CERT: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_CERTIFICATE != '' }}
       HAS_WINDOWS_PFX: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
       HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBKEY != '' }}
@@ -201,12 +203,12 @@ jobs:
         working-directory: agent/crates/rd-agent-desktop
         env:
           # macOS signing + notarization (used by the Tauri bundler only when set).
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_CERTIFICATE: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/agent-v')) && secrets.APPLE_TEAM_ID || '' }}
           # Azure Trusted Signing (service principal).
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
@@ -226,10 +228,47 @@ jobs:
 
       - name: Verify macOS signature
         if: runner.os == 'macOS'
+        env:
+          RELEASE: ${{ startsWith(github.ref, 'refs/tags/agent-v') }}
         run: |
           app=$(ls -d ${{ matrix.out }}/macos/*.app | head -1)
-          codesign --verify --deep --strict --verbose=2 "$app" || true
-          spctl --assess --type execute --verbose "$app" || echo "Not notarized (expected without Apple secrets)."
+          dmg=$(ls ${{ matrix.out }}/dmg/*.dmg | head -1)
+          if [ "$RELEASE" != "true" ]; then
+            # Branch builds: report only (signed ad hoc without the Apple secrets).
+            codesign --verify --deep --strict --verbose=2 "$app" || true
+            spctl --assess --type execute --verbose "$app" || echo "Not notarized (expected without Apple secrets)."
+            exit 0
+          fi
+          # A tagged release must be Developer ID signed and notarized, or it never reaches the
+          # website (docs/runbooks/apple-signing.md).
+          if [ "$HAS_APPLE_CERT" != "true" ]; then
+            echo "::error::agent-v* release without APPLE_CERTIFICATE: set the Apple secrets (docs/runbooks/apple-signing.md)"; exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -q "TeamIdentifier=38RQQ4W946" \
+            || { echo "::error::the app is not signed by team 38RQQ4W946"; exit 1; }
+          spctl --assess --type execute --verbose "$app"
+          xcrun stapler validate "$app"
+          # The .dmg the website offers holds that same notarized app.
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/openkin-dmg "$dmg" >/dev/null
+          spctl --assess --type execute --verbose /tmp/openkin-dmg/*.app
+          hdiutil detach /tmp/openkin-dmg >/dev/null
+
+      - name: Verify Windows signature
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/agent-v')
+        shell: pwsh
+        env:
+          ALLOW_UNSIGNED: ${{ vars.ALLOW_UNSIGNED_WINDOWS }}
+        run: |
+          # A tagged release ships signed installers, unless the owner allows an unsigned
+          # Windows build for a beta (repository variable ALLOW_UNSIGNED_WINDOWS=true).
+          $files = Get-ChildItem "${{ matrix.out }}/msi/*.msi", "${{ matrix.out }}/nsis/*.exe"
+          $unsigned = $files | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
+          if ($unsigned -and $env:ALLOW_UNSIGNED -ne 'true') {
+            $unsigned | ForEach-Object { Write-Output "::error::unsigned: $($_.Name)" }
+            exit 1
+          }
+          if ($unsigned) { Write-Output "::warning::Windows installers are unsigned (ALLOW_UNSIGNED_WINDOWS=true)" }
 
       - uses: actions/upload-artifact@v6
         with:
@@ -257,3 +296,36 @@ jobs:
             ${{ matrix.out }}/msi/*.msi.sig
             ${{ matrix.out }}/nsis/*.exe
             ${{ matrix.out }}/nsis/*.exe.sig
+
+  # The website's download page and the app's updater read the published GitHub release
+  # (AGENT_DOWNLOAD_BASE_URL = .../releases/download/agent-vX.Y.Z, AGENT_VERSION = X.Y.Z).
+  # The bundle jobs only attach to a draft; this job publishes it after a person approves in
+  # the `release` environment (Settings → Environments → release → Required reviewers).
+  # A tag with a pre-release suffix (agent-v0.1.0-beta.1) is published as a pre-release:
+  # testers download it from the release page; families are offered a build only when the
+  # deploy points AGENT_DOWNLOAD_BASE_URL and AGENT_VERSION at it.
+  publish:
+    name: Publish release (after approval)
+    needs: [bundle]
+    if: startsWith(github.ref, 'refs/tags/agent-v')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=false
+          case "${TAG#agent-v}" in *-*) prerelease=true ;; esac
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join("\n")')
+          echo "$assets"
+          # What the website and the updater link to must all be there.
+          v="${TAG#agent-v}"
+          for need in "Openkin_${v}_universal.dmg" "Openkin.app.tar.gz"; do
+            grep -qxF "$need" <<<"$assets" || { echo "::error::missing release asset $need"; exit 1; }
+          done
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease="$prerelease"
+          echo "Published $TAG (prerelease=$prerelease): https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"

@@ -21,7 +21,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, MONEY_ROLES, requireRole } from '../http';
+import { ADMIN_ROLES, MONEY_ROLES, requireRole, defaultAudience } from '../http';
 import { errors } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { adminResetMfa, inviteUser } from './auth/identity';
@@ -39,6 +39,7 @@ const legalHoldRequest = z.strictObject({
 
 /** Organization administration, policies, billing and audit. Privileged roles require MFA (see app.ts). */
 export async function adminRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const admin = (req: Parameters<typeof requireRole>[0]) => requireRole(req, ADMIN_ROLES);

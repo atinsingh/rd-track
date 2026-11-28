@@ -14,7 +14,8 @@ import {
 import type { ChangePlanResponse } from '@rd/contracts';
 import { StripeClient, type StripeEvent } from '../../billing/stripe';
 import type { Deps, UserActor } from '../../context';
-import { many, one, withTx, type Queryable } from '../../db/pool';
+import { enterScope, many, one, withTx, type Pool, type Queryable } from '../../db/pool';
+import { forEachOrganization } from '../../jobs/system-jobs';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { publish, type DomainEventInput } from '../engine/events';
@@ -57,6 +58,10 @@ export async function currentSubscription(q: Queryable, orgId: string, now: Date
   let sub = await one<SubscriptionRow>(q, 'SELECT * FROM subscriptions WHERE organization_id = $1', [orgId]);
   if (!sub) throw errors.notFound('Subscription');
 
+  if (sub.status === 'trialing' && sub.plan === 'family' && sub.trial_ends_at && new Date(sub.trial_ends_at) <= now) {
+    // A family never falls back to the workforce Free plan.
+    sub = (await one<SubscriptionRow>(q, `UPDATE subscriptions SET status = 'active', updated_at = now() WHERE organization_id = $1 RETURNING *`, [orgId]))!;
+  }
   if (sub.status === 'trialing' && sub.trial_ends_at && new Date(sub.trial_ends_at) <= now) {
     // Trial ends on Free; organizations with more than 2 tracked users get a grace period to choose a plan.
     const { billable } = await seatCounts(q, orgId);
@@ -83,6 +88,11 @@ export async function currentSubscription(q: Queryable, orgId: string, now: Date
     ))!;
   }
   return sub;
+}
+
+/** The plan whose entitlements apply: a trial counts as Pro, except for a family (doc 08). */
+export function planInEffect(sub: Pick<SubscriptionRow, 'status' | 'plan'>): PlanId {
+  return sub.status === 'trialing' && sub.plan !== 'family' ? 'pro' : sub.plan;
 }
 
 export async function currentPlan(q: Queryable, orgId: string, now: Date): Promise<PlanId> {
@@ -112,8 +122,9 @@ export async function assertSeatAvailable(q: Queryable, orgId: string, now: Date
 export async function assertLicensedForTracking(q: Queryable, orgId: string, userId: string, now: Date): Promise<void> {
   const sub = await currentSubscription(q, orgId, now);
   if (licenseState(sub.status) === 'inactive') throw errors.subscriptionInactive();
-  const u = await one<{ tracking_enabled: boolean }>(q, 'SELECT tracking_enabled FROM users WHERE id = $1', [userId]);
-  if (!u?.tracking_enabled) throw errors.seatUnavailable();
+  const u = await one<{ tracking_enabled: boolean; org_role: string }>(q, 'SELECT tracking_enabled, org_role FROM users WHERE id = $1', [userId]);
+  // A child needs no Track seat: their device takes family rules only (OK-102).
+  if (!u?.tracking_enabled && u?.org_role !== 'child') throw errors.seatUnavailable();
 }
 
 export async function subscriptionDTO(q: Queryable, orgId: string, now: Date): Promise<SubscriptionDTO> {
@@ -141,7 +152,7 @@ export async function subscriptionDTO(q: Queryable, orgId: string, now: Date): P
     current_period_end: sub.current_period_end,
     billing_provider: sub.provider,
     cancel_at_period_end: sub.cancel_at_period_end,
-    entitlements: sub.status === 'trialing' ? [...PLANS.pro.entitlements] : [...plan.entitlements],
+    entitlements: [...PLANS[planInEffect(sub)].entitlements],
   };
 }
 
@@ -161,7 +172,7 @@ function stripeFor(deps: Pick<Deps, 'config'>): StripeClient {
   return new StripeClient(deps.config.billing.stripe.secretKey, deps.config.billing.stripe.apiBase);
 }
 
-function stripePrice(deps: Pick<Deps, 'config'>, plan: Exclude<PlanId, 'free'>, interval: BillingInterval): string {
+function stripePrice(deps: Pick<Deps, 'config'>, plan: Exclude<PlanId, 'free' | 'family'>, interval: BillingInterval): string {
   const price = deps.config.billing.stripe.prices[plan][interval];
   if (!price) throw new AppError(500, 'billing_not_configured', `No Stripe price configured for ${plan} (${interval})`);
   return price;
@@ -210,6 +221,9 @@ export async function changePlan(
 ): Promise<ChangePlanResponse> {
   const now = deps.now();
   const orgId = actor.organizationId;
+  const kind = await one<{ kind: string }>(q, 'SELECT kind FROM organizations WHERE id = $1', [orgId]);
+  if (kind?.kind === 'family' || input.plan === 'family')
+    throw new AppError(403, 'not_business', 'Families stay on the Family plan; it can’t be changed here.');
   const before = await currentSubscription(q, orgId, now);
   const { billable } = await seatCounts(q, orgId);
   const seats = input.plan === 'free' ? 0 : input.seats;
@@ -328,15 +342,17 @@ export async function applyStripeEvent(deps: Deps, q: Queryable, event: StripeEv
 
   const orgFor = async (): Promise<string | null> => {
     const fromMeta = obj.metadata?.organization_id ?? obj.client_reference_id ?? obj.subscription_details?.metadata?.organization_id;
-    if (fromMeta) {
-      const r = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM subscriptions WHERE organization_id = $1', [fromMeta]);
-      if (r) return r.organization_id;
+    // The webhook's signature was verified: the organization it names (in metadata we set, or
+    // through the customer, by the allow-listed definer lookup) is the one this event acts for.
+    let candidate: string | null = null;
+    if (typeof fromMeta === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fromMeta)) candidate = fromMeta;
+    else if (typeof obj.customer === 'string') {
+      candidate = (await one<{ organization_id: string | null }>(q, 'SELECT rd_stripe_org($1) AS organization_id', [obj.customer]))?.organization_id ?? null;
     }
-    if (typeof obj.customer === 'string') {
-      const r = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM subscriptions WHERE provider_customer_id = $1', [obj.customer]);
-      if (r) return r.organization_id;
-    }
-    return null;
+    if (!candidate) return null;
+    await enterScope(q, candidate);
+    const r = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM subscriptions WHERE organization_id = $1', [candidate]);
+    return r?.organization_id ?? null;
   };
   const orgId = await orgFor();
   if (!orgId) return 'ignored:unknown_organization';
@@ -428,7 +444,7 @@ export async function snapshotSeats(q: Queryable, now: Date): Promise<number> {
 /** 402 unless the organization's plan (trials count as Pro) includes `entitlement`. */
 export async function assertEntitlement(q: Queryable, orgId: string, entitlement: Entitlement, now: Date, what: string): Promise<void> {
   const sub = await currentSubscription(q, orgId, now);
-  const plan = sub.status === 'trialing' ? 'pro' : sub.plan;
+  const plan = planInEffect(sub);
   if (!PLANS[plan].entitlements.includes(entitlement)) throw errors.paymentRequired(`${what} is not included in your plan.`);
 }
 
@@ -439,12 +455,9 @@ export async function assertEntitlement(q: Queryable, orgId: string, entitlement
  */
 export async function runBillingLifecycle(deps: Pick<Deps, 'now' | 'pool'>): Promise<number> {
   const now = deps.now();
-  const orgs = await many<{ organization_id: string }>(
-    deps.pool,
-    `SELECT organization_id FROM subscriptions WHERE status <> 'active' OR plan <> 'free'`,
-  );
   let published = 0;
-  for (const { organization_id: orgId } of orgs) {
+  // A system job (OK-101b): org ids in the system scope, then each family in its own scope.
+  await forEachOrganization(deps.pool as Pool, 'billing.lifecycle', `SELECT organization_id FROM subscriptions WHERE status <> 'active' OR plan <> 'free'`, [], async (orgId) => {
     published += await withTx(deps.pool, async (q) => {
       const sub = await currentSubscription(q, orgId, now); // applies due transitions first
       const daysLeft = (iso: string) => (Date.parse(iso) - now.getTime()) / DAY;
@@ -482,6 +495,6 @@ export async function runBillingLifecycle(deps: Pick<Deps, 'now' | 'pool'>): Pro
       for (const e of events) if (await publish(q, e)) n++;
       return n;
     });
-  }
+  });
   return published;
 }

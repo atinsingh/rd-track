@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { approveBody, newFingerprint } from './fixtures';
 import { PASSWORD, login, makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
 /** Signing in to connect a computer: the app's request, the browser's confirmation, the app's poll. */
@@ -13,10 +14,13 @@ beforeAll(async () => {
 });
 
 async function open(name = 'Studio Mac') {
-  const res = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: name, os: 'macos' } });
+  const res = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: name, os: 'macos', install_fingerprint: newFingerprint() } });
   expect(res.statusCode, res.body).toBe(201);
   return JSON.parse(res.body) as { request_id: string; user_code: string; poll_secret: string; approve_url: string; expires_at: string; interval_seconds: number };
 }
+
+const nb = (id: string) => approveBody(env.deps, id);
+const n = (id: string) => `?n=${approveBody(env.deps, id).nonce}`;
 
 async function poll(id: string, secret: string) {
   const res = await env.app.inject({ method: 'POST', url: `/v1/devices/link-requests/${id}/token`, payload: { poll_secret: secret } });
@@ -29,22 +33,23 @@ describe('device link requests', () => {
     const req = await open();
     expect(req.user_code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/);
     expect(req.poll_secret.length).toBeGreaterThanOrEqual(43);
-    expect(req.approve_url).toBe(`${env.deps.config.webUrl}/connect?request=${req.request_id}`);
+    // OK-109a: the page link carries the signed nonce.
+    expect(req.approve_url).toBe(`${env.deps.config.webUrl}/connect?request=${req.request_id}&n=${approveBody(env.deps, req.request_id).nonce}`);
     expect(req.interval_seconds).toBe(2);
-    expect(new Date(req.expires_at).getTime() - env.clock.t).toBe(10 * 60_000);
+    expect(new Date(req.expires_at).getTime() - env.clock.t).toBe(5 * 60_000);
 
     expect(await poll(req.request_id, req.poll_secret)).toEqual({ status: 200, body: { status: 'pending' } });
 
-    const view = await emp.client.get(`/v1/devices/link-requests/${req.request_id}`);
+    const view = await emp.client.get(`/v1/devices/link-requests/${req.request_id}${n(req.request_id)}`);
     expect(view.status).toBe(200);
-    expect(view.body).toEqual({ request_id: req.request_id, device_name: 'Studio Mac', os: 'macos', user_code: req.user_code, status: 'pending', expires_at: req.expires_at });
+    expect(view.body).toEqual({ request_id: req.request_id, device_name: 'Studio Mac', os: 'macos', user_code: req.user_code, status: 'pending', expires_at: req.expires_at, children: [], network_matches: true, statement_version: expect.any(String) });
 
-    const ok = await emp.client.post(`/v1/devices/link-requests/${req.request_id}/approve`);
+    const ok = await emp.client.post(`/v1/devices/link-requests/${req.request_id}/approve`, nb(req.request_id));
     expect(ok).toEqual({ status: 200, body: { status: 'approved' } });
-    expect((await emp.client.get(`/v1/devices/link-requests/${req.request_id}`)).body.status).toBe('approved');
+    expect((await emp.client.get(`/v1/devices/link-requests/${req.request_id}${n(req.request_id)}`)).body.status).toBe('approved');
     // Approving twice, or cancelling afterwards, is too late.
-    expect((await emp.client.post(`/v1/devices/link-requests/${req.request_id}/approve`)).body.error.code).toBe('link_expired');
-    expect((await emp.client.post(`/v1/devices/link-requests/${req.request_id}/deny`)).body.error.code).toBe('link_expired');
+    expect((await emp.client.post(`/v1/devices/link-requests/${req.request_id}/approve`, nb(req.request_id))).body.error.code).toBe('link_expired');
+    expect((await emp.client.post(`/v1/devices/link-requests/${req.request_id}/deny`, nb(req.request_id))).body.error.code).toBe('link_expired');
 
     const got = await poll(req.request_id, req.poll_secret);
     expect(got.status).toBe(200);
@@ -53,7 +58,7 @@ describe('device link requests', () => {
     const again = await poll(req.request_id, req.poll_secret);
     expect(again.status).toBe(410);
     expect(again.body.error.code).toBe('link_expired');
-    expect((await emp.client.get(`/v1/devices/link-requests/${req.request_id}`)).body.status).toBe('used');
+    expect((await emp.client.get(`/v1/devices/link-requests/${req.request_id}${n(req.request_id)}`)).body.status).toBe('used');
 
     const enrolled = await env.app.inject({
       method: 'POST',
@@ -70,19 +75,20 @@ describe('device link requests', () => {
 
   it('tells the app when the person cancels', async () => {
     const req = await open();
-    expect(await org.users.emp2!.client.post(`/v1/devices/link-requests/${req.request_id}/deny`)).toEqual({ status: 200, body: { status: 'denied' } });
-    expect((await org.users.emp2!.client.get(`/v1/devices/link-requests/${req.request_id}`)).body.status).toBe('denied');
+    expect(await org.users.emp2!.client.post(`/v1/devices/link-requests/${req.request_id}/deny`, nb(req.request_id))).toEqual({ status: 200, body: { status: 'denied' } });
+    expect((await org.users.emp2!.client.get(`/v1/devices/link-requests/${req.request_id}${n(req.request_id)}`)).body.status).toBe('denied');
+    // OK-109a AC8: refused is 403 link_denied.
     const res = await poll(req.request_id, req.poll_secret);
-    expect(res.status).toBe(410);
+    expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('link_denied');
-    expect((await org.users.emp2!.client.post(`/v1/devices/link-requests/${req.request_id}/approve`)).body.error.code).toBe('link_expired');
+    expect((await org.users.emp2!.client.post(`/v1/devices/link-requests/${req.request_id}/approve`, nb(req.request_id))).body.error.code).toBe('link_expired');
   });
 
-  it('expires after ten minutes', async () => {
+  it('expires after five minutes (OK-109a)', async () => {
     const req = await open();
-    env.clock.advance(10 * 60_000 + 1);
-    expect((await org.users.emp!.client.get(`/v1/devices/link-requests/${req.request_id}`)).body.status).toBe('expired');
-    const approve = await org.users.emp!.client.post(`/v1/devices/link-requests/${req.request_id}/approve`);
+    env.clock.advance(5 * 60_000 + 1);
+    expect((await org.users.emp!.client.get(`/v1/devices/link-requests/${req.request_id}${n(req.request_id)}`)).body.status).toBe('expired');
+    const approve = await org.users.emp!.client.post(`/v1/devices/link-requests/${req.request_id}/approve`, nb(req.request_id));
     expect(approve.status).toBe(410);
     expect(approve.body.error.code).toBe('link_expired');
     const res = await poll(req.request_id, req.poll_secret);
@@ -95,7 +101,7 @@ describe('device link requests', () => {
     expect((await poll(req.request_id, 'x'.repeat(43))).status).toBe(404);
     expect((await poll('00000000-0000-4000-8000-000000000000', req.poll_secret)).status).toBe(404);
     expect((await poll('not-a-uuid', req.poll_secret)).status).toBe(404);
-    const unknown = await org.users.emp!.client.get('/v1/devices/link-requests/00000000-0000-4000-8000-000000000000');
+    const unknown = await org.users.emp!.client.get(`/v1/devices/link-requests/00000000-0000-4000-8000-000000000000${n('00000000-0000-4000-8000-000000000000')}`);
     expect(unknown.status).toBe(404);
     expect(unknown.body.error.code).toBe('not_found');
   });
@@ -105,7 +111,7 @@ describe('device link requests', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     const fin = await login(env.app, 'fin@dl.test');
     const req = await open();
-    const res = await fin.post(`/v1/devices/link-requests/${req.request_id}/approve`);
+    const res = await fin.post(`/v1/devices/link-requests/${req.request_id}/approve`, nb(req.request_id));
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/Tracking is off for your account/);
     expect((await poll(req.request_id, req.poll_secret)).body).toEqual({ status: 'pending' });
@@ -121,7 +127,7 @@ describe('device link requests', () => {
       const res = await env.app.inject({ method, url: `/v1/devices/link-requests/${req.request_id}${path}`, headers: method === 'POST' ? { 'x-rd-csrf': '1' } : {} });
       expect(res.statusCode, `${method} ${path}`).toBe(401);
     }
-    const bad = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: '', os: 'macos' } });
+    const bad = await env.app.inject({ method: 'POST', url: '/v1/devices/link-requests', payload: { device_name: '', os: 'macos', install_fingerprint: newFingerprint() } });
     expect(bad.statusCode).toBe(400);
   });
 });

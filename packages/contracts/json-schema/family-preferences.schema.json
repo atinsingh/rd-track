@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "web_push": {
+      "type": "boolean"
+    },
+    "email": {
+      "type": "object",
+      "properties": {
+        "new_request": {
+          "type": "boolean"
+        },
+        "needs_attention": {
+          "type": "boolean"
+        },
+        "weekly_summary": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "new_request",
+        "needs_attention",
+        "weekly_summary"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "web_push",
+    "email"
+  ],
+  "additionalProperties": false
+}

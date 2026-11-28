@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runBillingLifecycle } from '../src/modules/billing/service';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
+import { withScope, withSystemScope } from '../src/db/tenant-scope';
 import { deviceReq, enrollDevice, login, makeOrg, testEnv, type Org, type TestEnv } from './helpers';
 
 /** Engine slice 1: domain events fan out to one notification service (in-app now, email by job). */
@@ -135,7 +135,7 @@ describe('notifications from domain events', () => {
 
   it('escapes names in email HTML', async () => {
     const org = await makeOrg(env, 'eng7', 'standard');
-    await env.deps.pool.query(`UPDATE users SET display_name = '<script>x</script>' WHERE id = $1`, [org.users.emp!.id]);
+    await env.sys.query(`UPDATE users SET display_name = '<script>x</script>' WHERE id = $1`, [org.users.emp!.id]);
     const emp = await login(env.app, 'emp@eng7.test');
     await emp.post('/v1/me/time-corrections', manual('2026-10-27'));
     await env.drain();
@@ -148,8 +148,8 @@ describe('notifications from domain events', () => {
 describe('billing lifecycle', () => {
   it('tells the org admins once per milestone', async () => {
     const org = await makeOrg(env, 'bill1', 'pro', 5);
-    await env.deps.pool.query(`UPDATE subscriptions SET status = 'trialing', trial_ends_at = $2 WHERE organization_id = $1`, [org.id, env.clock.iso(6 * 86_400_000)]);
-    const run = () => withScope(SYSTEM_SCOPE, () => runBillingLifecycle(env.deps));
+    await env.sys.query(`UPDATE subscriptions SET status = 'trialing', trial_ends_at = $2 WHERE organization_id = $1`, [org.id, env.clock.iso(6 * 86_400_000)]);
+    const run = () => withSystemScope('test.fixture', () => runBillingLifecycle(env.deps));
     await run();
     await run();
     let items = (await inbox(org, 'admin')).items.filter((n: { category: string }) => n.category === 'billing');
@@ -169,8 +169,8 @@ describe('billing lifecycle', () => {
 
   it('a failed payment, then 3 days of grace left, then inactive', async () => {
     const org = await makeOrg(env, 'bill2', 'pro', 5);
-    await env.deps.pool.query(`UPDATE subscriptions SET status = 'past_due' WHERE organization_id = $1`, [org.id]);
-    const run = () => withScope(SYSTEM_SCOPE, () => runBillingLifecycle(env.deps));
+    await env.sys.query(`UPDATE subscriptions SET status = 'past_due' WHERE organization_id = $1`, [org.id]);
+    const run = () => withSystemScope('test.fixture', () => runBillingLifecycle(env.deps));
     await run();
     env.clock.advance(11.5 * 86_400_000);
     await run();
@@ -191,15 +191,17 @@ describe('billing lifecycle', () => {
 
 describe('row-level security on the engine tables', () => {
   it('every table with an organization_id forces row-level security', async () => {
-    const r = await env.deps.pool.query(`
+    const r = await env.sys.query(`
       SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'organization_id' AND NOT a.attisdropped
       WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
       ORDER BY 1`);
     // The exceptions: signup_requests exist before their organization does,
     // deletion_certificates outlive the organization they describe, sso_login_states are read
-    // before anyone is signed in, and device_link_requests belong to no organization until
-    // someone confirms one (the desktop app polls them signed out).
-    expect(r.rows.map((x) => x.relname)).toEqual(['deletion_certificates', 'device_link_requests', 'signup_requests', 'sso_login_states']);
+    // before anyone is signed in. device_link_requests have FORCE RLS since OK-109a (read and
+    // written only through the rd_link_request* definer functions). data_access_log (OK-103) is a
+    // global table the API role has no grant on at all (checked by the migration lint).
+    // erasure_ledger (OK-144a) likewise: global, ids only, rd_system only.
+    expect(r.rows.map((x) => x.relname)).toEqual(['data_access_log', 'deletion_certificates', 'erasure_ledger', 'signup_requests', 'sso_login_states']);
   });
 });

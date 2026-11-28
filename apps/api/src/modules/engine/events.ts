@@ -129,7 +129,15 @@ const permissionOf = (d: Record<string, unknown>) => PERMISSIONS.find((p) => p =
 
 async function notifyFor(q: Queryable, e: DomainEvent): Promise<void> {
   const d = e.data;
-  const send = (to: string[], n: Omit<NotificationInput, 'eventId'>) => notify(q, e.organizationId, to, { ...n, eventId: e.id });
+  // A family organization stores only a template and the event as reference (OK-107): account
+  // security events are account_security, everything else needs_attention.
+  const send = (to: string[], n: Omit<NotificationInput, 'eventId'>) =>
+    notify(q, e.organizationId, to, {
+      ...n,
+      eventId: e.id,
+      emailTemplate: n.emailTemplate ?? (n.category === 'security' ? 'account_security' : 'needs_attention'),
+      ref: n.ref ?? { type: 'event', id: e.id },
+    });
   const subject = e.subjectUserId ? [e.subjectUserId] : [];
   switch (e.type) {
     case 'correction.submitted':

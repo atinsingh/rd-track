@@ -1,8 +1,13 @@
 import type { Deps } from '../context';
 import { remindExpiringTokens } from '../modules/api-tokens/service';
+import { runTeenSwitch } from '../modules/family/revision';
+import { runRequestExpiry } from '../modules/requests';
+import { runTimezoneChanges } from '../modules/family/timezone';
+import { runOpsGauges } from '../lib/ops-metrics';
 import { withTx } from '../db/pool';
-import { SYSTEM_SCOPE, withScope } from '../db/tenant-scope';
-import { certificateEmail } from '../email/templates';
+import { withScope, withSystemScope } from '../db/tenant-scope';
+import { certificateEmail, familyEmail } from '../email/templates';
+import { SERVER_DEFAULT_LOCALE, lang } from '../i18n';
 import { runBillingLifecycle, snapshotSeats } from '../modules/billing/service';
 import { runConsentReminders } from '../modules/consent/service';
 import { publish } from '../modules/engine/events';
@@ -18,11 +23,23 @@ import { runRetention } from '../modules/retention/service';
 import { runAccruals } from '../modules/scheduling/time-off';
 import { deleteScreenshot, verifyScreenshot } from '../modules/screenshots/service';
 import { deliver, markFailed } from '../modules/webhooks/service';
+import { metrics } from '../lib/metrics';
+import { runApplyPending } from '../modules/family/downgrade';
+import { runPrivacyCheck } from '../modules/privacy/weekly-check';
+import { deviceReenrolledJob, deviceMoveHeldJob } from '../modules/devices/rebound';
 import { claim, complete, enqueue, fail, requeueStale, type Job } from './queue';
+import { isSystemJob } from './system-jobs';
 
 /** Tenant jobs run scoped to their organization; cross-tenant jobs (retention) run as system. */
-export function handleJob(deps: Deps, job: Job): Promise<void> {
-  return withScope(job.organization_id ?? SYSTEM_SCOPE, () => runJob(deps, job));
+export async function handleJob(deps: Deps, job: Job): Promise<void> {
+  if (job.organization_id) return withScope(job.organization_id, () => runJob(deps, job));
+  // An org-less job runs in the system scope only if it is a registered system job (OK-101b).
+  if (!isSystemJob(job.kind)) {
+    metrics.inc('unregistered_system_job_total', { kind: job.kind });
+    console.error(JSON.stringify({ msg: 'unregistered system job refused', job_id: job.id, kind: job.kind }));
+    throw new Error(`${job.kind} without an organization is not a registered system job`);
+  }
+  return withSystemScope(job.kind, () => runJob(deps, job));
 }
 
 async function runJob(deps: Deps, job: Job): Promise<void> {
@@ -93,6 +110,38 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
     case 'organizations.purge':
       await purgeDue(deps);
       return;
+    case 'audit.purge':
+      // Audit rows older than a year, through the one definer function that may delete them.
+      await deps.pool.query('SELECT rd_audit_purge()');
+      return;
+    case 'requests.expire':
+      await runRequestExpiry(deps);
+      return;
+    case 'family.teen_switch':
+      await runTeenSwitch(deps);
+      return;
+    case 'family.timezone_change':
+      await runTimezoneChanges(deps);
+      return;
+    case 'ops.gauges':
+      await runOpsGauges(deps);
+      return;
+    case 'profile.apply_pending':
+      await runApplyPending(deps);
+      return;
+    case 'privacy.weekly_check':
+      await runPrivacyCheck(deps);
+      return;
+    case 'family.device_reenrolled':
+      // OK-110b: queued by rd_computer_rebound for the family the computer left (its own scope).
+      if (!job.organization_id) throw new Error('family.device_reenrolled needs its family');
+      await deviceReenrolledJob(deps, job.organization_id, p.device_id!);
+      return;
+    case 'family.device_move_held':
+      // CCc-3: queued by rd_computer_moved for the family whose computer was connected elsewhere without its proof.
+      if (!job.organization_id) throw new Error('family.device_move_held needs its family');
+      await deviceMoveHeldJob(deps, job.organization_id, p.device_id!);
+      return;
     case 'rules.run':
       await runTimesheetRules(deps);
       await runDeviceHealth(deps);
@@ -109,10 +158,19 @@ async function runJob(deps: Deps, job: Job): Promise<void> {
  * transaction, then emails the certificate to the admins captured before deletion.
  */
 export async function purgeDue(deps: Deps): Promise<number> {
-  const due = await withScope(SYSTEM_SCOPE, () => dueForDeletion(deps, deps.pool));
+  const due = await withSystemScope('organizations.purge', () => dueForDeletion(deps, deps.pool));
   for (const orgId of due) {
-    const { certificate, recipients } = await withScope(SYSTEM_SCOPE, () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
-    for (const to of recipients) await deps.email.send(certificateEmail(to, certificate, certificateText(certificate)));
+    const { certificate, recipients, family } = await withSystemScope('organizations.purge', () => withTx(deps.pool, (tx) => purgeOrganization(deps, tx, orgId)));
+    for (const to of recipients) {
+      // A family's certificate email names nobody and carries no certificate text: the family
+      // template, linking to the certificate behind sign-in (OK-159 AC3). The accounts are gone,
+      // so the guard could not tell; this branch decides from the kind captured before deletion.
+      await deps.email.send(
+        family
+          ? familyEmail(to, { template: 'deletion_certificate', l: lang(SERVER_DEFAULT_LOCALE), webUrl: deps.config.webUrl, certificateId: `cert_${certificate.id}` })
+          : certificateEmail(to, certificate, certificateText(certificate)),
+      );
+    }
   }
   return due.length;
 }
@@ -144,10 +202,24 @@ export async function scheduleRecurring(deps: Deps): Promise<void> {
     ['billing.lifecycle', 3600_000],
     ['rules.run', 3600_000],
     ['organizations.purge', 3600_000],
+    ['audit.purge', 24 * 3600_000],
+    ['family.teen_switch', 3600_000],
+    // OK-123 (FR-36): unanswered requests expire within a minute of their time.
+    ['requests.expire', 60_000],
+    // CCb-7 (OK-140): a child's new time zone applies within 5 minutes of the old zone's midnight.
+    ['family.timezone_change', 5 * 60_000],
+    // OK-151: the fleet gauges behind the E1 alarms (devices behind, push reach).
+    ['ops.gauges', 5 * 60_000],
+    // OK-142b: a held downgrade applies within 5 minutes of its effective time.
+    ['profile.apply_pending', 5 * 60_000],
+    // OK-152: the weekly privacy check (its gauge is alarmed at Sev-1).
+    ['privacy.weekly_check', 7 * 24 * 3600_000],
   ];
-  for (const [kind, everyMs] of schedule) {
-    const r = await deps.pool.query(`SELECT 1 FROM jobs WHERE kind = $1 AND status IN ('queued', 'running') LIMIT 1`, [kind]);
-    if (r.rowCount === 0) await enqueue(deps.pool, kind, {}, { runAt: new Date(deps.now().getTime() + everyMs) });
-  }
+  await withSystemScope('jobs.schedule', async () => {
+    for (const [kind, everyMs] of schedule) {
+      const r = await deps.pool.query(`SELECT 1 FROM jobs WHERE kind = $1 AND status IN ('queued', 'running') LIMIT 1`, [kind]);
+      if (r.rowCount === 0) await enqueue(deps.pool, kind, {}, { runAt: new Date(deps.now().getTime() + everyMs) });
+    }
+  });
   await requeueStale(deps.pool);
 }

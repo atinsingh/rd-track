@@ -10,6 +10,17 @@ export class AppError extends Error {
   }
 }
 
+/**
+ * A refused device signature (D1, CR2b-1): answered as `{error: '<code>', code, message,
+ * request_id, server_time}`, so a device whose clock is off learns the server's time from the
+ * refusal itself and can sign its retry. (`code` repeats `error` for clients that read the code
+ * from the standard envelope's place.)
+ */
+export class DeviceSignatureError extends AppError {
+  /** Why a signature was refused, for `device_auth_refused_total{code}` (OK-151); never sent. */
+  reason?: 'time_skew' | 'bad_signature';
+}
+
 export const errors = {
   validation: (message: string, details?: unknown) => new AppError(400, 'validation_failed', message, details),
   unauthenticated: (message = 'Sign in required') => new AppError(401, 'unauthenticated', message),

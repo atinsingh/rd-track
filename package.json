@@ -2,7 +2,9 @@
   "name": "rd-track",
   "private": true,
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
@@ -11,6 +13,15 @@
     "dev:worker": "pnpm --filter @rd/api dev:worker",
     "dev:web": "pnpm --filter @rd/web dev",
     "db:migrate": "pnpm --filter @rd/api db:migrate",
-    "db:seed": "pnpm --filter @rd/api db:seed"
+    "db:seed": "pnpm --filter @rd/api db:seed",
+    "e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "e2e:report": "playwright show-report tests/e2e/.out/report",
+    "e2e:slice1": "playwright test -c tests/e2e/slice1.config.ts",
+    "dev:openkin-web": "pnpm --filter @openkin/web dev",
+    "db:seed:openkin": "pnpm --filter @rd/api db:seed:openkin"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.63.0"
   }
 }

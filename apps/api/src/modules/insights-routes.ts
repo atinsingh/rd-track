@@ -2,7 +2,7 @@ import { appCategoryRequest, appPresetRequest, webhookCreateRequest } from '@rd/
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, requireRole, userOf } from '../http';
+import { ADMIN_ROLES, requireRole, userOf, defaultAudience } from '../http';
 import { errors } from '../lib/errors';
 import { parse, parseRange } from '../lib/validate';
 import { managedTeamIds } from './authz';
@@ -24,6 +24,7 @@ function timeZone(v: string | undefined): string {
 
 /** Stage 3: insights, work-app categories and outbound webhooks. */
 export async function insightsRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
 

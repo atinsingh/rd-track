@@ -1,0 +1,366 @@
+/* Requests and alerts (OK-124; board Requests.dc.html; design-system.md §1–§2). Tokens only. */
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* "‹ Today": the navigation bar's back button (plain tint, ≥ 44px). */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--target);
+  margin-left: -8px;
+  padding: 0 8px;
+  color: var(--tint);
+  font-size: 17px;
+  letter-spacing: -0.41px;
+  text-decoration: none;
+}
+.back:hover {
+  color: var(--tint-pressed);
+}
+
+.section {
+  max-width: 720px;
+  margin: 0 0 var(--section-gap);
+}
+.sectionHeader {
+  margin: 0 16px 7px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+
+/* ───── The request cards ───── */
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.item {
+  min-width: 0;
+  border-radius: var(--radius-cell);
+}
+.item[aria-current='true'] .card {
+  box-shadow: 0 0 0 2px var(--tint);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.who {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Headline. */
+.title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+  overflow-wrap: anywhere;
+}
+/* Footnote, secondary. */
+.sub {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+/* The child's note, in quotes, on a grouped fill. */
+.quote {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-grouped);
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+  overflow-wrap: anywhere;
+}
+.quoteOnGrouped {
+  background: var(--bg-cell);
+}
+
+/* The answers: filled for the one asked, tinted for the rest (design-system.md §2 buttons). */
+.group {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 8px;
+}
+.group .wide {
+  grid-column: 1 / -1;
+}
+.groupDock {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 8px;
+}
+.groupDock .wide {
+  grid-column: 1 / -1;
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  height: 50px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-button);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.filled {
+  background: var(--tint);
+  color: var(--on-tint);
+}
+.filled:hover {
+  background: var(--tint-pressed);
+  color: var(--on-tint);
+}
+.tinted {
+  background: var(--tint-soft);
+  color: var(--tint);
+}
+.tinted:hover {
+  color: var(--tint-pressed);
+}
+.choice:disabled {
+  background: var(--fill);
+  color: var(--label-secondary);
+  cursor: not-allowed;
+}
+.openSheet {
+  width: 100%;
+}
+
+/* "Add a note for Maya (optional)": a visible label, the field and the counter. */
+.note {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+.noteLabel {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+.noteInput {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  height: var(--target);
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-cell);
+  background: var(--bg-grouped);
+  color: var(--label);
+  font: inherit;
+  font-size: 17px;
+  letter-spacing: -0.41px;
+}
+.sheetBody .noteInput {
+  background: var(--bg-cell);
+}
+.noteInput::placeholder {
+  color: var(--label-secondary);
+}
+.noteCount {
+  grid-column: 2;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.failed {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.resultMine,
+.resultOther,
+.resultWhy {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+}
+.resultMine {
+  color: var(--success);
+  font-weight: 600;
+}
+.resultOther {
+  font-weight: 600;
+}
+.resultWhy {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--label-secondary);
+}
+
+.none {
+  margin: 0;
+  padding: 11px 16px;
+  min-height: var(--row-min);
+  box-sizing: border-box;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--label-secondary);
+}
+
+/* ───── The sheet (phones): the request, the note, then the answers at the bottom ───── */
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ───── History ("Earlier") ───── */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  overflow: hidden;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: var(--row-min);
+  padding: 11px 16px;
+}
+.rows > li + li {
+  box-shadow: inset 38px 0 0 var(--bg-cell), inset 0 var(--hairline) 0 var(--separator);
+}
+.row[aria-current='true'] {
+  background: var(--tint-soft);
+}
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 5px;
+}
+.rowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rowTitle {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.24px;
+  overflow-wrap: anywhere;
+}
+.rowDetail {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+
+.error {
+  padding: 16px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+}
+.error p {
+  margin: 0 0 8px;
+}
+.plain {
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tint);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+/* ───── Alerts (OK-135): grouped by day, a time trailing each row ───── */
+.alertDay + .alertDay {
+  margin-top: 16px;
+}
+.dayHeader {
+  margin: 0 16px 7px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--label);
+}
+.rowTime {
+  flex: none;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.more {
+  margin: 8px 16px 0;
+}
+/* On the highlighted row (`aria-current`, opened from the bell) the secondary grey is too light. */
+.row[aria-current='true'] .rowDetail,
+.row[aria-current='true'] .rowTime {
+  color: var(--label);
+}

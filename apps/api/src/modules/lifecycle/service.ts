@@ -60,7 +60,8 @@ const ORG_TABLES: { table: string; drop?: string[] }[] = [
   { table: 'policies' },
   { table: 'policy_versions' },
   { table: 'app_categories' },
-  { table: 'devices', drop: ['credential_hash'] },
+  // CR2-17: every secret hash of a device (and any added later must join this list).
+  { table: 'devices', drop: ['credential_hash', 'uninstall_nonce_hash', 'removal_secret_enc'] },
   { table: 'legal_holds' },
   { table: 'deletion_requests' },
   { table: 'support_access_grants' },
@@ -185,6 +186,8 @@ export async function generateDataExport(deps: Deps, q: Queryable, id: string): 
     title: (l) => (job.kind === 'organization' ? l.t('export.orgReady') : l.t('export.mineReady')),
     body: (l) => l.t('export.body', { n: DATA_EXPORT_HOURS }),
     link,
+    emailTemplate: 'needs_attention',
+    ref: { type: 'data_export', id: job.id },
   });
 }
 
@@ -219,6 +222,8 @@ export async function scheduleClose(deps: Deps, q: Queryable, actor: UserActor, 
     title: (l) => l.t('closing.admins.title', { org: org.name, date: day(l, at) }),
     body: (l) => l.t(actor.orgRole === 'super_admin' ? 'closing.admins.body.super' : 'closing.admins.body.org'),
     link: '/admin/data',
+    emailTemplate: 'account_security',
+    ref: { type: 'organization', id: actor.organizationId },
   });
   // Everyone else's data goes too, so they hear about it and can download their own first.
   const admins = new Set(await orgAdmins(q, actor.organizationId));
@@ -231,6 +236,8 @@ export async function scheduleClose(deps: Deps, q: Queryable, actor: UserActor, 
     title: (l) => l.t('closing.everyone.title', { org: org.name, date: day(l, at) }),
     body: (l) => l.t('closing.everyone.body'),
     link: '/me/privacy',
+    emailTemplate: 'account_security',
+    ref: { type: 'organization', id: actor.organizationId },
   });
   return lifecycle(q, actor.organizationId);
 }
@@ -246,6 +253,8 @@ export async function cancelClose(deps: Deps, q: Queryable, actor: UserActor, re
     title: (l) => l.t('closing.cancelled.title', { org: org.name }),
     body: (l) => l.t('closing.cancelled.body'),
     link: '/admin/data',
+    emailTemplate: 'account_security',
+    ref: { type: 'organization', id: actor.organizationId },
   });
   return lifecycle(q, actor.organizationId);
 }
@@ -273,10 +282,14 @@ export function certificateText(c: Omit<DeletionCertificateDTO, 'id' | 'digest'>
  * then its rows (one cascade from `organizations`, audit log included), and writes the
  * certificate. Returns the certificate and who to send it to.
  */
-export async function purgeOrganization(deps: Deps, q: Queryable, orgId: string): Promise<{ certificate: DeletionCertificateDTO; recipients: string[] }> {
-  const org = await one<{ name: string; slug: string; deletion_requested_at: string | null; requested_by_email: string | null }>(
+export async function purgeOrganization(
+  deps: Deps,
+  q: Queryable,
+  orgId: string,
+): Promise<{ certificate: DeletionCertificateDTO; recipients: string[]; family: boolean }> {
+  const org = await one<{ name: string; slug: string; kind: string; deletion_requested_at: string | null; requested_by_email: string | null }>(
     q,
-    `SELECT o.name, o.slug, o.deletion_requested_at, u.email AS requested_by_email
+    `SELECT o.name, o.slug, o.kind, o.deletion_requested_at, u.email AS requested_by_email
      FROM organizations o LEFT JOIN users u ON u.id = o.deletion_requested_by WHERE o.id = $1 FOR UPDATE OF o`,
     [orgId],
   );
@@ -333,7 +346,11 @@ export async function purgeOrganization(deps: Deps, q: Queryable, orgId: string)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
     [orgId, org.name, org.slug, org.requested_by_email, org.deletion_requested_at, body.deleted_at, rows, keys.length, body.backups_expire_by, digest],
   );
-  return { certificate: { id: c!.id, ...body, digest }, recipients: [...new Set([...recipients, ...(org.requested_by_email ? [org.requested_by_email] : [])])] };
+  return {
+    certificate: { id: c!.id, ...body, digest },
+    recipients: [...new Set([...recipients, ...(org.requested_by_email ? [org.requested_by_email] : [])])],
+    family: org.kind === 'family',
+  };
 }
 
 export async function listCertificates(q: Queryable): Promise<DeletionCertificateDTO[]> {

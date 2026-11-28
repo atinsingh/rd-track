@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AppLocale, BrandingDTO, DeploymentKeyCreated, DeploymentKeyDTO, LogoUploadResponse } from '@rd/contracts';
 import type { Deps, UserActor } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
-import { SYSTEM_SCOPE, withScope } from '../../db/tenant-scope';
+import { withScope, withSystemScope } from '../../db/tenant-scope';
 import type { EmailMessage } from '../../email/sender';
 import { enrollmentCode, normalizeEnrollmentCode, randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
@@ -115,7 +115,7 @@ export async function revokeDeploymentKey(deps: Deps, q: Queryable, actor: UserA
  * only to that person's inbox, for someone active with tracking on.
  */
 export async function requestEnrollmentCode(deps: Deps, q: Queryable, deploymentKey: string, email: string): Promise<EmailMessage | null> {
-  const k = await withScope(SYSTEM_SCOPE, () =>
+  const k = await withSystemScope('legacy.deployment_key', () =>
     one<{ id: string; organization_id: string }>(q, 'SELECT id, organization_id FROM deployment_keys WHERE key_hash = $1 AND revoked_at IS NULL', [sha256Hex(deploymentKey)]),
   );
   if (!k) throw new AppError(401, 'invalid_deployment_key', 'This computer’s deployment key is unknown or was revoked. Ask your IT team.');

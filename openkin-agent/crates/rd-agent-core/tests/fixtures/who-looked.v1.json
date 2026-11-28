@@ -1,0 +1,39 @@
+{
+  "note": "OK-132 (FR-47, NFR-9; architecture §4.3 `view_log`, §5.2, §5.3): who looked at a child's day, activity or alerts (one item per parent, surface and 10 minutes), and the changes made to the child's profile, newest first, the last 90 days. `GET /v1/family/children/:id/views` returns it to the parents (child settings, OK-158) and `GET /v1/device/views` the same items to the child's device (\"Ana looked at your day at 16:07\"). Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    {
+      "name": "two views and a profile change",
+      "body": {
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "items": [
+          { "kind": "view", "viewer_name": "Ana", "surface": "day", "at": "2026-11-02T21:07:00.000Z" },
+          { "kind": "change", "field_names": ["display_name", "region"], "at": "2026-11-02T20:00:00.000Z" },
+          { "kind": "view", "viewer_name": "Marc", "surface": "activity", "at": "2026-11-01T15:30:00.000Z" }
+        ]
+      }
+    },
+    { "name": "nobody looked yet", "body": { "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "items": [] } }
+  ],
+  "invalid": [
+    {
+      "name": "an unknown surface",
+      "path": "items.0.surface",
+      "body": { "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "items": [{ "kind": "view", "viewer_name": "Ana", "surface": "screenshots", "at": "2026-11-02T21:07:00.000Z" }] }
+    },
+    {
+      "name": "a view without its viewer",
+      "path": "items.0.viewer_name",
+      "body": { "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "items": [{ "kind": "view", "surface": "day", "at": "2026-11-02T21:07:00.000Z" }] }
+    },
+    {
+      "name": "a change carrying the values, not only the field names",
+      "path": "items.0.values",
+      "body": { "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "items": [{ "kind": "change", "field_names": ["display_name"], "values": { "display_name": "Maya" }, "at": "2026-11-02T20:00:00.000Z" }] }
+    },
+    {
+      "name": "a field name that is not a field name",
+      "path": "items.0.field_names.0",
+      "body": { "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "items": [{ "kind": "change", "field_names": ["Maya Moreno"], "at": "2026-11-02T20:00:00.000Z" }] }
+    }
+  ]
+}

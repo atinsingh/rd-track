@@ -1,0 +1,215 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-10-31T21:05:00Z"
+  },
+  "title": "Openkin app designs",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Welcome"
+    },
+    "AddChild.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Add a child"
+    },
+    "ConnectDevices.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Connect Maya's devices"
+    },
+    "AndroidSetup.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Android: permissions"
+    },
+    "IOSSetup.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "iPhone: Screen Time"
+    },
+    "ParentToday.dc.html": {
+      "x": 0,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Today"
+    },
+    "ChildDay.dc.html": {
+      "x": 470,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Maya's day"
+    },
+    "Rules.dc.html": {
+      "x": 940,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Rules"
+    },
+    "Location.dc.html": {
+      "x": 1410,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Location (paid)"
+    },
+    "Requests.dc.html": {
+      "x": 1880,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Requests and alerts"
+    },
+    "ChildHome.dc.html": {
+      "x": 0,
+      "y": 2600,
+      "w": 390,
+      "h": 844,
+      "title": "Child: Home"
+    },
+    "AskMore.dc.html": {
+      "x": 470,
+      "y": 2600,
+      "w": 390,
+      "h": 844,
+      "title": "Child: Ask for more time"
+    },
+    "TimeUp.dc.html": {
+      "x": 940,
+      "y": 2600,
+      "w": 390,
+      "h": 844,
+      "title": "Child: Time's up"
+    },
+    "Bedtime.dc.html": {
+      "x": 1410,
+      "y": 2600,
+      "w": 390,
+      "h": 844,
+      "title": "Child: Bedtime"
+    },
+    "TrayPopover.dc.html": {
+      "x": 0,
+      "y": 3900,
+      "w": 360,
+      "h": 560,
+      "title": "Computer: tray app"
+    },
+    "LockScreen.dc.html": {
+      "x": 440,
+      "y": 3900,
+      "w": 1280,
+      "h": 800,
+      "title": "Computer: time's up"
+    },
+    "Activity.dc.html": {
+      "x": 2350,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Maya's activity (under 13)"
+    },
+    "TeenActivity.dc.html": {
+      "x": 2820,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: activity for a teen"
+    },
+    "Protection.dc.html": {
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Removal protection"
+    },
+    "AllowRemoval.dc.html": {
+      "x": 3290,
+      "y": 1300,
+      "w": 390,
+      "h": 844,
+      "title": "Parent: Allow removal"
+    },
+    "CantRemove.dc.html": {
+      "x": 1880,
+      "y": 2600,
+      "w": 390,
+      "h": 844,
+      "title": "Child: Can't remove (Android guard)"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "AddChild.dc.html",
+    "ConnectDevices.dc.html",
+    "AndroidSetup.dc.html",
+    "IOSSetup.dc.html",
+    "Protection.dc.html",
+    "ParentToday.dc.html",
+    "ChildDay.dc.html",
+    "Rules.dc.html",
+    "Location.dc.html",
+    "Requests.dc.html",
+    "Activity.dc.html",
+    "TeenActivity.dc.html",
+    "AllowRemoval.dc.html",
+    "ChildHome.dc.html",
+    "AskMore.dc.html",
+    "TimeUp.dc.html",
+    "Bedtime.dc.html",
+    "CantRemove.dc.html",
+    "TrayPopover.dc.html",
+    "LockScreen.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "x": 0,
+      "y": -260,
+      "text": "Onboarding and setup",
+      "kind": "title1",
+      "maxW": 2740
+    },
+    "t2": {
+      "x": 0,
+      "y": 1040,
+      "text": "Parent app (phone)",
+      "kind": "title1",
+      "maxW": 3680
+    },
+    "t3": {
+      "x": 0,
+      "y": 2340,
+      "text": "Child app (phone)",
+      "kind": "title1",
+      "maxW": 2270
+    },
+    "t4": {
+      "x": 0,
+      "y": 3640,
+      "text": "Child computer app",
+      "kind": "title1",
+      "maxW": 1720
+    }
+  },
+  "designSystems": []
+}

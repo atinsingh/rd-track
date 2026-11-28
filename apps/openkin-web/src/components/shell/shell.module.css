@@ -1,0 +1,454 @@
+/*
+ * The app shell on the HIG (OK-162, design-system.md, ADR-0017). At 1024px and wider: a 260px
+ * sidebar (a source list, as in iPadOS Settings). Narrower: a navigation bar at the top with the
+ * menu sheet, and the tab bar at the bottom (components/hig/TabBar). No fake device chrome.
+ */
+.app {
+  min-height: 100vh;
+  display: flex;
+}
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -60px;
+  z-index: 100;
+  background: var(--bg-cell);
+  color: var(--label);
+  padding: 10px 14px;
+  border: 2px solid var(--tint);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+}
+.skip:focus {
+  top: 8px;
+}
+
+/* ───── Sidebar (≥ 1024px) ───── */
+.rail {
+  flex: 0 0 var(--sidebar-width);
+  width: var(--sidebar-width);
+  background: var(--bg-cell);
+  border-right: var(--hairline) solid var(--separator);
+  color: var(--label);
+  padding: 16px 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.rail :focus-visible {
+  outline-offset: -2px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 0 16px;
+  text-decoration: none;
+  min-height: var(--target);
+}
+.brand img {
+  display: block;
+  height: 24px;
+  width: auto;
+}
+/* The light logo on light surfaces, the reversed one in dark mode. */
+.logoDark {
+  display: none !important;
+}
+@media (prefers-color-scheme: dark) {
+  .logoLight {
+    display: none !important;
+  }
+  .logoDark {
+    display: block !important;
+  }
+}
+/* The organization's own logo (G26), under the product mark. */
+.orgLogo {
+  align-self: flex-start;
+  margin: 0 16px 4px;
+}
+/* Caption 1, secondary. */
+.product {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--label-secondary);
+}
+/* The family's name at the top of the sidebar (design-system.md §1 Layout; OK-149 AC7): Headline. */
+.familyName {
+  margin: 0 16px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+/* Offline, every control in the page is disabled (OK-149 AC4); the box itself is invisible. */
+.offlineGuard {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.view {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px;
+}
+.viewLabel {
+  font-size: 13px;
+  line-height: 18px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+.viewSelect {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--fill);
+  color: var(--label);
+  font-size: 15px;
+}
+/* The HIG search field. Secondary text is 4.2:1 on the fill token, so the field takes the
+   grouped background here (4.7:1) and the cell colour in the menu sheet. */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--bg-grouped);
+  color: var(--label-secondary);
+  font-size: 17px;
+  letter-spacing: -0.41px;
+  text-align: left;
+}
+.search:hover {
+  color: var(--label);
+}
+.searchText {
+  flex: 1;
+  min-width: 0;
+}
+.kbd {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--label-secondary);
+  white-space: nowrap;
+}
+.menuBtn {
+  display: none;
+}
+.barActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  flex: 1;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+}
+/* Section header of the source list: Footnote, uppercase, secondary. */
+.groupBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin: 0 8px;
+  padding: 4px 8px 4px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+  text-align: left;
+}
+.groupBtn:hover:not([aria-disabled='true']) {
+  color: var(--label);
+  background: var(--fill);
+}
+.groupBtn[aria-disabled='true'] {
+  cursor: default;
+}
+.groupMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.groupCount {
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+/* Folded group with approvals waiting: the number stays in view as a count badge. */
+.groupCountAlert {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--badge-count);
+  color: #ffffff;
+  font: 600 12px/18px var(--font-ui);
+  text-align: center;
+}
+.chev {
+  color: var(--label-tertiary);
+  transition: transform 120ms ease-out;
+}
+.chevOpen {
+  transform: rotate(90deg);
+}
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0 0;
+}
+/* Source-list rows: 44px, radius 10; the selected row is filled with the tint. */
+.link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--target);
+  margin: 0 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-cell);
+  text-decoration: none;
+  color: var(--label);
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+}
+.link:hover {
+  color: var(--label);
+  background: var(--fill);
+}
+/* OK-162 AC7, design-system.md §1 Layout: the selected row is tint.soft with the tint glyph and label. */
+.link[aria-current='page'],
+.link[aria-current='page']:hover {
+  color: var(--tint);
+  background: var(--tint-soft);
+  font-weight: 600;
+}
+@media (forced-colors: active) {
+  .link[aria-current='page'] {
+    outline: 2px solid LinkText;
+  }
+}
+.count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--badge-count);
+  color: #ffffff;
+  font: 600 12px/18px var(--font-ui);
+  text-align: center;
+}
+.user {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 0;
+  border-top: var(--hairline) solid var(--separator);
+}
+.avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--label);
+  font-weight: 600;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.userText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.userName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Footnote, secondary. */
+.userRole {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-secondary);
+}
+/* A plain tint button. */
+.signOut {
+  margin: 8px 8px 0;
+  width: calc(100% - 16px);
+  min-height: var(--target);
+  padding: 0 12px;
+  border-radius: var(--radius-cell);
+  background: transparent;
+  border: 0;
+  color: var(--tint);
+  font-size: 17px;
+  letter-spacing: -0.41px;
+  text-align: left;
+}
+.signOut:hover {
+  color: var(--tint-pressed);
+  background: var(--fill);
+}
+
+/* The tab bar is for narrow screens only. */
+.tabs {
+  display: none !important;
+}
+
+/* ───── Main ───── */
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 24px var(--gutter) 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.main:focus {
+  outline: none;
+}
+
+/* ───── Narrow screens (< 1024px): navigation bar, menu sheet and tab bar ───── */
+@media (max-width: 1023.98px) {
+  .app {
+    flex-direction: column;
+  }
+  .rail {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    width: auto;
+    flex: none;
+    height: auto;
+    max-height: 100vh;
+    padding: 0;
+    gap: 0;
+    overflow: visible;
+    background: transparent;
+    border-right: 0;
+    border-bottom: var(--hairline) solid var(--separator);
+  }
+  /* The bar material sits on a layer of its own: a backdrop-filter on the nav itself would
+     make it the containing block of the fixed tab bar inside it. */
+  .rail::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--bg-bar);
+    -webkit-backdrop-filter: var(--bg-bar-blur);
+    backdrop-filter: var(--bg-bar-blur);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: var(--target);
+    padding: 0 8px 0 max(16px, env(safe-area-inset-left, 0px));
+  }
+  .brand {
+    padding: 0;
+  }
+  /* A plain tint bar button. */
+  .menuBtn {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target);
+    padding: 0 8px;
+    background: transparent;
+    border: 0;
+    color: var(--tint);
+    font-size: 17px;
+    letter-spacing: -0.41px;
+  }
+  .menuBtn:hover {
+    color: var(--tint-pressed);
+  }
+  /* The menu sheet: the grouped background under the bar, above the tab bar. */
+  .drawer {
+    display: none;
+    padding: 12px 0 calc(20px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-grouped);
+    border-top: var(--hairline) solid var(--separator);
+    flex-direction: column;
+    gap: 16px;
+    max-height: calc(100vh - var(--target));
+    overflow-y: auto;
+  }
+  .drawerOpen {
+    display: flex;
+  }
+  .search,
+  .viewSelect {
+    background: var(--bg-cell);
+  }
+  /* Phones and tablets rarely have a keyboard: keep the button, drop the hint. */
+  .kbd {
+    display: none;
+  }
+  .user {
+    margin-top: 0;
+  }
+  .tabs {
+    display: block !important;
+  }
+  .tabs[hidden] {
+    display: none !important;
+  }
+  .main {
+    padding-bottom: calc(var(--chrome-bottom) + 32px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-right: 8px;
+  }
+  .drawer {
+    display: contents;
+  }
+}

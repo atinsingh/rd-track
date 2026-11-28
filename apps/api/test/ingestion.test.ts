@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 afterAll(() => env.close());
 
-const count = async (sql: string, params: unknown[] = []) => Number((await env.deps.pool.query(sql, params)).rows[0].n);
+const count = async (sql: string, params: unknown[] = []) => Number((await env.sys.query(sql, params)).rows[0].n);
 
 describe('work sessions and ingestion', () => {
   it('records a session with minute buckets and reports activity', async () => {
@@ -100,7 +100,7 @@ describe('work sessions and ingestion', () => {
 
   it('prevents overlapping sessions across devices', async () => {
     const dev2 = await enrollDevice(env, org, 'emp');
-    const busy = (await env.deps.pool.query(`SELECT id FROM work_sessions WHERE user_id = $1 AND state = 'active'`, [dev.userId])).rows;
+    const busy = (await env.sys.query(`SELECT id FROM work_sessions WHERE user_id = $1 AND state = 'active'`, [dev.userId])).rows;
     expect(busy.length).toBeGreaterThan(0);
     const sid = randomUUID();
     const res = await sendBatch(env, dev2, [
@@ -114,7 +114,7 @@ describe('work sessions and ingestion', () => {
   it('rejects events for another device and buckets outside the session window', async () => {
     const otherOrg = await makeOrg(env, 'globex');
     const foreign = await enrollDevice(env, otherOrg, 'emp');
-    const victimSession = (await env.deps.pool.query(`SELECT id FROM work_sessions WHERE device_id = $1 LIMIT 1`, [dev.id])).rows[0].id;
+    const victimSession = (await env.sys.query(`SELECT id FROM work_sessions WHERE device_id = $1 LIMIT 1`, [dev.id])).rows[0].id;
     // A device can only speak for itself.
     const spoof = { ...bucket(foreign, victimSession, '2026-10-26T13:00:00.000Z'), device_id: dev.id, organization_id: dev.orgId };
     const r1 = await sendBatch(env, foreign, [spoof]);
@@ -133,7 +133,7 @@ describe('work sessions and ingestion', () => {
     const res = await sendBatch(env, d, [bucket(d, sid, new Date(Math.floor(env.clock.t / 60_000) * 60_000).toISOString())]);
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('device_revoked');
-    const s = (await env.deps.pool.query('SELECT state, stop_reason FROM work_sessions WHERE id = $1', [sid])).rows[0];
+    const s = (await env.sys.query('SELECT state, stop_reason FROM work_sessions WHERE id = $1', [sid])).rows[0];
     expect(s).toEqual({ state: 'stopped', stop_reason: 'revoked' });
   });
 

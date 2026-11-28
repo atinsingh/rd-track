@@ -1,7 +1,6 @@
 import { userImportRow, type AdminProjectDTO, type ProjectDTO, type UserDTO, type UserImportResponse, type UserImportResult } from '@rd/contracts';
 import type { Deps, OrgActor, UserActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
-import { existsAnywhere } from '../../db/tenant-scope';
 import type { EmailMessage } from '../../email/sender';
 import { hashPassword } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
@@ -10,6 +9,7 @@ import { inviteUser } from '../auth/identity';
 import { publish } from '../engine/events';
 import { assertSeatAvailable } from '../billing/service';
 import { isValidTimeZone } from '../scheduling/tz';
+import { endFamilyDevices } from '../family/removal';
 
 const USER_SELECT = `
   SELECT u.id, u.email, u.display_name, u.org_role, u.status, u.tracking_enabled, u.mfa_enabled, u.timezone, u.created_at,
@@ -20,7 +20,8 @@ const USER_SELECT = `
   FROM users u`;
 
 export async function listUsers(q: Queryable, orgId: string): Promise<UserDTO[]> {
-  return many<UserDTO>(q, `${USER_SELECT} WHERE u.organization_id = $1 ORDER BY u.display_name`, [orgId]);
+  // Children (doc 08) are managed on the family pages, never as people.
+  return many<UserDTO>(q, `${USER_SELECT} WHERE u.organization_id = $1 AND u.org_role <> 'child' ORDER BY u.display_name`, [orgId]);
 }
 
 async function getUser(q: Queryable, orgId: string, id: string): Promise<UserDTO> {
@@ -46,7 +47,7 @@ export async function createUser(
   if (input.org_role === 'super_admin' && actor.orgRole !== 'super_admin') throw errors.forbidden();
   if (input.tracking_enabled) await assertSeatAvailable(q, actor.organizationId, deps.now());
   // Addresses are unique across organizations, so look beyond this one.
-  const exists = await existsAnywhere(deps.pool, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [input.email]);
+  const exists = (await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [input.email]))!.e;
   if (exists) throw errors.conflict('email_taken', 'A user with this email already exists');
   // No password: the person is invited and chooses their own.
   const r = await one<{ id: string }>(
@@ -158,6 +159,8 @@ export async function endAccess(deps: Deps, q: Queryable, actor: OrgActor, id: s
     now,
   ]);
   await q.query('UPDATE user_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL', [id, now]);
+  // A child's devices first get a signed `ended`, then the revoke (arch §6.6; v1.2 review CR2v-3).
+  await endFamilyDevices(deps, q, actor.organizationId, { userId: id }, 'child_removed');
   await q.query(
     `UPDATE devices SET credential_status = 'revoked', revoked_at = $2 WHERE user_id = $1 AND credential_status = 'active'`,
     [id, now],

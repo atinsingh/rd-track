@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parent today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #F2F2F7; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column">
+<div aria-hidden="true" style="height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding-bottom: 83px">
+<header style="padding: 10px 16px 14px">
+<span style="display: block; font-size: 13px; line-height: 18px; font-weight: 600; letter-spacing: -0.08px; text-transform: uppercase; color: #6C6C70">{{date}}</span>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.37px">The Morenos</h1>
+<a href="Requests.dc.html" aria-label="Requests, 1 waiting" style="position: relative; width: 44px; height: 44px; flex: none; margin-right: -6px; display: grid; place-items: center; color: #B4460C; text-decoration: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6.5 2.5 8.5 2.5 8.5h-17S6 15.5 6 9"></path><path d="M10 20.5a2.2 2.2 0 0 0 4 0"></path></svg><span aria-hidden="true" style="position: absolute; top: 7px; right: 8px; width: 10px; height: 10px; border-radius: 5px; background: #F5A524; box-shadow: 0 0 0 2px #F2F2F7"></span></a>
+</div>
+</header>
+<section aria-label="Waiting for you" style="margin: 0 16px 20px">
+<a href="Requests.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 11px 12px 11px 16px; border-radius: 10px; background: #FFFFFF; color: #000000; text-decoration: none">
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 5px; background: #F5A524; flex: none"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.41px">Maya asks for 15 more minutes</span><span style="font-size: 15px; line-height: 20px; letter-spacing: -0.24px; color: #6C6C70">"Finishing my Minecraft build with Zoe"</span></span>
+<span style="font-size: 17px; line-height: 22px; letter-spacing: -0.41px; color: #B4460C">Answer</span>
+<svg width="8" height="13" viewBox="0 0 8 13" aria-hidden="true" style="flex: none"><path d="m1.5 1.5 5 5-5 5" fill="none" stroke="#8E8E93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</a>
+</section>
+<div style="display: flex; flex-direction: column; gap: 12px; margin: 0 16px">
+<sc-for list="{{kids}}" as="k" hint-placeholder-count="2">
+<a href="ChildDay.dc.html" style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; border-radius: 10px; background: #FFFFFF; text-decoration: none; color: #000000">
+<span style="display: flex; align-items: center; gap: 12px">
+<span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 18px; background: {{k.color}}; color: #FFFFFF; display: grid; place-items: center; font-size: 17px; font-weight: 600; flex: none">{{k.initial}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.41px">{{k.name}}</span><span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">{{k.status}}</span></span>
+<svg width="8" height="13" viewBox="0 0 8 13" aria-hidden="true" style="flex: none"><path d="m1.5 1.5 5 5-5 5" fill="none" stroke="#8E8E93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</span>
+<span style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.37px; font-variant-numeric: tabular-nums">{{k.left}}</span><span style="font-size: 15px; line-height: 20px; letter-spacing: -0.24px; color: #6C6C70">left of {{k.budget}}</span></span>
+<span aria-hidden="true" style="height: 8px; border-radius: 4px; background: #E5E5EA; display: flex; overflow: hidden"><span style="width: {{k.pct}}; background: {{k.bar}}; border-radius: 4px"></span></span>
+<span style="display: flex; gap: 6px; flex-wrap: wrap; padding-top: 2px">
+<sc-for list="{{k.apps}}" as="a" hint-placeholder-count="3"><span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; padding: 4px 10px; border-radius: 14px; background: #E5E5EA; color: #000000">{{a}}</span></sc-for>
+</span>
+</a>
+</sc-for>
+</div>
+</div>
+<nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 83px; box-sizing: border-box; padding: 7px 0 0; background: rgba(249,249,249,0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: 0.5px solid #C6C6C8; display: grid; grid-template-columns: repeat(4, 1fr); align-items: start">
+<a href="ParentToday.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #B4460C; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3.5 10.1a1 1 0 0 0-.4.8V20a1 1 0 0 0 1 1h5.4v-5.5h5V21h5.4a1 1 0 0 0 1-1v-9.1a1 1 0 0 0-.4-.8z" fill="currentColor"/></svg>Today</a>
+<a href="Rules.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #6C6C70; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Rules</a>
+<a href="Location.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #6C6C70; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Places</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #6C6C70; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-.5A5.5 5.5 0 0 1 8.5 14h1a5.5 5.5 0 0 1 5.5 5.5v.5"/><circle cx="17" cy="9" r="2.4"/><path d="M17.5 14a4 4 0 0 1 4 4v1"/></svg>Family</a>
+</nav>
+<div aria-hidden="true" style="position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #000000"></div>
+</div>
+</x-dc>
+<aside data-annotations aria-label="Annotations (stories §9 O-7; checked by OK-150b)" style="width: 390px; margin: 24px 0; font: 13px/18px -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; color: #6C6C70">
+<p data-annotation="O-7.9">Not on a board, designed from design-system.md: the bell in the header (OK-134), the Family tab and child settings with Remove (OK-158, OK-144b), and the /connect approval page (OK-109b). The tab bar Today · Rules · Places · Family becomes a sidebar from 1024 px (NFR-21).</p>
+</aside>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+date: 'Saturday, Oct 31',
+kids: [
+{ name: 'Maya', initial: 'M', color: '#B4460C', status: '12 · MacBook and iPhone online', left: '25 min', budget: '3 h', pct: '86%', bar: '#B4460C', apps: ['Minecraft 1 h 10', 'YouTube 45 min', 'Khan Academy 40 min'] },
+{ name: 'Leo', initial: 'L', color: '#0E7490', status: '9 · Tablet online', left: '2 h 20', budget: '3 h', pct: '22%', bar: '#0E7490', apps: ['Roblox paused', 'Scratch 25 min', 'YouTube Kids 15 min'] },
+],
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,677 @@
+{
+  "note": "Code counsel v1.2 CC-5: removal-protection scenarios for the device-side façade (rd-agent-core RemovalGuard; the Kotlin and Swift ports run the same file). Each scenario is a list of steps over a simulated device: `real` is the true time (what the server signs), `wall` the device's wall clock, `mono` its monotonic uptime. Steps: `doc` (the server signs a family-rules.v1 at `real`, plus the overrides given; `issued_at_offset_s` shifts it), `advance_s` (awake: real, wall and mono move), `sleep_s` (suspended: real and wall move, mono does not), `wall_offset_s` (the child sets the wall clock to real + n), `tick` (the periodic persist), `kill` (the process dies: nothing more is written; it restarts on the same boot), `reboot` (`off_s` powered off; mono restarts at 5 s), `code` (`step`: `real` = the code the parent is shown, `real_offset_s` shifts it; `valid: false` types a wrong one). `expect` after a step: `state` (on/off), `reason` (the off reason), `code` (ok/wrong/used/locked).",
+  "secret_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "start": "2026-11-02T12:00:00Z",
+  "scenarios": [
+    {
+      "name": "the wall clock a year forward, online with a document every day: no lapse",
+      "steps": [
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "wall_offset_s": 31536000
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86400
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "tick": true,
+          "expect": {
+            "state": "on"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the wall clock a year forward and no server: protection lapses on trusted time only (15 days of uptime)",
+      "steps": [
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "wall_offset_s": 31536000,
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 1209600,
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 86399,
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 1,
+          "expect": {
+            "state": "off",
+            "reason": "lapse"
+          }
+        }
+      ]
+    },
+    {
+      "name": "the process is killed after each wrong code: the lockout still counts",
+      "steps": [
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "code": {
+            "step": "real",
+            "valid": false
+          },
+          "expect": {
+            "code": "wrong"
+          }
+        },
+        {
+          "kill": true
+        },
+        {
+          "code": {
+            "step": "real",
+            "valid": false
+          },
+          "expect": {
+            "code": "wrong"
+          }
+        },
+        {
+          "kill": true
+        },
+        {
+          "code": {
+            "step": "real",
+            "valid": false
+          },
+          "expect": {
+            "code": "wrong"
+          }
+        },
+        {
+          "kill": true
+        },
+        {
+          "code": {
+            "step": "real",
+            "valid": false
+          },
+          "expect": {
+            "code": "wrong"
+          }
+        },
+        {
+          "kill": true
+        },
+        {
+          "code": {
+            "step": "real",
+            "valid": false
+          },
+          "expect": {
+            "code": "locked"
+          }
+        },
+        {
+          "kill": true
+        },
+        {
+          "code": {
+            "step": "real"
+          },
+          "expect": {
+            "code": "locked"
+          }
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "code": {
+            "step": "real"
+          },
+          "expect": {
+            "code": "locked"
+          }
+        },
+        {
+          "advance_s": 901
+        },
+        {
+          "code": {
+            "step": "real"
+          },
+          "expect": {
+            "code": "ok"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a restart: trusted time resumes from the last persist, a used code stays used, the latch holds",
+      "steps": [
+        {
+          "doc": {
+            "protection_until": "2026-11-05"
+          },
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "code": {
+            "step": "real"
+          },
+          "expect": {
+            "code": "ok"
+          }
+        },
+        {
+          "kill": true
+        },
+        {
+          "code": {
+            "step": "real"
+          },
+          "expect": {
+            "code": "used"
+          }
+        },
+        {
+          "advance_s": 172800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 432000
+          },
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 43200,
+          "expect": {
+            "state": "off",
+            "reason": "protection_until"
+          }
+        },
+        {
+          "reboot": {
+            "off_s": 60
+          },
+          "expect": {
+            "state": "off",
+            "reason": "protection_until"
+          }
+        },
+        {
+          "doc": {
+            "protection_until": "2029-11-01"
+          },
+          "expect": {
+            "state": "off",
+            "reason": "protection_until"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a daily reboot with the periodic persist: uptime still adds up to the lapse",
+      "steps": [
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "advance_s": 82800
+        },
+        {
+          "tick": true
+        },
+        {
+          "reboot": {
+            "off_s": 3600
+          }
+        },
+        {
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 82800,
+          "expect": {
+            "state": "off",
+            "reason": "lapse"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 hours asleep, then the parent's current code works",
+      "steps": [
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "sleep_s": 28800,
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "code": {
+            "step": "real"
+          },
+          "expect": {
+            "code": "ok"
+          }
+        },
+        {
+          "expect": {
+            "state": "on"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 hours asleep, then the code read out just before the step changed",
+      "steps": [
+        {
+          "doc": {}
+        },
+        {
+          "sleep_s": 28830
+        },
+        {
+          "code": {
+            "step": "real",
+            "real_offset_s": -60
+          },
+          "expect": {
+            "code": "ok"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a document past its not_after on trusted time is refused, whatever the wall clock says",
+      "steps": [
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 777600
+        },
+        {
+          "wall_offset_s": -777600
+        },
+        {
+          "doc": {
+            "issued_at_offset_s": -777600
+          },
+          "expect": {
+            "refused": true,
+            "state": "on"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a signed off releases at once; a later on protects again",
+      "steps": [
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        },
+        {
+          "advance_s": 60
+        },
+        {
+          "doc": {
+            "removal_protection": "off"
+          },
+          "expect": {
+            "state": "off",
+            "reason": "protection_off"
+          }
+        },
+        {
+          "advance_s": 60
+        },
+        {
+          "doc": {},
+          "expect": {
+            "state": "on"
+          }
+        }
+      ]
+    }
+  ]
+}

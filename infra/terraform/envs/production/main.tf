@@ -32,6 +32,7 @@ module "stack" {
   log_retention_days = 90
 
   policy_signing_key_id        = var.policy_signing_key_id
+  policy_signing_key_next_id   = var.policy_signing_key_next_id
   ses_domain                   = var.ses_domain
   email_from                   = var.email_from
   billing_provider             = var.billing_provider

@@ -5,7 +5,10 @@ import {
   enrollRequest,
   eventBatchSchema,
   heartbeatRequest,
+  linkApprove,
+  linkDeny,
   linkRequestCreate,
+  linkViewQuery,
   linkTokenRequest,
   screenshotCompleteRequest,
   sessionCreateRequest,
@@ -18,14 +21,16 @@ import {
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { Deps } from '../context';
-import { withTx } from '../db/pool';
-import { deviceOf, userOf } from '../http';
+import { one, withTx } from '../db/pool';
+import { deviceOf, userOf, defaultAudience } from '../http';
 import { AppError, errors } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { assertLicensedForTracking } from './billing/service';
 import { enroll, heartbeat } from './devices/service';
+import { familyHeartbeat, parseHeartbeatV1 } from './devices/heartbeat';
 import { approveLinkRequest, collectLinkToken, createLinkRequest, denyLinkRequest, viewLinkRequest } from './devices/links';
 import { deviceUpdate } from './devices/updates';
+import { extensionUninstalled } from './devices/uninstall';
 import { projectsForUser } from './org/service';
 import { deviceScheduleToday } from './scheduling/service';
 import { deviceWorkLimits } from './timesheets/service';
@@ -36,11 +41,12 @@ import { changeSessionState, getSessionForDevice, startSession } from './session
 
 /** Agent-facing endpoints (system design §5.2). Request bodies are never logged. */
 export async function agentRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
 
   app.post(
     '/v1/devices/enroll',
-    { config: { auth: 'public', rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(enrollRequest, req.body);
       const res = await withTx(pool, (tx) => enroll(deps, tx, body, req.id));
@@ -52,31 +58,33 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
   // app collects a one-time enrollment code with its poll secret (see devices/links.ts).
   app.post(
     '/v1/devices/link-requests',
-    { config: { auth: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(linkRequestCreate, req.body);
-      return reply.code(201).send(await withTx(pool, (tx) => createLinkRequest(deps, tx, body)));
+      return reply.code(201).send(await withTx(pool, (tx) => createLinkRequest(deps, tx, body, req.ip)));
     },
   );
   const linkId = z.object({ id: z.string().max(64) });
-  app.get('/v1/devices/link-requests/:id', { config: { auth: 'user' } }, async (req) => {
-    userOf(req);
+  app.get('/v1/devices/link-requests/:id', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const { id } = parse(linkId, req.params);
-    return viewLinkRequest(deps, pool, id);
+    // A missing or malformed nonce is the same 404 as a wrong one (OK-109a AC2).
+    const q = linkViewQuery.safeParse(req.query);
+    return withTx(pool, (tx) => viewLinkRequest(deps, tx, userOf(req), id, q.success ? q.data.n : undefined, req.ip));
   });
-  app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user' } }, async (req) => {
+  app.post('/v1/devices/link-requests/:id/approve', { config: { auth: 'user', audience: 'shared', vpc: true } }, async (req) => {
     const a = userOf(req);
     const { id } = parse(linkId, req.params);
-    return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, req.id));
+    const body = parse(linkApprove, req.body ?? {});
+    return withTx(pool, (tx) => approveLinkRequest(deps, tx, a, id, body, req.id, req.headers['accept-language'], req.ip));
   });
-  app.post('/v1/devices/link-requests/:id/deny', { config: { auth: 'user' } }, async (req) => {
-    userOf(req);
+  app.post('/v1/devices/link-requests/:id/deny', { config: { auth: 'user', audience: 'shared' } }, async (req) => {
     const { id } = parse(linkId, req.params);
-    return withTx(pool, (tx) => denyLinkRequest(deps, tx, id));
+    const { nonce } = parse(linkDeny, req.body ?? {});
+    return withTx(pool, (tx) => denyLinkRequest(deps, tx, userOf(req), id, nonce));
   });
   app.post(
     '/v1/devices/link-requests/:id/token',
-    { config: { auth: 'public', rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 120, timeWindow: '1 minute' } } },
     async (req) => {
       const { id } = parse(linkId, req.params);
       const body = parse(linkTokenRequest, req.body);
@@ -84,9 +92,25 @@ export async function agentRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
-  app.post('/v1/device/heartbeat', { config: { auth: 'device' } }, async (req) => {
-    const body = parse(heartbeatRequest, req.body);
-    return withTx(pool, (tx) => heartbeat(deps, tx, deviceOf(req), body));
+  // The extension-uninstall signal (FR-38, arch §6.7): public, no cookies, the nonce is the secret.
+  const nonceParam = z.object({ nonce: z.string().max(200) });
+  app.post(
+    '/v1/x/u/:nonce',
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { nonce } = parse(nonceParam, req.params);
+      return withTx(pool, (tx) => extensionUninstalled(deps, tx, nonce));
+    },
+  );
+
+  // A family device sends `heartbeat.v1` (OK-156); a business device keeps Track's shape.
+  app.post('/v1/device/heartbeat', { config: { auth: 'device', audience: 'shared', vpc: 'rule_delivery' } }, async (req) => {
+    const device = deviceOf(req);
+    return withTx(pool, async (tx) => {
+      const org = await one<{ kind: string }>(tx, 'SELECT kind FROM organizations WHERE id = $1', [device.organizationId]);
+      if (org?.kind === 'family') return familyHeartbeat(deps, tx, device, parseHeartbeatV1(req.body));
+      return heartbeat(deps, tx, device, parse(heartbeatRequest, req.body));
+    });
   });
 
   // G10: the desktop app's updater asks here with its device credential.

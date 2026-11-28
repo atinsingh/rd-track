@@ -10,7 +10,7 @@ import {
   type OrgRole,
 } from '@rd/contracts';
 import type { Deps, UserActor } from '../../context';
-import { many, one, type Queryable } from '../../db/pool';
+import { enterScope, many, one, type Queryable } from '../../db/pool';
 import type { EmailMessage } from '../../email/sender';
 import { actionEmail } from '../../email/templates';
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from '../../lib/crypto';
@@ -21,7 +21,7 @@ import { publish } from '../engine/events';
 import { notify } from '../engine/notify';
 import { langOfUser, type Lang, type Localized } from '../../i18n';
 import { isValidTimeZone } from '../scheduling/tz';
-import { mustUseMfa } from './service';
+import { createSession, mustUseMfa } from './service';
 
 /**
  * Engine slice 2 (docs/design/07-product-review.md): invites, password reset, email change,
@@ -56,7 +56,19 @@ async function issueToken(
   return raw;
 }
 
+/**
+ * A link from an email is a public request: the allow-listed definer verifies it and names its
+ * one organization, and the rest of the transaction runs in that scope (ADR-0014, RC-1).
+ */
+async function enterTokenScope(q: Queryable, purpose: Purpose, raw: string, now: Date): Promise<boolean> {
+  const t = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM rd_auth_token($1, $2, $3)', [sha256Hex(raw), purpose, now.toISOString()]);
+  if (!t) return false;
+  await enterScope(q, t.organization_id);
+  return true;
+}
+
 async function peekToken(q: Queryable, purpose: Purpose, raw: string, now: Date): Promise<TokenRow | null> {
+  if (!(await enterTokenScope(q, purpose, raw, now))) return null;
   return one<TokenRow>(
     q,
     `SELECT id, organization_id, user_id, data, expires_at FROM auth_tokens
@@ -67,6 +79,7 @@ async function peekToken(q: Queryable, purpose: Purpose, raw: string, now: Date)
 
 /** Marks the link used, exactly once. */
 async function consumeToken(q: Queryable, purpose: Purpose, raw: string, now: Date): Promise<TokenRow | null> {
+  if (!(await enterTokenScope(q, purpose, raw, now))) return null;
   return one<TokenRow>(
     q,
     `UPDATE auth_tokens SET used_at = $3 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > $3
@@ -77,22 +90,28 @@ async function consumeToken(q: Queryable, purpose: Purpose, raw: string, now: Da
 
 const invalidLink = (what: string) => new AppError(400, 'link_invalid', `This ${what} link is invalid, expired or already used.`);
 
+/**
+ * The name an email from this organization may show. A family's name is usually the
+ * children's surname (child data, OK-159), and these emails can go to an address that is not
+ * a user yet (an email change, an invite), which the recipient guard can't recognise: so a
+ * family is always just "Openkin" (CR2-5).
+ */
 async function orgName(q: Queryable, orgId: string): Promise<string> {
-  return (await one<{ name: string }>(q, 'SELECT name FROM organizations WHERE id = $1', [orgId]))?.name ?? 'Your organization';
+  const o = await one<{ name: string; kind: string }>(q, 'SELECT name, kind FROM organizations WHERE id = $1', [orgId]);
+  if (!o) return 'Your organization';
+  return o.kind === 'family' ? 'Openkin' : o.name;
 }
 
-/** A signed-in session; privileged roles still go through MFA. */
+/**
+ * A signed-in session; privileged roles still go through MFA. Through `createSession`, the one
+ * helper every sign-in uses, so it counts as a fresh authentication (step-up; CR2v-7).
+ */
 export async function startUserSession(deps: Deps, q: Queryable, u: { id: string; organization_id: string; org_role: OrgRole; mfa_enabled: boolean }): Promise<string> {
-  const token = randomToken();
-  await q.query(
-    `INSERT INTO user_sessions (user_id, organization_id, token_hash, mfa_verified, expires_at) VALUES ($1, $2, $3, $4, $5)`,
-    [u.id, u.organization_id, sha256Hex(token), !mustUseMfa(deps, u.org_role, u.mfa_enabled), new Date(deps.now().getTime() + deps.config.sessionTtlHours * HOUR).toISOString()],
-  );
-  return token;
+  return createSession(deps, q, u.id, u.organization_id, !mustUseMfa(deps, u.org_role, u.mfa_enabled));
 }
 
 async function securityNotice(q: Queryable, orgId: string, userId: string, kind: string, title: Localized, body: Localized) {
-  await notify(q, orgId, [userId], { kind, category: 'security', title, body, link: '/me/settings' });
+  await notify(q, orgId, [userId], { kind, category: 'security', title, body, link: '/me/settings', emailTemplate: 'account_security', ref: { type: 'user', id: userId } });
 }
 
 // ───────────── invites (G1, G4) ─────────────
@@ -102,12 +121,14 @@ async function securityNotice(q: Queryable, orgId: string, userId: string, kind:
  * email for the caller to send after commit.
  */
 export async function inviteUser(deps: Deps, q: Queryable, p: { orgId: string; userId: string; invitedBy: UserActor | null; requestId?: string }): Promise<EmailMessage> {
-  const u = await one<{ email: string; display_name: string; password_hash: string | null; status: string }>(
+  const u = await one<{ email: string; display_name: string; password_hash: string | null; status: string; org_role: string }>(
     q,
-    'SELECT email, display_name, password_hash, status FROM users WHERE id = $1 AND organization_id = $2',
+    'SELECT email, display_name, password_hash, status, org_role FROM users WHERE id = $1 AND organization_id = $2',
     [p.userId, p.orgId],
   );
   if (!u) throw errors.notFound('User');
+  // Children in a family never sign in (doc 08).
+  if (u.org_role === 'child') throw errors.conflict('child_no_sign_in', 'Children don’t sign in to Openkin');
   if (u.status !== 'active') throw errors.conflict('user_deactivated', 'Reactivate this person before inviting them');
   if (u.password_hash) throw errors.conflict('already_joined', 'This person has already joined');
   const now = deps.now();
@@ -178,10 +199,14 @@ export async function acceptInvite(
  * again; an unknown or deactivated address gets nothing.
  */
 export async function requestPasswordReset(deps: Deps, q: Queryable, email: string, requestId?: string): Promise<EmailMessage | null> {
+  const found = await one<{ user_id: string; organization_id: string; status: string; org_role: string }>(q, 'SELECT * FROM rd_login_lookup($1)', [email]);
+  if (!found || found.status !== 'active' || found.org_role === 'child') return null;
+  // The address is the person's own; the email goes only to it, so this names its organization.
+  await enterScope(q, found.organization_id);
   const u = await one<{ id: string; organization_id: string; email: string; password_hash: string | null; org_role: string }>(
     q,
-    `SELECT id, organization_id, email, password_hash, org_role FROM users WHERE lower(email) = lower($1) AND status = 'active'`,
-    [email],
+    `SELECT id, organization_id, email, password_hash, org_role FROM users WHERE id = $1`,
+    [found.user_id],
   );
   if (!u) return null;
   // People who must use single sign-on have no Track password to reset.
@@ -265,7 +290,7 @@ export async function verifyWithRecoveryCode(deps: Deps, q: Queryable, actor: Us
     requestId,
   });
   if (!used) throw errors.unauthenticated('That recovery code is not valid or was already used');
-  await q.query('UPDATE user_sessions SET mfa_verified = true WHERE id = $1', [actor.sessionId]);
+  await q.query('UPDATE user_sessions SET mfa_verified = true, authenticated_at = $2 WHERE id = $1', [actor.sessionId, deps.now().toISOString()]);
   const left = (await one<{ n: number }>(q, 'SELECT count(*)::int AS n FROM mfa_recovery_codes WHERE user_id = $1 AND used_at IS NULL', [actor.userId]))!.n;
   await securityNotice(
     q,
@@ -320,15 +345,20 @@ export async function updateMe(
   await audit(q, { organizationId: actor.organizationId, actor, action: 'user.update_self', targetType: 'user', targetId: actor.userId, targetUserId: actor.userId, requestId, metadata: { fields: Object.keys(patch) } });
 }
 
-async function assertPassword(q: Queryable, userId: string, password: string): Promise<{ email: string }> {
-  const u = await one<{ email: string; password_hash: string | null }>(q, 'SELECT email, password_hash FROM users WHERE id = $1', [userId]);
+/**
+ * Checks the person's current password. A right one proves who they are, so the session counts
+ * as freshly authenticated (step-up; CR2v-7).
+ */
+async function assertPassword(deps: Deps, q: Queryable, actor: UserActor, password: string): Promise<{ email: string }> {
+  const u = await one<{ email: string; password_hash: string | null }>(q, 'SELECT email, password_hash FROM users WHERE id = $1', [actor.userId]);
   if (!u || !(await verifyPassword(password, u.password_hash))) throw new AppError(400, 'wrong_password', 'Your current password is not correct');
+  if (!actor.token) await q.query('UPDATE user_sessions SET authenticated_at = $2 WHERE id = $1', [actor.sessionId, deps.now().toISOString()]);
   return u;
 }
 
 /** Changes the password and ends every other sign-in. */
 export async function changePassword(deps: Deps, q: Queryable, actor: UserActor, input: { current_password: string; new_password: string }, requestId?: string): Promise<void> {
-  await assertPassword(q, actor.userId, input.current_password);
+  await assertPassword(deps, q, actor, input.current_password);
   await q.query('UPDATE users SET password_hash = $2 WHERE id = $1', [actor.userId, await hashPassword(input.new_password)]);
   await q.query('UPDATE user_sessions SET revoked_at = $3 WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL', [actor.userId, actor.sessionId, deps.now().toISOString()]);
   await audit(q, { organizationId: actor.organizationId, actor, action: 'auth.password_changed', targetType: 'user', targetId: actor.userId, requestId });
@@ -343,9 +373,9 @@ export async function requestEmailChange(
   input: { new_email: string; current_password: string },
   requestId?: string,
 ): Promise<EmailMessage[]> {
-  const me = await assertPassword(q, actor.userId, input.current_password);
+  const me = await assertPassword(deps, q, actor, input.current_password);
   if (me.email.toLowerCase() === input.new_email.toLowerCase()) throw errors.validation('That is already your email address');
-  if (await one(q, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [input.new_email])) {
+  if ((await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [input.new_email]))!.e) {
     throw errors.conflict('email_taken', 'Another account uses that email address');
   }
   const raw = await issueToken(q, {
@@ -383,7 +413,7 @@ export async function confirmEmailChange(deps: Deps, q: Queryable, raw: string, 
   const t = await consumeToken(q, 'email_change', raw, deps.now());
   if (!t?.data.new_email) throw invalidLink('email change');
   const next = t.data.new_email;
-  if (await one(q, 'SELECT 1 FROM users WHERE lower(email) = lower($1)', [next])) throw errors.conflict('email_taken', 'Another account now uses that email address');
+  if ((await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [next]))!.e) throw errors.conflict('email_taken', 'Another account now uses that email address');
   const before = await one<{ email: string }>(q, 'SELECT email FROM users WHERE id = $1', [t.user_id]);
   await q.query(`UPDATE users SET email = $2 WHERE id = $1 AND status = 'active'`, [t.user_id, next]);
   await audit(q, { organizationId: t.organization_id, actor: { kind: 'system' }, action: 'user.email_changed', targetType: 'user', targetId: t.user_id, targetUserId: t.user_id, requestId });

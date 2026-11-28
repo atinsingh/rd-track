@@ -1,0 +1,101 @@
+/* HIG sheet: the grouped background, 10px corners, over a 40% dim. */
+.dialog {
+  border: 0;
+  border-radius: var(--radius-cell);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.24);
+  padding: 0;
+  background: var(--bg-grouped);
+  color: var(--label);
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+}
+.sm {
+  width: min(440px, calc(100vw - 32px));
+}
+.lg {
+  width: min(760px, calc(100vw - 32px));
+}
+.dialog::backdrop {
+  background: var(--dim);
+}
+@media (forced-colors: active) {
+  .dialog {
+    border-color: CanvasText;
+  }
+}
+.sheet {
+  margin: 0 0 0 auto;
+  height: 100vh;
+  max-height: 100vh;
+  border-width: 0 0 0 1px;
+  border-radius: var(--radius-cell) 0 0 var(--radius-cell);
+}
+.ink {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+.ink h2 {
+  color: #fff;
+}
+.ink .close {
+  color: #fff;
+  border-color: var(--ink-border);
+  background: transparent;
+}
+.ink :focus-visible {
+  outline-color: #fff;
+}
+.inner {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.head {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 22px 24px 8px;
+}
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.desc {
+  color: var(--text-2);
+}
+.ink .desc {
+  color: var(--ink-text);
+}
+.close {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+.body {
+  padding: 12px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+.footer {
+  padding: 16px 24px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid var(--rule);
+}
+.ink .footer {
+  border-top-color: var(--ink-rule);
+}

@@ -3,12 +3,13 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Deps } from '../context';
 import { withTx } from '../db/pool';
-import { ADMIN_ROLES, requireRole } from '../http';
+import { ADMIN_ROLES, requireRole, defaultAudience } from '../http';
 import { parse } from '../lib/validate';
 import * as b from './branding/service';
 
 /** G26 (P2): the organization's logo and language (G27), and deployment keys for MDM. */
 export async function brandingRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
   const id = (req: FastifyRequest<{ Params: { id: string } }>) => parse(z.uuid(), req.params.id);
@@ -44,7 +45,7 @@ export async function brandingRoutes(app: FastifyInstance, deps: Deps) {
   );
 
   // A managed computer asks for a code by email. Same answer whether or not the person exists.
-  app.post('/v1/devices/enrollment-requests', { config: { auth: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/v1/devices/enrollment-requests', { config: { auth: 'public', audience: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const body = parse(emailCodeRequest, req.body);
     const email = await b.requestEnrollmentCode(deps, pool, body.deployment_key, body.email);
     if (email) await deps.email.send(email);

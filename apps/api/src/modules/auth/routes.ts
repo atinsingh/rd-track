@@ -8,6 +8,7 @@ import {
   mfaVerifyRequest,
   passwordResetConfirm,
   passwordResetRequest,
+  stepUpRequest,
   updateMeRequest,
   type AccountSecurity,
   type AppLocale,
@@ -15,10 +16,10 @@ import {
   type Me,
   type RecoveryCodesResponse,
 } from '@rd/contracts';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Deps } from '../../context';
 import { one, withTx } from '../../db/pool';
-import { clearSessionCookie, SESSION_COOKIE, setSessionCookie, userOf } from '../../http';
+import { clearSessionCookie, SESSION_COOKIE, setSessionCookie, userOf, defaultAudience } from '../../http';
 import { parse } from '../../lib/validate';
 import { managedProjectIds, managedTeamIds } from '../authz';
 import { logoUrl } from '../branding/service';
@@ -27,14 +28,15 @@ import * as identity from './identity';
 import * as auth from './service';
 
 export async function authRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'shared');
   const { pool } = deps;
 
   app.post(
     '/v1/auth/login',
-    { config: { auth: 'public', rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } },
+    { config: { auth: 'public', audience: 'public', rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const body = parse(loginRequest, req.body);
-      const { token, response } = await withTx(pool, (tx) => auth.login(deps, tx, body.email, body.password, req.id));
+      const { token, response } = await withTx(pool, (tx) => auth.login(deps, tx, body.email, body.password, req.id, req.cookies[SESSION_COOKIE]));
       setSessionCookie(reply, SESSION_COOKIE, token, deps.config.cookieSecure, deps.config.sessionTtlHours * 3600);
       return response;
     },
@@ -56,6 +58,22 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
+  // OK-164 (RC14-2): "Confirm it's you" before a removal approval, a parent code or the
+  // protection switch. Rate-limited like sign-in, per session (the auth hook runs first).
+  app.post(
+    '/v1/auth/step-up',
+    {
+      config: {
+        auth: 'user',
+        rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => req.user?.sessionId ?? req.ip },
+      },
+    },
+    async (req) => {
+      const body = parse(stepUpRequest, req.body);
+      return withTx(pool, (tx) => auth.stepUp(deps, tx, userOf(req), body, req.id));
+    },
+  );
+
   app.post('/v1/auth/mfa/enroll', { config: { auth: 'user', allowWithoutMfa: true } }, async (req) =>
     auth.startMfaEnrollment(deps, pool, userOf(req)),
   );
@@ -67,9 +85,9 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
   });
 
   // ───────── engine slice 2: links that arrive by email (public, rate limited) ─────────
-  const limited = { config: { auth: 'public' as const, rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } };
+  const limited = { config: { auth: 'public' as const, audience: 'public' as const, rateLimit: { max: deps.config.authRateLimitPerMinute, timeWindow: '1 minute' } } };
 
-  app.get<{ Params: { token: string } }>('/v1/invites/:token', limited, async (req): Promise<InviteInfo> => identity.inviteInfo(deps, pool, req.params.token));
+  app.get<{ Params: { token: string } }>('/v1/invites/:token', limited, async (req): Promise<InviteInfo> => withTx(pool, (tx) => identity.inviteInfo(deps, tx, req.params.token)));
   app.post('/v1/invites/accept', limited, async (req, reply) => {
     const body = parse(inviteAcceptRequest, req.body);
     const token = await withTx(pool, (tx) => identity.acceptInvite(deps, tx, body, req.id));
@@ -144,17 +162,18 @@ export async function authRoutes(app: FastifyInstance, deps: Deps) {
       locale: AppLocale | null;
       org_name: string;
       org_locale: AppLocale | null;
+      org_kind: Me['organization']['kind'];
     }>(
       pool,
-      `SELECT u.id, u.email, u.display_name, u.org_role, u.timezone, u.tracking_enabled, u.mfa_enabled, u.locale, o.name AS org_name, o.locale AS org_locale
+      `SELECT u.id, u.email, u.display_name, u.org_role, u.timezone, u.tracking_enabled, u.mfa_enabled, u.locale, o.name AS org_name, o.locale AS org_locale, o.kind AS org_kind
        FROM users u JOIN organizations o ON o.id = u.organization_id WHERE u.id = $1`,
       [actor.userId],
     );
     const sub = await subscriptionDTO(pool, actor.organizationId, deps.now());
-    const { org_name, org_locale, ...user } = u!;
+    const { org_name, org_locale, org_kind, ...user } = u!;
     return {
       user,
-      organization: { id: actor.organizationId, name: org_name, locale: org_locale, plan: sub.plan, license: sub.license, logo_url: await logoUrl(deps, pool, actor.organizationId) },
+      organization: { id: actor.organizationId, name: org_name, kind: org_kind, locale: org_locale, plan: sub.plan, license: sub.license, logo_url: await logoUrl(deps, pool, actor.organizationId) },
       mfa_verified: actor.mfaVerified,
       managed_team_ids: await managedTeamIds(pool, actor.userId),
       managed_project_ids: await managedProjectIds(pool, actor.userId),

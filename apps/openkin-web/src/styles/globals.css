@@ -1,0 +1,166 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+/* HIG Body (17/22) on the grouped background (design-system.md §1). */
+body {
+  margin: 0;
+  background: var(--bg-grouped);
+  color: var(--label);
+  font-family: var(--font-ui);
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--tint);
+}
+a:hover,
+a:active {
+  color: var(--tint-pressed);
+}
+
+/* Large Title, Title 3 and Headline. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  margin: 0;
+}
+h1 {
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+h2 {
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+h3 {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+}
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+dialog {
+  color: var(--label);
+}
+
+/* Shared utilities */
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* Footnote, uppercase, secondary: the HIG section-header style. */
+.eyebrow,
+.label-mono {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+
+.muted,
+.secondary {
+  color: var(--label-secondary);
+}
+/* Footnote */
+.small {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
+}
+.grow {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+
+/* A cell-coloured card (the older "glass" name, re-based on bg.cell). */
+.glass {
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+}
+
+/* Forced colours (Windows high contrast): drop the effects, keep the edges. */
+@media (forced-colors: active) {
+  .glass {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

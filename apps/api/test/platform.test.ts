@@ -19,7 +19,7 @@ async function platformLogin(email: string, password: string) {
 describe('platform operators', () => {
   it('provision tenants on a Pro trial after MFA, without access to tenant data', async () => {
     const secret = newTotpSecret();
-    await createPlatformAdmin(env.deps.pool, 'ops@vendor.test', 'Ops', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
+    await createPlatformAdmin(env.deps.platformPool!, 'ops@vendor.test', 'Ops', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
     const cookie = await platformLogin('ops@vendor.test', 'operator-password-1');
     const h = { cookie, 'x-rd-csrf': '1' };
 
@@ -43,7 +43,7 @@ describe('platform operators', () => {
     const invite = env.email.sent.at(-1)!;
     expect(invite.to).toBe('admin@initech.test');
     expect(invite.text).toMatch(/\/invite\?token=/);
-    const sub = (await env.deps.pool.query('SELECT plan, status, trial_ends_at FROM subscriptions WHERE organization_id = $1', [orgId])).rows[0];
+    const sub = (await env.sys.query('SELECT plan, status, trial_ends_at FROM subscriptions WHERE organization_id = $1', [orgId])).rows[0];
     expect(sub).toMatchObject({ plan: 'pro', status: 'trialing' });
 
     const patched = await env.app.inject({
@@ -64,7 +64,7 @@ describe('platform operators', () => {
 
   it('trial end moves an org with more than 2 tracked users into grace, then inactive', async () => {
     const org = await makeOrg(env, 'trial', 'pro', 10);
-    await env.deps.pool.query(
+    await env.sys.query(
       `UPDATE subscriptions SET status = 'trialing', trial_ends_at = $2 WHERE organization_id = $1`,
       [org.id, env.clock.iso(-1000)],
     );

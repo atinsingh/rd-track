@@ -1,0 +1,184 @@
+/* Shared HIG components (design-system.md §2, OK-162). Colours and sizes come from tokens.css. */
+
+/* ───── Large-title header ───── */
+.largeTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 3px 0 8px;
+}
+.largeTitleText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.largeTitleText h1 {
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 700;
+  letter-spacing: 0.37px;
+  overflow-wrap: anywhere;
+}
+/* Footnote, secondary: the date or place above the title. */
+.largeTitleEyebrow {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+/* Subheadline, secondary. */
+.largeTitleText p {
+  max-width: 72ch;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+  color: var(--label-secondary);
+}
+.largeTitleActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ───── Inset grouped list ───── */
+.section {
+  margin: 0 0 var(--section-gap);
+}
+/* Footnote, uppercase, secondary; 16px from the cell edge and 7px above the cell. */
+.sectionHeader {
+  margin: 0 16px 7px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+.cells {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  overflow: hidden;
+}
+/* Every row but the first carries the hairline, inset to the text's leading edge. */
+.cells > li + li {
+  box-shadow: inset 16px 0 0 var(--bg-cell), inset 0 var(--hairline) 0 var(--separator);
+}
+.sectionFooter {
+  margin: 7px 16px 0;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--row-min);
+  padding: 11px 16px;
+  color: var(--label);
+  text-decoration: none;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+}
+a.row:hover {
+  color: var(--label);
+  background: var(--fill);
+}
+a.row:active {
+  background: var(--fill);
+}
+a.row:focus-visible {
+  outline-offset: -2px;
+}
+.rowLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rowDetail {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--label-secondary);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.chevron {
+  flex: none;
+  color: var(--label-tertiary);
+}
+
+/* ───── Tab bar ───── */
+.tabBar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  min-height: calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px));
+  padding: 4px max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
+  background: var(--bg-bar);
+  -webkit-backdrop-filter: var(--bg-bar-blur);
+  backdrop-filter: var(--bg-bar-blur);
+  border-top: var(--hairline) solid var(--separator);
+}
+.tabList {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 600px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--target);
+  padding: 2px 4px;
+  color: var(--label-secondary);
+  text-decoration: none;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  text-align: center;
+}
+.tab:hover {
+  color: var(--label);
+}
+.tab[aria-current='page'],
+.tab[aria-current='page']:hover {
+  color: var(--tint);
+}
+.tabLabel {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab svg {
+  flex: none;
+}
+@media (forced-colors: active) {
+  .tabBar {
+    border-top: 1px solid CanvasText;
+  }
+  .tab[aria-current='page'] {
+    outline: 2px solid LinkText;
+  }
+}

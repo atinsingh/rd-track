@@ -63,7 +63,7 @@ describe('screenshots', () => {
     const shot = await capture(dev, sessionId);
     expect(shot.status).toBe(200);
     await env.drain();
-    const row = (await env.deps.pool.query('SELECT status FROM screenshots WHERE id = $1', [shot.id])).rows[0];
+    const row = (await env.sys.query('SELECT status FROM screenshots WHERE id = $1', [shot.id])).rows[0];
     expect(row.status).toBe('stored');
 
     const mine = await org.users.emp!.client.get(`/v1/me/screenshots?${RANGE}`);
@@ -84,7 +84,7 @@ describe('screenshots', () => {
     expect((await org.users.emp2!.client.get(`/v1/screenshots/${id}/view-url`)).status).toBe(403);
     expect((await other.admin.get(`/v1/screenshots/${id}/view-url`)).status).toBe(404);
     expect((await other.users.manager!.client.get(`/v1/users/${org.users.emp!.id}/activity?${RANGE}`)).status).toBe(404);
-    const denied = await env.deps.pool.query(
+    const denied = await env.sys.query(
       `SELECT count(*)::int AS n FROM audit_logs WHERE action = 'screenshot.view' AND result = 'denied'`,
     );
     expect(denied.rows[0].n).toBeGreaterThanOrEqual(1);
@@ -113,14 +113,14 @@ describe('screenshots', () => {
       height: 10,
     });
     expect(done.status).toBe(403);
-    const row = (await env.deps.pool.query('SELECT status, deletion_reason FROM screenshots WHERE id = $1', [intent.body.screenshot_id])).rows[0];
+    const row = (await env.sys.query('SELECT status, deletion_reason FROM screenshots WHERE id = $1', [intent.body.screenshot_id])).rows[0];
     expect(row).toEqual({ status: 'deleted', deletion_reason: 'captured_outside_active_session' });
     const after = await deviceReq(env, dev, 'POST', '/v1/screenshots/upload-intents', { session_id: sessionId, content_type: 'image/webp' });
     expect(after.body.error.code).toBe('session_not_active');
   });
 
   it('employee self-service deletion removes the object (SCR-09/10)', async () => {
-    const shot = (await env.deps.pool.query(`SELECT id, object_key FROM screenshots WHERE status = 'stored' LIMIT 1`)).rows[0];
+    const shot = (await env.sys.query(`SELECT id, object_key FROM screenshots WHERE status = 'stored' LIMIT 1`)).rows[0];
     const r = await org.users.emp!.client.post('/v1/me/deletion-requests', {
       target_type: 'screenshot',
       target_id: shot.id,
@@ -130,15 +130,23 @@ describe('screenshots', () => {
     expect(r.body.status).toBe('approved');
     await env.drain();
     expect(await env.store.head(shot.object_key)).toBeNull();
-    const row = (await env.deps.pool.query('SELECT status FROM screenshots WHERE id = $1', [shot.id])).rows[0];
+    const row = (await env.sys.query('SELECT status FROM screenshots WHERE id = $1', [shot.id])).rows[0];
     expect(row.status).toBe('deleted');
   });
 });
 
 describe('audit and access', () => {
   it('the audit log is append-only', async () => {
-    await expect(env.deps.pool.query(`UPDATE audit_logs SET action = 'x'`)).rejects.toThrow(/append-only/);
-    await expect(env.deps.pool.query(`DELETE FROM audit_logs`)).rejects.toThrow(/append-only/);
+    await expect(env.sys.query(`UPDATE audit_logs SET action = 'x'`)).rejects.toThrow(/append-only/);
+    await expect(env.sys.query(`DELETE FROM audit_logs`)).rejects.toThrow(/append-only/);
+  });
+
+  it('CR1-10: the API role rd_app, in the organization’s scope, cannot UPDATE an existing audit row either', async () => {
+    const { withScope } = await import('../src/db/tenant-scope');
+    const row = (await env.sys.query(`SELECT id FROM audit_logs WHERE organization_id = $1 LIMIT 1`, [org.id])).rows[0];
+    expect(row).toBeDefined();
+    await expect(withScope(org.id, () => env.deps.pool.query(`UPDATE audit_logs SET action = 'x' WHERE id = $1`, [row.id]))).rejects.toThrow(/append-only|permission denied/);
+    expect((await env.sys.query(`SELECT action FROM audit_logs WHERE id = $1`, [row.id])).rows[0].action).not.toBe('x');
   });
 
   it('auditors read the audit log; employees cannot', async () => {

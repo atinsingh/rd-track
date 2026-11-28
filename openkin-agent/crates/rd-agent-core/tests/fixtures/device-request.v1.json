@@ -1,0 +1,48 @@
+{
+  "note": "OK-122 device-request.v1 (POST /v1/device/requests from a family device; architecture §5.3, §6.4; FR-34, FR-35, FR-77). `valid` bodies are accepted by the API's zod schema `deviceRequestV1` (packages/contracts/src/device-requests.ts) and answer 201 when no other request is open; `invalid` ones answer 400 with `code` (`validation_failed`, or `forbidden_field` for a URL, path or query in a target and for a never-collected key) at `path` ('' for the object itself). `protected` targets answer 422 `protected_resource` and store nothing (FR-77). Minor 1 (Batch 2 review fixes, decisions D2 and D3) adds two optional fields, and a body that carries either must declare `minor: 1` (strict per minor, arch §5.1 rule 2; code counsel Batch 2 CCb-3: `DEVICE_REQUEST_V1_FIELD_MINORS`): `client_request_id` (a UUID the device makes once per ask; a repeat from the same device within 7 days answers the original 201, same request id, and stores nothing new) and `local_date` (YYYY-MM-DD, the child's local date when the child asked; a `more_time` from an earlier local day than the child's today is 422 `request_stale`). Every case is also checked with Ajv against the exported JSON Schema (CR1b-8); an invalid case marked `refinement` is refused by a zod refinement that JSON Schema cannot express. `response` is a 201 answer the agent must deserialise (it ignores unknown fields). Kind `removal` (OK-163b, FR-87: \"Ask a parent\" to remove Openkin) takes an optional note only; it is accepted when asking is off and beside another open request, one open per device, 24 h. Kinds `unblock_app` and `rule_change` (FR-35b, E2) are added later, additively. Read by packages/contracts/test/device-requests.test.ts and apps/api/test/device-requests.test.ts; the agent's serde types (OK-125) should round-trip every `valid` body and the `response`.",
+  "valid": [
+    { "name": "more time, 15 minutes, with a note", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "Finishing my build" } },
+    { "name": "more time, 30 minutes, no note", "body": { "schema": "device-request.v1", "minor": 0, "kind": "more_time", "minutes": 30 } },
+    { "name": "more time, 60 minutes, a note of exactly 140 characters (emoji count as one)", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 60, "note": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
+    { "name": "unblock a site", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "scratch.mit.edu", "note": "For school" } },
+    { "name": "unblock a site, upper case (stored in canonical form)", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "Scratch.MIT.edu" } },
+    { "name": "more time asked offline (minor 1): a client request id and the child's local date", "body": { "schema": "device-request.v1", "minor": 1, "kind": "more_time", "minutes": 15, "client_request_id": "3b0c4f9e-6a51-4d1e-9a7e-0c2f1d5b8e11", "local_date": "2026-10-26" } },
+    { "name": "unblock a site with a client request id (minor 1)", "body": { "schema": "device-request.v1", "minor": 1, "kind": "unblock_site", "target": "khanacademy.org", "client_request_id": "9d2e7a40-1f3b-4c8d-b6e5-2a7c9e0f4d22" } },
+    { "name": "ask a parent to remove Openkin (OK-163b), with a note", "body": { "schema": "device-request.v1", "kind": "removal", "note": "I need it off for the exam software" } }
+  ],
+  "invalid": [
+    { "name": "a removal request with minutes (OK-163b)", "code": "validation_failed", "path": "", "body": { "schema": "device-request.v1", "kind": "removal", "minutes": 15 } },
+    { "name": "a removal request with a target (OK-163b)", "code": "validation_failed", "path": "", "body": { "schema": "device-request.v1", "kind": "removal", "target": "example.com" } },
+    { "name": "no schema", "code": "validation_failed", "path": "schema", "body": { "kind": "more_time", "minutes": 15 } },
+    { "name": "another schema", "code": "validation_failed", "path": "schema", "body": { "schema": "device-request.v2", "kind": "more_time", "minutes": 15 } },
+    { "name": "minutes not in {15, 30, 60}", "code": "validation_failed", "path": "minutes", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 20 } },
+    { "name": "a note over 140 characters", "refinement": "a zod refinement (note or domain rules)", "code": "validation_failed", "path": "note", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
+    { "name": "a control character in the note", "refinement": "a zod refinement (note or domain rules)", "code": "validation_failed", "path": "note", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 15, "note": "line\nbreak" } },
+    { "name": "a kind this server doesn't take yet", "code": "validation_failed", "path": "kind", "body": { "schema": "device-request.v1", "kind": "rule_change", "proposal": {} } },
+    { "name": "more time without minutes", "code": "validation_failed", "path": "minutes", "body": { "schema": "device-request.v1", "kind": "more_time" } },
+    { "name": "a target on a time request", "code": "validation_failed", "path": "", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 15, "target": "scratch.mit.edu" } },
+    { "name": "the child named by the device (the server knows it)", "code": "validation_failed", "path": "", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 15, "child_id": "00000000-0000-4000-8000-0000000000bb" } },
+    { "name": "a target that is not a domain", "refinement": "a zod refinement (note or domain rules)", "code": "validation_failed", "path": "target", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "scratch" } },
+    { "name": "a target with a path", "refinement": "a zod refinement (note or domain rules)", "code": "forbidden_field", "path": "target", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "scratch.mit.edu/projects/123" } },
+    { "name": "a target with a query", "refinement": "a zod refinement (note or domain rules)", "code": "forbidden_field", "path": "target", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "scratch.mit.edu?q=games" } },
+    { "name": "a target as a URL", "refinement": "a zod refinement (note or domain rules)", "code": "forbidden_field", "path": "target", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "https://scratch.mit.edu" } },
+    { "name": "a never-collected key", "code": "forbidden_field", "path": "url", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "scratch.mit.edu", "url": "https://scratch.mit.edu/projects/123" } },
+    { "name": "a client request id that is not a UUID", "code": "validation_failed", "path": "client_request_id", "body": { "schema": "device-request.v1", "minor": 1, "kind": "more_time", "minutes": 15, "client_request_id": "retry-1" } },
+    { "name": "a local date that is not YYYY-MM-DD", "code": "validation_failed", "path": "local_date", "body": { "schema": "device-request.v1", "minor": 1, "kind": "more_time", "minutes": 15, "local_date": "26/10/2026" } },
+    { "name": "a local date that does not exist", "code": "validation_failed", "path": "local_date", "body": { "schema": "device-request.v1", "minor": 1, "kind": "more_time", "minutes": 15, "local_date": "2026-02-30" } },
+    { "name": "a minor-1 field (local_date) with no minor: strict per minor (CCb-3)", "refinement": "a zod refinement (a field needs the minor that added it)", "code": "validation_failed", "path": "minor", "body": { "schema": "device-request.v1", "kind": "more_time", "minutes": 15, "local_date": "2026-10-26" } },
+    { "name": "a minor-1 field (client_request_id) declared minor 0 (CCb-3)", "refinement": "a zod refinement (a field needs the minor that added it)", "code": "validation_failed", "path": "minor", "body": { "schema": "device-request.v1", "minor": 0, "kind": "unblock_site", "target": "khanacademy.org", "client_request_id": "9d2e7a40-1f3b-4c8d-b6e5-2a7c9e0f4d22" } }
+  ],
+  "protected": [
+    { "name": "a help line (CA)", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "kidshelpphone.ca" } },
+    { "name": "a subdomain of a help line", "body": { "schema": "device-request.v1", "kind": "unblock_site", "target": "www.kidshelpphone.ca" } }
+  ],
+  "response": {
+    "id": "6f1c2c1e-0000-4000-8000-0000000000dd",
+    "kind": "more_time",
+    "status": "open",
+    "minutes": 15,
+    "created_at": "2026-10-26T13:00:00.000Z",
+    "expires_at": "2026-10-27T04:00:00.000Z"
+  }
+}

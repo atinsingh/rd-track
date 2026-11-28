@@ -1,0 +1,164 @@
+/*
+ * Openkin design tokens: RoundDigital's colours and type on the Apple HIG structure
+ * (docs/design/design-system.md §1, ADR-0018 revising ADR-0017's colours, OK-162).
+ * Red is the brand and the action colour; destructive is a deeper crimson and always carries an icon.
+ * src/styles/tokens.test.ts compares these values with the spec and checks text contrast.
+ *
+ * Contrast (WCAG 2.x): label.secondary #47515C is 7.60:1 on bg.grouped; tint #C81E22 is
+ * 5.73:1 on white (white on a filled tint button the same); dark tint #FF7175 is 7.20:1 on
+ * #0B0F14, with ink text on it. The lamp is for marks only, never text on light.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* ───── Colour (light) ───── */
+  --bg-grouped: #f7f8f9; /* the screen (RoundDigital bg-2) */
+  --bg-cell: #ffffff; /* cells and cards in inset grouped lists */
+  --bg-bar: rgba(249, 249, 249, 0.94); /* tab bar, scrolled navigation bar, toolbars */
+  --bg-bar-blur: blur(20px);
+  --label: #0b0f14;
+  --label-secondary: #47515c; /* RoundDigital fg-2: 7.6:1 on bg.grouped */
+  --label-tertiary: #8a95a1; /* non-text only: chevrons, placeholder glyphs */
+  --separator: #dde1e6; /* hairlines, inset to the text's leading edge */
+  --fill: #edeff2; /* progress tracks, segmented-control track, unselected chips */
+  --tint: #c81e22; /* RoundDigital red (brand-solid on light) */
+  --tint-pressed: #a3171b;
+  --tint-soft: #fde8e8; /* tinted button background */
+  --brand: #fd3f42; /* the logo red: marks and fills only, never text on light */
+  --lamp: #f5a524; /* brand accent, never text on light */
+  --destructive: #9f1239; /* crimson, set apart from the brand red; always with an icon */
+  --success: #1f7a35;
+  --ink: #0b0f14; /* full-screen lock surfaces (RoundDigital bg, dark) */
+  --on-tint: #ffffff; /* text on a filled tint button */
+  --dim: rgba(0, 0, 0, 0.4); /* behind sheets and alerts */
+  --badge-count: #c81e22; /* count badges, white text, in both modes */
+
+  /* ───── Type ───── */
+  /* Self-hosted from @fontsource-variable (OFL), imported in app/layout.tsx: no font request leaves Openkin. */
+  --font-ui: 'Nunito Variable', Nunito, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', var(--font-ui);
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* ───── Layout and shape ───── */
+  --margin: 16px; /* screen margins */
+  --target: 44px;
+  --target-sm: 36px;
+  --radius-cell: 16px; /* cells, cards, sheets */
+  --radius-card-lg: 28px; /* RoundDigital's bowl */
+  --radius-button: 999px; /* pill buttons */
+  --radius-alert: 20px;
+  --row-min: 44px;
+  --section-gap: 35px;
+  --hairline: 0.5px;
+  --sidebar-width: 260px; /* ≥ 1024px: the source list */
+  --tab-bar-height: 49px; /* < 1024px, plus the safe area */
+  /* What the fixed tab bar covers at the bottom of the viewport; 0 where there is none. */
+  --chrome-bottom: 0px;
+  --gutter: 32px;
+
+  /* ───── The app's older names, re-based on the HIG tokens ───── */
+  --text: var(--label);
+  --text-2: var(--label-secondary);
+  --text-3: var(--label-secondary);
+  --text-on-ink: #ffffff;
+  --surface: var(--bg-cell);
+  --canvas: var(--bg-grouped);
+  --backdrop: var(--bg-grouped);
+  --rule: var(--separator);
+  --rule-soft: var(--fill);
+  --control-border: var(--separator);
+  --glass: var(--bg-cell);
+  --glass-strong: var(--bg-cell);
+  --glass-edge: transparent;
+  --glass-blur: none;
+  --glass-shadow: 0 1px 2px rgba(11, 15, 20, 0.04), 0 8px 24px rgba(11, 15, 20, 0.06);
+  --radius-panel: var(--radius-card-lg);
+  --radius-control: 12px;
+  --radius-badge: 6px;
+  --brand-red: var(--tint); /* dots and markers: the tint (rev 1) */
+  --action-red: var(--tint);
+  --action-red-hover: var(--tint-pressed);
+  --link: var(--tint);
+  --link-hover: var(--tint-pressed);
+  --link-on-ink: #ff7175;
+  --danger-text: var(--destructive);
+  --rail-width: var(--sidebar-width);
+
+  /* Ink surfaces (lock screens, the ink card and dialog): the dark tokens on ink. */
+  --ink-raised: #131a21;
+  --ink-avatar: #1c242d;
+  --ink-rule: #333f4a;
+  --ink-border: #333f4a;
+  --ink-muted: #b9c2cc;
+  --ink-text: #e6eaee;
+  --ink-glass: var(--ink);
+  --ink-glass-edge: transparent;
+  --ink-glass-shadow: none;
+  --ink-hover: rgba(255, 255, 255, 0.08);
+  --ink-current: rgba(255, 255, 255, 0.12);
+
+  /* Data: three lightness steps, never hue alone */
+  --data-1: #3a3a3c;
+  --data-2: #8e8e93;
+  --data-3: #c7c7cc;
+  --data-track: var(--fill);
+  --data-none: #d1d1d6;
+  --series-1: #2a78d6;
+  --series-1-light: #86b6ef;
+  --series-2: #eb6834;
+  --hatch-paused: repeating-linear-gradient(135deg, #8e8e93 0 2px, #e5e5ea 2px 5px);
+  --hatch-offline: repeating-linear-gradient(45deg, #c7c7cc 0 2px, #f2f2f7 2px 6px);
+  --hatch-permission: repeating-linear-gradient(0deg, #aeaeb2 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, #aeaeb2 0 1px, #f2f2f7 1px 4px);
+  --hatch-other: repeating-linear-gradient(45deg, #8e8e93 0 2px, #ffffff 2px 5px);
+
+  /* Warning: permission missing, device behind on policy */
+  --warn-text: #6e4105;
+  --warn-text-2: #5c3a0a;
+  --warn-bg: #fff4e0;
+  --warn-border: #f0d29a;
+  --warn-dash: #c77a0a;
+}
+
+/* ───── Colour (dark) ───── */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-grouped: #0b0f14;
+    --bg-cell: #131a21;
+    --bg-bar: rgba(19, 26, 33, 0.94);
+    --label: #ffffff;
+    --label-secondary: #b9c2cc;
+    --label-tertiary: #8a95a1;
+    --separator: #333f4a;
+    --fill: #1c242d;
+    --tint: #ff7175;
+    --tint-soft: #3b1418;
+    --destructive: #fda4af;
+    --tint-pressed: #ff9598;
+    --success: #30d158;
+    --on-tint: #0b0f14; /* white on #FF7175 is below 3:1, so filled buttons use ink text */
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --data-1: #e5e5ea;
+    --data-2: #8e8e93;
+    --data-3: #48484a;
+    --data-none: #3a3a3c;
+    --warn-text: #ffd27a;
+    --warn-text-2: #ffd27a;
+    --warn-bg: #2b2210;
+    --warn-border: #5c4a1e;
+    --hatch-other: repeating-linear-gradient(45deg, #8a95a1 0 2px, #131a21 2px 5px);
+    /* CR1v-22: no pale stripes on dark cells. */
+    --hatch-paused: repeating-linear-gradient(135deg, #8e8e93 0 2px, #2c2c2e 2px 5px);
+    --hatch-offline: repeating-linear-gradient(45deg, #48484a 0 2px, #1c1c1e 2px 6px);
+    --hatch-permission: repeating-linear-gradient(0deg, #636366 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, #636366 0 1px, #1c1c1e 1px 4px);
+  }
+}
+
+/* Narrow screens: the tab bar sits over the bottom of the viewport. */
+@media (max-width: 1023.98px) {
+  :root {
+    --gutter: var(--margin);
+    --chrome-bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px));
+  }
+}

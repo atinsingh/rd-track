@@ -105,7 +105,7 @@ describe('licensing and plans', () => {
   it('an inactive subscription stops agents visibly', async () => {
     const org = await makeOrg(env, 'lapsed', 'pro', 5);
     const dev = await enrollDevice(env, org, 'emp');
-    await env.deps.pool.query(`UPDATE subscriptions SET status = 'inactive' WHERE organization_id = $1`, [org.id]);
+    await env.sys.query(`UPDATE subscriptions SET status = 'inactive' WHERE organization_id = $1`, [org.id]);
     const hb = await deviceReq(env, dev, 'POST', '/v1/device/heartbeat', {
       agent_version: '0.1.0',
       client_time: env.clock.iso(),
@@ -167,13 +167,13 @@ describe('corrections, exports and retention', () => {
     const approved = await org.users.manager!.client.post(`/v1/corrections/${proposal.body.id}/approve`, { note: 'OK' });
     expect(approved.status).toBe(200);
     expect(approved.body.original.started_at).toBe('2026-10-26T13:00:00.000Z');
-    const s = (await env.deps.pool.query('SELECT started_at, corrected FROM work_sessions WHERE id = $1', [sid])).rows[0];
+    const s = (await env.sys.query('SELECT started_at, corrected FROM work_sessions WHERE id = $1', [sid])).rows[0];
     expect(s).toEqual({ started_at: '2026-10-26T12:45:00.000Z', corrected: true });
-    await expect(env.deps.pool.query(`UPDATE time_corrections SET original = '{}' WHERE id = $1`, [proposal.body.id])).rejects.toThrow(/immutable/);
+    await expect(env.sys.query(`UPDATE time_corrections SET original = '{}' WHERE id = $1`, [proposal.body.id])).rejects.toThrow(/immutable/);
   });
 
   it('exports CSV with formula-injection protection and an expiring link (RPT-04)', async () => {
-    await env.deps.pool.query(`UPDATE projects SET name = '=HYPERLINK("http://evil")' WHERE id = $1`, [org.projectId]);
+    await env.sys.query(`UPDATE projects SET name = '=HYPERLINK("http://evil")' WHERE id = $1`, [org.projectId]);
     const r = await org.users.manager!.client.post('/v1/exports', {
       kind: 'sessions',
       from: '2026-10-26T00:00:00Z',
@@ -185,7 +185,7 @@ describe('corrections, exports and retention', () => {
     const ready = await org.users.manager!.client.get(`/v1/exports/${r.body.id}`);
     expect(ready.body).toMatchObject({ status: 'ready', from: '2026-10-26T00:00:00Z', to: '2026-10-27T00:00:00Z', team_id: org.teamId, user_count: 3 });
     expect(ready.body.download_url).toMatch(/^memory:/);
-    const key = (await env.deps.pool.query('SELECT object_key FROM export_jobs WHERE id = $1', [r.body.id])).rows[0].object_key;
+    const key = (await env.sys.query('SELECT object_key FROM export_jobs WHERE id = $1', [r.body.id])).rows[0].object_key;
     const csv = (await env.store.get(key))!.toString();
     expect(csv).toContain(`"'=HYPERLINK(""http://evil"")"`);
     expect(csv).not.toMatch(/,=HYPERLINK/);
@@ -194,13 +194,13 @@ describe('corrections, exports and retention', () => {
   });
 
   it('retention deletes expired screenshots unless under legal hold (AUD-03/04)', async () => {
-    const dev = (await env.deps.pool.query(`SELECT id FROM devices WHERE organization_id = $1 LIMIT 1`, [org.id])).rows[0].id;
-    const sid = (await env.deps.pool.query(`SELECT id FROM work_sessions WHERE organization_id = $1 LIMIT 1`, [org.id])).rows[0].id;
+    const dev = (await env.sys.query(`SELECT id FROM devices WHERE organization_id = $1 LIMIT 1`, [org.id])).rows[0].id;
+    const sid = (await env.sys.query(`SELECT id FROM work_sessions WHERE organization_id = $1 LIMIT 1`, [org.id])).rows[0].id;
     const mk = async (userId: string) => {
       const id = randomUUID();
       const key = `screenshots/${org.id}/${id}.webp`;
       await env.store.put(key, Buffer.from('x'), 'image/webp');
-      await env.deps.pool.query(
+      await env.sys.query(
         `INSERT INTO screenshots (id, organization_id, session_id, user_id, device_id, object_key, content_type, status, captured_at,
            policy_revision, intent_expires_at, retention_after)
          VALUES ($1, $2, $3, $4, $5, $6, 'image/webp', 'stored', '2026-09-01T10:00:00Z', 1, '2026-09-01T10:05:00Z', '2026-10-01T10:00:00Z')`,
@@ -210,7 +210,7 @@ describe('corrections, exports and retention', () => {
     };
     const expired = await mk(org.users.emp!.id);
     const held = await mk(org.users.emp!.id);
-    await env.deps.pool.query(`UPDATE screenshots SET user_id = $2 WHERE id = $1`, [held.id, org.users.emp2!.id]);
+    await env.sys.query(`UPDATE screenshots SET user_id = $2 WHERE id = $1`, [held.id, org.users.emp2!.id]);
     const hold = await org.admin.post('/v1/admin/legal-holds', {
       user_id: org.users.emp2!.id,
       from: '2026-08-01T00:00:00Z',
@@ -230,13 +230,22 @@ describe('multi-factor authentication', () => {
     try {
       const { createOrganization } = await import('../src/modules/platform/routes');
       const { hashPassword } = await import('../src/lib/crypto');
-      const created = await createOrganization(
-        strict.deps,
-        strict.deps.pool,
-        { name: 'MFA Inc', slug: 'mfa', region: 'ca-central-1', admin_email: 'admin@mfa.test', admin_name: 'Admin', plan: 'pro', seats: 5 },
-        { kind: 'system' },
+      const { withTx } = await import('../src/db/pool');
+      const created = await strict.sys.query('SELECT 1').then(() =>
+        import('../src/db/tenant-scope').then(({ withSystemScope }) =>
+          withSystemScope('test.fixture', () =>
+            withTx(strict.deps.pool, (tx) =>
+              createOrganization(
+                strict.deps,
+                tx,
+                { name: 'MFA Inc', slug: 'mfa', region: 'ca-central-1', admin_email: 'admin@mfa.test', admin_name: 'Admin', plan: 'pro', seats: 5 },
+                { kind: 'system' },
+              ),
+            ),
+          ),
+        ),
       );
-      await strict.deps.pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [created.admin_user_id, await hashPassword('correct-horse-battery')]);
+      await strict.sys.query('UPDATE users SET password_hash = $2 WHERE id = $1', [created.admin_user_id, await hashPassword('correct-horse-battery')]);
       const org = { admin: await login(strict.app, 'admin@mfa.test') };
       const blocked = await org.admin.get('/v1/admin/users');
       expect(blocked.status).toBe(403);
@@ -293,7 +302,7 @@ describe('billing terms', () => {
     expect(early.status).toBe(409);
     expect(early.body.error.code).toBe('annual_term_active');
     // From the renewal date, monthly is allowed.
-    await env.deps.pool.query(`UPDATE subscriptions SET current_period_end = $2 WHERE organization_id = $1`, [org.id, env.clock.iso(-1000)]);
+    await env.sys.query(`UPDATE subscriptions SET current_period_end = $2 WHERE organization_id = $1`, [org.id, env.clock.iso(-1000)]);
     const later = await org.admin.post('/v1/billing/plan', { plan: 'pro', seats: 3, interval: 'month' });
     expect(later.status).toBe(200);
     expect(later.body.subscription).toMatchObject({ billing_interval: 'month', price_per_seat_cents: 1000 });

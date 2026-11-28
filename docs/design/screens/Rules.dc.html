@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rules</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #F2F2F7; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column">
+<div aria-hidden="true" style="height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
+<div style="height: 44px; flex: none"></div>
+<h1 style="margin: 0; padding: 3px 16px 8px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.37px">Rules</h1>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding-bottom: 83px">
+<div role="tablist" aria-label="Whose rules" style="display: flex; height: 32px; box-sizing: border-box; margin: 6px 16px 16px; padding: 2px; border-radius: 9px; background: #EEEEEF">
+<button type="button" role="tab" aria-selected="true" style="flex: 1; height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; font-family: inherit; display: flex; align-items: center"><span style="flex: 1; height: 28px; display: grid; place-items: center; border-radius: 7px; background: #FFFFFF; box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); font-size: 13px; font-weight: 600; letter-spacing: -0.08px; color: #000000">Everyone</span></button>
+<button type="button" role="tab" aria-selected="false" style="flex: 1; height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; font-family: inherit; display: flex; align-items: center"><span style="flex: 1; height: 28px; display: grid; place-items: center; border-radius: 7px; font-size: 13px; font-weight: 500; letter-spacing: -0.08px; color: #000000">Maya</span></button>
+<button type="button" role="tab" aria-selected="false" style="flex: 1; height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; font-family: inherit; display: flex; align-items: center"><span style="flex: 1; height: 28px; display: grid; place-items: center; border-radius: 7px; font-size: 13px; font-weight: 500; letter-spacing: -0.08px; color: #000000">Leo</span></button>
+</div>
+<section style="margin: 0 16px 35px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; margin: 0 0 7px 16px">
+<h2 style="margin: 0; font-size: 13px; line-height: 18px; font-weight: 400; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px">Daily screen time</h2>
+<a href="#" aria-label="Edit daily screen time" style="min-height: 44px; margin: -13px 0 -13px; padding: 0 16px; display: flex; align-items: center; color: #B4460C; text-decoration: none; font-size: 15px; letter-spacing: -0.24px">Edit</a>
+</div>
+<div role="img" aria-label="{{daysLabel}}" style="background: #FFFFFF; border-radius: 10px; padding: 12px 16px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+<span style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span style="width: 100%; height: 44px; border-radius: 6px; background: #E5E5EA; display: flex; align-items: flex-end; overflow: hidden"><span style="width: 100%; height: {{d.h}}; background: #B4460C"></span></span><span style="font-size: 12px; line-height: 16px; font-weight: 600">{{d.d}}</span><span style="font-size: 11px; line-height: 13px; letter-spacing: 0.07px; color: #6C6C70">{{d.v}}</span></span>
+</sc-for>
+</div>
+</section>
+<section style="margin: 0 16px">
+<div style="background: #FFFFFF; border-radius: 10px; overflow: hidden">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<a href="{{r.href}}" style="position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 11px 16px; color: #000000; text-decoration: none">
+<span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; border-top: {{r.rule}}"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span style="font-size: 17px; line-height: 22px; letter-spacing: -0.41px">{{r.title}}</span><sc-if value="{{r.override}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; line-height: 16px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #FBEADF; color: #8A3409">Maya differs</span></sc-if></span>
+<sc-if value="{{r.detail}}" hint-placeholder-val="{{ true }}"><span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">{{r.detail}}</span></sc-if>
+</span>
+<sc-if value="{{r.value}}" hint-placeholder-val="{{ false }}"><span style="font-size: 17px; line-height: 22px; letter-spacing: -0.41px; color: #6C6C70">{{r.value}}</span></sc-if>
+<svg width="8" height="13" viewBox="0 0 8 13" aria-hidden="true" style="flex: none"><path d="m1.5 1.5 5 5-5 5" fill="none" stroke="#8E8E93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</a>
+</sc-for>
+</div>
+<p style="margin: 7px 16px 0; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Your children see these rules on their devices, word for word.</p>
+</section>
+</div>
+<nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 83px; box-sizing: border-box; padding: 7px 0 0; background: rgba(249,249,249,0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: 0.5px solid #C6C6C8; display: grid; grid-template-columns: repeat(4, 1fr); align-items: start">
+<a href="ParentToday.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #6C6C70; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4zM10 20v-5h4v5"/></svg>Today</a>
+<a href="Rules.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #B4460C; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="2.5" width="15" height="19" rx="3" fill="currentColor"/><path d="M9 8h6M9 12h6M9 16h4" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/></svg>Rules</a>
+<a href="Location.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #6C6C70; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>Places</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; color: #6C6C70; text-decoration: none; font-size: 10px; line-height: 12px; font-weight: 500; letter-spacing: 0.1px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-.5A5.5 5.5 0 0 1 8.5 14h1a5.5 5.5 0 0 1 5.5 5.5v.5"/><circle cx="17" cy="9" r="2.4"/><path d="M17.5 14a4 4 0 0 1 4 4v1"/></svg>Family</a>
+</nav>
+<div aria-hidden="true" style="position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #000000"></div>
+</div>
+</x-dc>
+<aside data-annotations aria-label="Annotations (stories §9 O-7; checked by OK-150b)" style="width: 390px; margin: 24px 0; font: 13px/18px -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; color: #6C6C70">
+<p data-annotation="O-7.7">“Your children see these rules on their devices, word for word.” (FR-2, OK-129): the child’s devices show the same rule facts, which the parent can check with “Preview what Maya sees” in child settings (OK-158).</p>
+</aside>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const b = [['Mon', 120], ['Tue', 120], ['Wed', 120], ['Thu', 120], ['Fri', 180], ['Sat', 240], ['Sun', 240]];
+const fmt = (m) => (m % 60 ? `${Math.floor(m / 60)}h${m % 60}` : `${m / 60} h`);
+const rows = [
+{ title: 'Bedtime', detail: 'Every day, 8:30 pm – 7:00 am', override: true },
+{ title: 'School', detail: 'Mon – Fri, 8:30 am – 3:00 pm · Khan Academy allowed' },
+{ title: 'Apps', detail: 'Roblox not allowed · Minecraft 1 h 30 a day' },
+{ title: 'Websites', detail: 'Adult sites blocked · SafeSearch on' },
+{ title: 'Asking for more time', detail: 'On · you answer from Today' },
+{ title: 'Removal protection', value: 'On', href: 'Protection.dc.html' },
+];
+return {
+days: b.map(([d, m]) => ({ d, h: Math.round((m / 240) * 100) + '%', v: fmt(m) })),
+daysLabel: 'Daily screen time: ' + b.map(([d, m]) => `${d} ${fmt(m)}`).join(', '),
+rows: rows.map((r, i) => ({ override: false, detail: '', value: '', href: '#', ...r, rule: i ? '0.5px solid #C6C6C8' : 'none' })),
+};
+}
+}
+</script>
+</body>
+</html>

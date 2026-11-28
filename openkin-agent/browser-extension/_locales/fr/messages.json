@@ -1,0 +1,37 @@
+{
+  "name": {
+    "message": "Openkin"
+  },
+  "description": {
+    "message": "Bloque les sites Web que les règles de ta famille bloquent. Ne lit jamais les pages, ce que tu tapes ni les fenêtres privées."
+  },
+  "popupTitle": {
+    "message": "Openkin"
+  },
+  "stateSharing": {
+    "message": "Les règles de ta famille transmettent le site à l’avant-plan (p. ex. wikipedia.org) à l’app Openkin : le domaine seulement."
+  },
+  "stateIdle": {
+    "message": "Rien n’est transmis pour l’instant. Les sites bloqués le restent."
+  },
+  "stateNoApp": {
+    "message": "L’app Openkin ne fonctionne pas sur cet ordinateur. Rien n’est transmis, et les sites déjà bloqués le restent."
+  },
+  "popupPrivacy": {
+    "message": "Seul un domaine quitte ce navigateur, jamais la page, son adresse, son contenu ni ce que tu tapes. Les fenêtres privées ne sont jamais consultées."
+  },
+  "blockedTitle": {
+    "message": "Ce site est bloqué"
+  },
+  "blockedSite": {
+    "message": "$SITE$ est bloqué par les règles de ta famille.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "blockedAsk": {
+    "message": "Si tu penses qu’il devrait s’ouvrir, demande à ton parent dans l’app Openkin."
+  }
+}

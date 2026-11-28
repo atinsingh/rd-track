@@ -76,7 +76,7 @@ describe('self-serve signup', () => {
       payload: { org_name: 'Acme Studio', display_name: 'Ada', email: 'ada@acme.test', password: 'a-long-enough-password', accept_terms: true },
     });
     expect(res.statusCode).toBe(202);
-    expect(await env.deps.pool.query(`SELECT 1 FROM users WHERE email = 'ada@acme.test'`).then((r) => r.rowCount)).toBe(0);
+    expect(await env.sys.query(`SELECT 1 FROM users WHERE email = 'ada@acme.test'`).then((r) => r.rowCount)).toBe(0);
 
     const mail = env.email.sent.at(-1)!;
     expect(mail.to).toBe('ada@acme.test');
@@ -103,7 +103,7 @@ describe('self-serve signup', () => {
       payload: { org_name: 'No Terms', display_name: 'Bo', email: 'bo@noterms.test', password: 'a-long-enough-password' },
     });
     expect(without.statusCode).toBe(400);
-    const org = await env.deps.pool.query(`SELECT o.terms_version, o.terms_accepted_at IS NOT NULL AS accepted, u.email = 'ada@acme.test' AS by_signer
+    const org = await env.sys.query(`SELECT o.terms_version, o.terms_accepted_at IS NOT NULL AS accepted, u.email = 'ada@acme.test' AS by_signer
       FROM organizations o JOIN users u ON u.id = o.terms_accepted_by WHERE o.name = 'Acme Studio'`);
     expect(org.rows[0]).toEqual({ terms_version: TERMS_VERSION, accepted: true, by_signer: true });
   });
@@ -151,8 +151,20 @@ describe('self-serve signup', () => {
       payload: { org_name: 'Again', display_name: 'Ada', email: 'ada@acme.test', password: 'a-long-enough-password', accept_terms: true },
     });
     expect(res.statusCode).toBe(202);
-    expect(env.email.sent.at(-1)!.subject).toMatch(/already have/);
-    expect(env.email.sent.at(-1)!.text).not.toContain('token=');
+    // ada@acme.test is a family's parent (every signup is a family): the Track "you already have
+    // an account" email is not a family registry template, so the guard withholds it (OK-159)
+    // until E3 adds a family key for it. The answer is the same 202 either way.
+    const before = env.email.sent.length;
+    const fresh = await env.app.inject({
+      method: 'POST',
+      url: '/v1/signup',
+      payload: { org_name: 'New', display_name: 'Bea', email: 'bea-new@acme.test', password: 'a-long-enough-password', accept_terms: true },
+    });
+    expect(fresh.statusCode).toBe(res.statusCode);
+    expect(fresh.body).toBe(res.body);
+    expect(env.email.sent.filter((m) => m.to === 'ada@acme.test').some((m) => /already have/.test(m.subject))).toBe(false);
+    expect(env.email.sent.length).toBe(before + 1);
+    expect(env.email.sent.at(-1)!.to).toBe('bea-new@acme.test');
   });
 });
 
@@ -191,7 +203,7 @@ describe('Stripe billing', () => {
 
     // Replays are ignored.
     expect((await webhook(sub)).statusCode).toBe(200);
-    const processed = await env.deps.pool.query(`SELECT count(*)::int AS n FROM billing_webhook_events WHERE event_id = 'evt_sub_created'`);
+    const processed = await env.sys.query(`SELECT count(*)::int AS n FROM billing_webhook_events WHERE event_id = 'evt_sub_created'`);
     expect(processed.rows[0].n).toBe(1);
 
     // With a live subscription, seat changes update it in place.
@@ -234,7 +246,7 @@ describe('Stripe billing', () => {
 
   it('moves to grace on payment failure and back on payment', async () => {
     const org = await makeOrg(env, 'stripe2', 'pro', 5);
-    await env.deps.pool.query(`UPDATE subscriptions SET provider = 'stripe', provider_customer_id = 'cus_2' WHERE organization_id = $1`, [org.id]);
+    await env.sys.query(`UPDATE subscriptions SET provider = 'stripe', provider_customer_id = 'cus_2' WHERE organization_id = $1`, [org.id]);
     await webhook({ id: 'evt_fail', type: 'invoice.payment_failed', created: 0, data: { object: { customer: 'cus_2' } } });
     expect((await org.admin.get('/v1/billing/subscription')).body).toMatchObject({ status: 'grace', license: 'grace' });
     await webhook({ id: 'evt_paid', type: 'invoice.paid', created: 0, data: { object: { customer: 'cus_2' } } });

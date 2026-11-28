@@ -15,7 +15,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Deps, UserActor } from '../context';
 import { isAdmin } from '../context';
 import { many, withTx } from '../db/pool';
-import { ADMIN_ROLES, requireRole, userOf } from '../http';
+import { ADMIN_ROLES, requireRole, userOf, defaultAudience } from '../http';
 import { errors } from '../lib/errors';
 import { parse, parseRange } from '../lib/validate';
 import { activityFor, appsFor, projectReport, sessionsFor, teamReport } from './activity/queries';
@@ -27,6 +27,7 @@ import { createExport, getExport, listExports } from './exports/service';
 import { listProjects, projectsForUser } from './org/service';
 import { myPolicy, resolveFor } from './policy/service';
 import { requestDeletion } from './privacy/service';
+import { dbNow } from './family/clock';
 import { listNotifications, markAllRead, markRead, preferencesFor, unreadCount, updatePreferences } from './engine/notify';
 import { listScreenshots, viewUrl } from './screenshots/service';
 
@@ -34,8 +35,10 @@ type RangeReq = FastifyRequest<{ Querystring: { from?: string; to?: string; tz?:
 
 /** Employee self-service, people a manager may view, reports, corrections and exports. */
 export async function peopleRoutes(app: FastifyInstance, deps: Deps) {
+  defaultAudience(app, 'business');
   const { pool } = deps;
   const user = { config: { auth: 'user' as const } };
+  const shared = { config: { auth: 'user' as const, audience: 'shared' as const } };
 
   // ───────── me ─────────
   app.get('/v1/me/sessions', user, async (req: RangeReq) => {
@@ -64,19 +67,20 @@ export async function peopleRoutes(app: FastifyInstance, deps: Deps) {
     return { items: await projectsForUser(pool, a.organizationId, a.userId) };
   });
   // Engine: the person's own notifications and how they want to get them.
-  app.get<{ Querystring: { unread?: string } }>('/v1/me/notifications', user, async (req): Promise<NotificationsResponse> =>
-    listNotifications(pool, userOf(req).userId, { unreadOnly: req.query.unread === '1' || req.query.unread === 'true' }),
+  app.get<{ Querystring: { unread?: string } }>('/v1/me/notifications', shared, async (req): Promise<NotificationsResponse> =>
+    listNotifications(pool, userOf(req).userId, { unreadOnly: req.query.unread === '1' || req.query.unread === 'true', now: await dbNow(deps, pool) }),
   );
-  app.get('/v1/me/notifications/unread-count', user, async (req) => ({ unread: await unreadCount(pool, userOf(req).userId) }));
-  app.post<{ Params: { id: string } }>('/v1/me/notifications/:id/read', user, async (req) => {
-    await markRead(pool, userOf(req).userId, parse(z.uuid(), req.params.id));
+  app.get('/v1/me/notifications/unread-count', shared, async (req) => ({ unread: await unreadCount(pool, userOf(req).userId) }));
+  app.post<{ Params: { id: string } }>('/v1/me/notifications/:id/read', shared, async (req) => {
+    // Someone else's notification is not found (OK-101a AC3).
+    if (!(await markRead(pool, userOf(req).userId, parse(z.uuid(), req.params.id)))) throw errors.notFound('Notification');
     return { ok: true };
   });
-  app.post('/v1/me/notifications/read-all', user, async (req) => ({ marked: await markAllRead(pool, userOf(req).userId) }));
-  app.get('/v1/me/notification-preferences', user, async (req): Promise<NotificationPreferencesResponse> => ({
+  app.post('/v1/me/notifications/read-all', shared, async (req) => ({ marked: await markAllRead(pool, userOf(req).userId) }));
+  app.get('/v1/me/notification-preferences', shared, async (req): Promise<NotificationPreferencesResponse> => ({
     items: await preferencesFor(pool, userOf(req).userId),
   }));
-  app.put('/v1/me/notification-preferences', user, async (req): Promise<NotificationPreferencesResponse> => {
+  app.put('/v1/me/notification-preferences', shared, async (req): Promise<NotificationPreferencesResponse> => {
     const a = userOf(req);
     const body = parse(notificationPreferencesUpdate, req.body);
     return { items: await withTx(pool, (tx) => updatePreferences(tx, a.organizationId, a.userId, body.items)) };

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
+import { withScope, withSystemScope } from '../src/db/tenant-scope';
 import { purgeDue } from '../src/jobs/runner';
 import { unzip } from '../src/lib/zip';
 import { certificateText } from '../src/modules/lifecycle/service';
@@ -46,12 +46,16 @@ describe('organization export', () => {
     expect(users.split('\r\n')[0]).not.toMatch(/password_hash|mfa_secret/);
     expect(users).toContain('emp@lx.test');
     expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toContain('credential_hash');
+    // CR2-17: no secret hash of a device leaves in an export.
+    expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toMatch(/uninstall_nonce_hash|_hash/);
+    // OK-163a: nor its removal secret (encrypted; the version number is not secret).
+    expect(files.get('devices.csv')!.toString().split('\r\n')[0]).not.toMatch(/removal_secret_enc/);
     expect(files.get('work_sessions.csv')!.toString().split('\r\n')).toHaveLength(3); // header, one session, trailing newline
     expect(files.get('README.txt')!.toString()).toContain('Not included: computer activity, app names and screenshots');
     const note = (await org.admin.get('/v1/me/notifications')).body.items.find((n: { kind: string }) => n.kind === 'data_export_ready');
     expect(note).toMatchObject({ link: '/admin/data' });
     // The download is a short-lived link; the file itself expires after a day.
-    await withScope(SYSTEM_SCOPE, () => env.deps.pool.query(`UPDATE data_exports SET expires_at = '2026-11-01T00:00:00Z' WHERE id = $1`, [r.body.id]));
+    await withSystemScope('test.fixture', () => env.deps.pool.query(`UPDATE data_exports SET expires_at = '2026-11-01T00:00:00Z' WHERE id = $1`, [r.body.id]));
     expect((await org.admin.get('/v1/admin/data-exports')).body.items[0]).toMatchObject({ status: 'expired', download_url: null });
   });
 });
@@ -88,7 +92,7 @@ describe('closing an organization', () => {
     const before = env.email.sent.length;
     expect(await purgeDue(env.deps)).toBe(1);
 
-    const left = await withScope(SYSTEM_SCOPE, async () => {
+    const left = await withSystemScope('test.fixture', async () => {
       const q = (sql: string) => env.deps.pool.query(sql, [org.id]).then((r) => r.rows[0].n as number);
       return {
         org: await q('SELECT count(*)::int AS n FROM organizations WHERE id = $1'),
@@ -100,7 +104,7 @@ describe('closing an organization', () => {
     expect(left).toEqual({ org: 0, users: 0, audit: 0, buckets: 0 });
     expect([...env.store.objects.keys()].some((k) => k.includes(org.id))).toBe(false);
     // Everyone else is untouched.
-    const kept = await withScope(SYSTEM_SCOPE, () => env.deps.pool.query('SELECT count(*)::int AS n FROM users WHERE organization_id = $1', [other.id]));
+    const kept = await withSystemScope('test.fixture', () => env.deps.pool.query('SELECT count(*)::int AS n FROM users WHERE organization_id = $1', [other.id]));
     expect(kept.rows[0].n).toBe(4);
 
     const mail = env.email.sent.slice(before);
@@ -108,7 +112,7 @@ describe('closing an organization', () => {
     expect(mail[0]!.subject).toBe('Certificate of deletion — ld Inc');
 
     const secret = newTotpSecret();
-    await createPlatformAdmin(env.deps.pool, 'cert@vendor.test', 'Cert', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
+    await createPlatformAdmin(env.deps.platformPool!, 'cert@vendor.test', 'Cert', 'operator-password-1', encryptSecret(env.deps.config.appEncryptionKey, secret));
     const login = await env.app.inject({ method: 'POST', url: '/platform/v1/auth/login', payload: { email: 'cert@vendor.test', password: 'operator-password-1' } });
     const raw = login.headers['set-cookie'];
     const h = { cookie: (Array.isArray(raw) ? raw[0]! : raw!).split(';')[0]!, 'x-rd-csrf': '1' };

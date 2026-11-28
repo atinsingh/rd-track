@@ -1,0 +1,624 @@
+/* ───── Buttons (filled, tinted, gray, destructive; pill-shaped, RoundDigital) ───── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--target);
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  font: 700 16px/22px var(--font-ui);
+  letter-spacing: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.55;
+}
+.sm {
+  min-height: var(--target-sm);
+  padding: 0 12px;
+  font-size: 15px;
+  letter-spacing: -0.24px;
+}
+/* Filled: the tint. */
+.primary {
+  background: var(--tint);
+  color: var(--on-tint);
+}
+.primary:hover:not(:disabled),
+.primary:active:not(:disabled) {
+  background: var(--tint-pressed);
+  color: var(--on-tint);
+}
+/* Tinted. */
+.secondary {
+  background: var(--tint-soft);
+  color: var(--tint);
+}
+.secondary:hover:not(:disabled) {
+  color: var(--tint-pressed);
+}
+/* Gray. */
+.quiet {
+  background: var(--fill);
+  color: var(--label);
+  font-weight: 500;
+}
+.quiet:hover:not(:disabled) {
+  color: var(--label);
+  border-color: var(--separator);
+}
+/* Destructive, on a cell so the red keeps ≥ 4.5:1. */
+.danger {
+  background: var(--bg-cell);
+  color: var(--destructive);
+  border-color: var(--separator);
+  font-weight: 500;
+}
+.danger:hover:not(:disabled) {
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+/* ADR-0018: the brand is red too, so a destructive button is crimson *and* marked with a warning glyph. */
+.danger::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5 15 14H1z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M8 6v3.5M8 11.5v.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5 15 14H1z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M8 6v3.5M8 11.5v.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.inverse {
+  background: var(--bg-cell);
+  color: var(--label);
+}
+.inverse:hover:not(:disabled) {
+  background: var(--bg-grouped);
+  color: var(--label);
+}
+.linkBtn {
+  min-height: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--tint);
+  font-weight: 400;
+  font-size: 15px;
+}
+.linkBtn:hover:not(:disabled) {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+.monoLink {
+  font-size: 15px;
+  text-decoration: none;
+  color: var(--link);
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  min-height: 0;
+}
+.monoLink:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+/* ───── Cards ───── */
+/* An inset grouped cell holding a block of content (bg.cell, radius 10). */
+.card {
+  background: var(--bg-cell);
+  border-radius: var(--radius-cell);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.cardInk {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+.cardInk h2 {
+  color: #fff;
+}
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.cardSub {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* ───── Fields ───── */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fieldLabel {
+  font-weight: 600;
+}
+.fieldHint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.fieldError {
+  font-size: 13px;
+  color: var(--danger-text);
+  font-weight: 500;
+}
+.input {
+  min-height: var(--target);
+  padding: 0 12px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--bg-cell);
+  color: var(--label);
+  width: 100%;
+}
+.input:hover {
+  border-color: var(--label-tertiary);
+}
+.input[aria-invalid='true'] {
+  border-color: var(--danger-text);
+}
+textarea.input {
+  padding: 10px 12px;
+  resize: vertical;
+  min-height: 72px;
+}
+select.input {
+  padding-right: 8px;
+}
+.inline {
+  max-width: 100%;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--target);
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.inline select,
+.inline input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  min-height: 40px;
+  max-width: 260px;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: var(--target);
+  padding: 10px 0;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--tint);
+  flex: none;
+}
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px 16px;
+}
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ───── Segmented (radio group) ───── */
+.segmented {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.segments {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  background: var(--fill);
+  border-radius: 9px;
+  width: fit-content;
+  max-width: 100%;
+}
+.segment {
+  position: relative;
+  display: inline-flex;
+}
+.segment input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.segment span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--label);
+}
+/* The selected segment: a cell with the HIG shadow. */
+.segment input:checked + span {
+  background: var(--bg-cell);
+  font-weight: 600;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
+}
+.segment input:focus-visible + span {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+.segment input:disabled {
+  cursor: not-allowed;
+}
+.segment input:disabled + span {
+  color: var(--label-secondary);
+}
+@media (forced-colors: active) {
+  .segment input:checked + span {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* ───── Badges ───── */
+/* Caption 1 chips. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-badge);
+  background: var(--fill);
+  color: var(--label);
+  white-space: nowrap;
+}
+.badgeSolid {
+  background: var(--label);
+  color: var(--bg-cell);
+}
+.badgeWarn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+.badgeInk {
+  background: transparent;
+  border-color: var(--ink-border);
+  color: #fff;
+}
+
+/* ───── Banners ───── */
+.banner {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  background: var(--bg-cell);
+  border: 1px solid transparent;
+  border-radius: var(--radius-cell);
+  color: var(--label-secondary);
+}
+.bannerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.bannerTitle {
+  font-weight: 600;
+  color: var(--text);
+}
+.bannerActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.bannerInk {
+  background: var(--ink);
+  color: var(--ink-text);
+  padding: 16px 20px;
+}
+.bannerInk .bannerTitle {
+  color: #fff;
+}
+.bannerInk a {
+  color: var(--link-on-ink);
+}
+.bannerWarn {
+  background: var(--warn-bg);
+  box-shadow: none;
+  border-color: var(--warn-border);
+  color: var(--warn-text-2);
+}
+.bannerWarn .bannerTitle {
+  color: var(--warn-text);
+}
+.bannerError {
+  border-color: var(--danger-text);
+  color: var(--text-2);
+}
+.bannerError .bannerTitle {
+  color: var(--danger-text);
+}
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brand-red);
+  margin-top: 6px;
+}
+.noteTag {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--text);
+  border: 1px solid var(--text);
+  border-radius: var(--radius-badge);
+  padding: 1px 6px;
+  margin-top: 2px;
+}
+
+/* ───── Data states ───── */
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 20px 0;
+  color: var(--text-2);
+}
+.stateTitle {
+  font-weight: 600;
+  color: var(--text);
+}
+.loadingBar {
+  width: 120px;
+  height: 2px;
+  background: var(--rule);
+  position: relative;
+  overflow: hidden;
+}
+.loadingBar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--text-3);
+  animation: slide 1.1s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+.requestId {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ───── Tables ───── */
+.tableBox {
+  /* contain absolutely positioned (visually hidden) cells so they scroll with the table */
+  position: relative;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+}
+/* Column headers: Footnote, uppercase, secondary (the HIG section-header style). */
+.table th {
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: -0.08px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+  padding: 8px;
+  border-bottom: var(--hairline) solid var(--separator);
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.table td {
+  padding: 12px 8px;
+  border-bottom: var(--hairline) solid var(--separator);
+  vertical-align: middle;
+}
+/* Row headers read like cells; only column headers use the small mono caps. */
+.table tbody th {
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+  padding: 12px 8px;
+  border-bottom: var(--hairline) solid var(--separator);
+  white-space: normal;
+  vertical-align: middle;
+}
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0;
+}
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+}
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ───── Meter ───── */
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* HIG progress: an 8px fill track with radius 4, filled in the tint. */
+.meterTrack {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fill);
+}
+.meterFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--tint);
+}
+.meterOver {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--hatch-paused);
+}
+.meterTick {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--text);
+}
+.meterScale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-secondary);
+}
+
+/* ───── Info popover ───── */
+.infoBtn {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--text-2);
+  font: 600 11px var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+/* Enlarge the hit area to 44px without changing the visual size. */
+.infoBtn::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+}
+.popover {
+  margin: auto;
+  max-width: min(440px, calc(100vw - 32px));
+  border: 0;
+  border-radius: var(--radius-alert);
+  background: var(--bg-cell);
+  color: var(--label);
+  padding: 20px 22px;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.5;
+}
+.popover::backdrop {
+  background: var(--dim);
+}
+.popover h2 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.popover p + p,
+.popover p + ul,
+.popover ul + p {
+  margin-top: 8px;
+}
+.popover ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+}
+.formula {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--canvas);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+.popoverClose {
+  margin-top: 14px;
+}
+
+/* ───── Description lists ───── */
+.dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) minmax(0, 1fr);
+  gap: 10px 12px;
+}
+.dl dt {
+  color: var(--text-3);
+}
+.dl dd {
+  margin: 0;
+  min-width: 0;
+}

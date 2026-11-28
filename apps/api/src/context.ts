@@ -1,6 +1,6 @@
 import type { OrgRole } from '@rd/contracts';
 import type { Config } from './config';
-import type { Pool } from './db/pool';
+import type { Pool, Queryable } from './db/pool';
 import type { EmailSender } from './email/sender';
 import type { GeoLocation } from './lib/geoip';
 import type { ObjectStore } from './storage/object-store';
@@ -8,10 +8,17 @@ import type { ObjectStore } from './storage/object-store';
 /** Everything a module needs; built once in `app.ts` / `worker.ts`. */
 export interface Deps {
   pool: Pool;
+  /** The operator realm's pool (`rd_platform`, plus the system connection); `pool` when absent (CR2-7). */
+  platformPool?: Pool;
   config: Config;
   store: ObjectStore;
   email: EmailSender;
   now: () => Date;
+  /**
+   * The database's clock, read in the caller's transaction (CC-1). Absent in production, where
+   * it is `SELECT clock_timestamp()`; tests substitute a clock they control.
+   */
+  dbNow?: (q: Queryable) => Promise<Date>;
   /** Outbound HTTP for webhooks; tests substitute a fake. */
   fetch?: typeof fetch;
   /** DNS TXT lookups for SSO domain verification; tests substitute a fake. */
@@ -28,6 +35,11 @@ export interface UserActor {
   displayName: string;
   sessionId: string;
   mfaVerified: boolean;
+  /**
+   * When this session last proved who the person is (sign-in, MFA): step-up (RC14-2) needs it
+   * within the last 5 minutes. Absent for API tokens and for sessions from before migration 051.
+   */
+  authenticatedAt?: Date | null;
   /** Set when the call came with an API token (F5): the user is the token's creator. */
   token?: { id: string; name: string; kind: 'organization' | 'personal'; scopes: string[] };
 }

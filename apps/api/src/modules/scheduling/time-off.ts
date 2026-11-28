@@ -16,7 +16,7 @@ import type { z } from 'zod';
 import type { Deps, UserActor } from '../../context';
 import { isAdmin } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
-import { SYSTEM_SCOPE, withScope } from '../../db/tenant-scope';
+import { withScope, withSystemScope } from '../../db/tenant-scope';
 import { errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { isTeamManagerOf } from '../authz';
@@ -470,7 +470,7 @@ export function accrualDue(accrual: 'per_month' | 'per_year', day: TimeOffAccrua
 export async function runAccruals(deps: Pick<Deps, 'now' | 'pool'>, now = deps.now()): Promise<{ accrued: number; expired: number }> {
   const today = now.toISOString().slice(0, 10);
   const year = today.slice(0, 4);
-  const orgs = await withScope(SYSTEM_SCOPE, () =>
+  const orgs = await withSystemScope('time_off.accrue', () =>
     many<{ organization_id: string }>(
       deps.pool,
       `SELECT DISTINCT a.organization_id FROM time_off_assignments a JOIN time_off_policies p ON p.id = a.policy_id

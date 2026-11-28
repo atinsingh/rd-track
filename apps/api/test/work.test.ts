@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SYSTEM_SCOPE, withScope } from '../src/db/tenant-scope';
+import { withScope, withSystemScope } from '../src/db/tenant-scope';
 import { dueAt, reminderAt, runDeviceHealth, runTimesheetRules, workingDaysBetween } from '../src/modules/engine/work';
 import { bucket, enrollDevice, event, login, makeOrg, minutes, sendBatch, testEnv, type Org, type TestEnv } from './helpers';
 

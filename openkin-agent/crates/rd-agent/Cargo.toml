@@ -1,0 +1,65 @@
+[package]
+name = "rd-agent"
+description = "Openkin desktop agent (headless binary and developer CLI)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "rd_agent"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rd-agent"
+path = "src/main.rs"
+
+[features]
+default = []
+## Store the device credential and outbox key in the OS keychain (`keyring` crate)
+## instead of 0600 files in the data directory.
+keychain = ["dep:keyring"]
+
+[dependencies]
+keyring = { workspace = true, optional = true }
+rd-agent-core = { path = "../rd-agent-core" }
+chrono.workspace = true
+clap.workspace = true
+ctrlc.workspace = true
+env_logger.workspace = true
+log.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem",
+  "Win32_System_LibraryLoader",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
+chrono-tz.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,219 @@
+/* Removal protection (OK-164; boards Protection and AllowRemoval; design-system.md §2, §5). */
+.list {
+  max-width: 720px;
+}
+.locked {
+  margin: 0 0 16px;
+  padding: 11px 16px;
+  border-radius: var(--radius-cell);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* ───── a device row: a 29px icon square, the name and its line, then "On" or "Turn on" ───── */
+.device {
+  padding: 0;
+}
+.deviceRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--row-min);
+  padding: 11px 16px;
+}
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 7px;
+  background: var(--label-secondary);
+  color: #fff;
+}
+.deviceText {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.deviceName {
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.41px;
+  overflow-wrap: anywhere;
+}
+/* Footnote, secondary. */
+.deviceDetail {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
+  color: var(--label-secondary);
+}
+.on {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--success);
+  font-size: 15px;
+  font-weight: 500;
+}
+/* CCb-1: the switch is on, but this device can't hold it yet: secondary, never the success tint. */
+.unsupported {
+  flex: none;
+  color: var(--label-secondary);
+  font-size: 15px;
+}
+.deviceActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 16px 6px 57px;
+}
+/* Plain buttons: a tint label, at least 44px tall. */
+.plain {
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tint);
+  font: inherit;
+  font-size: 17px;
+  letter-spacing: -0.41px;
+  cursor: pointer;
+}
+.plain:hover {
+  color: var(--tint-pressed);
+}
+.destructive,
+.destructive:hover {
+  color: var(--destructive);
+}
+.rowButton {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.footnote {
+  margin: 0 16px var(--section-gap);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-secondary);
+}
+.notice {
+  margin: 0 0 16px;
+  font-size: 15px;
+  color: var(--label);
+}
+
+/* ───── the sheets ───── */
+.sheetText {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.24px;
+  color: var(--label-secondary);
+}
+.sheetDevice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 16px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+}
+.how {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.howLegend {
+  padding: 0 16px 7px;
+  font-size: 13px;
+  line-height: 18px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+.howCells {
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+  overflow: hidden;
+}
+.howOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--row-min);
+  padding: 11px 16px;
+  font-size: 17px;
+  letter-spacing: -0.41px;
+  cursor: pointer;
+}
+.howOption + .howOption {
+  box-shadow: inset 16px 0 0 var(--bg-cell), inset 0 var(--hairline) 0 var(--separator);
+}
+.howOption input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--tint);
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-cell);
+  background: var(--bg-cell);
+}
+.resultTitle {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.codeLabel {
+  font-size: 13px;
+  text-transform: uppercase;
+  color: var(--label-secondary);
+}
+.code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.countdown {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.next {
+  font-size: 15px;
+  color: var(--label-secondary);
+}
+.nextCode {
+  font-family: var(--font-mono);
+  color: var(--label);
+}
+.stepUpForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 15px;
+}

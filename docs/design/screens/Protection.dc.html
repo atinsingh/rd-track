@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Removal protection</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B4460C}a:hover{color:#8A3409}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #F2F2F7; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', Inter, system-ui, sans-serif; display: flex; flex-direction: column; padding: 0 0 34px">
+<div aria-hidden="true" style="height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 17px; font-weight: 600; letter-spacing: -0.41px"><span>9:41</span><span style="display: flex; gap: 6px; align-items: center"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.1-1.1A10 10 0 0 0 8 1 10 10 0 0 0 .9 3.8L2 4.9a8.5 8.5 0 0 1 6-2.4zm0 3.2c1.4 0 2.7.5 3.7 1.4l1.1-1.1A7 7 0 0 0 8 4.2 7 7 0 0 0 3.2 6l1.1 1.1c1-.9 2.3-1.4 3.7-1.4zm0 3.2c.6 0 1.1.2 1.5.6L8 11 6.5 9.5c.4-.4.9-.6 1.5-.6z" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg></span></div>
+<div style="height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px">
+<a href="ConnectDevices.dc.html" style="display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; color: #B4460C; text-decoration: none; font-size: 17px; letter-spacing: -0.41px"><svg width="13" height="21" viewBox="0 0 13 21" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+</div>
+<h1 style="margin: 0; padding: 3px 16px 8px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.37px">Removal protection</h1>
+<p style="margin: 0 0 24px; padding: 0 16px; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">{{intro}}</p>
+<sc-for list="{{children}}" as="c" hint-placeholder-count="2">
+<section style="margin: 0 16px 24px">
+<h2 style="margin: 0 16px 7px; font-size: 13px; line-height: 18px; font-weight: 400; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px">{{c.name}}</h2>
+<ul style="margin: 0; padding: 0; list-style: none; background: #FFFFFF; border-radius: 10px; overflow: hidden">
+<li style="display: flex; align-items: center; gap: 15px; min-height: 44px; box-sizing: border-box; padding: 11px 16px">
+<span style="width: 29px; height: 29px; border-radius: 7px; background: {{c.color}}; display: grid; place-items: center; flex: none"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.first.icon}}"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0"><span style="font-size: 17px; line-height: 22px; letter-spacing: -0.41px">{{c.first.name}}</span><span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">{{c.first.detail}}</span></span>
+<sc-if value="{{c.first.on}}" hint-placeholder-val="{{ true }}"><span style="display: flex; align-items: center; gap: 4px; flex: none; font-size: 17px; line-height: 22px; letter-spacing: -0.41px; color: #6C6C70"><svg width="15" height="15" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7.5 3.2 3L12 3.5" fill="none" stroke="#1F7A35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>On</span></sc-if>
+<sc-if value="{{c.first.off}}" hint-placeholder-val="{{ false }}"><a href="{{c.first.href}}" aria-label="Turn on removal protection for {{c.first.name}}" style="display: flex; align-items: center; min-height: 44px; flex: none; text-decoration: none"><span style="display: flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 12px; background: #FBEADF; color: #B4460C; font-size: 15px; font-weight: 600; letter-spacing: -0.24px">Turn on</span></a></sc-if>
+</li>
+<sc-if value="{{c.second}}" hint-placeholder-val="{{ true }}">
+<li aria-hidden="true" style="margin-left: 60px; border-top: 0.5px solid #C6C6C8"></li>
+<li style="display: flex; align-items: center; gap: 15px; min-height: 44px; box-sizing: border-box; padding: 11px 16px">
+<span style="width: 29px; height: 29px; border-radius: 7px; background: {{c.color}}; display: grid; place-items: center; flex: none"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.second.icon}}"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0"><span style="font-size: 17px; line-height: 22px; letter-spacing: -0.41px">{{c.second.name}}</span><span style="font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">{{c.second.detail}}</span></span>
+<span style="display: flex; align-items: center; gap: 4px; flex: none; font-size: 17px; line-height: 22px; letter-spacing: -0.41px; color: #6C6C70"><svg width="15" height="15" viewBox="0 0 14 14" aria-hidden="true"><path d="m2 7.5 3.2 3L12 3.5" fill="none" stroke="#1F7A35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>On</span>
+</li>
+</sc-if>
+</ul>
+</section>
+</sc-for>
+<section style="margin: 0 16px">
+<h2 style="margin: 0 16px 7px; font-size: 13px; line-height: 18px; font-weight: 400; text-transform: uppercase; color: #6C6C70; letter-spacing: -0.08px">Your parent code</h2>
+<div style="background: #FFFFFF; border-radius: 10px; overflow: hidden">
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 11px 16px; color: #000000; text-decoration: none; font-size: 17px; line-height: 22px; letter-spacing: -0.41px">
+<span style="flex: 1">Parent code</span><span style="color: #6C6C70">{{codeStatus}}</span>
+<svg width="8" height="13" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5" fill="none" stroke="#8E8E93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</a>
+</div>
+<p style="margin: 7px 16px 0; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">Use it on a device to allow a removal when you're not online. Each code works once.</p>
+</section>
+<p style="margin: 24px 32px 0; font-size: 13px; line-height: 18px; letter-spacing: -0.08px; color: #6C6C70">No protection is perfect: someone could reset a device. If a device stops checking in, we tell you and Maya or Leo.</p>
+<div style="margin-top: auto; padding: 0 16px 8px">
+<a href="ParentToday.dc.html" style="display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 12px; background: #B4460C; color: #FFFFFF; font-size: 17px; font-weight: 600; letter-spacing: -0.41px; text-decoration: none">Done</a>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 128px; bottom: 8px; width: 134px; height: 5px; border-radius: 3px; background: #000000"></div>
+</div>
+</x-dc>
+<aside data-annotations aria-label="Annotations (stories §9 O-7; checked by OK-150b)" style="width: 390px; margin: 24px 0; font: 13px/18px -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; color: #6C6C70">
+<p data-annotation="O-7.10">Fixed in commit 0c0ce23: a protected Mac reads “A Mac admin can still remove it.”</p>
+<p data-annotation="O-7.11">Still to draw (PRD FR-7b, RC14-8): on a Mac, setup explains the macOS “managed” notice that the child’s browser profile shows, to the parent and in the child’s words.</p>
+</aside>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const phone = 'M8 2.5h8A1.5 1.5 0 0 1 17.5 4v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM10.5 18.5h3';
+const laptop = 'M5.5 5h13a1 1 0 0 1 1 1v9.5h-15V6a1 1 0 0 1 1-1zM2.5 18.5h19';
+const tablet = 'M6 2.5h12A1.5 1.5 0 0 1 19.5 4v16a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5zM10.5 18.5h3';
+const device = (d) => ({ ...d, on: d.protected, off: !d.protected });
+const children = [
+{ name: 'Maya', color: '#B4460C', devices: [
+device({ name: "Maya's iPhone", detail: 'Protected by Screen Time. Deleting Openkin needs your approval.', icon: phone, protected: true }),
+device({ name: "Maya's MacBook", detail: "Protected on Maya's account. A Mac admin can still remove it.", icon: laptop, protected: true }),
+] },
+{ name: 'Leo', color: '#0E7490', devices: [
+device({ name: "Leo's tablet (Android)", detail: 'Not protected yet. Takes one step on the tablet.', icon: tablet, protected: false, href: 'AndroidSetup.dc.html' }),
+] },
+];
+return {
+intro: 'Maya and Leo can always see that Openkin is on. Only you can remove it or turn it off.',
+children: children.map((c) => ({ ...c, first: c.devices[0], second: c.devices[1] || false })),
+codeStatus: 'Set',
+};
+}
+}
+</script>
+</body>
+</html>

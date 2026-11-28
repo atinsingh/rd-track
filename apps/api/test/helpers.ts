@@ -1,29 +1,42 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { buildApp } from '../src/app';
 import { loadConfig, type Config } from '../src/config';
 import type { Deps } from '../src/context';
-import { createPool } from '../src/db/pool';
+import { createPool, withTx } from '../src/db/pool';
+import { withSystemScope } from '../src/db/tenant-scope';
 import { migrate } from '../src/db/migrate';
 import { drainJobs } from '../src/jobs/runner';
 import { hashPassword } from '../src/lib/crypto';
 import { createOrganization } from '../src/modules/platform/routes';
 import { MemoryObjectStore } from '../src/storage/object-store';
 import { MemoryEmailSender } from '../src/email/sender';
+import { guardFamilyEmail } from '../src/email/family-guard';
+import { devicePublicKeyB64, signedHeaders } from './fixtures';
+
+/** A fresh device key pair and its public half as the enrol call carries it (OK-111). */
+export function newDeviceKey() {
+  const deviceKey = generateKeyPairSync('ed25519');
+  return { deviceKey, device_public_key: devicePublicKeyB64(deviceKey.publicKey) };
+}
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://rd:rd@localhost:5432/rd_track_test';
 /**
- * The API under test connects as a non-superuser role so row-level security (migration
- * 003) is enforced exactly as in production; superusers would bypass it.
+ * Three database roles, none SUPERUSER or BYPASSRLS (ADR-0014): the API connects as `rd_app`,
+ * platform work as `rd_platform`, and the worker as `rd_system`, the only role for which the
+ * system scope '*' matches rows. Superusers would bypass RLS, so tests never use one for the app.
  */
-const APP_ROLE = 'rd_app';
-export const TEST_APP_DB = (() => {
+export const DB_ROLES = ['rd_app', 'rd_platform', 'rd_system'] as const;
+function roleUrl(role: string): string {
   const u = new URL(TEST_DB);
-  u.username = APP_ROLE;
-  u.password = APP_ROLE;
+  u.username = role;
+  u.password = role;
   return u.toString();
-})();
+}
+export const TEST_APP_DB = roleUrl('rd_app');
+export const TEST_PLATFORM_DB = roleUrl('rd_platform');
+export const TEST_SYSTEM_DB = roleUrl('rd_system');
 export const PASSWORD = 'correct-horse-battery';
 
 /** A controllable clock: tests move time forward explicitly. */
@@ -42,25 +55,35 @@ export async function resetDatabase() {
   const c = new pg.Client({ connectionString: TEST_DB });
   await c.connect();
   await c.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-  await c.query(`DO $$ BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE}') THEN
-        CREATE ROLE ${APP_ROLE} LOGIN PASSWORD '${APP_ROLE}' NOSUPERUSER NOBYPASSRLS;
-      END IF;
-    END $$;`);
+  for (const role of DB_ROLES) {
+    await c.query(`DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
+          CREATE ROLE ${role} LOGIN PASSWORD '${role}' NOSUPERUSER NOBYPASSRLS;
+        ELSE
+          ALTER ROLE ${role} LOGIN PASSWORD '${role}' NOSUPERUSER NOBYPASSRLS;
+        END IF;
+      END $$;`);
+  }
+  // Grants are made by the migrations themselves (031), so tests see production's grants.
   await migrate(TEST_DB, () => undefined);
-  await c.query(`GRANT USAGE ON SCHEMA public TO ${APP_ROLE};
-    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${APP_ROLE};
-    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${APP_ROLE};
-    GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ${APP_ROLE};`);
   await c.end();
 }
 
 export interface TestEnv {
   app: FastifyInstance;
   deps: Deps;
+  /** Test setup and assertions that look across families: runs in the system scope. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sys: { query<R extends pg.QueryResultRow = any>(text: string, values?: unknown[]): Promise<pg.QueryResult<R>> };
   store: MemoryObjectStore;
   email: MemoryEmailSender;
   clock: TestClock;
+  /**
+   * The worker's dependencies, as in production (`worker.ts`: every connection is `rd_system`),
+   * for a system job that only the worker may run (CR2c-5: `profile.apply_pending` executes the
+   * worker-only definer `rd_apply_pending_change`).
+   */
+  worker: Deps;
   close(): Promise<void>;
   drain(): Promise<number>;
 }
@@ -69,13 +92,33 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
   await resetDatabase();
   const clock = new TestClock();
   const store = new MemoryObjectStore();
-  const config = loadConfig({ databaseUrl: TEST_DB, mfaRequiredForAdmins: false, authRateLimitPerMinute: 10_000, ...overrides });
+  // Usage uploads, asks and request reads are not limited here (the suites make many per frozen
+  // minute); heartbeat.test.ts and device-limits.test.ts run the production limits.
+  const config = loadConfig({
+    databaseUrl: TEST_DB,
+    mfaRequiredForAdmins: false,
+    authRateLimitPerMinute: 10_000,
+    deviceRateLimits: { heartbeatPerMinute: 2, stateChangeHeartbeatsPerMinute: 10, usagePerMinute: 10_000, requestsPerMinute: 10_000, requestReadsPerMinute: 10_000 },
+    ...overrides,
+  });
   const email = new MemoryEmailSender();
-  const deps: Deps = { pool: createPool(TEST_APP_DB), config, store, email, now: clock.now };
+  // The API's pool: rd_app for every request, plus the rd_system connection that only
+  // withSystemScope can reach (registered reasons, never inside a family request).
+  const pool = createPool({ app: TEST_APP_DB, system: TEST_SYSTEM_DB });
+  // The operator realm's pool, as in production (CR2-7).
+  const platformPool = createPool({ app: TEST_PLATFORM_DB, system: TEST_SYSTEM_DB });
+  // As in production: every email to a family member must be a familyEmail() (OK-159).
+  // `env.email` records what was actually delivered.
+  // The database's clock (CC-1) follows the test clock, as a real database's does a correct API
+  // clock; a test moves `deps.now` to skew the API, or sets `dbNow` undefined for the real one.
+  const deps: Deps = { pool, platformPool, config, store, email: guardFamilyEmail(email, pool), now: clock.now, dbNow: async () => clock.now() };
   const app = await buildApp(deps, { logger: Boolean(process.env.DEBUG_API) });
+  const workerPool = createPool({ app: TEST_SYSTEM_DB, system: TEST_SYSTEM_DB });
   return {
     app,
     deps,
+    worker: { ...deps, pool: workerPool },
+    sys: { query: (text: string, values?: unknown[]) => withSystemScope('test.fixture', () => deps.pool.query(text, values)) },
     store,
     email,
     clock,
@@ -83,6 +126,8 @@ export async function testEnv(overrides: Partial<Config> = {}): Promise<TestEnv>
     async close() {
       await app.close();
       await deps.pool.end();
+      await platformPool.end();
+      await workerPool.end();
     },
   };
 }
@@ -136,9 +181,9 @@ export interface Org {
  */
 export async function makeOrg(env: TestEnv, prefix: string, plan: 'free' | 'standard' | 'pro' = 'pro', seats = 10): Promise<Org> {
   const { app, deps } = env;
-  const created = await createOrganization(
+  const created = await withSystemScope('test.fixture', () => withTx(deps.pool, (tx) => createOrganization(
     deps,
-    deps.pool,
+    tx,
     {
       name: `${prefix} Inc`,
       slug: `${prefix}-${randomUUID().slice(0, 6)}`,
@@ -149,8 +194,9 @@ export async function makeOrg(env: TestEnv, prefix: string, plan: 'free' | 'stan
       seats,
     },
     { kind: 'system' },
-  );
-  await deps.pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [created.admin_user_id, await hashPassword(PASSWORD)]);
+  )));
+  const hash = await hashPassword(PASSWORD);
+  await withSystemScope('test.fixture', () => deps.pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [created.admin_user_id, hash]));
   const admin = await login(app, `admin@${prefix}.test`);
 
   const users: Org['users'] = {};
@@ -181,6 +227,8 @@ export interface Device {
   orgId: string;
   seq: number;
   publicKeyB64: string;
+  /** A family device enrolled with a key (OK-111): `deviceReq` signs its calls. */
+  deviceKey?: { publicKey: KeyObject; privateKey: KeyObject };
 }
 
 /**
@@ -212,7 +260,8 @@ export async function answerConsent(env: TestEnv, d: Device, decision: 'accepted
 }
 
 export async function deviceReq(env: TestEnv, d: Device, method: 'GET' | 'POST', url: string, body?: unknown) {
-  const res = await env.app.inject({ method, url, payload: body as object | undefined, headers: { authorization: `Device ${d.credential}` } });
+  const headers = d.deviceKey ? signedHeaders(env, { credential: d.credential, deviceKey: d.deviceKey }, method, url, body) : { authorization: `Device ${d.credential}` };
+  const res = await env.app.inject({ method, url, ...(body === undefined ? {} : { payload: JSON.stringify(body) }), headers: { 'content-type': 'application/json', ...headers } });
   return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as any) : null };
 }
 

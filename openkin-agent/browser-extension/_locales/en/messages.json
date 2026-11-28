@@ -1,0 +1,37 @@
+{
+  "name": {
+    "message": "Openkin"
+  },
+  "description": {
+    "message": "Blocks the websites your family's rules block. It never reads pages, what you type, or private windows."
+  },
+  "popupTitle": {
+    "message": "Openkin"
+  },
+  "stateSharing": {
+    "message": "Your family's rules share the site in front (e.g. wikipedia.org) with the Openkin app: the domain only."
+  },
+  "stateIdle": {
+    "message": "Nothing is shared right now. Blocked sites stay blocked."
+  },
+  "stateNoApp": {
+    "message": "The Openkin app isn't running on this computer. Nothing is shared, and sites already blocked stay blocked."
+  },
+  "popupPrivacy": {
+    "message": "Only a domain ever leaves this browser, never the page, its address, its content or what you type. Private windows are never looked at."
+  },
+  "blockedTitle": {
+    "message": "This site is blocked"
+  },
+  "blockedSite": {
+    "message": "$SITE$ is blocked by your family's rules.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "blockedAsk": {
+    "message": "If you think it should open, ask your parent in the Openkin app."
+  }
+}
