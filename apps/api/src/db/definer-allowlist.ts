@@ -33,4 +33,7 @@ export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose:
   { name: 'rd_apply_pending_change', owner: 'OK-142b', purpose: "a due, unapplied change of the caller's family → applied in this transaction, the override for its own values only (worker only)" },
   { name: 'rd_deliver_pending_change', owner: 'OK-142b', purpose: "the open change of the caller's family's child whose notice the device showed → delivered, effective 7 days later" },
   { name: 'rd_log_device_read_rate', owner: 'OK-139', purpose: "a device of the caller's family read more than 10 a minute for 5 minutes → one data_access_log row per window" },
+  // ADR-0019: Track's cross-organization uniqueness checks, which existsAnywhere did before ADR-0014.
+  { name: 'rd_sso_domain_taken', owner: 'ADR-0019', purpose: 'a verified SSO domain belongs to another organization, yes/no' },
+  { name: 'rd_client_contact_email_exists', owner: 'ADR-0019', purpose: 'a client portal email is in use anywhere, yes/no' },
 ];

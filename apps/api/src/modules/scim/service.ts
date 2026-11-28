@@ -1,7 +1,6 @@
 import type { ScimTokenDTO } from '@rd/contracts';
 import type { Deps, DirectoryActor, UserActor } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
-import { existsAnywhere } from '../../db/tenant-scope';
 import type { EmailMessage } from '../../email/sender';
 import { randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
@@ -190,7 +189,7 @@ function userChanges(b: Record<string, unknown>): UserChanges {
 export async function createUser(deps: Deps, q: Queryable, actor: DirectoryActor, base: string, body: Record<string, unknown>): Promise<{ resource: unknown; mail: EmailMessage[] }> {
   const c = userChanges(body);
   if (!c.email) throw scimError(400, 'userName (or a primary email) must be an email address');
-  if (await existsAnywhere(deps.pool, 'SELECT 1 FROM users WHERE lower(email) = $1', [c.email])) throw scimError(409, `A person with ${c.email} already exists`, 'uniqueness');
+  if ((await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [c.email]))!.e) throw scimError(409, `A person with ${c.email} already exists`, 'uniqueness');
   if (c.externalId && (await one(q, 'SELECT 1 FROM users WHERE organization_id = $1 AND external_id = $2', [actor.organizationId, c.externalId]))) {
     throw scimError(409, `externalId ${c.externalId} is already in use`, 'uniqueness');
   }
@@ -217,7 +216,8 @@ export async function createUser(deps: Deps, q: Queryable, actor: DirectoryActor
 async function applyUser(deps: Deps, q: Queryable, actor: DirectoryActor, u: UserRow, c: UserChanges): Promise<void> {
   const fields: string[] = [];
   if (c.email && c.email !== u.email.toLowerCase()) {
-    if (await existsAnywhere(deps.pool, 'SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2', [c.email, u.id])) throw scimError(409, `A person with ${c.email} already exists`, 'uniqueness');
+    // c.email differs from u's own address (checked above), so the global check cannot match u itself.
+    if ((await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [c.email]))!.e) throw scimError(409, `A person with ${c.email} already exists`, 'uniqueness');
     await q.query('UPDATE users SET email = $2 WHERE id = $1', [u.id, c.email]);
     fields.push('email');
   }

@@ -1,7 +1,7 @@
 import { API_TOKEN_EXPIRY_NOTICE_DAYS, type ApiTokenCreated, type ApiTokenDTO, type ApiTokenRequest, type ApiTokenScope, type OrgRole } from '@rd/contracts';
 import type { Deps, UserActor } from '../../context';
 import { many, one, withTx, type Queryable } from '../../db/pool';
-import { SYSTEM_SCOPE, withScope } from '../../db/tenant-scope';
+import { forEachOrganization } from '../../jobs/system-jobs';
 import { randomToken, sha256Hex } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { isAdmin } from '../../context';
@@ -112,18 +112,16 @@ export async function authenticateToken(deps: Deps, q: Queryable, raw: string): 
 /** Hourly: tells each owner once, a week ahead, that a token is about to stop working. */
 export async function remindExpiringTokens(deps: Deps): Promise<number> {
   const now = deps.now();
-  const soon = await withScope(SYSTEM_SCOPE, () =>
-    many<{ id: string; organization_id: string; user_id: string; name: string; kind: string; expires_at: string }>(
-      deps.pool,
-      `SELECT id, organization_id, user_id, name, kind, expires_at FROM api_tokens
-       WHERE revoked_at IS NULL AND expiry_notified_at IS NULL AND expires_at > $1 AND expires_at <= $2`,
-      [now.toISOString(), new Date(now.getTime() + API_TOKEN_EXPIRY_NOTICE_DAYS * DAY).toISOString()],
-    ),
-  );
-  for (const t of soon) {
-    await withScope(t.organization_id, () =>
-      withTx(deps.pool, async (tx) => {
-        await notify(tx, t.organization_id, [t.user_id], {
+  const window = [now.toISOString(), new Date(now.getTime() + API_TOKEN_EXPIRY_NOTICE_DAYS * DAY).toISOString()];
+  const due = `SELECT organization_id, id, user_id, name, kind, expires_at FROM api_tokens
+     WHERE revoked_at IS NULL AND expiry_notified_at IS NULL AND expires_at > $1 AND expires_at <= $2`;
+  let sent = 0;
+  // ADR-0019 on ADR-0014: the organizations are found in the system scope, each one's tokens read in its own.
+  await forEachOrganization(deps.pool, 'api_tokens.remind', `SELECT DISTINCT organization_id FROM (${due}) d`, window, (orgId) =>
+    withTx(deps.pool, async (tx) => {
+      const soon = await many<{ id: string; user_id: string; name: string; kind: string; expires_at: string }>(tx, `${due} AND organization_id = $3`, [...window, orgId]);
+      for (const t of soon) {
+        await notify(tx, orgId, [t.user_id], {
           kind: 'api_token_expiring',
           category: 'security',
           title: (l) => l.t('token.expiring.title', { name: t.name, date: l.day(t.expires_at) }),
@@ -131,8 +129,9 @@ export async function remindExpiringTokens(deps: Deps): Promise<number> {
           link: t.kind === 'organization' ? '/admin/developers' : '/me/settings#api-tokens',
         });
         await tx.query('UPDATE api_tokens SET expiry_notified_at = $2 WHERE id = $1', [t.id, now.toISOString()]);
-      }),
-    );
-  }
-  return soon.length;
+        sent++;
+      }
+    }),
+  { isolate: true });
+  return sent;
 }

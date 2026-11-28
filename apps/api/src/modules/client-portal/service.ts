@@ -9,7 +9,6 @@ import type {
 } from '@rd/contracts';
 import type { ClientActor, Deps, UserActor } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
-import { existsAnywhere } from '../../db/tenant-scope';
 import type { EmailMessage } from '../../email/sender';
 import { actionEmail } from '../../email/templates';
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from '../../lib/crypto';
@@ -102,7 +101,7 @@ export async function inviteContact(
 ): Promise<{ contact: ClientContactDTO; email: EmailMessage }> {
   const client = await assertClient(q, actor.organizationId, clientId);
   if (client.archived) throw errors.conflict('client_archived', 'Unarchive this client first');
-  if (await existsAnywhere(deps.pool, 'SELECT 1 FROM client_contacts WHERE lower(email) = lower($1) AND revoked_at IS NULL', [input.email]))
+  if ((await one<{ e: boolean }>(q, 'SELECT rd_client_contact_email_exists($1) AS e', [input.email]))!.e)
     throw errors.conflict('email_taken', 'This email already has a client portal sign-in');
   const r = await one<{ id: string }>(
     q,

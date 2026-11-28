@@ -23,7 +23,7 @@ import { many, one, type Queryable } from '../../db/pool';
 import { signEd25519 } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { audit } from '../audit/service';
-import { currentPlan, currentSubscription } from '../billing/service';
+import { currentPlan, currentSubscription, planInEffect } from '../billing/service';
 import { bumpAgreement } from '../consent/service';
 import { notify } from '../engine/notify';
 

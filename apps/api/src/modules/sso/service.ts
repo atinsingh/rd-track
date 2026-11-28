@@ -13,7 +13,6 @@ import {
 } from '@rd/contracts';
 import type { Deps, UserActor } from '../../context';
 import { many, one, type Queryable } from '../../db/pool';
-import { existsAnywhere } from '../../db/tenant-scope';
 import { decryptSecret, encryptSecret, randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
@@ -237,7 +236,7 @@ export async function deleteConnection(q: Queryable, actor: UserActor, requestId
 
 export async function addDomain(deps: Deps, q: Queryable, actor: UserActor, domain: string, requestId?: string): Promise<SsoDomainDTO> {
   await gate(deps, q, actor.organizationId);
-  const taken = await existsAnywhere(deps.pool, 'SELECT 1 FROM sso_domains WHERE domain = $1 AND verified_at IS NOT NULL AND organization_id <> $2', [domain, actor.organizationId]);
+  const taken = (await one<{ t: boolean }>(q, 'SELECT rd_sso_domain_taken($1, $2) AS t', [domain, actor.organizationId]))!.t;
   if (taken) throw errors.conflict('domain_taken', 'Another organization has already verified this domain');
   const d = await one<{ id: string; domain: string; verified_at: string | null; verification_token: string }>(
     q,
@@ -270,7 +269,7 @@ export async function verifyDomain(deps: Deps, q: Queryable, actor: UserActor, i
   if (!records.some((chunks) => chunks.join('').trim() === want)) {
     throw errors.conflict('txt_not_found', `No TXT record ${name} with the value ${want} yet. DNS changes can take a while to appear.`);
   }
-  const taken = await existsAnywhere(deps.pool, 'SELECT 1 FROM sso_domains WHERE domain = $1 AND verified_at IS NOT NULL', [d.domain]);
+  const taken = (await one<{ t: boolean }>(q, 'SELECT rd_sso_domain_taken($1, NULL) AS t', [d.domain]))!.t;
   if (taken) throw errors.conflict('domain_taken', 'Another organization has already verified this domain');
   const v = await one<{ id: string; domain: string; verified_at: string | null; verification_token: string }>(
     q,

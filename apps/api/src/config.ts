@@ -84,6 +84,8 @@ export interface Config {
   familyProtectionMinVersions: Partial<Record<'windows' | 'macos' | 'linux', string>>;
   /** Public URL of the web app, used in emails and billing redirects. */
   webUrl: string;
+  /** Public URL of Openkin's parent web app (ADR-0019): family emails link here. */
+  openkinWebUrl: string;
   email: { provider: 'console' | 'ses' | 'memory'; from: string; region: string };
   /**
    * Where the desktop agent's installers are published (G10): a base URL and the current
@@ -200,6 +202,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     familyMinClientVersions: minClientVersions(process.env.FAMILY_MIN_CLIENT_VERSIONS),
     familyProtectionMinVersions: protectionMinVersions(process.env.FAMILY_PROTECTION_MIN_VERSIONS),
     webUrl: (process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
+    openkinWebUrl: (process.env.OPENKIN_WEB_URL ?? 'http://localhost:3100').replace(/\/$/, ''),
     geoipDbPath: process.env.GEOIP_DB_PATH || null,
     agentDownloads: {
       baseUrl: process.env.AGENT_DOWNLOAD_BASE_URL?.replace(/\/$/, '') || null,

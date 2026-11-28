@@ -21,6 +21,7 @@ export const SYSTEM_SCOPE_REASONS: Readonly<Record<string, SystemScopeReason>> =
   'seats.snapshot': { owner: 'Track (removed by OK-404 Track trim)', files: [], job: true },
   'time_off.accrue': { owner: 'Track (removed by OK-404 Track trim)', files: ['modules/scheduling/time-off.ts'], job: true },
   'rules.run': { owner: 'Track (removed by OK-404 Track trim)', files: [], job: true },
+  'api_tokens.remind': { owner: 'ADR-0019 (Track: a token’s owner is told a week before it expires)', files: ['modules/api-tokens/service.ts'], job: true },
   'organizations.purge': { owner: 'E3 account closure', files: ['jobs/runner.ts'], job: true },
   'audit.purge': { owner: 'NFR-9 (rd_audit_purge, 1-year audit retention)', files: [], job: true },
   'family.incident_containment': { owner: 'NFR-26 incident containment, arch §6.6/§8.4 (OK-163a service; the operator path is E4)', files: ['modules/family/removal.ts'] },
