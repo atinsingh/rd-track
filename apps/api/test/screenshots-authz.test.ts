@@ -79,7 +79,7 @@ describe('screenshots', () => {
   });
 
   it('is visible to their org admin under the same policy, not to colleagues or other tenants', async () => {
-    const id = (await env.deps.pool.query(`SELECT id FROM screenshots WHERE status = 'stored' LIMIT 1`)).rows[0].id;
+    const id = (await env.sys.query(`SELECT id FROM screenshots WHERE status = 'stored' LIMIT 1`)).rows[0].id;
     expect((await org.admin.get(`/v1/screenshots/${id}/view-url`)).status).toBe(200);
     expect((await org.users.emp2!.client.get(`/v1/screenshots/${id}/view-url`)).status).toBe(403);
     expect((await other.admin.get(`/v1/screenshots/${id}/view-url`)).status).toBe(404);

@@ -9,8 +9,8 @@ import {
 } from '@rd/contracts';
 import type { Deps, UserActor } from '../../context';
 import { isAdmin } from '../../context';
-import { many, one, withTx, type Queryable } from '../../db/pool';
-import { withScope } from '../../db/tenant-scope';
+import { many, one, withTx, type Pool, type Queryable } from '../../db/pool';
+import { forEachOrganization } from '../../jobs/system-jobs';
 import { errors } from '../../lib/errors';
 import { audit } from '../audit/service';
 import { notify } from '../engine/notify';
@@ -229,18 +229,16 @@ export async function checkBudget(deps: Pick<Deps, 'now'>, q: Queryable, b: Budg
 
 /** Worker job `budgets.check`: every organization's budgets, each in its own tenant scope. */
 export async function checkAllBudgets(deps: Deps): Promise<number> {
-  const orgs = await many<{ organization_id: string }>(deps.pool, 'SELECT DISTINCT organization_id FROM project_budgets');
+  // A system job (ADR-0014/0019): org ids in the system scope, then each organization in its own.
   let sent = 0;
-  for (const { organization_id: orgId } of orgs) {
-    sent += await withScope(orgId, () =>
-      withTx(deps.pool, async (tx) => {
-        if (!(await hasMoneyPlan(deps, tx, orgId))) return 0;
-        let n = 0;
-        for (const b of await many<BudgetRow>(tx, `${BUDGET_SELECT} WHERE b.organization_id = $1`, [orgId])) n += await checkBudget(deps, tx, b);
-        return n;
-      }),
-    );
-  }
+  await forEachOrganization(deps.pool as Pool, 'budgets.check', 'SELECT DISTINCT organization_id FROM project_budgets', [], async (orgId) => {
+    sent += await withTx(deps.pool, async (tx) => {
+      if (!(await hasMoneyPlan(deps, tx, orgId))) return 0;
+      let n = 0;
+      for (const b of await many<BudgetRow>(tx, `${BUDGET_SELECT} WHERE b.organization_id = $1`, [orgId])) n += await checkBudget(deps, tx, b);
+      return n;
+    });
+  }, { isolate: true });
   return sent;
 }
 

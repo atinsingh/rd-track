@@ -11,13 +11,85 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "DELETE /v1/admin/holidays/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/invoices/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/invoices/:id/paid": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/payroll-adjustments/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "DELETE /v1/admin/projects/:id/members/:userId": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
   "business": "allowed"
  },
+ "DELETE /v1/admin/rates/bill/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/rates/pay/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/scim-tokens/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/shift-overrides/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/shifts/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/sso/connection": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/sso/domains/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "DELETE /v1/admin/teams/:id/members/:userId": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "DELETE /v1/admin/time-off/assignments/:id": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -47,6 +119,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "DELETE /v1/projects/:id/budget": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/admin/agent-updates": {
   "audience": "business",
   "auth": "user",
@@ -60,6 +138,30 @@
   "business": "allowed"
  },
  "GET /v1/admin/branding": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/budgets": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/clients": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/clients/:id/contacts": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/consent": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -95,6 +197,36 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/admin/expenses": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/holidays": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/invoices": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/invoices/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/invoices/:id/csv": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/admin/organization": {
   "audience": "shared",
   "auth": "user",
@@ -107,7 +239,61 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/admin/payroll-adjustments": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/payroll-exports": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/payroll-exports/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/admin/projects": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/rates/bill": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/rates/pay": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/scheduling/settings": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/shift-overrides": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/shifts": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/sso": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -125,7 +311,31 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/admin/time-off/assignments": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/time-off/policies": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/timesheet-rule": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/admin/users": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/admin/users/:id/attendance": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -143,10 +353,22 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/admin/work-limits": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/agent/downloads": {
   "audience": "shared",
   "auth": "user",
   "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/api-tokens": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
   "business": "allowed"
  },
  "GET /v1/audit-events": {
@@ -190,6 +412,12 @@
   "auth": "device",
   "family": "allowed",
   "business": "not_family"
+ },
+ "GET /v1/device/consent": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
  },
  "GET /v1/device/day": {
   "audience": "family",
@@ -273,6 +501,18 @@
   "audience": "shared",
   "auth": "user",
   "family": "allowed",
+  "business": "allowed"
+ },
+ "GET /v1/expenses/:id/receipt-url": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/expenses/pending": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
   "business": "allowed"
  },
  "GET /v1/exports": {
@@ -371,6 +611,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "GET /v1/inbox/counts": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/me": {
   "audience": "shared",
   "auth": "user",
@@ -390,6 +636,18 @@
   "business": "allowed"
  },
  "GET /v1/me/apps": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/attendance": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/consent": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -425,6 +683,12 @@
   "family": "allowed",
   "business": "allowed"
  },
+ "GET /v1/me/expenses": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/me/insights": {
   "audience": "business",
   "auth": "user",
@@ -449,6 +713,18 @@
   "family": "allowed",
   "business": "allowed"
  },
+ "GET /v1/me/pay-rate": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/payroll-adjustments": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/me/policy": {
   "audience": "business",
   "auth": "user",
@@ -456,6 +732,12 @@
   "business": "allowed"
  },
  "GET /v1/me/projects": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/schedule": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -479,6 +761,54 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/me/time-off": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/time-off/estimate": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/timesheets": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/timesheets/:period_start": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/todos": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/me/work-limits": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/money/overview": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/org/report": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/policies": {
   "audience": "business",
   "auth": "user",
@@ -492,6 +822,12 @@
   "business": "allowed"
  },
  "GET /v1/projects": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/projects/:id/budget": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -515,13 +851,43 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/teams/:id/attendance": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/teams/:id/calendar": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/teams/:id/insights": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/teams/:id/overtime": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/teams/:id/report": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/time-off/pending": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "GET /v1/timesheets/pending": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -539,6 +905,12 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/users/:id/consent": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/users/:id/screenshots": {
   "audience": "business",
   "auth": "user",
@@ -551,7 +923,25 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "GET /v1/users/:id/timesheets/:period_start": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "GET /v1/users/:id/visibility": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/clients/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/invoices/:id": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -569,7 +959,25 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "PATCH /v1/admin/shifts/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/sso": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "PATCH /v1/admin/teams/:id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PATCH /v1/admin/time-off/policies/:id": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -600,6 +1008,30 @@
   "business": "allowed"
  },
  "POST /v1/admin/branding/logo-uploads": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/client-contacts/:id/revoke": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/client-contacts/:id/send-link": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/clients": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/clients/:id/contacts": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -659,6 +1091,42 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "POST /v1/admin/holidays": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/invoices": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/invoices/:id/issue": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/invoices/:id/paid": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/invoices/:id/send": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/invoices/:id/void": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "POST /v1/admin/legal-holds": {
   "audience": "business",
   "auth": "user",
@@ -677,6 +1145,24 @@
   "family": "allowed",
   "business": "allowed"
  },
+ "POST /v1/admin/payroll-adjustments": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/payroll-adjustments/:id/end": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/payroll-exports": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "POST /v1/admin/projects": {
   "audience": "business",
   "auth": "user",
@@ -690,6 +1176,54 @@
   "business": "allowed"
  },
  "POST /v1/admin/projects/:id/tasks": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/rates/bill": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/rates/pay": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/scim-tokens": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/shift-overrides": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/shifts": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/sso/domains": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/sso/domains/:id/verify": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/sso/test": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -726,6 +1260,24 @@
   "business": "allowed"
  },
  "POST /v1/admin/teams/:id/members": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/time-off/adjustments": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/time-off/assignments": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/admin/time-off/policies": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -774,6 +1326,24 @@
   "business": "allowed"
  },
  "POST /v1/admin/webhooks/:id/test": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/api-tokens": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/api-tokens/:id/revoke": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/approvals/batch": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -851,6 +1421,12 @@
   "family": "allowed",
   "business": "not_family"
  },
+ "POST /v1/device/consent": {
+  "audience": "business",
+  "auth": "device",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "POST /v1/device/events": {
   "audience": "family",
   "auth": "device",
@@ -903,6 +1479,18 @@
   "audience": "shared",
   "auth": "user",
   "family": "allowed",
+  "business": "allowed"
+ },
+ "POST /v1/expenses/:id/approve": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/expenses/:id/reject": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
   "business": "allowed"
  },
  "POST /v1/exports": {
@@ -971,6 +1559,24 @@
   "family": "allowed",
   "business": "allowed"
  },
+ "POST /v1/me/expenses": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/expenses/:id/cancel": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/expenses/receipt-uploads": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "POST /v1/me/notifications/:id/read": {
   "audience": "shared",
   "auth": "user",
@@ -996,6 +1602,24 @@
   "business": "allowed"
  },
  "POST /v1/me/time-corrections": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/time-off/requests": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/time-off/requests/:id/cancel": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/me/timesheets/:period_start/submit": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -1037,6 +1661,42 @@
   "family": "not_available",
   "business": "allowed"
  },
+ "POST /v1/time-off/requests/:id/approve": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/time-off/requests/:id/deny": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/timesheets/:id/approve": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/timesheets/:id/reject": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/timesheets/:id/reopen": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "POST /v1/users/:id/consent/ask-again": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
  "PUT /v1/admin/agent-updates": {
   "audience": "business",
   "auth": "user",
@@ -1056,6 +1716,54 @@
   "business": "allowed"
  },
  "PUT /v1/admin/branding/logo": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/clients/:id/portal": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/consent": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/invoices/:id/lines": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/projects/:id/client": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/scheduling/settings": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/sso/connection": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/timesheet-rule": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/admin/work-limits": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",
@@ -1086,6 +1794,12 @@
   "business": "allowed"
  },
  "PUT /v1/policies/:scope_type/:scope_id": {
+  "audience": "business",
+  "auth": "user",
+  "family": "not_available",
+  "business": "allowed"
+ },
+ "PUT /v1/projects/:id/budget": {
   "audience": "business",
   "auth": "user",
   "family": "not_available",

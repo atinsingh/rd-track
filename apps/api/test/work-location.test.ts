@@ -101,7 +101,7 @@ describe('work location', () => {
     await answerConsent(env, dev, 'accepted');
     const sid = await session(dev, '203.0.113.10');
     // Read the row itself: session lists only show office-hours time to viewers.
-    const { rows } = await env.deps.pool.query('SELECT ip, city, country_code FROM work_sessions WHERE id = $1', [sid]);
+    const { rows } = await env.sys.query('SELECT ip, city, country_code FROM work_sessions WHERE id = $1', [sid]);
     expect(rows).toEqual([{ ip: null, city: null, country_code: null }]);
   });
 
@@ -115,11 +115,11 @@ describe('work location', () => {
   });
 
   it('clears IP and city from sessions older than 30 days', async () => {
-    const { rows: before } = await env.deps.pool.query(`SELECT count(*)::int AS n FROM work_sessions WHERE user_id = $1 AND ip IS NOT NULL`, [org.users.emp!.id]);
+    const { rows: before } = await env.sys.query(`SELECT count(*)::int AS n FROM work_sessions WHERE user_id = $1 AND ip IS NOT NULL`, [org.users.emp!.id]);
     expect(before[0].n).toBeGreaterThan(0);
     env.clock.advance(31 * 86_400_000);
     await runRetention(env.deps);
-    const { rows } = await env.deps.pool.query(
+    const { rows } = await env.sys.query(
       `SELECT count(*)::int AS n FROM work_sessions WHERE user_id = $1 AND (ip IS NOT NULL OR city IS NOT NULL OR country_code IS NOT NULL)`,
       [org.users.emp!.id],
     );

@@ -21,6 +21,7 @@ export const SYSTEM_SCOPE_REASONS: Readonly<Record<string, SystemScopeReason>> =
   'seats.snapshot': { owner: 'Track (removed by OK-404 Track trim)', files: [], job: true },
   'time_off.accrue': { owner: 'Track (removed by OK-404 Track trim)', files: ['modules/scheduling/time-off.ts'], job: true },
   'rules.run': { owner: 'Track (removed by OK-404 Track trim)', files: [], job: true },
+  'budgets.check': { owner: 'ADR-0019 (Track: project budget alerts and stop-at-budget)', files: ['modules/money/budgets.ts'], job: true },
   'api_tokens.remind': { owner: 'ADR-0019 (Track: a token’s owner is told a week before it expires)', files: ['modules/api-tokens/service.ts'], job: true },
   'timesheets.rules': { owner: 'ADR-0019 (Track: timesheet reminders, overdue notices, reviewer digests)', files: ['modules/engine/work.ts'], job: true },
   'devices.health': { owner: 'ADR-0019 (Track: a computer quiet for a few working days nudges its owner)', files: ['modules/engine/work.ts'], job: true },

@@ -23,7 +23,7 @@ const manager = () => org.users.manager!;
 
 async function addManual(userId: string, start: string, end: string, projectId: string | null = org.projectId) {
   const id = randomUUID();
-  await env.deps.pool.query(
+  await env.sys.query(
     `INSERT INTO work_sessions (id, organization_id, user_id, project_id, state, source, started_at, ended_at, stop_reason)
      VALUES ($1, $2, $3, $4, 'stopped', 'manual', $5, $6, 'manual')`,
     [id, org.id, userId, projectId, start, end],
@@ -280,7 +280,7 @@ describe('isolation and plans', () => {
   it('keeps timesheets inside their organization', async () => {
     const other = await makeOrg(env, 'ts-other');
     expect((await other.admin.get(`/v1/users/${emp().id}/timesheets/2026-10-26`)).status).toBe(404);
-    const sheet = await env.deps.pool.query(`SELECT id FROM timesheets WHERE organization_id = $1 LIMIT 1`, [org.id]);
+    const sheet = await env.sys.query(`SELECT id FROM timesheets WHERE organization_id = $1 LIMIT 1`, [org.id]);
     expect((await other.admin.post(`/v1/timesheets/${sheet.rows[0].id}/approve`)).status).toBe(404);
     expect((await other.admin.get('/v1/timesheets/pending')).body.items).toEqual([]);
     for (const table of ['timesheets', 'timesheet_events', 'work_limits']) {

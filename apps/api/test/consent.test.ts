@@ -39,7 +39,7 @@ describe('monitoring consent', () => {
       expect(r.status).toBe(403);
       expect(r.body.error.code).toBe('consent_required');
     }
-    expect((await env.deps.pool.query('SELECT count(*)::int AS n FROM work_sessions WHERE device_id = $1', [d.id])).rows[0].n).toBe(0);
+    expect((await env.sys.query('SELECT count(*)::int AS n FROM work_sessions WHERE device_id = $1', [d.id])).rows[0].n).toBe(0);
 
     // The app shows the agreement and can always fetch it; once accepted, tracking works.
     await answerConsent(env, d, 'accepted');
@@ -91,7 +91,7 @@ describe('monitoring consent', () => {
     const sid = randomUUID();
     await sendBatch(env, d, [event(d, sid, 'session.started.v1', {}, env.clock.iso())]);
     await answerConsent(env, d, 'declined');
-    const session = await env.deps.pool.query('SELECT state, stop_reason FROM work_sessions WHERE id = $1', [sid]);
+    const session = await env.sys.query('SELECT state, stop_reason FROM work_sessions WHERE id = $1', [sid]);
     expect(session.rows[0]).toEqual({ state: 'stopped', stop_reason: 'consent_required' });
     const report = await org.admin.get('/v1/org/report?from=2026-10-26T00:00:00Z&to=2026-10-27T00:00:00Z');
     const emp = report.body.members.find((m: { user_id: string }) => m.user_id === org.users.emp!.id);
@@ -223,7 +223,7 @@ describe('monitoring consent', () => {
       expect(n.body.items.map((i: { kind: string }) => i.kind)).toContain('consent_declined');
     }
     // Privacy notices are mandatory, so both are emailed too.
-    const mailed = await env.deps.pool.query(
+    const mailed = await env.sys.query(
       `SELECT n.user_id FROM jobs j JOIN notifications n ON n.id::text = j.payload->>'notification_id'
        WHERE j.kind = 'notification.email' AND n.kind = 'consent_declined' AND n.organization_id = $1`,
       [org.id],
@@ -245,7 +245,7 @@ describe('monitoring consent', () => {
     // The app shows the agreement again; tracking still waits for an acceptance.
     expect((await shown(d)).status).toBe('pending');
     expect((await start(d)).body.error.code).toBe('consent_required');
-    const log = await env.deps.pool.query(`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'consent.asked_again' AND target_user_id = $1`, [emp.id]);
+    const log = await env.sys.query(`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'consent.asked_again' AND target_user_id = $1`, [emp.id]);
     expect(log.rows[0].n).toBe(2); // the manager's ask and the admin's
     await answerConsent(env, d, 'accepted');
     expect((await start(d)).status).toBe(201);
@@ -306,11 +306,11 @@ describe('monitoring consent', () => {
     const org = await makeOrg(env, 'cons12');
     const d = await enrollDevice(env, org, 'emp', { consent: false });
     await enrollDevice(env, org, 'emp2'); // answered: never reported
-    await env.deps.pool.query(`UPDATE devices SET enrolled_at = '2026-11-02T10:00:00Z' WHERE organization_id = $1`, [org.id]);
+    await env.sys.query(`UPDATE devices SET enrolled_at = '2026-11-02T10:00:00Z' WHERE organization_id = $1`, [org.id]);
     const run = () => runConsentReminders(env.deps);
     const pending = async () =>
       (
-        await env.deps.pool.query(
+        await env.sys.query(
           `SELECT n.user_id, j.id IS NOT NULL AS mailed FROM notifications n
            LEFT JOIN jobs j ON j.kind = 'notification.email' AND j.payload->>'notification_id' = n.id::text
            WHERE n.organization_id = $1 AND n.kind = 'consent_pending' ORDER BY n.user_id`,
@@ -328,7 +328,7 @@ describe('monitoring consent', () => {
     const told = await pending();
     expect(told.map((r) => r.user_id).sort()).toEqual([org.users.manager!.id, org.adminId].sort());
     expect(told.every((r) => r.mailed)).toBe(true);
-    const title = await env.deps.pool.query(`SELECT title FROM notifications WHERE organization_id = $1 AND kind = 'consent_pending' LIMIT 1`, [org.id]);
+    const title = await env.sys.query(`SELECT title FROM notifications WHERE organization_id = $1 AND kind = 'consent_pending' LIMIT 1`, [org.id]);
     expect(title.rows[0].title).toMatch(/hasn’t answered the monitoring agreement$/);
 
     // Once they answer, nothing more is sent.

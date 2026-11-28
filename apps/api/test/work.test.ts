@@ -127,7 +127,7 @@ describe('device health', () => {
     env.clock.t = new Date('2026-11-02T12:00:00Z').getTime();
     const org = await makeOrg(env, 'dev1');
     const d = await enrollDevice(env, org, 'emp');
-    await env.deps.pool.query(`UPDATE devices SET last_seen_at = '2026-10-27T16:00:00Z' WHERE id = $1`, [d.id]);
+    await env.sys.query(`UPDATE devices SET last_seen_at = '2026-10-27T16:00:00Z' WHERE id = $1`, [d.id]);
     const run = () => runDeviceHealth(env.deps);
     await run();
     await run();

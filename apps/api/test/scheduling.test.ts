@@ -34,7 +34,7 @@ const id = (k: string) => org.users[k]!.id;
 const client = (k: string) => org.users[k]!.client;
 
 async function session(userId: string, start: string, end: string, source: 'agent' | 'manual' = 'manual', orgId = org.id) {
-  await env.deps.pool.query(
+  await env.sys.query(
     `INSERT INTO work_sessions (id, organization_id, user_id, state, source, started_at, ended_at) VALUES ($1, $2, $3, 'stopped', $4, $5, $6)`,
     [randomUUID(), orgId, userId, source, start, end],
   );
@@ -318,8 +318,8 @@ describe('time off', () => {
     expect(await bal()).toBe(10);
     // Through the worker queue too.
     await at('2026-11-02T03:00:00Z');
-    await enqueue(env.deps.pool, 'time_off.accrue', {});
-    await enqueue(env.deps.pool, 'time_off.accrue', {});
+    await enqueue(env.sys, 'time_off.accrue', {});
+    await enqueue(env.sys, 'time_off.accrue', {});
     await env.drain();
     expect(await bal()).toBe(20);
     await runAccruals(env.deps, new Date('2026-12-01T03:00:00Z'));

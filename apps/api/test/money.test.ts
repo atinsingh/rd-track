@@ -50,7 +50,7 @@ async function session(d: Device, projectId: string, startIso: string, n: number
   return { sid, results: res.body.results as { status: string; reason?: string }[] };
 }
 
-const count = async (sql: string, params: unknown[]) => Number((await env.deps.pool.query(sql, params)).rows[0].n);
+const count = async (sql: string, params: unknown[]) => Number((await env.sys.query(sql, params)).rows[0].n);
 
 describe('plan gate and roles', () => {
   it('needs the Pro plan (402) and an org admin (403)', async () => {
