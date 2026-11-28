@@ -1,5 +1,6 @@
 'use client';
 
+import { encode } from 'uqr';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
@@ -112,6 +113,22 @@ function Verify({ next }: { next: string }) {
   );
 }
 
+/**
+ * The setup link as a QR code, drawn here: the link holds the TOTP secret, so it never goes to a
+ * QR service. One SVG path, a 4-module quiet zone, black on white so every phone camera reads it.
+ */
+function QrCode({ text, label }: { text: string; label: string }) {
+  const { data } = encode(text, { border: 4 });
+  let d = '';
+  data.forEach((row, y) => row.forEach((on, x) => { if (on) d += `M${x} ${y}h1v1h-1z`; }));
+  return (
+    <svg className={s.qr} viewBox={`0 0 ${data.length} ${data.length}`} role="img" aria-label={label} shapeRendering="crispEdges">
+      <rect width="100%" height="100%" fill="#fff" />
+      <path d={d} fill="#000" />
+    </svg>
+  );
+}
+
 function Enroll({ next, chosen = false }: { next: string; chosen?: boolean }) {
   const t = useT();
   const enroll = useApi('mfa-enroll', () => rd.auth.mfaEnroll());
@@ -146,11 +163,15 @@ function Enroll({ next, chosen = false }: { next: string; chosen?: boolean }) {
           <ol className={s.steps}>
             <li>{t('mfa.step1')}</li>
           </ol>
-          <div className={s.secret} aria-label={t('mfa.secretKey')}>
-            {enroll.data.secret_base32.replace(/(.{4})/g, '$1 ').trim()}
-          </div>
-          <p className={s.fine}>{t('mfa.otpauth')}</p>
-          <div className={s.otpauth}>{enroll.data.otpauth_url}</div>
+          <QrCode text={enroll.data.otpauth_url} label={t('mfa.qrLabel')} />
+          <details className={s.manual}>
+            <summary>{t('mfa.cantScan')}</summary>
+            <div className={s.secret} aria-label={t('mfa.secretKey')}>
+              {enroll.data.secret_base32.replace(/(.{4})/g, '$1 ').trim()}
+            </div>
+            <p className={s.fine}>{t('mfa.otpauth')}</p>
+            <div className={s.otpauth}>{enroll.data.otpauth_url}</div>
+          </details>
           <ol className={s.steps} start={2}>
             <li>{t('mfa.step2')}</li>
           </ol>

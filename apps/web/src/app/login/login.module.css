@@ -5,19 +5,30 @@
   background: var(--backdrop);
 }
 .aside {
-  background: var(--ink);
+  /* A warm lamp glow over the dark surface: the home in the brand. */
+  background:
+    radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--lamp) 30%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 0%, color-mix(in srgb, var(--lamp) 10%, transparent), transparent 70%),
+    var(--ink);
   color: var(--ink-text);
-  padding: 48px;
+  padding: 48px 56px;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 32px;
+  gap: 40px;
+}
+.pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 460px;
 }
 .aside h2 {
   color: #fff;
-  font-size: 28px;
-  letter-spacing: -0.03em;
-  max-width: 18ch;
+  font-size: clamp(32px, 3.4vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
 }
 .aside ul {
   margin: 0;
@@ -25,19 +36,41 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
+  font-size: 16px;
+  line-height: 1.45;
 }
 .aside li {
   display: flex;
-  gap: 10px;
+  gap: 12px;
 }
 .aside li::before {
+  /* A check in a lamp-coloured dot. */
   content: '';
   flex: none;
-  width: 16px;
-  height: 2px;
-  margin-top: 10px;
-  background: var(--lamp);
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.5' fill='none' stroke='%230b0c0f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px no-repeat,
+    var(--lamp);
+}
+.privacy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 460px;
+  padding: 14px 16px;
+  border: 1px solid var(--ink-rule);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.privacy strong {
+  color: var(--ink-text);
+  font-weight: 600;
 }
 .reversed {
   display: block;
@@ -58,7 +91,7 @@
   border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-shadow);
   border-radius: var(--radius-panel);
-  padding: 32px;
+  padding: 36px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -67,6 +100,60 @@
   display: block;
   height: 28px;
   width: auto;
+  align-self: flex-start;
+}
+/* The left panel carries the logo on wide screens; the card shows it only on phones. */
+@media (min-width: 861px) {
+  .card:has(.heading) .logo {
+    display: none;
+  }
+}
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.heading h1 {
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  margin-top: -4px;
+}
+.footer {
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: center;
+  padding-top: 16px;
+  margin-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+.qr {
+  display: block;
+  width: 196px;
+  height: 196px;
+  align-self: center;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+}
+.manual {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.manual summary {
+  cursor: pointer;
+  color: var(--link);
+}
+.manual[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .form {
   display: flex;

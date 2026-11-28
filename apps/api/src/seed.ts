@@ -36,7 +36,7 @@ Demo sign-ins (password: ${SEED_PASSWORD})
   luz@garcias.example, linh@nguyens.example,  consent pending, rejected and none (OK-146 states)
   ravi@patels.example
   ola@okafors.example                         Kemi's PC: admin account, Edge extension missing, seen 2 h ago
-  (set MFA_REQUIRED_FOR_ADMINS=false locally, or enroll TOTP on first sign-in)
+  (no code needed locally: MFA is off when NODE_ENV=development; elsewhere, enroll TOTP on first sign-in)
 `);
   await pool.end();
 }

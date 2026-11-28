@@ -12,6 +12,7 @@
     "eslint": "Lint (dev, CI only)",
     "eslint-config-next": "Lint rules (dev, CI only)",
     "typescript": "Compiler (dev, CI only)",
+    "uqr": "MFA setup: draws the otpauth QR code in the page, so the TOTP secret never goes to a QR service (MIT, no dependencies, no network)",
     "vitest": "Unit tests (dev, CI only)"
   }
 }

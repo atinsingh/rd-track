@@ -14,7 +14,7 @@ export function AuthFrame({ children, about }: { children: ReactNode; about?: Re
         <Image src="/brand/openkin-logo-reversed.svg" alt="Openkin" width={112} height={24} className={s.reversed} unoptimized />
         {about ?? (
           <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div className={s.pitch}>
               <h2>{t('auth.headline')}</h2>
               <ul>
                 <li>{t('auth.point1')}</li>
@@ -22,9 +22,10 @@ export function AuthFrame({ children, about }: { children: ReactNode; about?: Re
                 <li>{t('auth.point3')}</li>
               </ul>
             </div>
-            <p className={s.fine} style={{ color: 'var(--ink-muted)' }}>
-              {t('auth.neverRecorded', { list: t('auth.neverList') })}
-            </p>
+            <div className={s.privacy}>
+              <strong>{t('auth.privacyTitle')}</strong>
+              <span>{t('auth.neverList')}</span>
+            </div>
           </>
         )}
       </aside>

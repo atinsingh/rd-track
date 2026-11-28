@@ -147,6 +147,18 @@ function onOff(name: string, fallback: 'on' | 'off'): 'on' | 'off' {
   return v;
 }
 
+/**
+ * Parents and admins must use TOTP. Off by default only on a developer machine (NODE_ENV unset or
+ * `development`), so local sign-in skips the code; every deploy sets NODE_ENV=production, where
+ * turning it off is refused.
+ */
+export function mfaRequired(env: Config['env'], value: string | undefined): boolean {
+  if (value === undefined || value === '') return env !== 'development';
+  if (value !== 'true' && value !== 'false') throw new Error('MFA_REQUIRED_FOR_ADMINS must be true or false');
+  if (value === 'false' && env === 'production') throw new Error('MFA_REQUIRED_FOR_ADMINS=false is refused in production');
+  return value === 'true';
+}
+
 export function loadConfig(overrides: Partial<Config> = {}): Config {
   const env = (process.env.NODE_ENV as Config['env']) ?? 'development';
   const keyB64 =
@@ -167,7 +179,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     devicePepper: devicePepper(env),
     policySigningKey: signingKey(env),
     policySigningKeyNext: signingKey(env, 'next'),
-    mfaRequiredForAdmins: (process.env.MFA_REQUIRED_FOR_ADMINS ?? 'true') !== 'false',
+    mfaRequiredForAdmins: mfaRequired(env, process.env.MFA_REQUIRED_FOR_ADMINS),
     seededConsentAllowed: process.env.SEEDED_CONSENT_ALLOWED === 'true',
     syncHoldMs: Math.min(Number(process.env.SYNC_HOLD_MS ?? 25_000), 25_000),
     sessionTtlHours: Number(process.env.SESSION_TTL_HOURS ?? 12),

@@ -17,6 +17,7 @@ function LoginForm() {
   const next = safeNext(params.get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const action = useAction();
   const t = useT();
   const typed = email.trim().toLowerCase();
@@ -36,8 +37,10 @@ function LoginForm() {
 
   return (
     <form className={s.form} onSubmit={submit} noValidate>
-      <span className="eyebrow">{t('login.eyebrow')}</span>
-      <h1 style={{ fontSize: 28 }}>{t('login.title')}</h1>
+      <div className={s.heading}>
+        <h1>{t('login.title')}</h1>
+        <p className="secondary">{t('login.subtitle')}</p>
+      </div>
       <TextField
         label={t('login.email')}
         type="email"
@@ -48,23 +51,25 @@ function LoginForm() {
         onChange={(e) => setEmail(e.target.value)}
       />
       <TextField
-          label={t('login.password')}
-          type="password"
-          name="password"
-          autoComplete="current-password"
-          required
-          value={password}
+        label={t('login.password')}
+        type={showPassword ? 'text' : 'password'}
+        name="password"
+        autoComplete="current-password"
+        required
+        value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      <div className={s.row}>
+        <button type="button" className={s.linkButton} onClick={() => setShowPassword((v) => !v)}>
+          {showPassword ? t('login.hidePassword') : t('login.showPassword')}
+        </button>
+        <a href="/reset">{t('login.forgot')}</a>
+      </div>
       <ActionError error={action.error} />
       <Button type="submit" variant="primary" disabled={action.busy || !email || !password}>
         {action.busy ? t('login.signingIn') : t('login.submit')}
       </Button>
-      <p className={s.fine}>
-        <a href="/reset">{t('login.forgot')}</a>
-      </p>
-      <p className={s.fine}>{t('login.mfaNote')}</p>
-      <p className={s.fine}>
+      <p className={s.footer}>
         {t('login.newPrefix')} <a href="/signup">{t('login.newLink')}</a> {t('login.newSuffix')}
       </p>
     </form>
