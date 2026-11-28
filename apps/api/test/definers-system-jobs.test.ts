@@ -33,7 +33,7 @@ describe('OK-101b definer allow-list', () => {
     expect(DEFINER_ALLOWLIST.map((d) => d.name)).toEqual(
       expect.arrayContaining(['rd_auth_device', 'rd_auth_session', 'rd_login_lookup', 'rd_email_exists', 'rd_link_request', 'rd_stripe_org', 'rd_uninstall_nonce', 'rd_audit_purge']),
     );
-    for (const d of DEFINER_ALLOWLIST) expect(d.owner, d.name).toMatch(/^(ADR-0014|OK-\d+)/);
+    for (const d of DEFINER_ALLOWLIST) expect(d.owner, d.name).toMatch(/^(ADR-0014|ADR-0019|OK-\d+)/);
   });
 
   it('AC2: every definer function is owned by rd_system and pins search_path', async () => {

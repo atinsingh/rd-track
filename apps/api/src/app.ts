@@ -234,7 +234,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
 
     if (mode === 'directory') {
       const m = /^Bearer\s+(\S{20,300})$/i.exec(req.headers.authorization ?? '');
-      const d = m ? await authenticateDirectory(deps, deps.pool, m[1]!) : null;
+      const d = m ? await authenticateDirectory(deps, deps.pool, m[1]!, narrowScope) : null;
       if (d === 'not_entitled') throw new AppError(403, 'forbidden', 'Directory sync is part of the Pro plan');
       if (!d) throw new AppError(401, 'unauthenticated', 'A valid directory token is required');
       req.directory = d;
@@ -255,7 +255,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
 
     if (mode === 'client') {
       const token = req.cookies[CLIENT_COOKIE];
-      const c = token ? await authenticateClient(deps, deps.pool, token) : null;
+      const c = token ? await authenticateClient(deps, deps.pool, token, narrowScope) : null;
       if (c === 'not_entitled') throw new AppError(403, 'portal_unavailable', 'The client portal is not available for this organization');
       if (!c) throw new AppError(401, 'unauthenticated', 'Sign in required');
       if (!SAFE_METHODS.has(req.method) && req.headers['x-rd-csrf'] !== '1') {
@@ -269,7 +269,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; logStream?:
     // API tokens (F5): `Authorization: Bearer rdt_…`, only on the routes in the API reference.
     const bearer = /^Bearer\s+(rdt_(?:org|pat)_[A-Za-z0-9_-]{20,200})$/.exec(req.headers.authorization ?? '');
     if (bearer) {
-      const t = await authenticateToken(deps, deps.pool, bearer[1]!);
+      const t = await authenticateToken(deps, deps.pool, bearer[1]!, narrowScope);
       if (t === 'not_entitled') throw new AppError(403, 'plan_upgrade_required', 'The API is part of the Pro plan');
       if (!t) throw new AppError(401, 'invalid_token', 'This API token is unknown, revoked or expired');
       req.apiCaller = t;

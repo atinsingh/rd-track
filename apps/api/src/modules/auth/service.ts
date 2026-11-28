@@ -38,7 +38,8 @@ export async function login(
     [email],
   );
   // Track: single sign-on required (slice 6a): the password isn't even checked. Org admins keep it.
-  if (user?.status === 'active' && (await ssoRequiredFor(deps, q, user.organization_id, user.org_role))) {
+  // The setting is read in the address's organization (ADR-0019); nothing else is, before the password.
+  if (user?.status === 'active' && user.org_role !== 'child' && (await withScope(user.organization_id, () => ssoRequiredFor(deps, deps.pool, user.organization_id, user.org_role)))) {
     throw new AppError(403, 'sso_required', "Sign in with your organization's single sign-on");
   }
   const ok = await verifyPassword(password, user?.password_hash ?? null);

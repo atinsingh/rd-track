@@ -36,4 +36,10 @@ export const DEFINER_ALLOWLIST: readonly { name: string; owner: string; purpose:
   // ADR-0019: Track's cross-organization uniqueness checks, which existsAnywhere did before ADR-0014.
   { name: 'rd_sso_domain_taken', owner: 'ADR-0019', purpose: 'a verified SSO domain belongs to another organization, yes/no' },
   { name: 'rd_client_contact_email_exists', owner: 'ADR-0019', purpose: 'a client portal email is in use anywhere, yes/no' },
+  { name: 'rd_auth_api_token', owner: 'ADR-0019', purpose: 'API token (its hash) → the token, its user and organization' },
+  { name: 'rd_auth_scim_token', owner: 'ADR-0019', purpose: 'directory token (its hash) → the token and its organization' },
+  { name: 'rd_sso_domain_org', owner: 'ADR-0019', purpose: 'verified SSO domain → its organization' },
+  { name: 'rd_sso_state_org', owner: 'ADR-0019', purpose: 'SSO sign-in in flight (its state hash) → its organization' },
+  { name: 'rd_client_contact_org', owner: 'ADR-0019', purpose: 'client portal address or sign-in link → the contact\'s organization' },
+  { name: 'rd_auth_client_session', owner: 'ADR-0019', purpose: 'client portal cookie (its hash) → the contact and its organization' },
 ];

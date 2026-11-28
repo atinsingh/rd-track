@@ -61,7 +61,7 @@ export async function ssoRoutes(app: FastifyInstance, deps: Deps) {
   // ───────── signing in (public) ─────────
   app.post('/v1/auth/sso/discover', limited, async (req): Promise<SsoDiscoverResponse> => {
     const { email } = parse(ssoDiscoverRequest, req.body);
-    return sso.discoverSignIn(deps, pool, email);
+    return withTx(pool, (tx) => sso.discoverSignIn(deps, tx, email));
   });
   app.post('/v1/auth/sso/start', limited, async (req, reply): Promise<SsoStartResponse> => {
     const { email, return_to } = parse(ssoDiscoverRequest, req.body);

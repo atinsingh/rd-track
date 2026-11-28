@@ -68,7 +68,11 @@ export async function revokeToken(deps: Deps, q: Queryable, actor: UserActor, id
  * the token. Unknown, revoked or expired tokens, and creators no longer active, get null;
  * an organization whose plan lost the API gets 'not_entitled'.
  */
-export async function authenticateToken(deps: Deps, q: Queryable, raw: string): Promise<UserActor | 'not_entitled' | null> {
+/**
+ * ADR-0019 on ADR-0014: the token is found by its hash (rd_auth_api_token) before any organization
+ * is known; `enter` then narrows the request to its organization, where the rest runs.
+ */
+export async function authenticateToken(deps: Deps, q: Queryable, raw: string, enter: (orgId: string) => void): Promise<UserActor | 'not_entitled' | null> {
   const now = deps.now();
   const t = await one<{
     id: string;
@@ -82,12 +86,11 @@ export async function authenticateToken(deps: Deps, q: Queryable, raw: string): 
     last_used_at: string | null;
   }>(
     q,
-    `SELECT t.id, t.name, t.kind, t.scopes, t.organization_id, t.user_id, u.org_role, u.display_name, t.last_used_at
-     FROM api_tokens t JOIN users u ON u.id = t.user_id
-     WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > $2 AND u.status = 'active'`,
+    'SELECT * FROM rd_auth_api_token($1, $2)',
     [sha256Hex(raw), now.toISOString()],
   );
   if (!t) return null;
+  enter(t.organization_id);
   try {
     await gate(deps, q, t.organization_id);
   } catch {

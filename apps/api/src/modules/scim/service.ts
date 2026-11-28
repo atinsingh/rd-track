@@ -50,14 +50,16 @@ export async function revokeScimToken(deps: Deps, q: Queryable, actor: UserActor
 }
 
 /** The directory behind a bearer token, or why not: unknown/revoked, or a plan without SSO. */
-export async function authenticateDirectory(deps: Deps, q: Queryable, token: string): Promise<DirectoryActor | 'not_entitled' | null> {
+/** As authenticateToken: found by hash (rd_auth_scim_token), then `enter` its organization (ADR-0019). */
+export async function authenticateDirectory(deps: Deps, q: Queryable, token: string, enter: (orgId: string) => void): Promise<DirectoryActor | 'not_entitled' | null> {
   if (!token.startsWith(TOKEN_PREFIX)) return null;
   const t = await one<{ id: string; organization_id: string; last_used_at: string | null }>(
     q,
-    'SELECT id, organization_id, last_used_at FROM scim_tokens WHERE token_hash = $1 AND revoked_at IS NULL',
+    'SELECT * FROM rd_auth_scim_token($1)',
     [sha256Hex(token)],
   );
   if (!t) return null;
+  enter(t.organization_id);
   try {
     await assertEntitlement(q, t.organization_id, 'sso', deps.now(), 'Directory sync');
   } catch {

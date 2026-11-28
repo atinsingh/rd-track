@@ -12,7 +12,8 @@ import {
   type SsoSettings,
 } from '@rd/contracts';
 import type { Deps, UserActor } from '../../context';
-import { many, one, type Queryable } from '../../db/pool';
+import { enterScope, many, one, type Queryable } from '../../db/pool';
+import { withScope } from '../../db/tenant-scope';
 import { decryptSecret, encryptSecret, randomToken, sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { audit } from '../audit/service';
@@ -291,15 +292,21 @@ export async function removeDomain(q: Queryable, actor: UserActor, id: string, r
 // ───────────── signing in ─────────────
 
 /** Which organization's provider an address signs in through, if any. */
+// ADR-0019 on ADR-0014: the organization is found by definer lookups (no other organization's rows
+// are read), then this unit of work enters its scope. A family account never signs in through SSO.
 async function routeFor(deps: Deps, q: Queryable, email: string): Promise<{ orgId: string; role: string | null } | null> {
-  const u = await one<{ organization_id: string; org_role: string }>(q, 'SELECT organization_id, org_role FROM users WHERE lower(email) = lower($1)', [email]);
-  if (u) return (await liveConnection(deps, q, u.organization_id)) ? { orgId: u.organization_id, role: u.org_role } : null;
+  const u = await one<{ organization_id: string; org_role: string; org_kind: string }>(q, 'SELECT organization_id, org_role, org_kind FROM rd_login_lookup($1)', [email]);
+  if (u) {
+    if (u.org_kind === 'family') return null;
+    await enterScope(q, u.organization_id);
+    return (await liveConnection(deps, q, u.organization_id)) ? { orgId: u.organization_id, role: u.org_role } : null;
+  }
   // No account yet: a verified domain whose organization creates accounts on first sign-in.
-  const domain = email.split('@')[1]!.toLowerCase();
-  const d = await one<{ organization_id: string }>(q, 'SELECT organization_id FROM sso_domains WHERE domain = $1 AND verified_at IS NOT NULL', [domain]);
-  if (!d) return null;
-  const c = await liveConnection(deps, q, d.organization_id);
-  return c?.jit_provisioning ? { orgId: d.organization_id, role: null } : null;
+  const d = await one<{ org: string | null }>(q, 'SELECT rd_sso_domain_org($1) AS org', [email.split('@')[1]!.toLowerCase()]);
+  if (!d?.org) return null;
+  await enterScope(q, d.org);
+  const c = await liveConnection(deps, q, d.org);
+  return c?.jit_provisioning ? { orgId: d.org, role: null } : null;
 }
 
 export async function discoverSignIn(deps: Deps, q: Queryable, email: string): Promise<SsoDiscoverResponse> {
@@ -385,6 +392,9 @@ export type CallbackResult = { kind: 'session'; userId: string; orgId: string; r
 /** Consumes the sign-in in flight: only the browser that started it can use it, once; another browser can't burn it either. */
 async function consume(deps: Deps, q: Queryable, state: string | undefined, browser: string | undefined, extra = ''): Promise<StateRow> {
   if (!state || !browser) throw new SsoFailure('expired');
+  const org = await one<{ org: string | null }>(q, 'SELECT rd_sso_state_org($1) AS org', [sha256Hex(state)]);
+  if (!org?.org) throw new SsoFailure('expired');
+  await enterScope(q, org.org);
   const s = await one<StateRow>(
     q,
     `UPDATE sso_login_states SET used_at = $2 WHERE state_hash = $1 AND browser_hash = $3 AND used_at IS NULL AND expires_at > $2 ${extra}
@@ -409,8 +419,9 @@ async function asTest<T>(s: StateRow, f: () => Promise<T>): Promise<T> {
 const connectionFor = async (deps: Deps, q: Queryable, s: StateRow) =>
   s.test_by ? one<ConnectionRow>(q, 'SELECT * FROM sso_connections WHERE organization_id = $1', [s.organization_id]) : liveConnection(deps, q, s.organization_id);
 
+// Its own unit of work in the organization's scope, so it stays when the sign-in rolls back.
 const denied = (deps: Deps, orgId: string, reason: string, requestId?: string) =>
-  audit(deps.pool, { organizationId: orgId, actor: { kind: 'system' }, action: 'auth.sso_login', result: 'denied', requestId, metadata: { reason } });
+  withScope(orgId, () => audit(deps.pool, { organizationId: orgId, actor: { kind: 'system' }, action: 'auth.sso_login', result: 'denied', requestId, metadata: { reason } }));
 
 /**
  * The OpenID Connect provider sent the browser back. Checks the state belongs to this
@@ -468,6 +479,8 @@ export async function receiveSamlResponse(
   requestId?: string,
 ): Promise<boolean> {
   if (!p.relayState || !p.samlResponse) return false;
+  // The organization is in the URL the provider posts to; the state row must belong to it too.
+  await enterScope(q, orgId);
   const s = await one<StateRow>(
     q,
     `SELECT ${STATE_COLUMNS} FROM sso_login_states
@@ -528,7 +541,7 @@ async function signInAs(deps: Deps, q: Queryable, s: StateRow, c: ConnectionRow,
   if (!user) {
     if (!email || !c.jit_provisioning) throw new SsoFailure('no_account');
     const verified = await one(q, 'SELECT 1 FROM sso_domains WHERE organization_id = $1 AND domain = $2 AND verified_at IS NOT NULL', [orgId, email.split('@')[1]]);
-    const elsewhere = await one(q, 'SELECT 1 FROM users WHERE lower(email) = $1', [email]);
+    const elsewhere = (await one<{ e: boolean }>(q, 'SELECT rd_email_exists($1) AS e', [email]))!.e;
     if (!verified || elsewhere) throw new SsoFailure('no_account');
     // Just-in-time: an employee with tracking off, so no seat is used until an admin turns it on.
     const created = await one<{ id: string }>(

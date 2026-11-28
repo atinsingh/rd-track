@@ -8,7 +8,7 @@ import type {
   ClientPortalReport,
 } from '@rd/contracts';
 import type { ClientActor, Deps, UserActor } from '../../context';
-import { many, one, type Queryable } from '../../db/pool';
+import { many, one, type Queryable, enterScope } from '../../db/pool';
 import type { EmailMessage } from '../../email/sender';
 import { actionEmail } from '../../email/templates';
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from '../../lib/crypto';
@@ -37,15 +37,15 @@ const CONTACT_SELECT = `
          CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN password_hash IS NULL THEN 'invited' ELSE 'active' END AS status
   FROM client_contacts`;
 
-export async function authenticateClient(deps: Pick<Deps, 'now'>, q: Queryable, token: string): Promise<ClientActor | 'not_entitled' | null> {
+/** As authenticateToken: found by hash (rd_auth_client_session), then `enter` its organization (ADR-0019). */
+export async function authenticateClient(deps: Pick<Deps, 'now'>, q: Queryable, token: string, enter: (orgId: string) => void): Promise<ClientActor | 'not_entitled' | null> {
   const r = await one<{ contact_id: string; client_id: string; organization_id: string; display_name: string }>(
     q,
-    `SELECT c.id AS contact_id, c.client_id, c.organization_id, c.display_name
-     FROM client_sessions s JOIN client_contacts c ON c.id = s.contact_id JOIN clients cl ON cl.id = c.client_id
-     WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND c.revoked_at IS NULL AND NOT cl.archived`,
+    'SELECT * FROM rd_auth_client_session($1, $2)',
     [sha256Hex(token), deps.now().toISOString()],
   );
   if (!r) return null;
+  enter(r.organization_id);
   if (!(await hasMoneyPlan(deps, q, r.organization_id))) return 'not_entitled';
   return { kind: 'client', contactId: r.contact_id, clientId: r.client_id, organizationId: r.organization_id, displayName: r.display_name };
 }
@@ -149,7 +149,20 @@ export async function setPortalSettings(q: Queryable, actor: UserActor, clientId
 
 const badLink = () => new AppError(400, 'invalid_link', 'This link has expired or was already used. Ask for a new one.');
 
+/** ADR-0019 on ADR-0014: find the contact's organization (definer), then work in its scope. */
+async function enterContactOrg(deps: Pick<Deps, 'now'>, q: Queryable, by: { email?: string; link?: string }): Promise<boolean> {
+  const r = await one<{ org: string | null }>(q, 'SELECT rd_client_contact_org($1, $2, $3) AS org', [
+    by.email ?? null,
+    by.link ? sha256Hex(by.link) : null,
+    deps.now().toISOString(),
+  ]);
+  if (!r?.org) return false;
+  await enterScope(q, r.org);
+  return true;
+}
+
 async function contactByLink(deps: Pick<Deps, 'now'>, q: Queryable, raw: string) {
+  if (!(await enterContactOrg(deps, q, { link: raw }))) throw badLink();
   const c = await one<{ id: string; organization_id: string; client_id: string; email: string; display_name: string; client_name: string; org_name: string; first: boolean }>(
     q,
     `SELECT c.id, c.organization_id, c.client_id, c.email, c.display_name, cl.name AS client_name, o.name AS org_name, c.password_hash IS NULL AS first
@@ -191,6 +204,11 @@ export async function acceptLink(deps: Deps, q: Queryable, raw: string, password
 }
 
 export async function login(deps: Deps, q: Queryable, email: string, password: string, requestId?: string): Promise<string> {
+  // An unknown address still pays for a password check, so timing doesn't tell it apart.
+  if (!(await enterContactOrg(deps, q, { email }))) {
+    await verifyPassword(password, null);
+    throw new AppError(401, 'invalid_credentials', 'Email or password is incorrect');
+  }
   const c = await one<{ id: string; organization_id: string; client_id: string; display_name: string; password_hash: string | null }>(
     q,
     `SELECT c.id, c.organization_id, c.client_id, c.display_name, c.password_hash

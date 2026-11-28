@@ -68,7 +68,7 @@ export async function clientPortalRoutes(app: FastifyInstance, deps: Deps) {
     return { ok: true };
   });
   app.get<{ Querystring: { token?: string } }>('/v1/client-portal/auth/link', limited, async (req) =>
-    portal.linkInfo(deps, pool, parse(z.string().min(20).max(200), req.query.token)),
+    withTx(pool, (tx) => portal.linkInfo(deps, tx, parse(z.string().min(20).max(200), req.query.token))),
   );
   app.post('/v1/client-portal/auth/link', limited, async (req, reply) => {
     const body = parse(clientLinkAcceptRequest, req.body);
