@@ -24,4 +24,4 @@ await pool.end();
 console.log(`Platform operator created: ${email}
   one-time password: ${password}
   TOTP secret:       ${secret}
-  otpauth URL:       otpauth://totp/${encodeURIComponent(`RoundDigital Track Platform:${email}`)}?secret=${secret}&issuer=RoundDigital%20Track`);
+  otpauth URL:       otpauth://totp/${encodeURIComponent(`Clerwork Platform:${email}`)}?secret=${secret}&issuer=Clerwork`);

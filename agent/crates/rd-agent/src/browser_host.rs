@@ -130,7 +130,7 @@ pub fn locations(home: &Path, config: Option<PathBuf>) -> Vec<HostLocation> {
 pub fn manifest(family: BrowserFamily, exe: &Path) -> serde_json::Value {
     let mut m = json!({
         "name": HOST_NAME,
-        "description": "RoundDigital Track: website domains for work sessions",
+        "description": "Clerwork: website domains for work sessions",
         "path": exe,
         "type": "stdio",
     });

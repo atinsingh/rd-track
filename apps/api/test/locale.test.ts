@@ -67,8 +67,8 @@ describe('what the server writes, in each reader’s language', () => {
     await env.app.inject({ method: 'POST', url: '/v1/auth/password-reset', payload: { email: 'manager@lang.test' } });
     await env.app.inject({ method: 'POST', url: '/v1/auth/password-reset', payload: { email: 'emp@lang.test' } });
     const [en, frMail] = env.email.sent.slice(before);
-    expect(en!.subject).toBe('Reset your RoundDigital Track password');
-    expect(frMail!.subject).toBe('Réinitialisez votre mot de passe RoundDigital Track');
+    expect(en!.subject).toBe('Reset your Clerwork password');
+    expect(frMail!.subject).toBe('Réinitialisez votre mot de passe Clerwork');
     expect(frMail!.text).toContain('Le lien fonctionne une seule fois et expire dans');
     expect(frMail!.html).toContain('lang="fr-CA"');
   });

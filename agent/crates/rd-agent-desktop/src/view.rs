@@ -881,7 +881,7 @@ pub fn tray_text(
 ) -> (String, Option<String>) {
     let m = lang.messages();
     let Some(l) = live else {
-        return ("RoundDigital Track".into(), None);
+        return ("Clerwork".into(), None);
     };
     let Some(s) = &l.session else {
         let t = if l.agent.tracking_unavailable.is_some() {
@@ -1051,7 +1051,7 @@ mod tests {
             "You've reached this week's 40 h limit"
         );
         let (tooltip, _) = tray_text(Some(&l), None, Lang::Fr);
-        assert_eq!(tooltip, "RoundDigital Track — aucun suivi");
+        assert_eq!(tooltip, "Clerwork — aucun suivi");
         let err = parse_reminders_input(
             &RemindersInput {
                 enabled: true,
@@ -1075,7 +1075,7 @@ mod tests {
         assert_eq!(TrayState::of(Some(&l)), TrayState::Idle);
         assert_eq!(
             tray_text(Some(&l), None, Lang::En).0,
-            "RoundDigital Track — not tracking"
+            "Clerwork — not tracking"
         );
         l.session = Some(session("active"));
         l.settings.screenshots.enabled = true;

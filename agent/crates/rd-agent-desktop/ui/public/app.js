@@ -1,4 +1,4 @@
-// Popover UI of the RoundDigital Track tray app. Plain DOM, no framework, no network:
+// Popover UI of the Clerwork tray app. Plain DOM, no framework, no network:
 // everything comes from the Rust side through `invoke` (allow-listed commands) and
 // the `view` event. All server-provided strings are set with textContent.
 import { browserLang, setLang, t } from "./i18n.js";
@@ -77,8 +77,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 /** The wordmark: colour on light, reversed on dark (styles.css shows the right one). */
 function logo() {
     return [
-        h("img", { class: "logo-light", src: "img/rd-logo-color.png", alt: "RoundDigital Track" }),
-        h("img", { class: "logo-dark", src: "img/rd-logo-reversed.png", alt: "RoundDigital Track" }),
+        h("img", { class: "logo-light", src: "img/rd-logo-color.png", alt: "Clerwork" }),
+        h("img", { class: "logo-dark", src: "img/rd-logo-reversed.png", alt: "Clerwork" }),
     ];
 }
 function cameraIcon() {
@@ -436,7 +436,7 @@ function mainView(v) {
     loadProjects();
     if (v.idle)
         return idleView(v, v.idle);
-    return h("section", { class: "popover", "aria-label": "RoundDigital Track" }, header(v), hero(v), v.reminder && reminderCard(v.reminder), ...banners(v), v.camera && h("div", { class: "badge" }, cameraIcon(), v.camera), ...projectPickers(v), sessionButtons(v), v.tray === "idle" && startHint && h("p", { class: "hint" }, startHint), error && alertLine(error), h("div", { class: "foot" }, h("span", {}, v.sync), h("button", { class: "link", type: "button", onclick: () => void run(() => invoke("open_dashboard")) }, t("main.dashboard"))), settingsOpen && remindersSection(v), h("div", { class: "small-links" }, h("span", { class: "hint num" }, `v${v.version}`), h("button", {
+    return h("section", { class: "popover", "aria-label": "Clerwork" }, header(v), hero(v), v.reminder && reminderCard(v.reminder), ...banners(v), v.camera && h("div", { class: "badge" }, cameraIcon(), v.camera), ...projectPickers(v), sessionButtons(v), v.tray === "idle" && startHint && h("p", { class: "hint" }, startHint), error && alertLine(error), h("div", { class: "foot" }, h("span", {}, v.sync), h("button", { class: "link", type: "button", onclick: () => void run(() => invoke("open_dashboard")) }, t("main.dashboard"))), settingsOpen && remindersSection(v), h("div", { class: "small-links" }, h("span", { class: "hint num" }, `v${v.version}`), h("button", {
         class: "link quiet",
         type: "button",
         "aria-expanded": String(settingsOpen),

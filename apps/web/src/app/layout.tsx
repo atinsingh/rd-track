@@ -8,7 +8,7 @@ const interTight = Inter_Tight({ subsets: ['latin'], weight: ['600', '700'], var
 const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-jetbrains-mono', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'RoundDigital Track', template: '%s · RoundDigital Track' },
+  title: { default: 'Clerwork', template: '%s · Clerwork' },
   description: 'Transparent work sessions and computer activity. You see everything your manager sees.',
   icons: { icon: '/brand/rd-mark.png' },
   robots: { index: false, follow: false },

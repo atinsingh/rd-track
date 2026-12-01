@@ -70,7 +70,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'todo.open.body': 'Il ne s’est pas synchronisé depuis quelques jours ouvrables. Si vous ne l’utilisez plus, demandez à votre administrateur de le retirer.',
 
   'email.openInTrack': 'Ouvrir dans Track',
-  'email.openTrack': 'Ouvrir RoundDigital Track : {url}',
+  'email.openTrack': 'Ouvrir Clerwork : {url}',
   'email.why.billing': 'Vous recevez ce message parce qu’il concerne l’abonnement de votre organisation; il ne peut pas être désactivé.',
   'email.why.privacy': 'Vous recevez ce message parce qu’il concerne vos données; il ne peut pas être désactivé.',
   'email.why.account': 'Vous recevez ce message parce qu’il concerne votre compte; il ne peut pas être désactivé.',
@@ -103,24 +103,24 @@ export const fr: Record<ServerMessageKey, string> = {
   'invoice.eyebrow': '{org} · Facture',
   'invoice.reply': 'Répondez à ce courriel pour joindre {org}.',
 
-  'invite.title': '{inviter} vous invite à RoundDigital Track',
+  'invite.title': '{inviter} vous invite à Clerwork',
   'invite.body': 'Rejoignez {org} sur Track. Choisissez votre mot de passe pour vous connecter. Avant toute mesure, vous verrez exactement ce qui est recueilli à votre sujet, et rien n’est recueilli en dehors d’une session de travail que vous démarrez.',
   'invite.action': 'Accepter l’invitation',
   'invite.ignore': 'Si vous ne l’attendiez pas, vous pouvez ignorer ce courriel.',
 
-  'reset.title': 'Réinitialisez votre mot de passe RoundDigital Track',
+  'reset.title': 'Réinitialisez votre mot de passe Clerwork',
   'reset.body': 'Quelqu’un (vous, espérons-le) a demandé de réinitialiser le mot de passe de ce compte. Choisissez-en un nouveau avec le lien ci-dessous; vous serez déconnecté partout ailleurs.',
   'reset.action': 'Choisir un nouveau mot de passe',
   'reset.ignore': 'Si vous ne l’avez pas demandé, ignorez ce courriel; votre mot de passe reste le même.',
 
   'emailChange.title': 'Confirmez votre nouvelle adresse courriel',
-  'emailChange.body': 'Confirmez que vous voulez vous connecter à RoundDigital Track avec cette adresse plutôt qu’avec {email}.',
+  'emailChange.body': 'Confirmez que vous voulez vous connecter à Clerwork avec cette adresse plutôt qu’avec {email}.',
   'emailChange.action': 'Confirmer cette adresse',
   'emailChange.ignore': 'Si vous ne l’avez pas demandé, ignorez ce courriel; rien ne change.',
-  'emailChange.oldSubject': 'Quelqu’un a demandé de changer votre courriel RoundDigital Track',
+  'emailChange.oldSubject': 'Quelqu’un a demandé de changer votre courriel Clerwork',
   'emailChange.oldText': 'Une demande a été faite pour remplacer le courriel de votre compte par {email}. Rien ne change tant que la nouvelle adresse n’est pas confirmée.\n\nSi ce n’était pas vous, changez votre mot de passe maintenant : {url}\n',
 
-  'emailChanged.subject': 'Votre courriel RoundDigital Track a été changé',
+  'emailChanged.subject': 'Votre courriel Clerwork a été changé',
   'emailChanged.text': 'Vous vous connectez maintenant avec {email}. Si ce n’était pas vous, communiquez avec votre administrateur dès maintenant.\n',
 
   'sec.passwordChanged.title': 'Votre mot de passe a été changé',
@@ -196,7 +196,7 @@ export const fr: Record<ServerMessageKey, string> = {
   'erasure.declined.title': 'Votre demande d’effacement a été refusée',
   'erasure.declined.body': '{reason} Vous pouvez toujours télécharger vos données depuis Ce qui est recueilli.',
   'erasure.done.subject': 'Vos données chez {org} ont été effacées',
-  'erasure.done.intro': 'Vos données chez {org} (RoundDigital Track) ont été effacées comme vous l’avez demandé.',
+  'erasure.done.intro': 'Vos données chez {org} (Clerwork) ont été effacées comme vous l’avez demandé.',
   'erasure.done.deleted': 'Supprimé : {list}.',
   'erasure.done.nothing': 'plus rien à supprimer',
   'erasure.done.kept': 'Conservé jusqu’à la fin d’une conservation légale : {list}.',
@@ -206,7 +206,7 @@ export const fr: Record<ServerMessageKey, string> = {
 
   'code.subject': 'Votre code pour connecter cet ordinateur à {org}',
   'code.hi': 'Bonjour {name},',
-  'code.enter': 'Entrez ce code dans RoundDigital Track sur l’ordinateur que vous configurez :',
+  'code.enter': 'Entrez ce code dans Clerwork sur l’ordinateur que vous configurez :',
   'code.once': 'Il fonctionne une seule fois, dans les {n} prochaines minutes. Rien n’est enregistré tant que vous ne démarrez pas vous-même une session.',
   'code.ignore': 'Si vous ne l’avez pas demandé, vous pouvez ignorer ce courriel.',
 

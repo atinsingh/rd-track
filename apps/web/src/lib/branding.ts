@@ -23,7 +23,7 @@ export function deploymentJson(server: string, key: string): string {
 export function macosScript(server: string, key: string): string {
   return [
     '#!/bin/sh',
-    '# RoundDigital Track: tells the app which organization this Mac belongs to.',
+    '# Clerwork: tells the app which organization this Mac belongs to.',
     '# Run as root after installing the app. People still connect with their own work email.',
     'set -e',
     `DIR="/Library/Application Support/RoundDigital Track"`,
@@ -40,7 +40,7 @@ export function macosScript(server: string, key: string): string {
 export function windowsScript(server: string, key: string): string {
   const json = deploymentJson(server, key).trimEnd().replace(/'/g, "''");
   return [
-    '# RoundDigital Track: installs the app and tells it which organization this PC belongs to.',
+    '# Clerwork: installs the app and tells it which organization this PC belongs to.',
     '# Run as SYSTEM, with the MSI next to this script. People still connect with their own work email.',
     "$ErrorActionPreference = 'Stop'",
     '$msi = Get-ChildItem -Path $PSScriptRoot -Filter "RoundDigital*Track_*_x64_en-US.msi" | Select-Object -First 1',

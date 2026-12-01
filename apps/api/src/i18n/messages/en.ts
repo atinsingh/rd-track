@@ -70,7 +70,7 @@ export const en = {
   'todo.open.body': 'It hasn’t synced for a few working days. If you no longer use it, ask your org admin to remove it.',
 
   'email.openInTrack': 'Open in Track',
-  'email.openTrack': 'Open RoundDigital Track: {url}',
+  'email.openTrack': 'Open Clerwork: {url}',
   'email.why.billing': 'You get this because it is about your organization’s subscription; it can\'t be turned off.',
   'email.why.privacy': 'You get this because it is about your data; it can\'t be turned off.',
   'email.why.account': 'You get this because it is about your account; it can\'t be turned off.',
@@ -103,24 +103,24 @@ export const en = {
   'invoice.eyebrow': '{org} · Invoice',
   'invoice.reply': 'Reply to this email to reach {org}.',
 
-  'invite.title': '{inviter} invited you to RoundDigital Track',
+  'invite.title': '{inviter} invited you to Clerwork',
   'invite.body': 'Join {org} on Track. Choose your password to sign in. Before anything is measured, you\'ll see exactly what is collected about you, and nothing is collected outside a work session you start.',
   'invite.action': 'Accept the invite',
   'invite.ignore': 'If you weren\'t expecting it, you can ignore this email.',
 
-  'reset.title': 'Reset your RoundDigital Track password',
+  'reset.title': 'Reset your Clerwork password',
   'reset.body': 'Someone (hopefully you) asked to reset the password for this account. Choose a new one with the link below; you will be signed out everywhere else.',
   'reset.action': 'Choose a new password',
   'reset.ignore': 'If you didn\'t ask, ignore this email; your password stays the same.',
 
   'emailChange.title': 'Confirm your new email address',
-  'emailChange.body': 'Confirm that you want to sign in to RoundDigital Track with this address instead of {email}.',
+  'emailChange.body': 'Confirm that you want to sign in to Clerwork with this address instead of {email}.',
   'emailChange.action': 'Confirm this address',
   'emailChange.ignore': 'If you didn\'t ask for this, ignore this email; nothing changes.',
-  'emailChange.oldSubject': 'Someone asked to change your RoundDigital Track email',
+  'emailChange.oldSubject': 'Someone asked to change your Clerwork email',
   'emailChange.oldText': 'A request was made to change the email for your account to {email}. Nothing changes until the new address is confirmed.\n\nIf this wasn\'t you, change your password now: {url}\n',
 
-  'emailChanged.subject': 'Your RoundDigital Track email was changed',
+  'emailChanged.subject': 'Your Clerwork email was changed',
   'emailChanged.text': 'You now sign in with {email}. If this wasn\'t you, contact your org admin now.\n',
 
   'sec.passwordChanged.title': 'Your password was changed',
@@ -196,7 +196,7 @@ export const en = {
   'erasure.declined.title': 'Your erasure request was declined',
   'erasure.declined.body': '{reason} You can still download your data from What\'s collected.',
   'erasure.done.subject': 'Your data in {org} was erased',
-  'erasure.done.intro': 'Your data in {org} (RoundDigital Track) was erased as you asked.',
+  'erasure.done.intro': 'Your data in {org} (Clerwork) was erased as you asked.',
   'erasure.done.deleted': 'Deleted: {list}.',
   'erasure.done.nothing': 'nothing left to delete',
   'erasure.done.kept': 'Kept until a legal hold ends: {list}.',
@@ -206,7 +206,7 @@ export const en = {
 
   'code.subject': 'Your code to connect this computer to {org}',
   'code.hi': 'Hi {name},',
-  'code.enter': 'Enter this code in RoundDigital Track on the computer you\'re setting up:',
+  'code.enter': 'Enter this code in Clerwork on the computer you\'re setting up:',
   'code.once': 'It works once, in the next {n} minutes. Nothing is recorded until you start a session yourself.',
   'code.ignore': 'If you didn\'t ask for it, you can ignore this email.',
 

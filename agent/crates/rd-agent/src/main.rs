@@ -1,4 +1,4 @@
-//! `rd-agent`: the RoundDigital Track desktop agent (headless) and developer CLI.
+//! `rd-agent`: the Clerwork desktop agent (headless) and developer CLI.
 //!
 //! ```text
 //! rd-agent login                         # sign in from the browser (rounddigital.co)
@@ -29,7 +29,7 @@ use rd_agent_core::runtime::{
     stored_status, AgentConfig, AgentHandle, Command, RunOptions, Runtime, RuntimeDeps,
 };
 
-/// RoundDigital Track desktop agent.
+/// Clerwork desktop agent.
 #[derive(Debug, Parser)]
 #[command(name = "rd-agent", version, about)]
 struct Cli {
@@ -343,7 +343,7 @@ fn run(paths: &Paths, args: RunArgs) -> Result<ExitCode, String> {
     }
     if summary.license_block == Some(LicenseBlock::ConsentRequired) {
         eprintln!(
-            "{}. Open the RoundDigital Track app on this computer to read and answer it; nothing is tracked until you agree.",
+            "{}. Open the Clerwork app on this computer to read and answer it; nothing is tracked until you agree.",
             LicenseBlock::ConsentRequired.message()
         );
         return Ok(ExitCode::from(4));

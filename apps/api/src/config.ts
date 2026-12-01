@@ -244,7 +244,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     },
     email: {
       provider: (process.env.EMAIL_PROVIDER as Config['email']['provider']) ?? (env === 'production' ? 'ses' : 'console'),
-      from: process.env.EMAIL_FROM ?? 'RoundDigital Track <no-reply@track.example>',
+      from: process.env.EMAIL_FROM ?? 'Clerwork <no-reply@track.example>',
       region: process.env.SES_REGION ?? process.env.AWS_REGION ?? 'ca-central-1',
     },
     billing: {

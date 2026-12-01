@@ -81,7 +81,7 @@ export async function insightsRoutes(app: FastifyInstance, deps: Deps) {
   });
   app.post<{ Params: { id: string } }>('/v1/admin/webhooks/:id/test', user, async (req) => {
     const a = await webhookAdmin(req);
-    const n = await withTx(pool, (tx) => emitEvent(tx, a.organizationId, 'webhook.test', { message: 'Test delivery from RoundDigital Track' }, req.params.id));
+    const n = await withTx(pool, (tx) => emitEvent(tx, a.organizationId, 'webhook.test', { message: 'Test delivery from Clerwork' }, req.params.id));
     if (n === 0) throw errors.notFound('Webhook');
     return { queued: true };
   });
