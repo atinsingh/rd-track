@@ -74,7 +74,7 @@ function h(tag, props = {}, ...children) {
 const SVG_NS = "http://www.w3.org/2000/svg";
 function cameraIcon() {
     const svg = document.createElementNS(SVG_NS, "svg");
-    for (const [k, v] of Object.entries({ width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "#FFFFFF", "stroke-width": "2", "aria-hidden": "true" })) {
+    for (const [k, v] of Object.entries({ width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "aria-hidden": "true" })) {
         svg.setAttribute(k, v);
     }
     const rect = document.createElementNS(SVG_NS, "rect");
@@ -217,9 +217,14 @@ function banners(v) {
             }, t("banner.dismiss")), b.action &&
             h("button", { class: "act", type: "button", onclick: () => onBannerAction(b) }, b.action.label))));
 }
+/** "TRACKING" from the Rust side, in sentence case for the status pill. */
+function statusText(v) {
+    const l = v.label.toLocaleLowerCase(v.lang);
+    return l.charAt(0).toLocaleUpperCase(v.lang) + l.slice(1);
+}
 function header(v) {
     const dotClass = v.tray === "tracking" ? "dot" : `dot ${v.tray}`;
-    return h("div", { class: "head" }, h("span", { class: "brand" }, h("img", { src: "img/openkin-logo-reversed.svg", alt: "Openkin" }), h("span", { class: "status" }, h("span", { class: dotClass, "aria-hidden": "true" }), v.label)), v.elapsed && h("span", { class: "elapsed", "aria-label": t("head.elapsed") }, v.elapsed));
+    return h("div", { class: "head" }, h("div", { class: "brand-row" }, brandHead(), h("span", { class: `status ${v.tray}` }, h("span", { class: dotClass, "aria-hidden": "true" }), statusText(v))), v.elapsed && h("span", { class: "elapsed", "aria-label": t("head.elapsed") }, v.elapsed));
 }
 function projectPickers(v) {
     const open = v.tray !== "idle";
@@ -299,7 +304,7 @@ function remindersSection(v) {
                 },
             }), h("span", {}, t(name))))),
         ];
-    return h("section", { class: "settings", "aria-label": t("settings.label") }, h("span", { class: "eyebrow", id: "reminders-h" }, t("settings.reminders")), toggle(t("settings.remindersToggle"), r.enabled, false, (on) => ({ enabled: on })), toggle(t("settings.whenStart"), r.start, off, (on) => ({ start: on })), toggle(t("settings.whenEnd"), r.stop, off, (on) => ({ stop: on })), toggle(t("settings.everyHour"), r.still_tracking, off, (on) => ({ still_tracking: on })), h("span", { class: "label" }, t("settings.myHours")), ...hours, h("p", { class: "hint" }, t("settings.localOnly", { today: r.today })), h("span", { class: "eyebrow" }, t("settings.thisComputer")), h("label", { class: `toggle${openAtLogin === null ? " disabled" : ""}` }, h("input", {
+    return h("section", { class: "settings", "aria-label": t("settings.label") }, h("span", { class: "section-h", id: "reminders-h" }, t("settings.reminders")), toggle(t("settings.remindersToggle"), r.enabled, false, (on) => ({ enabled: on })), toggle(t("settings.whenStart"), r.start, off, (on) => ({ start: on })), toggle(t("settings.whenEnd"), r.stop, off, (on) => ({ stop: on })), toggle(t("settings.everyHour"), r.still_tracking, off, (on) => ({ still_tracking: on })), h("span", { class: "label" }, t("settings.myHours")), ...hours, h("p", { class: "hint" }, t("settings.localOnly", { today: r.today })), h("span", { class: "section-h" }, t("settings.thisComputer")), h("label", { class: `toggle${openAtLogin === null ? " disabled" : ""}` }, h("input", {
         type: "checkbox",
         checked: openAtLogin === true,
         disabled: openAtLogin === null,
@@ -379,7 +384,7 @@ function idleView(v, iv) {
         picker.push(h("p", { class: "hint" }, t("idle.correction")));
     }
     const primary = idleChoice.decision === "keep" ? iv.keep_label : idleChoice.decision === "discard" ? iv.discard_label : iv.reassign_label;
-    return h("section", { class: "popover", "aria-labelledby": "idle-h" }, header(v), h("div", { class: "idle-panel" }, h("span", { class: "eyebrow" }, t("idle.welcome")), h("h1", { class: "title", id: "idle-h" }, iv.title), h("p", { class: "idle-meta" }, h("span", { class: "mono" }, iv.times), " · ", iv.project), h("fieldset", { class: "choices" }, h("legend", { class: "sr-only" }, t("idle.question")), choice("keep", t("idle.keep")), choice("discard", t("idle.discard")), choice("reassign", t("idle.move"), canMove)), !canMove && h("p", { class: "hint" }, t("idle.noTarget")), ...picker, error && h("p", { class: "error", role: "alert" }, error), h("div", { class: "actions one" }, h("button", { class: "btn-action", type: "button", disabled: busy || (move && !idleChoice.project), onclick: () => onResolveIdle(iv) }, primary)), h("p", { class: "idle-foot" }, t("idle.foot"))));
+    return h("section", { class: "popover", "aria-labelledby": "idle-h" }, header(v), h("div", { class: "idle-panel" }, h("h1", { class: "title", id: "idle-h" }, iv.title), h("p", { class: "idle-meta" }, h("span", { class: "mono" }, iv.times), " · ", iv.project), h("fieldset", { class: "choices" }, h("legend", { class: "sr-only" }, t("idle.question")), choice("keep", t("idle.keep")), choice("discard", t("idle.discard")), choice("reassign", t("idle.move"), canMove)), !canMove && h("p", { class: "hint" }, t("idle.noTarget")), ...picker, error && h("p", { class: "error", role: "alert" }, error), h("div", { class: "actions one" }, h("button", { class: "btn-action", type: "button", disabled: busy || (move && !idleChoice.project), onclick: () => onResolveIdle(iv) }, primary)), h("p", { class: "idle-foot" }, t("idle.foot"))));
 }
 function mainView(v) {
     loadProjects();
@@ -408,7 +413,7 @@ function mainView(v) {
 }
 function noticeView(n, review) {
     const screenshots = (i) => i.key === "screenshots.enabled";
-    return h("section", { class: "notice", "aria-labelledby": "notice-h" }, h("span", { class: "eyebrow" }, review ? t("notice.whatChanged") : t("notice.beforeStart")), h("h2", { id: "notice-h" }, review ? t("notice.nowCollects") : n.title), h("p", { class: "lead" }, t("notice.lead")), h("ul", {}, ...n.items.map((i) => h("li", { class: screenshots(i) ? "strong" : "" }, h("span", { class: "text" }, i.text), h("span", { class: "detail" }, i.detail)))), n.warning && h("p", { class: "warnline", role: "note" }, n.warning), ...n.footer.map((f) => h("p", { class: "fine" }, f)), n.not_collected.length > 0 &&
+    return h("section", { class: "notice", "aria-labelledby": "notice-h" }, h("h2", { id: "notice-h" }, review ? t("notice.nowCollects") : n.title), h("p", { class: "lead" }, t("notice.lead")), h("ul", {}, ...n.items.map((i) => h("li", { class: screenshots(i) ? "strong" : "" }, h("span", { class: "text" }, i.text), h("span", { class: "detail" }, i.detail)))), n.warning && h("p", { class: "warnline", role: "note" }, n.warning), ...n.footer.map((f) => h("p", { class: "fine" }, f)), n.not_collected.length > 0 &&
         h("details", {}, h("summary", {}, t("notice.notCollected")), h("ul", {}, ...n.not_collected.map((i) => h("li", {}, i.text))), h("p", {}, t("notice.never", { list: n.never }))), error && h("p", { class: "warnline", role: "alert" }, error), h("div", { class: review ? "buttons one" : "buttons" }, ...noticeButtons(review)));
 }
 function noticeButtons(review) {
@@ -452,8 +457,7 @@ function managedEnrollView(v, server) {
         ? h("button", { class: "link", type: "button", onclick: () => go("email") }, t("managed.again"))
         : h("button", { class: "link", type: "button", onclick: () => go("signin") }, t("signin.instead")), h("button", { class: "link", type: "button", onclick: () => { managed.useAdminCode = true; error = null; render(); } }, t("managed.adminCode")));
     const head = [
-        h("span", { class: "brand" }, h("img", { src: "img/openkin-logo-reversed.svg", alt: "Openkin" })),
-        h("span", { class: "eyebrow" }, t("enroll.setUp")),
+        brandHead(),
     ];
     if (managed.step === "email")
         return h("form", { class: "popover", onsubmit: askForCode }, ...head, h("h1", { class: "title" }, t("managed.title")), h("p", { class: "muted" }, t("managed.intro", { server })), v.phase === "error" && v.error && h("p", { class: "error", role: "alert" }, v.error), field(t("managed.email"), managed.email, (s) => (managed.email = s), { type: "email", required: true, autocomplete: "email", spellcheck: false }), error && h("p", { class: "error", role: "alert" }, error), h("div", { class: "actions one" }, h("button", { class: "btn-action", type: "submit", disabled: busy }, busy ? t("managed.sending") : t("managed.send"))), other);
@@ -490,6 +494,8 @@ const ICONS = {
     laptop: ["M4 5h16v10H4z", "M2 19h20"],
     browser: ["M3 4h18v16H3z", "M3 9h18", "M7 6.5h.01", "M10 6.5h.01"],
     check: ["M20 6 9 17l-5-5"],
+    eye: ["M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"],
+    shield: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9 12 2 2 4-4"],
     alert: ["M12 8v5", "M12 16.5h.01", "M10.3 3.9 1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"],
 };
 /** Signing in moves through three steps; the bar shows where the person is. */
@@ -497,7 +503,7 @@ function stepsBar(at) {
     return h("div", { class: "steps-bar", role: "img", "aria-label": t("signin.stepOf", { n: String(at) }) }, ...[1, 2, 3].map((n) => h("span", { class: n < at ? "done" : n === at ? "on" : "" })));
 }
 function brandHead() {
-    return h("span", { class: "brand" }, h("img", { src: "img/openkin-logo-reversed.svg", alt: "Openkin" }));
+    return h("span", { class: "brand" }, h("img", { src: "img/openkin-mark.svg", alt: "" }), "Openkin");
 }
 function alertLine(text) {
     return h("p", { class: "alert", role: "alert" }, icon(ICONS.alert, 16), h("span", {}, text));
@@ -526,7 +532,7 @@ let justConnected = false;
 function signInWaitingView(s) {
     const [a, b] = s.user_code.split("-");
     const tiles = (part) => [...(part ?? "")].map((c) => h("span", { class: "tile" }, c));
-    return h("section", { class: "popover signin" }, brandHead(), stepsBar(2), h("span", { class: "eyebrow" }, t("signin.step2")), h("h1", { class: "title" }, t("signin.waitTitle")), h("div", { class: "link-visual", "aria-hidden": "true" }, h("span", { class: "end" }, icon(ICONS.laptop, 22)), h("span", { class: "wire" }, h("span", { class: "spark" })), h("span", { class: "end" }, icon(ICONS.browser, 22))), h("div", { class: "code-card" }, h("span", { class: "hint" }, t("signin.codeLabel")), h("div", { class: "tiles mono", role: "text", "aria-label": s.user_code.split("").join(" ") }, ...tiles(a), h("span", { class: "dash" }, "–"), ...tiles(b)), h("span", { class: "hint" }, t("signin.codeCheck"))), h("p", { class: "waiting", role: "status" }, h("span", { class: "pulse", "aria-hidden": "true" }), h("span", {}, t("signin.waiting")), h("span", { id: "signin-left", class: "left mono", "data-expires": s.expires_at }, t("signin.expiresIn", { left: timeLeft(s.expires_at) ?? "0:00" }))), error && alertLine(error), h("div", { class: "actions one" }, h("button", { class: "btn-outline-light with-icon", type: "button", disabled: busy, onclick: () => void run(() => invoke("reopen_sign_in")) }, icon(ICONS.external, 16), t("signin.reopen"))), showLink && h("p", { class: "manual-link" }, h("span", { class: "hint" }, t("signin.openByHand")), h("span", { class: "url mono" }, s.approve_url)), h("div", { class: "small-links" }, h("button", { class: "link", type: "button", disabled: busy, onclick: () => void run(async () => { showLink = false; wasSigningIn = false; view = await invoke("cancel_sign_in"); }) }, t("signin.cancel")), !showLink && h("button", { class: "link", type: "button", onclick: () => { showLink = true; render(); } }, t("signin.noBrowser"))));
+    return h("section", { class: "popover signin" }, brandHead(), stepsBar(2), h("h1", { class: "title" }, t("signin.waitTitle")), h("div", { class: "link-visual", "aria-hidden": "true" }, h("span", { class: "end" }, icon(ICONS.laptop, 22)), h("span", { class: "wire" }, h("span", { class: "spark" })), h("span", { class: "end" }, icon(ICONS.browser, 22))), h("div", { class: "code-card" }, h("span", { class: "hint" }, t("signin.codeLabel")), h("div", { class: "tiles mono", role: "text", "aria-label": s.user_code.split("").join(" ") }, ...tiles(a), h("span", { class: "dash" }, "–"), ...tiles(b)), h("span", { class: "hint" }, t("signin.codeCheck"))), h("p", { class: "waiting", role: "status" }, h("span", { class: "pulse", "aria-hidden": "true" }), h("span", {}, t("signin.waiting")), h("span", { id: "signin-left", class: "left mono", "data-expires": s.expires_at }, t("signin.expiresIn", { left: timeLeft(s.expires_at) ?? "0:00" }))), error && alertLine(error), h("div", { class: "actions one" }, h("button", { class: "btn-outline-light with-icon", type: "button", disabled: busy, onclick: () => void run(() => invoke("reopen_sign_in")) }, icon(ICONS.external, 16), t("signin.reopen"))), showLink && h("p", { class: "manual-link" }, h("span", { class: "hint" }, t("signin.openByHand")), h("span", { class: "url mono" }, s.approve_url)), h("div", { class: "small-links" }, h("button", { class: "link", type: "button", disabled: busy, onclick: () => void run(async () => { showLink = false; wasSigningIn = false; view = await invoke("cancel_sign_in"); }) }, t("signin.cancel")), !showLink && h("button", { class: "link", type: "button", onclick: () => { showLink = true; render(); } }, t("signin.noBrowser"))));
 }
 /** Just connected by signing in: say so once, then the main view. */
 function connectedView(v) {
@@ -621,14 +627,78 @@ function enrollView(v) {
                 enrollForm.code = "";
             });
         },
-    }, h("span", { class: "brand" }, h("img", { src: "img/openkin-logo-reversed.svg", alt: "Openkin" })), h("span", { class: "eyebrow" }, t("enroll.setUp")), h("h1", { class: "title" }, t("enroll.title")), h("p", { class: "muted" }, t("enroll.intro")), fromLink && h("p", { class: "hint", role: "status" }, t("enroll.fromLink")), v.phase === "error" && v.error && h("p", { class: "error", role: "alert" }, v.error), input("server", t("enroll.server"), { type: "url", placeholder: "https://track.example.com", required: true, autocomplete: "url", spellcheck: false }), input("code", t("enroll.code"), { placeholder: t("enroll.codePlaceholder"), required: true, autocomplete: "one-time-code", spellcheck: false }), input("name", t("enroll.deviceName"), { placeholder: t("enroll.deviceNamePlaceholder") }), error && h("p", { class: "error", role: "alert" }, error), h("div", { class: "actions one" }, h("button", { class: "btn-action", type: "submit", disabled: busy }, busy ? t("enroll.connecting") : t("enroll.connect"))), h("div", { class: "small-links" }, h("button", { class: "link", type: "button", onclick: () => { signIn.useCode = false; fromLink = false; error = null; render(); } }, t("signin.instead")), h("span", {})));
+    }, brandHead(), h("h1", { class: "title" }, t("enroll.title")), h("p", { class: "muted" }, t("enroll.intro")), fromLink && h("p", { class: "hint", role: "status" }, t("enroll.fromLink")), v.phase === "error" && v.error && h("p", { class: "error", role: "alert" }, v.error), input("server", t("enroll.server"), { type: "url", placeholder: "https://track.example.com", required: true, autocomplete: "url", spellcheck: false }), input("code", t("enroll.code"), { placeholder: t("enroll.codePlaceholder"), required: true, autocomplete: "one-time-code", spellcheck: false }), input("name", t("enroll.deviceName"), { placeholder: t("enroll.deviceNamePlaceholder") }), error && h("p", { class: "error", role: "alert" }, error), h("div", { class: "actions one" }, h("button", { class: "btn-action", type: "submit", disabled: busy }, busy ? t("enroll.connecting") : t("enroll.connect"))), h("div", { class: "small-links" }, h("button", { class: "link", type: "button", onclick: () => { signIn.useCode = false; fromLink = false; error = null; render(); } }, t("signin.instead")), h("span", {})));
 }
 function revokedView() {
-    return h("section", { class: "popover" }, h("span", { class: "brand" }, h("img", { src: "img/openkin-logo-reversed.svg", alt: "Openkin" })), h("span", { class: "eyebrow" }, t("revoked.eyebrow")), h("h1", { class: "title" }, t("revoked.title")), h("p", { class: "muted" }, t("revoked.body")), h("div", { class: "actions one" }, h("button", { class: "btn-action", type: "button", onclick: () => void run(async () => { view = await invoke("reenroll"); }) }, t("revoked.again"))), h("div", { class: "small-links" }, h("span", {}), h("button", { class: "link", type: "button", onclick: () => void invoke("quit_app") }, t("main.quit"))));
+    return h("section", { class: "popover" }, brandHead(), h("h1", { class: "title" }, t("revoked.title")), h("p", { class: "muted" }, t("revoked.body")), h("div", { class: "actions one" }, h("button", { class: "btn-action", type: "button", onclick: () => void run(async () => { view = await invoke("reenroll"); }) }, t("revoked.again"))), h("div", { class: "small-links" }, h("span", {}), h("button", { class: "link", type: "button", onclick: () => void invoke("quit_app") }, t("main.quit"))));
 }
 function simpleView(text) {
-    return h("section", { class: "popover" }, h("span", { class: "brand" }, h("img", { src: "img/openkin-logo-reversed.svg", alt: "Openkin" })), h("p", { class: "muted" }, text));
+    return h("section", { class: "popover" }, brandHead(), h("p", { class: "muted" }, text));
 }
+// ----- child home (family device, OK-203, FR-1, FR-2, FR-7) -------------------------------
+// The child's answer to the last "ask for more time", until the loop reports it.
+let askMessage = null;
+function minutesText(m) {
+    if (m < 60)
+        return t("child.min", { n: String(m) });
+    const hh = Math.floor(m / 60);
+    const mm = m % 60;
+    return mm ? t("child.hmin", { h: String(hh), m: String(mm) }) : t("child.h", { h: String(hh) });
+}
+function ask(minutes) {
+    void run(async () => {
+        askMessage = await invoke("ask_more_time", { minutes });
+        view = await invoke("get_view");
+    });
+}
+function childView(f, version) {
+    const b = f.budget;
+    const tr = f.transparency;
+    const left = b?.time_left_minutes ?? null;
+    const total = b?.effective_budget ?? null;
+    const timeCard = left !== null && total
+        ? h("div", { class: "left-card" }, h("p", { class: "left-num" }, h("strong", {}, minutesText(left)), h("span", {}, t("child.leftToday"))), h("div", {
+            class: left < 15 ? "meter low" : "meter",
+            role: "progressbar",
+            "aria-label": t("child.leftToday"),
+            "aria-valuemin": "0",
+            "aria-valuemax": String(total),
+            "aria-valuenow": String(left),
+        }, h("span", { style: `width: ${Math.max(0, Math.min(100, Math.round((left / total) * 100)))}%` })), h("p", { class: "hint" }, t("child.used", { used: minutesText(b?.used_minutes ?? 0), total: minutesText(total) })))
+        : h("div", { class: "left-card" }, h("p", { class: "left-num" }, h("strong", {}, t("child.noLimit"))));
+    const latest = f.requests?.latest;
+    const answer = latest
+        ? h("div", { class: "answer", role: "status" }, h("span", {}, h("strong", {}, latest.message), latest.detail ?? ""))
+        : null;
+    const asking = f.requests_allowed
+        ? [
+            h("p", { class: "section-h" }, t("child.askMore")),
+            h("div", { class: "asks" }, ...[15, 30, 60].map((m) => h("button", { class: "btn-solid-light", type: "button", disabled: busy, onclick: () => ask(m) }, `+${m} min`))),
+            (askMessage ?? f.requests?.message) && h("p", { class: "hint", role: "status" }, askMessage ?? f.requests?.message ?? ""),
+        ]
+        : [];
+    const device = tr?.devices.find((d) => d.name === f.device_name) ?? (tr?.devices.length === 1 ? tr.devices[0] : undefined);
+    const seeing = tr
+        ? [
+            h("h2", { class: "section-h" }, tr.title),
+            h("ul", { class: "list" }, ...tr.can_see.map((x) => h("li", {}, icon(ICONS.eye, 16), h("span", {}, x)))),
+            h("h2", { class: "section-h" }, t("child.neverSees")),
+            h("ul", { class: "list never" }, ...tr.never_sees.map((x) => h("li", {}, icon(ICONS.shield, 16), h("span", {}, x)))),
+        ]
+        : [h("p", { class: "hint" }, t("child.loading"))];
+    return h("section", { class: "popover", "aria-label": "Openkin" }, h("div", { class: "brand-row" }, brandHead(), h("span", { class: "on-pill" }, f.device_name ? t("child.onDevice", { device: f.device_name }) : t("child.on"))), f.message && h("p", { class: "alert", role: "status" }, icon(ICONS.alert, 16), h("span", {}, f.message)), timeCard, answer, ...asking, error && alertLine(error), ...seeing, device &&
+        device.lines.length > 0 &&
+        h("p", { class: "protect" }, icon(ICONS.lock, 14), h("span", {}, device.lines.join(" "))), h("div", { class: "small-links" }, h("span", { class: "hint" }, `v${version}`), h("span", {})));
+}
+// The family loop rewrites its status on its own; nothing pushes it, so read it again while open.
+setInterval(() => {
+    if (view?.family && !busy && !document.hidden) {
+        void invoke("get_view").then((v) => {
+            view = v;
+            render();
+        }).catch(() => undefined);
+    }
+}, 30000);
 function render() {
     const root = document.getElementById("app");
     if (!root)
@@ -661,6 +731,8 @@ function render() {
         content = simpleView(t("app.starting"));
     else if (v.phase === "stopping")
         content = simpleView(t("app.stopping"));
+    else if (v.family)
+        content = childView(v.family, v.version);
     else
         content = mainView(v);
     document.body.classList.toggle("light", notice !== null);

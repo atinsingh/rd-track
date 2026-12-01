@@ -130,6 +130,8 @@ struct Server {
     social_rules_version: Option<i64>,
     /// The `GET /v1/device/lists/social` asked (`?version=` as sent).
     list_fetches: Vec<String>,
+    /// `GET /v1/device/transparency` answers 500 (OK-203).
+    transparency_fails: bool,
 }
 
 /// A `signed-list.v1` envelope signed with the server key.
@@ -291,6 +293,15 @@ fn answer(
             }
             return respond(200, json!({"items": s.requests}));
         }
+        if req.url.ends_with("/v1/device/transparency") {
+            if s.transparency_fails {
+                return respond(500, json!({"error": {"code": "internal"}}));
+            }
+            let cases: Value =
+                serde_json::from_str(include_str!("../../tests/fixtures/transparency.v1.json"))
+                    .unwrap();
+            return respond(200, cases["valid"][0]["body"].clone());
+        }
         respond(404, json!({"error": {"code": "not_found"}}))
     }
 }
@@ -422,6 +433,7 @@ fn harness() -> H {
         social_in_rules: true,
         social_rules_version: None,
         list_fetches: vec![],
+        transparency_fails: false,
     }));
     serve(&t, server.clone());
     let cache = MemoryEnvelopeCache::default();
@@ -707,7 +719,8 @@ fn ac4_the_family_loop_never_calls_a_track_route() {
                 || r.url.contains("/v1/device/sync")
                 || r.url.contains("/v1/device/heartbeat")
                 || r.url.contains("/v1/device/usage")
-                || r.url.contains("/v1/device/requests"),
+                || r.url.contains("/v1/device/requests")
+                || r.url.contains("/v1/device/transparency"),
             "unexpected {}",
             r.url
         );
@@ -1729,4 +1742,17 @@ fn ok1001_a_target_the_server_no_longer_has_is_not_polled_in_a_loop() {
         "{:?}",
         h.server().list_fetches
     );
+}
+
+#[test]
+fn ok203_a_rules_refresh_brings_what_the_parents_can_see_and_a_failure_keeps_the_last() {
+    let mut h = harness();
+    h.agent.refresh_now();
+    let t = h.agent.status().transparency.expect("transparency");
+    assert_eq!(t.adults[0].name, "Ana Moreno");
+    h.server.lock().unwrap().transparency_fails = true;
+    h.agent.refresh_now();
+    let st = h.agent.status();
+    assert_eq!(st.transparency, Some(t));
+    assert_eq!(st.last_error, None);
 }

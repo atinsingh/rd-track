@@ -11,7 +11,7 @@ export const en = {
   "app.starting": "Starting…",
   "app.stopping": "Stopping the session and sending the last data…",
 
-  "banner.dismiss": "DISMISS",
+  "banner.dismiss": "Dismiss",
   "head.elapsed": "Elapsed",
 
   "pick.chooseProject": "Choose a project…",
@@ -66,6 +66,17 @@ export const en = {
   "main.workLimit": "Work limit",
   "main.dashboard": "My dashboard →",
   "main.quit": "Quit",
+  "child.on": "Openkin is on",
+  "child.onDevice": "On · {device}",
+  "child.leftToday": "left today",
+  "child.used": "{used} of {total} used today",
+  "child.noLimit": "No time limit today",
+  "child.askMore": "Ask for more time",
+  "child.neverSees": "Never seen",
+  "child.loading": "Getting what your parents can see…",
+  "child.min": "{n} min",
+  "child.h": "{h} h",
+  "child.hmin": "{h} h {m}",
   "main.stopQuit": "Stop & quit",
 
   "notice.whatChanged": "What changed",
@@ -148,7 +159,7 @@ export const fr: Record<Key, string> = {
   "app.starting": "Démarrage…",
   "app.stopping": "Arrêt de la session et envoi des dernières données…",
 
-  "banner.dismiss": "FERMER",
+  "banner.dismiss": "Fermer",
   "head.elapsed": "Temps écoulé",
 
   "pick.chooseProject": "Choisir un projet…",
@@ -203,6 +214,17 @@ export const fr: Record<Key, string> = {
   "main.workLimit": "Limite de travail",
   "main.dashboard": "Mon tableau de bord →",
   "main.quit": "Quitter",
+  "child.on": "Openkin est actif",
+  "child.onDevice": "Actif · {device}",
+  "child.leftToday": "restantes aujourd’hui",
+  "child.used": "{used} sur {total} utilisées aujourd’hui",
+  "child.noLimit": "Pas de limite de temps aujourd’hui",
+  "child.askMore": "Demander plus de temps",
+  "child.neverSees": "Jamais vu",
+  "child.loading": "Chargement de ce que tes parents peuvent voir…",
+  "child.min": "{n} min",
+  "child.h": "{h} h",
+  "child.hmin": "{h} h {m}",
   "main.stopQuit": "Arrêter et quitter",
 
   "notice.whatChanged": "Ce qui a changé",

@@ -114,6 +114,10 @@ pub struct AppView {
     pub simulated: bool,
     /// App version.
     pub version: &'static str,
+    /// A family device (OK-203): what the family loop last reported (`family-status.json`:
+    /// `budget`, `requests`, `transparency`, …) plus `device_name`, this computer's name from
+    /// `transparency.devices`. `{}` before the loop's first report; `None` on a Track device.
+    pub family: Option<serde_json::Value>,
 }
 
 #[derive(Default)]
@@ -141,6 +145,8 @@ struct Inner {
     server_locale: Option<String>,
     /// The language the tray menu was last written in.
     tray_lang: Option<Lang>,
+    /// A family device's id, while its loop runs (OK-203).
+    family_device: Option<String>,
 }
 
 impl Inner {
@@ -149,6 +155,20 @@ impl Inner {
             .as_deref()
             .map_or(self.system_lang, Lang::from_tag)
     }
+}
+
+/// A family device's home screen (OK-203): the loop's last status, and this device's name.
+fn family_view(paths: &Paths, device_id: &str) -> serde_json::Value {
+    let mut s = family::load_status(paths)
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    let name = s["transparency"]["devices"]
+        .as_array()
+        .and_then(|ds| ds.iter().find(|d| d["device_id"] == device_id))
+        .map(|d| d["name"].clone())
+        .unwrap_or_default();
+    s["device_name"] = name;
+    s
 }
 
 /// Where the person's language from the server is remembered.
@@ -335,7 +355,11 @@ impl Controller {
             crate::tray::use_family_menu(&app, agent.lang());
             self.family_stop
                 .store(false, std::sync::atomic::Ordering::Relaxed);
-            lock(&self.inner).phase = Some(Phase::Running);
+            {
+                let mut i = lock(&self.inner);
+                i.phase = Some(Phase::Running);
+                i.family_device = Some(identity.device_id.clone());
+            }
             self.emit(&app);
             let exit = family::run(
                 &mut agent,
@@ -624,6 +648,7 @@ impl Controller {
         let mut i = lock(&self.inner);
         if matches!(i.phase, Some(Phase::Revoked) | Some(Phase::Error)) {
             i.phase = Some(Phase::Enroll);
+            i.family_device = None;
             i.deployment = config::load_deployment(&config::deployment_file());
         }
     }
@@ -1014,6 +1039,10 @@ impl Controller {
             default_server_url: default_server_url(),
             simulated: self.simulated,
             version: env!("CARGO_PKG_VERSION"),
+            family: i
+                .family_device
+                .as_deref()
+                .map(|id| family_view(&self.paths, id)),
         }
     }
 

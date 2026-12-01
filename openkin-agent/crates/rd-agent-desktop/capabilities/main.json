@@ -31,6 +31,7 @@
     "allow-install-update",
     "allow-request-email-code",
     "allow-get-open-at-login",
-    "allow-set-open-at-login"
+    "allow-set-open-at-login",
+    "allow-ask-more-time"
   ]
 }

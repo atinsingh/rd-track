@@ -87,6 +87,14 @@ async fn sign_in(
     Ok(ctl.view())
 }
 
+/// Family device (OK-125, OK-203): asks the parents for `minutes` (15, 30 or 60) more minutes;
+/// the words to show the child.
+#[tauri::command]
+async fn ask_more_time(ctl: Ctl<'_>, minutes: u32) -> Result<String, String> {
+    let c = ctl.inner().clone();
+    blocking(move || Ok(c.ask_more_time(minutes))).await
+}
+
 #[tauri::command]
 fn cancel_sign_in(app: AppHandle, ctl: Ctl<'_>) -> AppView {
     ctl.cancel_sign_in();
@@ -411,6 +419,11 @@ fn main() {
         // First, so a second launch (e.g. opening an enrolment link on Windows or Linux)
         // hands its arguments to the running tray app instead of starting another one.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // A plain relaunch (Start menu, desktop shortcut) has no link: show the window,
+            // since the app otherwise lives only in the tray and the click would do nothing.
+            if argv.len() <= 1 {
+                tray::show_centered(app);
+            }
             for arg in argv.iter().skip(1) {
                 open_link(app, arg);
             }
@@ -450,6 +463,7 @@ fn main() {
             install_update,
             get_open_at_login,
             set_open_at_login,
+            ask_more_time,
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]

@@ -735,6 +735,64 @@ pub struct RequestItem {
     pub answered_at: Option<String>,
 }
 
+/// `GET /v1/device/transparency` 200 (`transparency.v1`, OK-129, FR-2/FR-7): the child's home
+/// screen, "What my parent can see", in the child's language. Lenient: what the agent only
+/// passes on to the screen (`facts`, `rules`) stays raw JSON.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Transparency {
+    /// "What Ana can see".
+    pub title: String,
+    /// The child is a teen (a teen's parents see less).
+    pub teen: bool,
+    /// `detail` or `category`.
+    pub tier: String,
+    /// The child's adults (names only, never an email).
+    pub adults: Vec<TransparencyAdult>,
+    /// What the parents can see, one sentence each.
+    pub can_see: Vec<String>,
+    /// What they never see, one sentence each.
+    pub never_sees: Vec<String>,
+    /// One-line summaries of the rules.
+    #[serde(default)]
+    pub summary: Vec<String>,
+    /// The protection line of each of the child's devices.
+    #[serde(default)]
+    pub devices: Vec<TransparencyDevice>,
+    /// The rule facts (the parents' summary's), as sent.
+    #[serde(default)]
+    pub facts: serde_json::Value,
+    /// The rules, as sent.
+    #[serde(default)]
+    pub rules: serde_json::Value,
+}
+
+/// One adult in [`Transparency`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransparencyAdult {
+    /// Display name.
+    pub name: String,
+}
+
+/// One device's protection line in [`Transparency`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransparencyDevice {
+    /// The device.
+    pub device_id: String,
+    /// Its name ("MacBook").
+    pub name: String,
+    /// `macos`, `windows`, …
+    pub os: String,
+    /// The effective protection state (`on`, `waiting`, …).
+    pub effective: String,
+    /// The protection line's key (`child.protection.computer`, …).
+    pub line: String,
+    /// The child's account is an administrator.
+    pub admin: bool,
+    /// The protection lines, in the child's language.
+    #[serde(default)]
+    pub lines: Vec<String>,
+}
+
 /// `GET /v1/device/requests` 200 (OK-160): today's requests of the device's child, newest
 /// first. The response has an `ETag`; send it back as `If-None-Match` for a 304.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1768,6 +1826,12 @@ impl ApiClient {
         self.call(Method::Get, self.url("/device/family-rules"), None, true)
     }
 
+    /// `GET /v1/device/transparency` (OK-129): what the child's parents can see, signed by the
+    /// device like every device call.
+    pub fn transparency(&self) -> Result<Transparency, ApiError> {
+        self.call(Method::Get, self.url("/device/transparency"), None, true)
+    }
+
     /// `POST /v1/device/requests` (`device-request.v1`, OK-122): ask for more time or to unblock
     /// a site. 409 `request_open`, 429 `rate_limited`, 403 `requests_disabled` and 422
     /// `protected_resource` come back as [`ApiError::Http`] with their code.
@@ -1948,6 +2012,28 @@ mod tests {
     use crate::testing::FakeTransport;
     use chrono::TimeZone;
     use serde_json::json;
+
+    #[test]
+    fn transparency_reads_every_fixture_case() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/transparency.v1.json")).unwrap();
+        for case in cases["valid"].as_array().unwrap() {
+            let t: Transparency = serde_json::from_value(case["body"].clone()).unwrap();
+            assert!(!t.title.is_empty() && !t.adults.is_empty() && !t.devices.is_empty());
+            assert!(t.facts.is_object());
+        }
+        let first: Transparency =
+            serde_json::from_value(cases["valid"][0]["body"].clone()).unwrap();
+        assert_eq!(first.title, "Ce qu’Ana et Marc Moreno peuvent voir");
+        assert_eq!((first.tier.as_str(), first.teen), ("detail", false));
+        assert_eq!(first.adults[1].name, "Marc Moreno");
+        assert_eq!(first.never_sees.len(), 1);
+        let d = &first.devices[0];
+        assert_eq!(
+            (d.effective.as_str(), d.line.as_str(), d.admin),
+            ("on", "child.protection.computer", false)
+        );
+    }
 
     #[test]
     fn heartbeat_answer_reads_signed_lists_and_ignores_a_malformed_one() {

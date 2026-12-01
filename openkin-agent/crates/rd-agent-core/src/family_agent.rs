@@ -219,6 +219,8 @@ pub struct FamilyStatus {
     pub requests: Option<RequestsStatus>,
     /// The version held of each signed site list (OK-1001).
     pub signed_lists: std::collections::BTreeMap<String, i64>,
+    /// What the parents can see (OK-129), the last one fetched.
+    pub transparency: Option<crate::api::Transparency>,
 }
 
 /// The loop's state; one thread drives it (the long-poll may run on another, see
@@ -256,6 +258,8 @@ pub struct FamilyAgent {
     list_targets: std::collections::BTreeMap<String, i64>,
     next_list_fetch: Duration,
     list_failures: u32,
+    /// The last "What my parent can see" fetched (OK-129).
+    transparency: Option<crate::api::Transparency>,
 }
 
 impl std::fmt::Debug for FamilyAgent {
@@ -385,6 +389,7 @@ impl FamilyAgent {
             list_targets: std::collections::BTreeMap::new(),
             next_list_fetch: now,
             list_failures: 0,
+            transparency: None,
             clock: deps.clock,
         };
         agent.child_day = agent.child_local_date();
@@ -523,6 +528,7 @@ impl FamilyAgent {
             budget: self.budget(),
             requests: self.requests.as_ref().map(|d| d.status(self.lang())),
             signed_lists: self.lists.versions(),
+            transparency: self.transparency.clone(),
         }
     }
 
@@ -895,6 +901,11 @@ impl FamilyAgent {
                     );
                     let targets = doc.signed_lists.clone();
                     self.want_lists(&targets);
+                }
+                // The child's home screen (OK-129); a failure keeps the last one.
+                match self.api.transparency() {
+                    Ok(t) => self.transparency = Some(t),
+                    Err(e) => log::warn!("could not fetch what the parents can see: {e}"),
                 }
                 self.child_day = self.child_local_date();
                 let jitter = self.cfg.refresh_jitter.as_secs() as i64;
