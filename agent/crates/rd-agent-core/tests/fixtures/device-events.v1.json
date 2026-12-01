@@ -1,0 +1,60 @@
+{
+  "note": "OK-163a AC10, OK-163b (FR-38 case (d); architecture §16.1; code counsel v1.2 CC-6): `POST /v1/device/events`. A `removal_attempt {kind, at}` is a blocked or detected attempt to remove or turn off Openkin: its kind and time only, never an app, a setting or a screen's text. `event_id` (a UUID the device makes once per event and keeps on every retry) makes a resend a `duplicate`: the server stores it once and counts it once on the open alert. A `kind` this server doesn't know (a newer client) is accepted and stored as `other`, so one new kind never loses the batch. The answer has a result per event, in order. Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    {
+      "name": "a blocked uninstall with its event id, and an admin removal",
+      "body": {
+        "events": [
+          { "type": "removal_attempt", "kind": "uninstall", "at": "2026-11-02T12:00:00.000Z", "event_id": "0d4f7e2a-6f3c-4c1e-9a3b-6b9f0e1d2c3a" },
+          { "type": "removal_attempt", "kind": "admin_uninstall", "at": "2026-11-02T12:05:00Z" }
+        ]
+      }
+    },
+    {
+      "name": "a kind a newer client reports (stored as other)",
+      "body": { "events": [{ "type": "removal_attempt", "kind": "profile_removed", "at": "2026-11-02T12:00:00.000Z", "event_id": "1e5a8f3b-7a4d-4d2f-8b4c-7c0a1f2e3d4b" }] }
+    },
+    {
+      "name": "every kind of architecture §16.1",
+      "body": {
+        "events": [
+          { "type": "removal_attempt", "kind": "stop_service", "at": "2026-11-02T12:00:00.000Z" },
+          { "type": "removal_attempt", "kind": "extension", "at": "2026-11-02T12:00:00.000Z" },
+          { "type": "removal_attempt", "kind": "permission", "at": "2026-11-02T12:00:00.000Z" },
+          { "type": "removal_attempt", "kind": "vpn", "at": "2026-11-02T12:00:00.000Z" },
+          { "type": "removal_attempt", "kind": "device_admin", "at": "2026-11-02T12:00:00.000Z" }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "an app named beside the kind",
+      "path": "events.0.app",
+      "body": { "events": [{ "type": "removal_attempt", "kind": "vpn", "at": "2026-11-02T12:00:00.000Z", "app": "com.example.vpn" }] }
+    },
+    {
+      "name": "an event id that is not a UUID",
+      "path": "events.0.event_id",
+      "body": { "events": [{ "type": "removal_attempt", "kind": "uninstall", "at": "2026-11-02T12:00:00.000Z", "event_id": "attempt-1" }] }
+    },
+    {
+      "name": "a kind that is not a short code",
+      "path": "events.0.kind",
+      "body": { "events": [{ "type": "removal_attempt", "kind": "Uninstall Openkin!", "at": "2026-11-02T12:00:00.000Z" }] }
+    },
+    {
+      "name": "a time that is not an instant",
+      "path": "events.0.at",
+      "body": { "events": [{ "type": "removal_attempt", "kind": "uninstall", "at": "yesterday" }] }
+    },
+    { "name": "no events", "path": "events", "body": { "events": [] } }
+  ],
+  "response": {
+    "accepted": 1,
+    "results": [
+      { "result": "accepted", "event_id": "0d4f7e2a-6f3c-4c1e-9a3b-6b9f0e1d2c3a" },
+      { "result": "duplicate", "event_id": "1e5a8f3b-7a4d-4d2f-8b4c-7c0a1f2e3d4b" }
+    ]
+  }
+}

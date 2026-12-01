@@ -1,0 +1,486 @@
+{
+  "note": "OK-136, OK-139 (FR-43, FR-44, FR-45, FR-46, FR-5; ADR-0006, ADR-0007; architecture §5.2): a child's activity, today or 7 days. `GET /v1/family/children/:id/activity?range=` returns it to the parents and `GET /v1/device/activity?range=` the same DTO to the child's own device (OK-139). A union on `tier`: the `category` variant (a teen's) has categories with their share, a total against the budget and a blocked count only — no `sites`, `apps`, `videos`, `blocked` or `target` key. Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    {
+      "name": "an under-13 today: sites (one blocked), apps, a title, the MacBook",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 155,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "sites": [
+          {
+            "domain": "youtube.com",
+            "category": "video",
+            "minutes": 30,
+            "visits": 4,
+            "blocked": false,
+            "attempts": 0
+          },
+          {
+            "domain": "roblox.com",
+            "category": "games",
+            "minutes": null,
+            "visits": 0,
+            "blocked": true,
+            "attempts": 2
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70
+          }
+        ],
+        "videos": [
+          {
+            "title": "How to build a redstone door",
+            "category": "video",
+            "minutes": 14
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an under-13 week, titles off, an iPhone in the family",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "range": "7d",
+        "from": "2026-10-27",
+        "to": "2026-11-02",
+        "total": 155,
+        "footer_facts": [
+          "messages_never_shown",
+          "ios_totals_only"
+        ],
+        "sites": [
+          {
+            "domain": "youtube.com",
+            "category": "video",
+            "minutes": 30,
+            "visits": 4,
+            "blocked": false,
+            "attempts": 0
+          },
+          {
+            "domain": "roblox.com",
+            "category": "games",
+            "minutes": null,
+            "visits": 0,
+            "blocked": true,
+            "attempts": 2
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a teen's today: categories, budget, blocked count",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 95,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "badge": {
+          "age": 15
+        },
+        "teen_age": 13,
+        "budget": {
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60,
+            "pct": 63
+          },
+          {
+            "category": "communication",
+            "minutes": 35,
+            "pct": 37
+          }
+        ],
+        "blocked_count": 2
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "a teen's activity listing sites",
+      "path": "sites",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 95,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "badge": {
+          "age": 15
+        },
+        "teen_age": 13,
+        "budget": {
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60,
+            "pct": 63
+          },
+          {
+            "category": "communication",
+            "minutes": 35,
+            "pct": 37
+          }
+        ],
+        "blocked_count": 2,
+        "sites": [
+          {
+            "domain": "youtube.com",
+            "category": "video",
+            "minutes": 30,
+            "visits": 4,
+            "blocked": false,
+            "attempts": 0
+          },
+          {
+            "domain": "roblox.com",
+            "category": "games",
+            "minutes": null,
+            "visits": 0,
+            "blocked": true,
+            "attempts": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "a teen's blocked targets",
+      "path": "blocked",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 95,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "badge": {
+          "age": 15
+        },
+        "teen_age": 13,
+        "budget": {
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60,
+            "pct": 63
+          },
+          {
+            "category": "communication",
+            "minutes": 35,
+            "pct": 37
+          }
+        ],
+        "blocked_count": 2,
+        "blocked": [
+          {
+            "target": "roblox.com"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an app inside a teen's category",
+      "path": "categories.0.app",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 95,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "badge": {
+          "age": 15
+        },
+        "teen_age": 13,
+        "budget": {
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60,
+            "pct": 63,
+            "app": "com.epicgames.fortnite"
+          },
+          {
+            "category": "communication",
+            "minutes": 35,
+            "pct": 37
+          }
+        ],
+        "blocked_count": 2
+      }
+    },
+    {
+      "name": "a share over 100 percent",
+      "path": "categories.0.pct",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 95,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "badge": {
+          "age": 15
+        },
+        "teen_age": 13,
+        "budget": {
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60,
+            "pct": 130
+          },
+          {
+            "category": "communication",
+            "minutes": 35,
+            "pct": 37
+          }
+        ],
+        "blocked_count": 2
+      }
+    },
+    {
+      "name": "an unknown range",
+      "path": "range",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "range": "week",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 155,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "sites": [
+          {
+            "domain": "youtube.com",
+            "category": "video",
+            "minutes": 30,
+            "visits": 4,
+            "blocked": false,
+            "attempts": 0
+          },
+          {
+            "domain": "roblox.com",
+            "category": "games",
+            "minutes": null,
+            "visits": 0,
+            "blocked": true,
+            "attempts": 2
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70
+          }
+        ],
+        "videos": [
+          {
+            "title": "How to build a redstone door",
+            "category": "video",
+            "minutes": 14
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a video without its title",
+      "path": "videos.0.title",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 155,
+        "footer_facts": [
+          "messages_never_shown"
+        ],
+        "sites": [
+          {
+            "domain": "youtube.com",
+            "category": "video",
+            "minutes": 30,
+            "visits": 4,
+            "blocked": false,
+            "attempts": 0
+          },
+          {
+            "domain": "roblox.com",
+            "category": "games",
+            "minutes": null,
+            "visits": 0,
+            "blocked": true,
+            "attempts": 2
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70
+          }
+        ],
+        "videos": [
+          {
+            "category": "video",
+            "minutes": 14
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown footer fact",
+      "path": "footer_facts.0",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "range": "today",
+        "from": "2026-11-02",
+        "to": "2026-11-02",
+        "total": 155,
+        "footer_facts": [
+          "screenshots_taken"
+        ],
+        "sites": [
+          {
+            "domain": "youtube.com",
+            "category": "video",
+            "minutes": 30,
+            "visits": 4,
+            "blocked": false,
+            "attempts": 0
+          },
+          {
+            "domain": "roblox.com",
+            "category": "games",
+            "minutes": null,
+            "visits": 0,
+            "blocked": true,
+            "attempts": 2
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70
+          }
+        ],
+        "videos": [
+          {
+            "title": "How to build a redstone door",
+            "category": "video",
+            "minutes": 14
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ]
+      }
+    }
+  ]
+}

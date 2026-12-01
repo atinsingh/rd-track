@@ -1,0 +1,28 @@
+{
+  "note": "OK-111, OK-157 family enrolment (POST /v1/devices/enroll with the code the link flow gave and the device's own Ed25519 public key; architecture §5.2, §8.1). `valid` bodies are accepted by the API's zod schema `familyEnrollRequest` (packages/contracts/src/agent-api.ts); `invalid` ones answer 400 `validation_failed` at `path` ('' for the object itself). A child's device without `device_public_key` is refused (422 `device_key_required`, the Track shape is for business devices only). `response` is the 201 answer the agent must deserialise (it ignores unknown fields): the credential, the key set to pin and the removal secret, each returned once. Added by the Batch 2 review fixes (CR1b-8, OK-118 AC1): checked by zod, by Ajv against the exported JSON Schema (`enroll.family`) and by the Rust types in contract_fixtures.rs.",
+  "valid": [
+    { "name": "a Mac, every field", "body": { "code": "ABCD-EFGH-JKLM", "os": "macos", "os_version": "15.6", "device_public_key": "zmAWbDQnPEHU5dBPZVyzTd6LLvGZ+2JcTU9IOiSuvV0=", "device_name": "Maya's laptop", "agent_version": "0.4.0" } },
+    { "name": "the minimum (the link request's name is used)", "body": { "code": "ABCDEFGHJKLM", "os": "windows", "os_version": "Windows 11 24H2", "device_public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" } }
+  ],
+  "invalid": [
+    { "name": "no device key", "code": "validation_failed", "path": "device_public_key", "body": { "code": "ABCD-EFGH-JKLM", "os": "macos", "os_version": "15.6" } },
+    { "name": "a device key that is not 32 bytes of base64", "code": "validation_failed", "path": "device_public_key", "body": { "code": "ABCD-EFGH-JKLM", "os": "macos", "os_version": "15.6", "device_public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwd" } },
+    { "name": "a device key in base64url", "code": "validation_failed", "path": "device_public_key", "body": { "code": "ABCD-EFGH-JKLM", "os": "macos", "os_version": "15.6", "device_public_key": "zmAWbDQnPEHU5dBPZVyzTd6LLvGZ-2JcTU9IOiSuvV0=" } },
+    { "name": "a code that is too short", "code": "validation_failed", "path": "code", "body": { "code": "ABC", "os": "macos", "os_version": "15.6", "device_public_key": "zmAWbDQnPEHU5dBPZVyzTd6LLvGZ+2JcTU9IOiSuvV0=" } },
+    { "name": "no OS version", "code": "validation_failed", "path": "os_version", "body": { "code": "ABCD-EFGH-JKLM", "os": "macos", "device_public_key": "zmAWbDQnPEHU5dBPZVyzTd6LLvGZ+2JcTU9IOiSuvV0=" } },
+    { "name": "the Track field name mixed in", "code": "validation_failed", "path": "enrollment_code", "body": { "code": "ABCD-EFGH-JKLM", "enrollment_code": "ABCD-EFGH-JKLM", "os": "macos", "os_version": "15.6", "device_public_key": "zmAWbDQnPEHU5dBPZVyzTd6LLvGZ+2JcTU9IOiSuvV0=" } }
+  ],
+  "response": {
+    "device_id": "7a3e1c52-9d0b-4f6e-8a21-3c5d7e9f1b40",
+    "user_id": "00000000-0000-4000-8000-0000000000bb",
+    "organization_id": "00000000-0000-4000-8000-0000000000aa",
+    "device_credential": "dc_4f9a2b7c1e8d3f6a0b5c9e2d7f1a4b8c3e6d9f2a5b",
+    "policy_signing_key": { "key_id": "ci-1", "public_key_b64": "zmAWbDQnPEHU5dBPZVyzTd6LLvGZ+2JcTU9IOiSuvV0=" },
+    "dashboard_url": "https://app.openkin.example/me",
+    "removal_secret": { "secret_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", "version": 1 },
+    "signing_keys": [
+      { "key_id": "ci-1", "public_key": "zmAWbDQnPEHU5dBPZVyzTd6LLvGZ+2JcTU9IOiSuvV0=", "status": "current" },
+      { "key_id": "ci-2", "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", "status": "next" }
+    ]
+  }
+}

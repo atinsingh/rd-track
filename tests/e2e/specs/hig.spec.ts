@@ -24,7 +24,7 @@ test.describe('HIG shell', () => {
       const current = nav.locator('a[aria-current="page"]').first();
       await expect(current).toBeVisible();
       const look = await current.evaluate((a) => ({ bg: getComputedStyle(a).backgroundColor, fg: getComputedStyle(a).color }));
-      expect(look).toEqual({ bg: 'rgb(251, 234, 223)', fg: 'rgb(180, 70, 12)' });
+      expect(look).toEqual({ bg: 'rgb(253, 232, 232)', fg: 'rgb(200, 30, 34)' }); // --tint-soft, --tint (ADR-0018)
     } else {
       await expect(tabs).toBeVisible();
       await expect(tabs.getByRole('link')).toHaveText(TABS);
@@ -48,16 +48,17 @@ test.describe('HIG shell', () => {
     }
   });
 
-  test('the page background is the grouped background and the tint is the Openkin orange', async ({ page }) => {
+  test('the page background is the grouped background and the tint is RoundDigital red (ADR-0018)', async ({ page }) => {
     await signIn(page, SEED.ana);
     const styles = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
       return { bg: getComputedStyle(document.body).backgroundColor, tint: root.getPropertyValue('--tint').trim().toLowerCase(), font: getComputedStyle(document.body).fontFamily };
     });
-    expect(styles.bg).toBe('rgb(242, 242, 247)');
-    expect(styles.tint).toBe('#b4460c');
-    expect(styles.font).toMatch(/^-apple-system, BlinkMacSystemFont/);
-    expect(styles.font).not.toMatch(/Figtree/i);
+    expect(styles.bg).toBe('rgb(247, 248, 249)');
+    expect(styles.tint).toBe('#c81e22');
+    // Nunito, bundled and served by Openkin (no third-party font request: the next test), with the system font behind it.
+    // Chromium 153 serialises BlinkMacSystemFont as "system-ui".
+    expect(styles.font).toMatch(/^"?Nunito Variable"?, Nunito, -apple-system, (BlinkMacSystemFont|"system-ui")/);
   });
 
   test('no fake status bar or home indicator, and no request to Google Fonts', async ({ page }) => {
@@ -90,15 +91,15 @@ test.describe('HIG shell', () => {
     });
   }
 
-  // OK-162 AC1 (dark under prefers-color-scheme) and AC8 (filled tint buttons: ink #0B0C0F on #FF8A4C).
+  // OK-162 AC1 (dark under prefers-color-scheme) and AC8 (filled tint buttons: ink #0B0F14 on #FF7175, ADR-0018).
   test('dark mode: the dark grouped background and tint, and ink text on filled buttons (OK-162 AC1, AC8)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/login');
     const signInButton = page.getByRole('button', { name: /^Sign in/ });
     await expect(signInButton).toBeVisible();
     expect(await signInButton.evaluate((b) => ({ bg: getComputedStyle(b).backgroundColor, fg: getComputedStyle(b).color }))).toEqual({
-      bg: 'rgb(255, 138, 76)',
-      fg: 'rgb(11, 12, 15)',
+      bg: 'rgb(255, 113, 117)',
+      fg: 'rgb(11, 15, 20)',
     });
     await signIn(page, SEED.ana);
     const styles = await page.evaluate(() => ({
@@ -106,13 +107,13 @@ test.describe('HIG shell', () => {
       fg: getComputedStyle(document.body).color,
       tint: getComputedStyle(document.documentElement).getPropertyValue('--tint').trim().toLowerCase(),
     }));
-    expect(styles).toEqual({ bg: 'rgb(0, 0, 0)', fg: 'rgb(255, 255, 255)', tint: '#ff8a4c' });
+    expect(styles).toEqual({ bg: 'rgb(11, 15, 20)', fg: 'rgb(255, 255, 255)', tint: '#ff7175' });
     if (page.viewportSize()!.width < 1024) return; // the sidebar row is a desktop check
     const current = page.getByRole('navigation', { name: 'Main' }).locator('a[aria-current="page"]').first();
     await expect(current).toBeVisible();
     expect(await current.evaluate((a) => ({ bg: getComputedStyle(a).backgroundColor, fg: getComputedStyle(a).color }))).toEqual({
-      bg: 'rgb(58, 32, 21)',
-      fg: 'rgb(255, 138, 76)',
+      bg: 'rgb(59, 20, 24)',
+      fg: 'rgb(255, 113, 117)',
     });
   });
 

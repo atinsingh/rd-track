@@ -8,6 +8,7 @@ import { loadConfig } from './config';
 import type { Deps } from './context';
 import { createPool, one, withTx, type Queryable } from './db/pool';
 import { migrate } from './db/migrate';
+import { withSystemScope } from './db/tenant-scope';
 import { hashPassword, randomToken, sha256Hex } from './lib/crypto';
 import { createOrganization } from './modules/platform/routes';
 import { MemoryObjectStore } from './storage/object-store';
@@ -124,7 +125,7 @@ async function demoDay(q: Queryable, orgId: string, userId: string, deviceId: st
 async function main() {
   const config = loadConfig();
   await migrate(config.databaseUrl, () => undefined);
-  const pool = createPool(config.databaseUrl);
+  const pool = createPool({ app: config.databaseUrl, system: config.systemDatabaseUrl });
   const deps: Deps = { pool, config, store: new MemoryObjectStore(), email: new ConsoleEmailSender(), now: () => new Date() };
 
   const existing = await one(pool, `SELECT 1 FROM organizations WHERE slug = 'rounddigital'`);
@@ -254,4 +255,5 @@ Demo sign-ins (password: ${DEMO_PASSWORD})
   await pool.end();
 }
 
-await main();
+// The demo organization is created before any tenant exists, so the seed runs in the system scope.
+await withSystemScope('seed.dev', main);

@@ -1,0 +1,24 @@
+{
+  "note": "Signed by the API test signer with the CI key set (apps/api/test/family-rules-sync.test.ts). Regenerate with UPDATE_FIXTURES=1.",
+  "now": "2026-10-26T13:00:00.000Z",
+  "device_id": "c786432b-34a3-442e-a773-55c633938c99",
+  "key_set": {
+    "keys": [
+      {
+        "key_id": "ci-1",
+        "public_key": "SAdaWX5yGhVuLgeZ3lzAxTJNxufq8c3UYlCGjsUyFd0=",
+        "status": "current"
+      },
+      {
+        "key_id": "ci-2",
+        "public_key": "XiEsCYDks5/AlyETSqAhCTdO39JgwNPQPLUByNZUV6k=",
+        "status": "next"
+      }
+    ]
+  },
+  "envelope": {
+    "payload_b64": "eyJ0eXBlIjoiZmFtaWx5LXJ1bGVzIiwic2NoZW1hIjoiZmFtaWx5LXJ1bGVzLnYxIiwibWlub3IiOjEsImFjY2VwdHMiOnsidXNhZ2UudjEiOjAsImhlYXJ0YmVhdC52MSI6MH0sIm9yZ2FuaXphdGlvbl9pZCI6IjY2M2EzMmIxLTNkMTgtNDJhMi1iMjM4LTljNjIzMGEzNTMzZiIsImNoaWxkX2lkIjoiNDhmOTg2ZTAtNzMxNi00NDBkLWI2OTUtMzY5ZDJkMmU1Y2ExIiwiZGV2aWNlX2lkIjoiYzc4NjQzMmItMzRhMy00NDJlLWE3NzMtNTVjNjMzOTM4Yzk5IiwicmV2aXNpb24iOjIsImlzc3VlZF9hdCI6IjIwMjYtMTAtMjZUMTM6MDA6MDAuMDAwWiIsIm5vdF9hZnRlciI6IjIwMjYtMTEtMDNUMTM6MDA6MDAuMDAwWiIsInNlcnZlcl90aW1lIjoiMjAyNi0xMC0yNlQxMzowMDowMC4wMDBaIiwibGlmZWN5Y2xlIjp7InN0YXRlIjoiYWN0aXZlIn0sInJ1bGVzIjp7ImRhaWx5X2J1ZGdldCI6eyJtb24iOjEyMCwidHVlIjoxMjAsIndlZCI6MTIwLCJ0aHUiOjEyMCwiZnJpIjoxODAsInNhdCI6MjQwLCJzdW4iOjI0MH0sInJvdXRpbmVzIjpbeyJpZCI6ImJlZHRpbWUiLCJraW5kIjoiYmVkdGltZSIsIm5hbWUiOiJCZWR0aW1lIiwiZGF5cyI6WyJtb24iLCJ0dWUiLCJ3ZWQiLCJ0aHUiLCJmcmkiLCJzYXQiLCJzdW4iXSwic3RhcnQiOiIyMTowMCIsImVuZCI6IjA3OjAwIiwiYWxsb3dfYXBwcyI6W119XSwiYmxvY2tlZF9hcHBzIjpbXSwiYWx3YXlzX2FsbG93ZWRfYXBwcyI6W10sImFwcF9saW1pdHMiOltdLCJ3ZWIiOnsiYmxvY2tfYWR1bHQiOnRydWUsInNhZmVfc2VhcmNoIjp0cnVlLCJibG9ja2VkX2RvbWFpbnMiOltdLCJhbGxvd2VkX2RvbWFpbnMiOlsia2hhbmFjYWRlbXkub3JnIl0sImJsb2NrX21hbHdhcmUiOnRydWUsImJsb2NrX3BoaXNoaW5nIjp0cnVlLCJibG9ja19nYW1ibGluZyI6dHJ1ZX0sInBhdXNlX3VudGlsIjpudWxsLCJhbGxvd19yZXF1ZXN0cyI6ZmFsc2V9LCJwcm90ZWN0ZWRfZG9tYWlucyI6WyI5ODguY2EiLCJpbnRlcmxpZ25lLmNvIiwiamV1bmVzc2VqZWNvdXRlLmNhIiwia2lkc2hlbHBwaG9uZS5jYSIsInNleGFuZHUuY2EiLCJ0ZWxlamV1bmVzLmNvbSIsInRoZXRyZXZvcnByb2plY3Qub3JnIiwieW91dGhsaW5lLmNhIl0sInByb3RlY3RlZF9hcHBzIjpbXSwiY2F0ZWdvcnlfbWFwX3ZlcnNpb24iOjEsInNpZ25lZF9saXN0cyI6e30sInJlc29sdmVyIjp7ImVuZHBvaW50X2lkIjoiZmFtaWx5LWRlZmF1bHQifSwiY2hpbGQiOnsidGllciI6ImRldGFpbCIsImxhbmd1YWdlIjoiZnItQ0EiLCJ0aW1lem9uZSI6IkFtZXJpY2EvVG9yb250byIsImFkdWx0cyI6W3sibmFtZSI6IkFuYSJ9LHsibmFtZSI6Ik1hcmMifV19LCJmYWN0cyI6eyJidWRnZXQiOnsiZGFpbHlfbWludXRlcyI6eyJtb24iOjEyMCwidHVlIjoxMjAsIndlZCI6MTIwLCJ0aHUiOjEyMCwiZnJpIjoxODAsInNhdCI6MjQwLCJzdW4iOjI0MH19fSwiYm9udXMiOnsibG9jYWxfZGF0ZSI6IjIwMjYtMTAtMjYiLCJtaW51dGVzIjowfSwicmVtb3ZhbF9wcm90ZWN0aW9uIjoib24iLCJyZW1vdmFsX3NlY3JldF92ZXJzaW9uIjoxLCJwcm90ZWN0aW9uX3VudGlsIjoiMjAzMi0wNS0wMSJ9",
+    "signature_b64": "1kT05YNyVXcNNaoVk5Cf6loC2LXmcpIlUvM+mxM/s8NAtxCfhgibDfVh8UCwtfSHNxLC9m5XSvwoKehOwB4NDw==",
+    "key_id": "ci-1"
+  }
+}

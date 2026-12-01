@@ -101,10 +101,17 @@ describe('OK-104 the one tier boundary', () => {
     env.clock.t = new Date('2026-12-01T05:00:00Z').getTime(); // 00:00 on 1 Dec
     expect((await ana.get(`/v1/family/children/${dec}`)).body.teen).toBe(true);
     // A parent's edit through the API keeps the boundary in step — before it is reached (once
-    // Dec is a teen, the same edit is a downgrade and waits, OK-142a).
-    env.clock.t = new Date('2026-12-01T04:59:00Z').getTime();
-    const r = await ana.req('PATCH', `/v1/family/children/${dec}`, { region: 'CA-QC' });
-    expect(r.body).toMatchObject({ teen: false, region: 'CA-QC', jurisdiction: 'CA-QC', category_tier_from: '2027-12-01' });
+    // the child is a teen, the same edit is a downgrade and waits, OK-142a). The database's own
+    // clock decides "reached" (migration 050), so the child used here gets a boundary two years
+    // after the real date: a fixed date would turn this test red the day it passed.
+    const march = child('March').id;
+    const y = new Date().getUTCFullYear() + 2;
+    await env.sys.query(`UPDATE child_profiles SET birth_year = $2 WHERE user_id = $1`, [march, y - 13]);
+    expect(await tierFrom(march)).toBe(`${y}-03-01`);
+    env.clock.t = new Date(`${y}-03-01T04:59:00Z`).getTime(); // 23:59 on the last day of February in Toronto
+    const later = await login(env.app, fam.parents[0]!.email, fam.parents[0]!.password); // the earlier session has expired by then
+    const r = await later.req('PATCH', `/v1/family/children/${march}`, { region: 'CA-QC' });
+    expect(r.body).toMatchObject({ teen: false, region: 'CA-QC', jurisdiction: 'CA-QC', category_tier_from: `${y + 1}-03-01` });
   });
 });
 

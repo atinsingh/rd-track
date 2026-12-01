@@ -1,0 +1,80 @@
+{
+  "note": "OK-133 (FR-37, FR-5; architecture §5.2, §5.5): the alerts list. `GET /v1/family/alerts?child=&before=` returns it to the parents; `GET /v1/device/alerts` (OK-139) returns the same items to the child's device. Each item is built at read by `visibility.shapeAlert` with the child's tier NOW: a category-tier (teen) item never has `app`, `domain`, `browser`, `minutes` or `state`. Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    {
+      "name": "an under-13 app limit, an expired request and an open extension alert",
+      "body": {
+        "items": [
+          { "tier": "detail", "id": "0d4f7e2a-6f3c-4c1e-9a3b-6b9f0e1d2c3a", "kind": "limit_reached", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "created_at": "2026-11-02T19:30:00.000Z", "rule_kind": "app_limit", "app": "com.mojang.minecraft", "minutes": 90, "category": "games" },
+          { "tier": "detail", "id": "1e5a8f3b-7a4d-4d2f-8b4c-7c0a1f2e3d4b", "kind": "request_outcome", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "created_at": "2026-11-02T04:00:00.000Z", "request_id": "2f6b9a4c-8b5e-4e3a-9c5d-8d1b2a3f4e5c", "request_kind": "more_time", "decision": "expired" },
+          { "tier": "detail", "id": "3a7c0b5d-9c6f-4f4b-8d6e-9e2c3b4a5f6d", "kind": "extension_off", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e", "device_name": "Leo's computer", "created_at": "2026-11-02T18:00:00.000Z", "browser": "chrome", "state": "missing" }
+        ],
+        "next_before": "3a7c0b5d-9c6f-4f4b-8d6e-9e2c3b4a5f6d"
+      }
+    },
+    {
+      "name": "a teen's app limit (category only) and a closed silence",
+      "body": {
+        "items": [
+          { "tier": "category", "id": "5c9e2d7f-1e8b-4b6d-8f8a-1a4e5d6c7b8f", "kind": "limit_reached", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "created_at": "2026-11-02T19:30:00.000Z", "rule_kind": "app_limit", "category": "games" },
+          { "tier": "category", "id": "6d0f3e8a-2f9c-4c7e-9a9b-2b5f6e7d8c9a", "kind": "device_silent", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "device_id": "8c3a4d5e-6f7b-4c82-9d9e-1e2f3a4b5c6d", "device_name": "Sam's laptop", "created_at": "2026-11-02T17:00:00.000Z", "closed_at": "2026-11-02T18:05:00.000Z", "closed_reason": "device_back" },
+          { "tier": "category", "id": "7e1a4f9b-3a0d-4d8f-8b0c-3c6a7f8e9d0b", "kind": "request_outcome", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "created_at": "2026-11-02T20:00:00.000Z", "request_id": "9d4b5e6f-7a8c-4d93-8eaf-2f3a4b5c6d7e", "request_kind": "more_time", "decision": "approve", "by_name": "Ana" }
+        ]
+      }
+    },
+    {
+      "name": "removal attempts (OK-163b): an under-13's names the kind, a teen's counts them only; an admin removal; a silence after an approval is informational",
+      "body": {
+        "items": [
+          { "tier": "detail", "id": "8f2b5a0c-4b1e-4e9a-9c1d-4d7b8a9e0f1c", "kind": "removal_attempt", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e", "device_name": "Leo's tablet", "created_at": "2026-11-02T18:00:00.000Z", "attempt": "device_admin", "count": 2, "last_at": "2026-11-02T18:20:00.000Z" },
+          { "tier": "category", "id": "9a3c6b1d-5c2f-4f0b-8d2e-5e8c9b0f1a2d", "kind": "removal_attempt", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "device_id": "8c3a4d5e-6f7b-4c82-9d9e-1e2f3a4b5c6d", "device_name": "Sam's laptop", "created_at": "2026-11-02T17:00:00.000Z", "count": 3, "last_at": "2026-11-02T17:40:00.000Z" },
+          { "tier": "category", "id": "0b4d7c2e-6d3a-4a1c-9e3f-6f9d0c1a2b3e", "kind": "removal_attempt", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "device_id": "8c3a4d5e-6f7b-4c82-9d9e-1e2f3a4b5c6d", "created_at": "2026-11-02T16:00:00.000Z", "count": 1, "last_at": "2026-11-02T16:00:00.000Z", "admin_removal": true },
+          { "tier": "detail", "id": "1c5e8d3f-7e4b-4b2d-8f4a-7a0e1d2b3c4f", "kind": "device_silent", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e", "created_at": "2026-11-02T15:00:00.000Z", "after": "removal_approval", "informational": true }
+        ]
+      }
+    },
+    { "name": "no alerts", "body": { "items": [] } }
+  ],
+  "invalid": [
+    {
+      "name": "a teen's item naming the app",
+      "path": "items.0.app",
+      "body": { "items": [{ "tier": "category", "id": "5c9e2d7f-1e8b-4b6d-8f8a-1a4e5d6c7b8f", "kind": "limit_reached", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "created_at": "2026-11-02T19:30:00.000Z", "rule_kind": "app_limit", "category": "games", "app": "com.mojang.minecraft" }] }
+    },
+    {
+      "name": "a teen's item with minutes",
+      "path": "items.0.minutes",
+      "body": { "items": [{ "tier": "category", "id": "5c9e2d7f-1e8b-4b6d-8f8a-1a4e5d6c7b8f", "kind": "limit_reached", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "created_at": "2026-11-02T19:30:00.000Z", "rule_kind": "app_limit", "category": "games", "minutes": 90 }] }
+    },
+    {
+      "name": "a teen's extension alert naming the browser",
+      "path": "items.0.browser",
+      "body": { "items": [{ "tier": "category", "id": "3a7c0b5d-9c6f-4f4b-8d6e-9e2c3b4a5f6d", "kind": "extension_off", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "created_at": "2026-11-02T18:00:00.000Z", "browser": "chrome" }] }
+    },
+    {
+      "name": "an unknown kind",
+      "path": "items.0.kind",
+      "body": { "items": [{ "tier": "detail", "id": "0d4f7e2a-6f3c-4c1e-9a3b-6b9f0e1d2c3a", "kind": "screenshot_taken", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "created_at": "2026-11-02T19:30:00.000Z" }] }
+    },
+    {
+      "name": "a note on a request outcome",
+      "path": "items.0.note",
+      "body": { "items": [{ "tier": "detail", "id": "1e5a8f3b-7a4d-4d2f-8b4c-7c0a1f2e3d4b", "kind": "request_outcome", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "created_at": "2026-11-02T04:00:00.000Z", "request_id": "2f6b9a4c-8b5e-4e3a-9c5d-8d1b2a3f4e5c", "request_kind": "more_time", "decision": "not_now", "note": "Finish homework" }] }
+    },
+    {
+      "name": "a teen's removal attempt naming the setting (OK-163b)",
+      "path": "items.0.attempt",
+      "body": { "items": [{ "tier": "category", "id": "9a3c6b1d-5c2f-4f0b-8d2e-5e8c9b0f1a2d", "kind": "removal_attempt", "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c", "created_at": "2026-11-02T17:00:00.000Z", "count": 1, "last_at": "2026-11-02T17:00:00.000Z", "attempt": "vpn" }] }
+    },
+    {
+      "name": "a count of zero (OK-163b)",
+      "path": "items.0.count",
+      "body": { "items": [{ "tier": "detail", "id": "8f2b5a0c-4b1e-4e9a-9c1d-4d7b8a9e0f1c", "kind": "removal_attempt", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "created_at": "2026-11-02T18:00:00.000Z", "attempt": "uninstall", "count": 0, "last_at": "2026-11-02T18:00:00.000Z" }] }
+    },
+    {
+      "name": "a created_at that is not an instant",
+      "path": "items.0.created_at",
+      "body": { "items": [{ "tier": "detail", "id": "0d4f7e2a-6f3c-4c1e-9a3b-6b9f0e1d2c3a", "kind": "device_silent", "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", "created_at": "yesterday" }] }
+    }
+  ]
+}

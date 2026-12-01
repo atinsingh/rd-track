@@ -2,7 +2,7 @@
  * Global setup for the parent web E2E suite (Phase 5).
  *
  * 1. Drops and re-creates a throwaway database (E2E_DATABASE_URL, default `openkin_e2e`).
- * 2. Runs the dev seed (`apps/api/src/seed.ts`): migrations, then "The Morenos" and "The Lees"
+ * 2. Runs the family dev seed (`apps/api/src/seed-openkin.ts`): migrations, then "The Morenos" and "The Lees"
  *    with a week of usage posted through the real ingestion route (OK-119).
  * 3. Starts the API (`apps/api/src/main.ts`) on E2E_API_PORT, connected as `rd_app` (its system
  *    work as `rd_system`), as in every deploy (ADR-0014). The seed runs as the database owner, but
@@ -138,18 +138,18 @@ export default async function globalSetup() {
   // The seed migrates and writes as the owner (it turns on a region's titles flag, which no app role may).
   const ownerEnv = { ...env, DATABASE_URL, SYSTEM_DATABASE_URL: DATABASE_URL, PLATFORM_DATABASE_URL: DATABASE_URL };
   const api = path.join(ROOT, 'apps/api');
-  const web = path.join(ROOT, 'apps/web');
+  const web = path.join(ROOT, 'apps/openkin-web');
   const npx = os.platform() === 'win32' ? 'npx.cmd' : 'npx';
 
   await resetDatabase();
-  run(npx, ['tsx', 'src/seed.ts'], api, ownerEnv, 'seed');
+  run(npx, ['tsx', 'src/seed-openkin.ts'], api, ownerEnv, 'seed');
   await ensureLoginRoles();
 
   const apiProc = start(npx, ['tsx', 'src/main.ts'], api, env, 'api');
   let webProc: ChildProcess | undefined;
   try {
     await waitFor(`http://127.0.0.1:${API_PORT}/healthz`, 'api', apiProc);
-    // The rewrites to the API are baked into the build (apps/web/next.config.ts).
+    // The rewrites to the API are baked into the build (apps/openkin-web/next.config.ts).
     const webEnv = { ...process.env, API_URL: `http://127.0.0.1:${API_PORT}`, NEXT_TELEMETRY_DISABLED: '1' };
     if (process.env.E2E_WEB_MODE === 'dev') {
       webProc = start(npx, ['next', 'dev', '--hostname', '127.0.0.1', '--port', String(WEB_PORT)], web, webEnv, 'web');

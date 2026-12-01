@@ -1,0 +1,91 @@
+{
+  "note": "OK-160 the device's read of its own requests: the 200 body of GET /v1/device/requests (and one item of GET /v1/device/requests/:id), architecture §5.3, FR-34, FR-36, FR-45. `valid` bodies parse with the API's zod schema `requestList` (and each item with `requestDTO`, packages/contracts/src/requests.ts): the same RequestDTO as the parents' GET /v1/family/requests (OK-139 parity). Optional fields are absent, never null (the server's guarantee; a reader may treat null as absent). `status` is the effective one: an open request past `expires_at` reads `expired` even before the expiry job runs. `answer` is present only for `approved` and `not_now`: {decision: 'approve'|'not_now', minutes?} (minutes only for an approved `more_time`). `note` is the child's own note, `note_from_parent` the answering parent's. `invalid` bodies fail at `path`. The response carries an `ETag`; the device sends it back as `If-None-Match` and gets 304 when nothing changed. Clients ignore unknown fields (contract policy rule 2). Read by packages/contracts/test/requests.test.ts and apps/api/test/request-answers.test.ts; the agent's serde types (OK-125) should deserialise every `valid` body.",
+  "valid": [
+    { "name": "nothing today", "body": { "items": [] } },
+    {
+      "name": "one open more-time request with a note",
+      "body": {
+        "items": [
+          {
+            "id": "6f1c2c1e-0000-4000-8000-0000000000a1",
+            "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1",
+            "kind": "more_time",
+            "minutes": 15,
+            "note": "Finishing my build",
+            "status": "open",
+            "created_at": "2026-10-26T13:00:00.000Z",
+            "expires_at": "2026-10-27T04:00:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "approved +30 min with a parent's note, then an older one answered not now, then an expired unblock",
+      "body": {
+        "items": [
+          {
+            "id": "6f1c2c1e-0000-4000-8000-0000000000a3",
+            "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1",
+            "kind": "more_time",
+            "minutes": 15,
+            "status": "approved",
+            "created_at": "2026-10-26T20:00:00.000Z",
+            "expires_at": "2026-10-27T04:00:00.000Z",
+            "answer": { "decision": "approve", "minutes": 30 },
+            "note_from_parent": "Then dinner!",
+            "answered_by_name": "Ana",
+            "answered_at": "2026-10-26T20:02:00.000Z"
+          },
+          {
+            "id": "6f1c2c1e-0000-4000-8000-0000000000a2",
+            "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1",
+            "kind": "unblock_site",
+            "target": "scratch.mit.edu",
+            "status": "not_now",
+            "created_at": "2026-10-26T15:00:00.000Z",
+            "expires_at": "2026-10-27T04:00:00.000Z",
+            "answer": { "decision": "not_now" },
+            "answered_by_name": "Marc",
+            "answered_at": "2026-10-26T15:10:00.000Z"
+          },
+          {
+            "id": "6f1c2c1e-0000-4000-8000-0000000000a0",
+            "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1",
+            "kind": "unblock_site",
+            "target": "minecraft.net",
+            "status": "expired",
+            "created_at": "2026-10-26T04:10:00.000Z",
+            "expires_at": "2026-10-26T04:40:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an approved unblock (a grant) and an unknown field the client ignores",
+      "body": {
+        "items": [
+          {
+            "id": "6f1c2c1e-0000-4000-8000-0000000000a4",
+            "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1",
+            "kind": "unblock_site",
+            "target": "scratch.mit.edu",
+            "status": "approved",
+            "created_at": "2026-10-26T13:00:00.000Z",
+            "expires_at": "2026-10-27T04:00:00.000Z",
+            "answer": { "decision": "approve" },
+            "answered_by_name": "Ana",
+            "answered_at": "2026-10-26T13:01:00.000Z",
+            "a_future_field": true
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    { "name": "no items", "path": "items", "body": {} },
+    { "name": "an unknown status", "path": "items.0.status", "body": { "items": [{ "id": "6f1c2c1e-0000-4000-8000-0000000000a1", "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1", "kind": "more_time", "minutes": 15, "status": "pending", "created_at": "2026-10-26T13:00:00.000Z", "expires_at": "2026-10-27T04:00:00.000Z" }] } },
+    { "name": "an unknown kind", "path": "items.0.kind", "body": { "items": [{ "id": "6f1c2c1e-0000-4000-8000-0000000000a1", "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1", "kind": "more_money", "status": "open", "created_at": "2026-10-26T13:00:00.000Z", "expires_at": "2026-10-27T04:00:00.000Z" }] } },
+    { "name": "an answer with an unknown decision", "path": "items.0.answer.decision", "body": { "items": [{ "id": "6f1c2c1e-0000-4000-8000-0000000000a1", "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1", "kind": "more_time", "minutes": 15, "status": "approved", "answer": { "decision": "maybe" }, "created_at": "2026-10-26T13:00:00.000Z", "expires_at": "2026-10-27T04:00:00.000Z" }] } },
+    { "name": "a time without an offset", "path": "items.0.created_at", "body": { "items": [{ "id": "6f1c2c1e-0000-4000-8000-0000000000a1", "child_id": "6f1c2c1e-0000-4000-8000-0000000000c1", "kind": "more_time", "minutes": 15, "status": "open", "created_at": "2026-10-26 13:00", "expires_at": "2026-10-27T04:00:00.000Z" }] } }
+  ]
+}

@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
-import { ROUTES, type RouteEntry } from '../../../apps/web/src/lib/routes';
+import { ROUTES, type RouteEntry } from '../../../apps/openkin-web/src/lib/routes';
 import { API_PORT, BASE_URL } from '../env';
 import { SEED } from '../helpers';
 import { RAW_KEY, i18nWarnings, seriousViolations, sql } from '../quality';
 
 /**
  * OK-150a — the quality gate on every route (NFR-15, NFR-16, NFR-5, FR-5, NFR-22; review S2-15,
- * S1-7). The harness reads the web router table (apps/web/src/lib/routes.ts; a unit test keeps
+ * S1-7). The harness reads the web router table (apps/openkin-web/src/lib/routes.ts; a unit test keeps
  * it equal to the app's pages), so a page added later is checked as soon as it is in the app,
  * without editing this file. For every route, in English and in French, on desktop Chromium,
  * iPhone 14 and Pixel 7:

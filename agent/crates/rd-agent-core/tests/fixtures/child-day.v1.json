@@ -1,0 +1,566 @@
+{
+  "note": "OK-130, OK-139 (FR-32, FR-45, FR-5; ADR-0006; architecture §5.2): a child's day. `GET /v1/family/children/:id/day?date=` returns it to the parents and `GET /v1/device/day?date=` the same DTO to the child's own device (OK-139: \"I see what they see\"). A union on `tier`, shaped by the child's tier now: the `category` variant (a teen's) has no app, site or title, at any depth. Read by packages/contracts (zod, Ajv) and rd-agent-core (serde).",
+  "valid": [
+    {
+      "name": "an under-13 day: apps with their rule notes",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "date": "2026-11-02",
+        "screen_time": 155,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 15
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 70
+          },
+          {
+            "category": "browsing",
+            "minutes": 45
+          },
+          {
+            "category": "school",
+            "minutes": 40
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70,
+            "rule_note": {
+              "kind": "limit",
+              "minutes": 90
+            }
+          },
+          {
+            "app_id": "com.google.chrome",
+            "name": "Chrome",
+            "category": "browsing",
+            "minutes": 45,
+            "rule_note": null
+          },
+          {
+            "app_id": "org.khanacademy.app",
+            "name": "Khan Academy",
+            "category": "school",
+            "minutes": 40,
+            "rule_note": {
+              "kind": "always_allowed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a teen's day: categories and the rules as categories and counts",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "date": "2026-11-02",
+        "screen_time": 95,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60
+          },
+          {
+            "category": "communication",
+            "minutes": 35
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "8c3a4d5e-6f7b-4c82-9d9e-1e2f3a4b5c6d",
+            "name": "Sam's laptop",
+            "os": "windows",
+            "online": false,
+            "last_seen_at": "2026-11-02T17:00:00.000Z"
+          }
+        ],
+        "rules": {
+          "limits": [
+            {
+              "rule_kind": "app_limit",
+              "category": "communication"
+            }
+          ],
+          "blocked_count": 1,
+          "always_allowed_count": 1
+        }
+      }
+    },
+    {
+      "name": "a day with no limit and no use yet",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "date": "2026-10-31",
+        "screen_time": 0,
+        "budget": {
+          "weekday": "sat",
+          "minutes": null,
+          "bonus_minutes": 0
+        },
+        "categories": [],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ],
+        "apps": []
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "a teen's day listing apps",
+      "path": "apps",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "date": "2026-11-02",
+        "screen_time": 95,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60
+          },
+          {
+            "category": "communication",
+            "minutes": 35
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "8c3a4d5e-6f7b-4c82-9d9e-1e2f3a4b5c6d",
+            "name": "Sam's laptop",
+            "os": "windows",
+            "online": false,
+            "last_seen_at": "2026-11-02T17:00:00.000Z"
+          }
+        ],
+        "rules": {
+          "limits": [
+            {
+              "rule_kind": "app_limit",
+              "category": "communication"
+            }
+          ],
+          "blocked_count": 1,
+          "always_allowed_count": 1
+        },
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70,
+            "rule_note": {
+              "kind": "limit",
+              "minutes": 90
+            }
+          },
+          {
+            "app_id": "com.google.chrome",
+            "name": "Chrome",
+            "category": "browsing",
+            "minutes": 45,
+            "rule_note": null
+          },
+          {
+            "app_id": "org.khanacademy.app",
+            "name": "Khan Academy",
+            "category": "school",
+            "minutes": 40,
+            "rule_note": {
+              "kind": "always_allowed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a teen's limit naming the app",
+      "path": "rules.limits.0.app",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "date": "2026-11-02",
+        "screen_time": 95,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60
+          },
+          {
+            "category": "communication",
+            "minutes": 35
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "8c3a4d5e-6f7b-4c82-9d9e-1e2f3a4b5c6d",
+            "name": "Sam's laptop",
+            "os": "windows",
+            "online": false,
+            "last_seen_at": "2026-11-02T17:00:00.000Z"
+          }
+        ],
+        "rules": {
+          "limits": [
+            {
+              "rule_kind": "app_limit",
+              "category": "communication",
+              "app": "com.discord"
+            }
+          ],
+          "blocked_count": 1,
+          "always_allowed_count": 1
+        }
+      }
+    },
+    {
+      "name": "a teen's limit with its minutes",
+      "path": "rules.limits.0.minutes",
+      "body": {
+        "tier": "category",
+        "child_id": "7b2f3c4d-5e6f-4a71-8b8c-0d1e2f3a4b5c",
+        "date": "2026-11-02",
+        "screen_time": 95,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 0
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 60
+          },
+          {
+            "category": "communication",
+            "minutes": 35
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "8c3a4d5e-6f7b-4c82-9d9e-1e2f3a4b5c6d",
+            "name": "Sam's laptop",
+            "os": "windows",
+            "online": false,
+            "last_seen_at": "2026-11-02T17:00:00.000Z"
+          }
+        ],
+        "rules": {
+          "limits": [
+            {
+              "rule_kind": "app_limit",
+              "category": "communication",
+              "minutes": 60
+            }
+          ],
+          "blocked_count": 1,
+          "always_allowed_count": 1
+        }
+      }
+    },
+    {
+      "name": "a date that is not a calendar date",
+      "path": "date",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "date": "2026-11-31T00:00:00Z",
+        "screen_time": 155,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 15
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 70
+          },
+          {
+            "category": "browsing",
+            "minutes": 45
+          },
+          {
+            "category": "school",
+            "minutes": 40
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70,
+            "rule_note": {
+              "kind": "limit",
+              "minutes": 90
+            }
+          },
+          {
+            "app_id": "com.google.chrome",
+            "name": "Chrome",
+            "category": "browsing",
+            "minutes": 45,
+            "rule_note": null
+          },
+          {
+            "app_id": "org.khanacademy.app",
+            "name": "Khan Academy",
+            "category": "school",
+            "minutes": 40,
+            "rule_note": {
+              "kind": "always_allowed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a limit note without its minutes",
+      "path": "apps.0.rule_note.minutes",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "date": "2026-11-02",
+        "screen_time": 155,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 15
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 70
+          },
+          {
+            "category": "browsing",
+            "minutes": 45
+          },
+          {
+            "category": "school",
+            "minutes": 40
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70,
+            "rule_note": {
+              "kind": "limit"
+            }
+          },
+          {
+            "app_id": "com.google.chrome",
+            "name": "Chrome",
+            "category": "browsing",
+            "minutes": 45,
+            "rule_note": null
+          },
+          {
+            "app_id": "org.khanacademy.app",
+            "name": "Khan Academy",
+            "category": "school",
+            "minutes": 40,
+            "rule_note": {
+              "kind": "always_allowed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "viewer metadata in the child's day",
+      "path": "viewer_id",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "date": "2026-11-02",
+        "screen_time": 155,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 15
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 70
+          },
+          {
+            "category": "browsing",
+            "minutes": 45
+          },
+          {
+            "category": "school",
+            "minutes": 40
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70,
+            "rule_note": {
+              "kind": "limit",
+              "minutes": 90
+            }
+          },
+          {
+            "app_id": "com.google.chrome",
+            "name": "Chrome",
+            "category": "browsing",
+            "minutes": 45,
+            "rule_note": null
+          },
+          {
+            "app_id": "org.khanacademy.app",
+            "name": "Khan Academy",
+            "category": "school",
+            "minutes": 40,
+            "rule_note": {
+              "kind": "always_allowed"
+            }
+          }
+        ],
+        "viewer_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+      }
+    },
+    {
+      "name": "negative screen time",
+      "path": "screen_time",
+      "body": {
+        "tier": "detail",
+        "child_id": "6a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "date": "2026-11-02",
+        "screen_time": -5,
+        "budget": {
+          "weekday": "mon",
+          "minutes": 120,
+          "bonus_minutes": 15
+        },
+        "categories": [
+          {
+            "category": "games",
+            "minutes": 70
+          },
+          {
+            "category": "browsing",
+            "minutes": 45
+          },
+          {
+            "category": "school",
+            "minutes": 40
+          }
+        ],
+        "devices": [
+          {
+            "device_id": "4b8d1c6e-0d7a-4a5c-9e7f-0f3d4c5b6a7e",
+            "name": "Maya's MacBook",
+            "os": "macos",
+            "online": true,
+            "last_seen_at": "2026-11-02T19:58:00.000Z"
+          }
+        ],
+        "apps": [
+          {
+            "app_id": "com.mojang.minecraft",
+            "name": "Minecraft",
+            "category": "games",
+            "minutes": 70,
+            "rule_note": {
+              "kind": "limit",
+              "minutes": 90
+            }
+          },
+          {
+            "app_id": "com.google.chrome",
+            "name": "Chrome",
+            "category": "browsing",
+            "minutes": 45,
+            "rule_note": null
+          },
+          {
+            "app_id": "org.khanacademy.app",
+            "name": "Khan Academy",
+            "category": "school",
+            "minutes": 40,
+            "rule_note": {
+              "kind": "always_allowed"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
