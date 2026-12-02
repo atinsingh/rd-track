@@ -26,11 +26,11 @@ pub fn data_dir(explicit: Option<PathBuf>) -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     if cfg!(target_os = "windows") {
         if let Some(appdata) = std::env::var_os("APPDATA") {
-            return PathBuf::from(appdata).join("RoundDigital Track");
+            return migrated_data_dir(&PathBuf::from(appdata));
         }
     } else if cfg!(target_os = "macos") {
         if let Some(h) = &home {
-            return h.join("Library/Application Support/RoundDigital Track");
+            return migrated_data_dir(&h.join("Library/Application Support"));
         }
     } else {
         if let Some(x) = std::env::var_os("XDG_DATA_HOME") {
@@ -41,6 +41,34 @@ pub fn data_dir(explicit: Option<PathBuf>) -> PathBuf {
         }
     }
     PathBuf::from(".rd-agent")
+}
+
+/// The data folder's name since the rebrand.
+pub const DATA_DIR_NAME: &str = "Clerwork";
+/// The name before the rebrand. Existing installs keep their data under it until moved.
+pub const LEGACY_DATA_DIR_NAME: &str = "RoundDigital Track";
+
+/// `<base>/Clerwork`, moving an existing `<base>/RoundDigital Track` there first.
+///
+/// The move is one `rename` on the same volume, so it is atomic: either everything
+/// moves or nothing does. If it fails (for example a file is held open on Windows),
+/// the legacy folder is used as is and the move is tried again at the next launch,
+/// so no data is ever lost or split across two folders.
+pub fn migrated_data_dir(base: &Path) -> PathBuf {
+    let current = base.join(DATA_DIR_NAME);
+    let legacy = base.join(LEGACY_DATA_DIR_NAME);
+    if current.exists() || !legacy.exists() {
+        return current;
+    }
+    match fs::rename(&legacy, &current) {
+        Ok(()) => current,
+        // Another process (the browser host) may have moved it a moment ago.
+        Err(_) if current.exists() => current,
+        Err(e) => {
+            log::warn!("data folder not moved to {DATA_DIR_NAME}, using the old one: {e}");
+            legacy
+        }
+    }
 }
 
 /// Files inside the data directory.
@@ -162,6 +190,43 @@ mod tests {
         save_identity(&p.identity(), &id).unwrap();
         assert_eq!(load_identity(&p.identity()).unwrap(), Some(id));
         assert_eq!(data_dir(Some("/x".into())), PathBuf::from("/x"));
+    }
+
+    #[test]
+    fn fresh_install_uses_the_new_folder() {
+        let base = tempfile::tempdir().unwrap();
+        assert_eq!(migrated_data_dir(base.path()), base.path().join("Clerwork"));
+        assert!(!base.path().join("RoundDigital Track").exists());
+    }
+
+    #[test]
+    fn existing_data_moves_to_the_new_folder_once() {
+        let base = tempfile::tempdir().unwrap();
+        let legacy = base.path().join("RoundDigital Track");
+        fs::create_dir_all(legacy.join("secrets")).unwrap();
+        fs::write(legacy.join("device.json"), "{}").unwrap();
+        fs::write(legacy.join("secrets/outbox_key"), "k").unwrap();
+
+        let dir = migrated_data_dir(base.path());
+        assert_eq!(dir, base.path().join("Clerwork"));
+        assert_eq!(fs::read_to_string(dir.join("device.json")).unwrap(), "{}");
+        assert_eq!(fs::read_to_string(dir.join("secrets/outbox_key")).unwrap(), "k");
+        assert!(!legacy.exists());
+        // A second launch finds the new folder and does nothing.
+        assert_eq!(migrated_data_dir(base.path()), dir);
+    }
+
+    #[test]
+    fn the_new_folder_wins_when_both_exist() {
+        let base = tempfile::tempdir().unwrap();
+        let current = base.path().join("Clerwork");
+        let legacy = base.path().join("RoundDigital Track");
+        fs::create_dir_all(&current).unwrap();
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("device.json"), "old").unwrap();
+        assert_eq!(migrated_data_dir(base.path()), current);
+        // The old folder is left alone, never merged or deleted.
+        assert_eq!(fs::read_to_string(legacy.join("device.json")).unwrap(), "old");
     }
 }
 

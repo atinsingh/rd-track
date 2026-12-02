@@ -36,7 +36,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "const": "UT1 (Université Toulouse Capitole) and Openkin"
+          "const": "UT1 (Université Toulouse Capitole) and Clearkin"
         },
         "license": {
           "type": "string",

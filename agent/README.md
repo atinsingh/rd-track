@@ -107,8 +107,8 @@ rd-agent status [--json]
   unavailable for licensing reasons (credential and outbox kept).
 * Data directory: `--data-dir`, else `$RD_AGENT_DATA_DIR`, else
   `~/.local/share/rd-agent` (Linux, honouring `$XDG_DATA_HOME`),
-  `~/Library/Application Support/RoundDigital Track` (macOS),
-  `%APPDATA%\RoundDigital Track` (Windows). Contents: `device.json` (non-secret
+  `~/Library/Application Support/Clerwork` (macOS),
+  `%APPDATA%\Clerwork` (Windows); an older install's `RoundDigital Track` folder is moved there on first launch. Contents: `device.json` (non-secret
   enrollment data, `0600`), `outbox.db` (encrypted outbox + signed-policy cache),
   `secrets/` (file credential store, dir `0700`, files `0600`).
 * Logging: `RUST_LOG=debug rd-agent run …`. Logs contain event types and counts only —

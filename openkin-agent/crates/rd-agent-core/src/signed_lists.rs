@@ -370,7 +370,7 @@ mod tests {
             "type": "signed-list", "schema": "signed-list.v1", "list": list, "version": version,
             "issued_at": "2026-11-24T12:00:00.000Z",
             "sha256": hex(&Sha256::digest(domains.join("\n").as_bytes())),
-            "source": { "name": "UT1 (Université Toulouse Capitole) and Openkin", "license": "CC BY-SA 4.0", "url": "https://dsi.ut-capitole.fr/blacklists/" },
+            "source": { "name": "UT1 (Université Toulouse Capitole) and Clearkin", "license": "CC BY-SA 4.0", "url": "https://dsi.ut-capitole.fr/blacklists/" },
             "domains": domains,
         })
     }

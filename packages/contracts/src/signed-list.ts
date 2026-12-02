@@ -8,7 +8,7 @@ import { LIST_FACT_CATEGORIES } from './transparency';
  * the rules carry the version to hold (`signed_lists`), so a new version reaches the device at
  * its next rules fetch (at least daily).
  *
- * The lists are UT1's (Université Toulouse Capitole, CC BY-SA 4.0) plus Openkin's own additions,
+ * The lists are UT1's (Université Toulouse Capitole, CC BY-SA 4.0) plus Clearkin's own additions,
  * credited in the app. The device refuses a list under another name, a version older than the one
  * it holds, or one whose `sha256` doesn't match its domains.
  */
@@ -19,7 +19,7 @@ export type SignedListName = (typeof SIGNED_LISTS)[number];
 export const MAX_LIST_DOMAINS = 200_000;
 
 export const LIST_SOURCE = {
-  name: 'UT1 (Université Toulouse Capitole) and Openkin',
+  name: 'UT1 (Université Toulouse Capitole) and Clearkin',
   license: 'CC BY-SA 4.0',
   url: 'https://dsi.ut-capitole.fr/blacklists/',
 } as const;

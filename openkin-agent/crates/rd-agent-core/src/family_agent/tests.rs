@@ -142,7 +142,7 @@ fn signed_list(name: &str, version: i64, domains: &[&str]) -> Value {
     sign(&json!({
         "type": "signed-list", "schema": "signed-list.v1", "list": name, "version": version,
         "issued_at": "2026-11-01T12:00:00.000Z", "sha256": digest,
-        "source": {"name": "UT1 (Université Toulouse Capitole) and Openkin", "license": "CC BY-SA 4.0", "url": "https://dsi.ut-capitole.fr/blacklists/"},
+        "source": {"name": "UT1 (Université Toulouse Capitole) and Clearkin", "license": "CC BY-SA 4.0", "url": "https://dsi.ut-capitole.fr/blacklists/"},
         "domains": domains,
     }))
 }
