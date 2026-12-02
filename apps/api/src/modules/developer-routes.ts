@@ -22,7 +22,7 @@ function referenceHtml(base: string): string {
       )
       .join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RoundDigital Track API</title>
+<title>Clerwork API</title>
 <style>
 :root{color-scheme:light dark;--bg:#F6F7F9;--fg:#0E1013;--muted:#53595F;--line:#D9DCE0;--card:#fff;--code:#0B0C0F;--codefg:#E4E4E7}
 @media (prefers-color-scheme:dark){:root{--bg:#0E1013;--fg:#ECEEF2;--muted:#A3A9B1;--line:#2A2E34;--card:#16181C}}
@@ -37,7 +37,7 @@ th{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:u
 .m{font:600 12px 'JetBrains Mono',monospace;white-space:nowrap}.m-get{color:#1F6FB2}.m-post{color:#2E7D4F}.m-patch,.m-put{color:#8A5A00}.m-delete{color:#B42318}
 .p{color:var(--muted)}dl{display:grid;grid-template-columns:160px minmax(0,1fr);gap:6px 14px}dt{color:var(--muted)}dd{margin:0}
 </style></head><body><main>
-<h1>RoundDigital Track API</h1>
+<h1>Clerwork API</h1>
 <p>JSON over HTTPS. Create a token under Settings › Developers (organization tokens, org admins) or My account (personal tokens), and send it as a bearer token. A token sees what the person who created it could see — never more — and every call is in the audit log under the token's name.</p>
 <pre>curl ${esc(base)}/v1/me \\
   -H "Authorization: Bearer $RD_TOKEN"</pre>
@@ -72,7 +72,7 @@ function openApi(base: string) {
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'RoundDigital Track API', version: '1' },
+    info: { title: 'Clerwork API', version: '1' },
     servers: [{ url: base }],
     components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (rdt_org_… or rdt_pat_…)' } } },
     paths,

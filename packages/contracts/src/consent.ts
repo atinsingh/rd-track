@@ -144,7 +144,7 @@ const AGREEMENT_TEXT = {
   en: {
     title: (org: string) => `Work-time monitoring agreement — ${org}`,
     intro: (org: string) =>
-      `${org} uses RoundDigital Track on this computer to record work time. This explains what the app collects. ` +
+      `${org} uses Clerwork on this computer to record work time. This explains what the app collects. ` +
       'It collects nothing until you agree, and only while a work session is running.',
     collectedHeading: 'What is collected',
     sessions: 'When your sessions start, pause and stop, and the project and task you choose.',
@@ -181,7 +181,7 @@ const AGREEMENT_TEXT = {
   fr: {
     title: (org: string) => `Entente de suivi du temps de travail — ${org}`,
     intro: (org: string) =>
-      `${org} utilise RoundDigital Track sur cet ordinateur pour enregistrer le temps de travail. Voici ce que l’application recueille. ` +
+      `${org} utilise Clerwork sur cet ordinateur pour enregistrer le temps de travail. Voici ce que l’application recueille. ` +
       'Elle ne recueille rien tant que vous n’avez pas accepté, et seulement pendant une session de travail.',
     collectedHeading: 'Ce qui est recueilli',
     sessions: 'Le début, les pauses et la fin de vos sessions, ainsi que le projet et la tâche que vous choisissez.',

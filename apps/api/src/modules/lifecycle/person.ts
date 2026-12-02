@@ -77,7 +77,7 @@ export async function personFiles(deps: Deps, q: Queryable, orgId: string, userI
     {
       name: 'README.txt',
       data: [
-        `Your data in ${String(me!.organization)} — RoundDigital Track`,
+        `Your data in ${String(me!.organization)} — Clerwork`,
         `Generated ${deps.now().toISOString()} (UTC) for ${String(me!.display_name)}.`,
         '',
         'Everything Track holds about you: work sessions and their pauses, per-minute activity counts',

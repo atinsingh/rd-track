@@ -1,4 +1,4 @@
-// Popover UI of the RoundDigital Track tray app. Plain DOM, no framework, no network:
+// Popover UI of the Clerwork tray app. Plain DOM, no framework, no network:
 // everything comes from the Rust side through `invoke` (allow-listed commands) and
 // the `view` event. All server-provided strings are set with textContent.
 
@@ -193,8 +193,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 /** The wordmark: colour on light, reversed on dark (styles.css shows the right one). */
 function logo(): Node[] {
   return [
-    h("img", { class: "logo-light", src: "img/rd-logo-color.png", alt: "RoundDigital Track" }),
-    h("img", { class: "logo-dark", src: "img/rd-logo-reversed.png", alt: "RoundDigital Track" }),
+    h("img", { class: "logo-light", src: "img/rd-logo-color.png", alt: "Clerwork" }),
+    h("img", { class: "logo-dark", src: "img/rd-logo-reversed.png", alt: "Clerwork" }),
   ];
 }
 
@@ -736,7 +736,7 @@ function mainView(v: AppView): HTMLElement {
   if (v.idle) return idleView(v, v.idle);
   return h(
     "section",
-    { class: "popover", "aria-label": "RoundDigital Track" },
+    { class: "popover", "aria-label": "Clerwork" },
     header(v),
     hero(v),
     v.reminder && reminderCard(v.reminder),

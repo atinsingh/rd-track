@@ -66,7 +66,7 @@ pub fn relabel(app: &AppHandle, lang: Lang, stop_enabled: bool) {
 pub fn create(app: &AppHandle, lang: Lang) -> tauri::Result<()> {
     let menu = menu(app, lang, true)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("RoundDigital Track")
+        .tooltip("Clerwork")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

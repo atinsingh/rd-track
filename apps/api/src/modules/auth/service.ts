@@ -208,10 +208,10 @@ export async function startMfaEnrollment(deps: Deps, q: Queryable, actor: UserAc
     actor.userId,
     encryptSecret(deps.config.appEncryptionKey, secret),
   ]);
-  const label = encodeURIComponent(`RoundDigital Track:${u!.email}`);
+  const label = encodeURIComponent(`Clerwork:${u!.email}`);
   return {
     secret_base32: secret,
-    otpauth_url: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('RoundDigital Track')}&digits=6&period=30`,
+    otpauth_url: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('Clerwork')}&digits=6&period=30`,
   };
 }
 

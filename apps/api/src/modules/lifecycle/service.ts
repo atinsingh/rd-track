@@ -138,7 +138,7 @@ async function organizationFiles(deps: Deps, q: Queryable, orgId: string): Promi
     {
       name: 'README.txt',
       data: [
-        `${org!.name} — RoundDigital Track export`,
+        `${org!.name} — Clerwork export`,
         `Generated ${generated} (UTC).`,
         '',
         'One CSV per kind of record, with the database column names. Times are UTC (ISO 8601).',
@@ -264,7 +264,7 @@ const day = (l: Lang, iso: string) => new Intl.DateTimeFormat(l.locale, { day: '
 /** The certificate's canonical text; its SHA-256 is the digest. */
 export function certificateText(c: Omit<DeletionCertificateDTO, 'id' | 'digest'>): string {
   return [
-    'RoundDigital Track — certificate of deletion',
+    'Clerwork — certificate of deletion',
     `Organization: ${c.organization_name} (${c.organization_slug}, ${c.organization_id})`,
     `Closing requested: ${c.requested_at ?? 'by RoundDigital'}${c.requested_by_email ? ` by ${c.requested_by_email}` : ''}`,
     `Deleted: ${c.deleted_at}`,

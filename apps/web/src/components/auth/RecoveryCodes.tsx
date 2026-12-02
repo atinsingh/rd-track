@@ -14,7 +14,7 @@ import s from './recovery.module.css';
 export function RecoveryCodes({ codes, doneLabel, onDone }: { codes: string[]; doneLabel: string; onDone: () => void }) {
   const t = useT();
   const [saved, setSaved] = useState(false);
-  const text = `RoundDigital Track recovery codes\nEach code works once. Keep them somewhere safe.\n\n${codes.join('\n')}\n`;
+  const text = `Clerwork recovery codes\nEach code works once. Keep them somewhere safe.\n\n${codes.join('\n')}\n`;
   const download = () => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: 'rounddigital-track-recovery-codes.txt' });

@@ -6,6 +6,6 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>RoundDigital Track takes screenshots during your work sessions only when your organization enabled them for the project, and shows you every one.</string>
+  <string>Clerwork takes screenshots during your work sessions only when your organization enabled them for the project, and shows you every one.</string>
 </dict>
 </plist>

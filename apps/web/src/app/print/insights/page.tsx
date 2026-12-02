@@ -50,7 +50,7 @@ function PrintInsights() {
       <article className={s.sheet} aria-label={t('ins.title')}>
         <header className={s.head}>
           <div>
-            <span className={s.label}>{me.data.organization.name} · RoundDigital Track</span>
+            <span className={s.label}>{me.data.organization.name} · Clerwork</span>
             <h1 className={s.title}>{t('ins.sheetTitle', { name: me.data.user.display_name })}</h1>
           </div>
           <dl className={s.meta}>

@@ -305,7 +305,7 @@ export interface MemberReportRow {
   permission_missing_minutes: number;
   /** The same notes in English, for API and CSV readers. */
   notes: string[];
-  /** Times the person quit RD Track inside office hours. */
+  /** Times the person quit Clerwork inside office hours. */
   quits_during_hours: number;
   /** Time from each such quit until tracking came back, capped at that day's office end. */
   quit_away_seconds: number;

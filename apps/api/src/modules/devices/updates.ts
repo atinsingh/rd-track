@@ -74,7 +74,7 @@ export async function deviceUpdate(
   if (!url) return null;
   const signature = await signatureFor(url, now);
   if (!signature) return null;
-  return { version: c.version, url, signature, notes: `RoundDigital Track ${c.version}`, pub_date: null, mode };
+  return { version: c.version, url, signature, notes: `Clerwork ${c.version}`, pub_date: null, mode };
 }
 
 export async function updateSettings(c: Config['agentDownloads'], q: Queryable, orgId: string): Promise<AgentUpdateSettings> {

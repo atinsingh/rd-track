@@ -39,7 +39,7 @@ export function notificationEmail(p: {
   const why = MANDATORY_CATEGORIES.includes(p.category)
     ? l.t(p.category === 'billing' ? 'email.why.billing' : p.category === 'privacy' ? 'email.why.privacy' : 'email.why.account')
     : l.t('email.why.category', { category: l.t(`cat.${p.category}`), url: settings });
-  const text = `${p.title}\n\n${p.body}\n\n${l.t('email.openTrack', { url })}\n\n—\n${p.orgName} · RoundDigital Track\n${why}\n`;
+  const text = `${p.title}\n\n${p.body}\n\n${l.t('email.openTrack', { url })}\n\n—\n${p.orgName} · Clerwork\n${why}\n`;
   return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Track`, title: p.title, body: p.body, actionLabel: l.t('email.openInTrack'), url, footer: why, lang: l.locale }) };
 }
 
@@ -49,7 +49,7 @@ export function notificationEmail(p: {
  */
 export function actionEmail(p: { to: string; orgName: string; title: string; body: string; actionLabel: string; url: string; expires: string; ignore: string; l: Lang }): EmailMessage {
   const footer = p.l.t('email.linkFooter', { expires: p.expires, ignore: p.ignore });
-  const text = `${p.title}\n\n${p.body}\n\n${p.actionLabel}: ${p.url}\n\n—\n${p.orgName} · RoundDigital Track\n${footer}\n`;
+  const text = `${p.title}\n\n${p.body}\n\n${p.actionLabel}: ${p.url}\n\n—\n${p.orgName} · Clerwork\n${footer}\n`;
   return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Track`, title: p.title, body: p.body, actionLabel: p.actionLabel, url: p.url, footer, lang: p.l.locale }) };
 }
 

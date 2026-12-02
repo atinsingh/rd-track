@@ -27,7 +27,7 @@ describe('invites', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/password|token/i);
 
     const mail = lastMailTo('new@inv1.test')!;
-    expect(mail.subject).toBe('inv1 Admin invited you to RoundDigital Track');
+    expect(mail.subject).toBe('inv1 Admin invited you to Clerwork');
     const token = linkIn(mail.text, '/invite')!;
     const info = await env.app.inject({ method: 'GET', url: `/v1/invites/${token}` });
     expect(JSON.parse(info.body)).toMatchObject({ email: 'new@inv1.test', display_name: 'New Person', organization_name: 'inv1 Inc' });
@@ -170,11 +170,11 @@ describe('my account', () => {
     const emp = org.users.emp!.client;
     expect((await emp.post('/v1/me/email', { new_email: 'emp2@acc3.test', current_password: PASSWORD })).body.error.code).toBe('email_taken');
     expect((await emp.post('/v1/me/email', { new_email: 'fresh@acc3.test', current_password: PASSWORD })).status).toBe(202);
-    expect(lastMailTo('emp@acc3.test')!.subject).toBe('Someone asked to change your RoundDigital Track email');
+    expect(lastMailTo('emp@acc3.test')!.subject).toBe('Someone asked to change your Clerwork email');
     expect((await emp.get('/v1/me/security')).body.pending_email).toBe('fresh@acc3.test');
     const token = linkIn(lastMailTo('fresh@acc3.test')!.text, '/email-change')!;
     expect((await post('/v1/auth/email-change/confirm', { token })).status).toBe(200);
-    expect(lastMailTo('emp@acc3.test')!.subject).toBe('Your RoundDigital Track email was changed');
+    expect(lastMailTo('emp@acc3.test')!.subject).toBe('Your Clerwork email was changed');
     await login(env.app, 'fresh@acc3.test');
     expect((await post('/v1/auth/email-change/confirm', { token })).status).toBe(400);
   });

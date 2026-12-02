@@ -27,7 +27,7 @@ export async function requestSignup(
   if (existing) {
     return {
       to: input.email,
-      subject: family ? 'You already have an Openkin account' : 'You already have a RoundDigital Track account',
+      subject: family ? 'You already have an Openkin account' : 'You already have a Clerwork account',
       text: `Someone (hopefully you) tried to create a new organization with this email address.\n\nYou already have an account — sign in at ${webUrl}/login.\nIf this wasn't you, you can ignore this email.`,
     };
   }
@@ -50,11 +50,11 @@ export async function requestSignup(
   );
   return {
     to: input.email,
-    subject: family ? 'Confirm your Openkin account' : 'Confirm your RoundDigital Track account',
+    subject: family ? 'Confirm your Openkin account' : 'Confirm your Clerwork account',
     // CR2-5: a family's email never carries the family's name (the address is not a user yet, so no guard can see it).
     text: family
       ? `Welcome to Openkin.\n\nConfirm your email address to set up your family:\n${webUrl}/signup/verify?token=${token}\n\nThe link expires in 24 hours. If you didn't sign up, ignore this email.`
-      : `Welcome to RoundDigital Track.\n\nConfirm your email address to start a 14-day Pro trial${input.org_name ? ` for ${input.org_name}` : ''}:\n${webUrl}/signup/verify?token=${token}\n\nThe link expires in 24 hours. If you didn't sign up, ignore this email.`,
+      : `Welcome to Clerwork.\n\nConfirm your email address to start a 14-day Pro trial${input.org_name ? ` for ${input.org_name}` : ''}:\n${webUrl}/signup/verify?token=${token}\n\nThe link expires in 24 hours. If you didn't sign up, ignore this email.`,
   };
 }
 
