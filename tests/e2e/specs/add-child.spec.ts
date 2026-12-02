@@ -58,12 +58,12 @@ test.describe('Add a child (OK-141)', () => {
     expect(await seriousViolations(page)).toEqual([]);
   });
 
-  test('18 or older: "Openkin is for children under 18." and Continue is disabled (AC4)', async ({ page }) => {
+  test('18 or older: "Clearkin is for children under 18." and Continue is disabled (AC4)', async ({ page }) => {
     await open(page);
     await fill(page, { name: 'Léa', month: 'January', year: '2008' });
-    await expect(page.getByText('Openkin is for children under 18.')).toBeVisible();
+    await expect(page.getByText('Clearkin is for children under 18.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
-    await expect(page.getByLabel('Year')).toHaveAccessibleDescription(/Openkin is for children under 18\./);
+    await expect(page.getByLabel('Year')).toHaveAccessibleDescription(/Clearkin is for children under 18\./);
   });
 
   test('a sixth child: "You can add up to 5 children." and nothing is sent (AC5)', async ({ page }) => {

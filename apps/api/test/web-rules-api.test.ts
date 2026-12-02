@@ -84,7 +84,7 @@ describe('OK-128 AC3 help lines (FR-77)', () => {
     const before = (await ana.get(`/v1/family/children/${leo}/rules`)).body;
     const r = await ana.put(`/v1/family/children/${leo}/rules`, { rules: { web: { blocked_domains: ['kidshelpphone.ca'] } }, version: before.version });
     expect(r.status).toBe(422);
-    expect(r.body.error).toMatchObject({ code: 'protected_resource', message: 'This is a help line. Openkin keeps help lines open for every child.' });
+    expect(r.body.error).toMatchObject({ code: 'protected_resource', message: 'This is a help line. Clearkin keeps help lines open for every child.' });
     expect((await ana.get(`/v1/family/children/${leo}/rules`)).body.version).toBe(before.version);
   });
 });

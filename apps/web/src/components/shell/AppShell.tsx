@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { Wordmark } from '@/components/Wordmark';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -98,10 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className={s.rail} aria-label={t('shell.mainNav')}>
         <div className={s.bar}>
           <Link href="/" className={s.brand} aria-label={t('shell.home')}>
-            <Image src="/brand/rd-logo-reversed.png" alt="" width={112} height={24} priority />
-            <span className={s.product} aria-hidden="true">
-              TRACK
-            </span>
+            <Wordmark label={false} />
           </Link>
           <div className={s.barActions}>
             <NotificationBell />

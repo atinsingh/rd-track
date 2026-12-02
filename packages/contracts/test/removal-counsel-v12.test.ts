@@ -70,7 +70,7 @@ describe('CC-2 the effective protection', () => {
     }
     // An OS admin account: protection can't hold there; the told line plus the admin line.
     expect(childProtectionLine('on', 'windows', 'admin')).toEqual({ line: 'child.protection.told', admin: true });
-    expect(CHILD_PROTECTION_LINES_EN['child.protection.android']).toBe('Only a parent can remove Openkin.');
-    expect(CHILD_PROTECTION_LINES_EN['child.protection.told']).toBe('Your parent is told if Openkin is removed.');
+    expect(CHILD_PROTECTION_LINES_EN['child.protection.android']).toBe('Only a parent can remove Clearkin.');
+    expect(CHILD_PROTECTION_LINES_EN['child.protection.told']).toBe('Your parent is told if Clearkin is removed.');
   });
 });

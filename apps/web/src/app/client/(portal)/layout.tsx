@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { Wordmark } from '@/components/Wordmark';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
@@ -47,7 +47,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
       <div className={s.frame}>
         <header className={s.bar}>
           <Link href="/client" className={s.brand}>
-            <Image src="/brand/rd-logo-reversed.png" alt="RoundDigital" width={112} height={24} />
+            <Wordmark />
             <span className={s.tag}>{t('pub.portal.tag')}</span>
           </Link>
           <OrgLogo url={me.data.organization.logo_url} name={me.data.organization.name} />

@@ -6,7 +6,7 @@ import { metadata } from './layout';
 
 /**
  * OK-149 AC3 (NFR-21, ADR-0002): the web app manifest that makes the parent app installable,
- * with icons drawn from the lamp mark. The e2e suite checks the served manifest in Chromium.
+ * with icons drawn from the Open C mark. The e2e suite checks the served manifest in Chromium.
  */
 const PUBLIC = path.resolve(__dirname, '../../public');
 
@@ -21,8 +21,8 @@ describe('the web app manifest (AC3)', () => {
   const m = manifest();
 
   it('names the app and opens Today as a standalone app', () => {
-    expect(m.name).toBe('Openkin Family');
-    expect(m.short_name).toBe('Openkin');
+    expect(m.name).toBe('Clearkin Family');
+    expect(m.short_name).toBe('Clearkin');
     expect(m.start_url).toBe('/family');
     expect(m.scope).toBe('/');
     expect(m.id).toBe('/family');
@@ -48,11 +48,10 @@ describe('the web app manifest (AC3)', () => {
     }
   });
 
-  it('draws the icons from the lamp mark: RoundDigital red, the white house and the lamp window', () => {
-    // The 512 icon's pixels at the house and the window (the mark is 64 units; 8x).
+  it('draws the icons from the Open C mark in Clearkin coral (ADR-0020)', () => {
     const mark = fs.readFileSync(path.join(PUBLIC, 'brand/openkin-mark.svg'), 'utf8');
-    expect(mark).toMatch(/#fd3f42/i);
-    expect(mark).toMatch(/#f5a524/i);
+    expect(mark).toMatch(/#E8402F/i);
+    expect(mark).not.toMatch(/#fd3f42|#f5a524/i);
     expect(fs.existsSync(path.join(PUBLIC, 'icons/icon-512.png'))).toBe(true);
   });
 
@@ -60,6 +59,6 @@ describe('the web app manifest (AC3)', () => {
     expect(pngSize(path.join(PUBLIC, 'icons/apple-touch-icon.png'))).toEqual({ width: 180, height: 180 });
     const icons = metadata.icons as { apple?: string };
     expect(icons.apple).toBe('/icons/apple-touch-icon.png');
-    expect(metadata.appleWebApp).toMatchObject({ capable: true, title: 'Openkin' });
+    expect(metadata.appleWebApp).toMatchObject({ capable: true, title: 'Clearkin' });
   });
 });

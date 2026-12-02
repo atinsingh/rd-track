@@ -295,7 +295,7 @@ describe('OK-163b AC2 the removal request (FR-87, FR-28, FR-34; CCb-5)', () => {
     expect(JSON.stringify(rows)).not.toMatch(/Sam|Exam/);
     const list = requestList.parse((await ana.get('/v1/family/requests?status=open')).body);
     expect(list.items[0]).toMatchObject({ id: r.body.id, kind: 'removal', note: 'Exam software', device_id: sam.id, device_name: 'Sam’s laptop' });
-    // The bell: "Sam asked to remove Openkin" (a key; the note never).
+    // The bell: "Sam asked to remove Clearkin" (a key; the note never).
     const bell = (await ana.get('/v1/me/notifications')).body.items.find((i: { shaped?: { message_key: string } }) => i.shaped?.message_key === 'notify.request.removal');
     expect(bell).toBeDefined();
     expect(JSON.stringify(bell)).not.toMatch(/Exam/);

@@ -3,14 +3,14 @@ import type { MetadataRoute } from 'next';
 /**
  * The web app manifest (OK-149 AC3; NFR-21, ADR-0002): installable, opening on Today as a
  * standalone app. Served at /manifest.webmanifest and linked from every page by Next. The
- * icons are drawn from the lamp mark (`public/brand/openkin-mark.svg`); the maskable one keeps
- * the house and lamp inside the safe zone.
+ * icons are drawn from the Open C mark (ADR-0020) (`public/brand/openkin-mark.svg`); the maskable one keeps
+ * the C and its dots inside the safe zone.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/family',
-    name: 'Openkin Family',
-    short_name: 'Openkin',
+    name: 'Clearkin Family',
+    short_name: 'Clearkin',
     description: 'Screen time and rules for your children, which they can see too.',
     start_url: '/family',
     scope: '/',

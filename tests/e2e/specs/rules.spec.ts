@@ -163,7 +163,8 @@ test.describe('Rules (OK-114)', () => {
     await page.keyboard.press('Enter');
     const sat = panel.getByRole('combobox', { name: 'Saturday' });
     await tabTo(page, sat);
-    await page.keyboard.press('End'); // the longest choice, 8 h
+    // Type-ahead picks the longest choice, 8 h. End does nothing on a closed <select> in desktop Chromium on macOS.
+    await page.keyboard.type('8');
     await expect(sat).toHaveValue('480');
     const saveButton = panel.getByRole('region', { name: 'Save the rules' }).getByRole('button', { name: 'Save rules' });
     await tabTo(page, saveButton);

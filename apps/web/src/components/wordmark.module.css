@@ -1,0 +1,21 @@
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: inherit;
+  white-space: nowrap;
+}
+.wordmark img {
+  display: block;
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+}
+.work {
+  color: var(--brand-red);
+}

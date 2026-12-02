@@ -134,7 +134,7 @@ export async function enroll(
     [found.user_id],
   );
   if (child && !devicePublicKey) {
-    throw new AppError(422, 'device_key_required', 'Update Openkin on this computer, then connect it again.', { message_key: 'error.device_key_required' });
+    throw new AppError(422, 'device_key_required', 'Update Clearkin on this computer, then connect it again.', { message_key: 'error.device_key_required' });
   }
   const codeRow = await one<{ id: string; organization_id: string; user_id: string; link_request_id: string | null }>(
     q,

@@ -11,8 +11,8 @@ import { login, testEnv, type Client, type TestEnv } from './helpers';
 let env: TestEnv;
 let fam: FamilyFixture;
 let ana: Client;
-const HELP_LINE_EN = 'This is a help line. Openkin keeps help lines open for every child.';
-const HELP_LINE_FR = 'C’est une ligne d’aide. Openkin garde les lignes d’aide ouvertes pour tous les enfants.';
+const HELP_LINE_EN = 'This is a help line. Clearkin keeps help lines open for every child.';
+const HELP_LINE_FR = 'C’est une ligne d’aide. Clearkin garde les lignes d’aide ouvertes pour tous les enfants.';
 
 beforeAll(async () => {
   env = await testEnv();

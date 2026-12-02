@@ -45,7 +45,7 @@ export default function Certificates() {
                           {c.organization_name} <span className="small muted">{c.organization_slug}</span>
                         </th>
                         <td className="small">{formatDateTime(c.deleted_at, 'UTC')}</td>
-                        <td className="small">{c.requested_by_email ?? 'Openkin'}</td>
+                        <td className="small">{c.requested_by_email ?? 'Clearkin'}</td>
                         <td className={numClass}>{Object.values(c.rows_deleted).reduce((a, b) => a + b, 0)}</td>
                         <td className={numClass}>{c.objects_deleted}</td>
                         <td className="mono small" title={c.digest}>

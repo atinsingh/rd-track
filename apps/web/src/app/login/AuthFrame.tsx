@@ -1,7 +1,7 @@
 'use client';
 
-import Image from 'next/image';
 import type { ReactNode } from 'react';
+import { Wordmark } from '@/components/Wordmark';
 import { useT } from '@/lib/i18n';
 import s from './login.module.css';
 
@@ -11,7 +11,7 @@ export function AuthFrame({ children, about }: { children: ReactNode; about?: Re
   return (
     <div className={s.page}>
       <aside className={s.aside} aria-label={t('auth.about')}>
-        <Image src="/brand/rd-logo-reversed.png" alt="RoundDigital" width={112} height={24} className={s.reversed} />
+        <Wordmark className={s.reversed} />
         {about ?? (
           <>
             <div className={s.pitch}>
@@ -28,7 +28,7 @@ export function AuthFrame({ children, about }: { children: ReactNode; about?: Re
       </aside>
       <main className={s.panel}>
         <div className={s.card}>
-          <Image src="/brand/rd-logo-color.png" alt="RoundDigital" width={131} height={28} className={s.logo} priority />
+          <Wordmark className={s.logo} />
           {children}
         </div>
       </main>

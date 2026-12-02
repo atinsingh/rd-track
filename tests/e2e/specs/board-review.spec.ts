@@ -163,7 +163,7 @@ const SCREENS: Record<string, Screen> = {
       await page.goto(`/family/connect?child=${await childId('Maya')}&setup=1`);
       await expect(page.getByRole('heading', { level: 1, name: 'Connect Maya’s devices' })).toBeVisible();
     },
-    copy: ['Step 2 of 3', 'Install Openkin on each device Maya uses, then sign in as yourself and pick Maya. It takes about two minutes per device.', 'iPhone or iPad', 'Android phone or tablet', 'Mac or Windows computer', 'Chromebook', 'Coming later', 'I’ll do this later'],
+    copy: ['Step 2 of 3', 'Install Clearkin on each device Maya uses, then sign in as yourself and pick Maya. It takes about two minutes per device.', 'iPhone or iPad', 'Android phone or tablet', 'Mac or Windows computer', 'Chromebook', 'Coming later', 'I’ll do this later'],
   },
   Protection: {
     open: async (page) => {
@@ -179,7 +179,7 @@ const SCREENS: Record<string, Screen> = {
       await boardDevices(page);
       await signIn(page, SEED.ana);
       await page.goto('/family/protection');
-      await page.getByRole('button', { name: 'Allow removal of Openkin from Maya’s MacBook' }).click();
+      await page.getByRole('button', { name: 'Allow removal of Clearkin from Maya’s MacBook' }).click();
       await expect(page.getByRole('dialog', { name: 'Allow removal?' })).toBeVisible();
     },
     copy: ['Allow removal?', 'How', 'Allow for 10 minutes on this device', 'Show a one-time parent code', 'Allow for 10 minutes', 'Don’t allow'],

@@ -216,7 +216,7 @@ export async function approveLinkRequest(
     // child, the cross-family move rule (CCc-3) or the 90-day tombstone (FR-4). The contract
     // requires it now; an older request without one can't be approved for a child.
     if (!r.install_fingerprint_hmac) {
-      throw new AppError(422, 'fingerprint_required', 'Update Openkin on this computer, then connect it again.', { message_key: 'error.device_key_required' });
+      throw new AppError(422, 'fingerprint_required', 'Update Clearkin on this computer, then connect it again.', { message_key: 'error.device_key_required' });
     }
     target = body.child_id;
     // One computer, one child (OK-110a AC1): this computer is already active for another child

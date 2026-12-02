@@ -10,11 +10,11 @@ import '@/styles/globals.css';
 // by Openkin itself, so production never fetches a font from a third party (NFR-5).
 
 export const metadata: Metadata = {
-  title: { default: 'Openkin', template: '%s · Openkin' },
+  title: { default: 'Clearkin', template: '%s · Clearkin' },
   description: 'Transparent parental controls: each child sees exactly what their parent sees.',
   // The lamp mark (OK-149 AC3); iPhone parents get a full-bleed PNG for the home screen.
   icons: { icon: '/brand/openkin-mark.svg', apple: '/icons/apple-touch-icon.png' },
-  appleWebApp: { capable: true, title: 'Openkin' },
+  appleWebApp: { capable: true, title: 'Clearkin' },
   robots: { index: false, follow: false },
 };
 

@@ -68,7 +68,7 @@ describe('FLAKE-1 sign-out ignores in-flight 401s and lands on /login', () => {
 });
 
 describe('CR2b-10 a session that ended some other way forgets the offline Today', () => {
-  it('any 401 unauthenticated (idle timeout, signed out elsewhere) clears every Openkin cache and the offline context', async () => {
+  it('any 401 unauthenticated (idle timeout, signed out elsewhere) clears every Clearkin cache and the offline context', async () => {
     const deleted: string[] = [];
     vi.stubGlobal('caches', { keys: async () => ['openkin-today-v1', 'openkin-shell-v1', 'other-app'], delete: async (n: string) => (deleted.push(n), true) });
     const removed: string[] = [];

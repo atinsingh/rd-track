@@ -62,7 +62,7 @@ export function isProtectedApp(appId: string, list: readonly Pick<ProtectedResou
 
 /** 422 `protected_resource` with the help-line message in the reader's language. */
 export function protectedRefusal(l?: Lang): AppError {
-  const message = l ? l.t('error.protected_resource') : 'This is a help line. Openkin keeps help lines open for every child.';
+  const message = l ? l.t('error.protected_resource') : 'This is a help line. Clearkin keeps help lines open for every child.';
   return new AppError(422, 'protected_resource', message, { message_key: 'error.protected_resource' });
 }
 

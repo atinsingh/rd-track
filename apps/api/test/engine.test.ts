@@ -36,7 +36,7 @@ describe('notifications from domain events', () => {
     expect(mail).toHaveLength(1);
     expect(mail[0]!.text).toContain('/approvals');
     expect(mail[0]!.text).not.toContain('Forgot the timer');
-    expect(mail[0]!.html).toContain('Open in Track');
+    expect(mail[0]!.html).toContain('Open in Clerwork');
 
     await org.users.manager!.client.post(`/v1/corrections/${c.body.id}/reject`, { note: 'Which client?' });
     const emp = await inbox(org, 'emp');
@@ -130,7 +130,7 @@ describe('notifications from domain events', () => {
 
     await org.admin.post(`/v1/admin/devices/${d.id}/revoke`, {});
     items = (await inbox(org, 'emp')).items.filter((n: { kind: string }) => n.kind === 'device_revoked');
-    expect(items[0]).toMatchObject({ title: 'Test laptop was disconnected from Track' });
+    expect(items[0]).toMatchObject({ title: 'Test laptop was disconnected from Clerwork' });
   });
 
   it('escapes names in email HTML', async () => {

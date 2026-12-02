@@ -8,10 +8,10 @@ import { CSRF, holdRules } from '../rules';
  * OK-158 AC6 opens it). The removal test adds a child to the Lees (Jin) and removes them for real
  * through the dialog (OK-144a's DELETE), holding the rules lock (the rules specs list the Lees'
  * children under it, as add-child.spec does); the other tests answer the DELETE themselves, so
- * the seed's Maya stays. Openkin stores no gender, so the sentence names the child twice.
+ * the seed's Maya stays. Clearkin stores no gender, so the sentence names the child twice.
  */
 const BODY = (name: string) =>
-  `Openkin will turn off on ${name}’s devices and delete what it keeps about ${name}. Records of your consent stay as the law requires.`;
+  `Clearkin will turn off on ${name}’s devices and delete what it keeps about ${name}. Records of your consent stay as the law requires.`;
 
 async function openSettings(page: Page, name: string, region = 'Children') {
   await page.goto('/family/members');
@@ -142,7 +142,7 @@ test.describe('Remove a child in French (OK-144b AC3)', () => {
     await openSettings(page, 'Maya', 'Enfants');
     const dialog = await openRemoveDialog(page, 'Retirer Maya', 'Retirer Maya');
     await expect(dialog).toHaveAccessibleDescription(
-      'Openkin se désactivera sur les appareils de Maya et supprimera ce qu’il conserve au sujet de Maya. Les preuves de votre consentement sont gardées comme la loi l’exige.',
+      'Clearkin se désactivera sur les appareils de Maya et supprimera ce qu’il conserve au sujet de Maya. Les preuves de votre consentement sont gardées comme la loi l’exige.',
     );
     const remove = dialog.getByRole('button', { name: 'Retirer', exact: true });
     await expect(remove).toBeDisabled();

@@ -27,7 +27,7 @@ test.describe('Connect devices (OK-145)', () => {
     const leo = await childIdByName(page.request, 'Leo');
     await page.goto(`/family/connect?child=${leo}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Connect Leo’s devices' })).toBeVisible();
-    await expect(page.getByText('Openkin shows Leo a notice on every device, and they can always open it to see what you see.')).toBeVisible();
+    await expect(page.getByText('Clearkin shows Leo a notice on every device, and they can always open it to see what you see.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Mac or Windows computer, not connected' })).toBeVisible();
     if (phone(page)) for (const o of await options(page).getByRole('listitem').all()) expect((await o.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await seriousViolations(page)).toEqual([]);
@@ -43,7 +43,7 @@ test.describe('Connect devices (OK-145)', () => {
     await page.keyboard.press('Enter');
     const sheet = page.getByRole('dialog', { name: 'iPhone or iPad' });
     await expect(sheet).toContainText('Coming soon');
-    await expect(sheet).toContainText('Openkin works through Apple Screen Time.');
+    await expect(sheet).toContainText('Clearkin works through Apple Screen Time.');
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
     await expect(iphone).toBeFocused();

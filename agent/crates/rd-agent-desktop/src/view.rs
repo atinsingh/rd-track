@@ -1315,10 +1315,10 @@ mod tests {
     fn translocated_paths_are_recognised() {
         use std::path::Path;
         assert!(is_translocated(Path::new(
-            "/private/var/folders/x1/T/AppTranslocation/0C1D2E3F/d/RoundDigital Track.app/Contents/MacOS/rd-agent-desktop"
+            "/private/var/folders/x1/T/AppTranslocation/0C1D2E3F/d/Clerwork.app/Contents/MacOS/rd-agent-desktop"
         )));
         assert!(!is_translocated(Path::new(
-            "/Applications/RoundDigital Track.app/Contents/MacOS/rd-agent-desktop"
+            "/Applications/Clerwork.app/Contents/MacOS/rd-agent-desktop"
         )));
     }
 

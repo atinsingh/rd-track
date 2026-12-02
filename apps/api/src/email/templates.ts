@@ -40,7 +40,7 @@ export function notificationEmail(p: {
     ? l.t(p.category === 'billing' ? 'email.why.billing' : p.category === 'privacy' ? 'email.why.privacy' : 'email.why.account')
     : l.t('email.why.category', { category: l.t(`cat.${p.category}`), url: settings });
   const text = `${p.title}\n\n${p.body}\n\n${l.t('email.openTrack', { url })}\n\n—\n${p.orgName} · Clerwork\n${why}\n`;
-  return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Track`, title: p.title, body: p.body, actionLabel: l.t('email.openInTrack'), url, footer: why, lang: l.locale }) };
+  return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Clerwork`, title: p.title, body: p.body, actionLabel: l.t('email.openInTrack'), url, footer: why, lang: l.locale }) };
 }
 
 /**
@@ -50,7 +50,7 @@ export function notificationEmail(p: {
 export function actionEmail(p: { to: string; orgName: string; title: string; body: string; actionLabel: string; url: string; expires: string; ignore: string; l: Lang }): EmailMessage {
   const footer = p.l.t('email.linkFooter', { expires: p.expires, ignore: p.ignore });
   const text = `${p.title}\n\n${p.body}\n\n${p.actionLabel}: ${p.url}\n\n—\n${p.orgName} · Clerwork\n${footer}\n`;
-  return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Track`, title: p.title, body: p.body, actionLabel: p.actionLabel, url: p.url, footer, lang: p.l.locale }) };
+  return { to: p.to, subject: p.title, text, html: layout({ eyebrow: `${p.orgName} · Clerwork`, title: p.title, body: p.body, actionLabel: p.actionLabel, url: p.url, footer, lang: p.l.locale }) };
 }
 
 /**
@@ -165,7 +165,7 @@ const FAMILY_EMAIL_PATH: Record<FamilyEmailTemplate, string> = {
 /**
  * Every email to a member of a family organization (FR-39, NFR-4, ADR-0009, OK-107/OK-159):
  * subject and body come only from the catalogue key of a registry template, in the reader's
- * language; the sender and footer say "Openkin" and nothing else (the organization's name is
+ * language; the sender and footer say "Clearkin" and nothing else (the organization's name is
  * usually the children's surname). The parameters have no free text: only the template, the
  * reader's language, the web URL and, for a link that needs one, an opaque token or the
  * certificate id.
@@ -199,8 +199,8 @@ export function familyEmail(to: string, p: FamilyEmailParams): EmailMessage {
   const query = p.token ? `?token=${encodeURIComponent(p.token)}` : p.certificateId ? `?id=${encodeURIComponent(p.certificateId)}` : '';
   const url = `${p.webUrl}${FAMILY_EMAIL_PATH[p.template]}${query}`;
   const text = `${subject}\n\n${body}\n\n${open}: ${url}\n\n—\n${footer}\n`;
-  const markup = layout({ eyebrow: 'Openkin', title: subject, body, actionLabel: open, url, footer, lang: htmlLang });
-  const m: EmailMessage = Object.freeze({ to, subject, text, html: markup, fromName: 'Openkin', tags: Object.freeze([{ name: 'template', value: p.template }]) as EmailMessage['tags'], familyTemplate: p.template });
+  const markup = layout({ eyebrow: 'Clearkin', title: subject, body, actionLabel: open, url, footer, lang: htmlLang });
+  const m: EmailMessage = Object.freeze({ to, subject, text, html: markup, fromName: 'Clearkin', tags: Object.freeze([{ name: 'template', value: p.template }]) as EmailMessage['tags'], familyTemplate: p.template });
   builtByFamilyEmail.add(m);
   return m;
 }

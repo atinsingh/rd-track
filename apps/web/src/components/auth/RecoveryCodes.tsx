@@ -17,7 +17,7 @@ export function RecoveryCodes({ codes, doneLabel, onDone }: { codes: string[]; d
   const text = `Clerwork recovery codes\nEach code works once. Keep them somewhere safe.\n\n${codes.join('\n')}\n`;
   const download = () => {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'rounddigital-track-recovery-codes.txt' });
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'clerwork-recovery-codes.txt' });
     a.click();
     URL.revokeObjectURL(url);
   };

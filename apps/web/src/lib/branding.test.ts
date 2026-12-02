@@ -12,9 +12,9 @@ describe('logo and deployment files (G26)', () => {
     const json = deploymentJson('https://track.acme.com', 'rddk_abc');
     expect(JSON.parse(json)).toEqual({ server: 'https://track.acme.com', deployment_key: 'rddk_abc' });
     expect(macosScript('https://track.acme.com', 'rddk_abc')).toContain(json.trimEnd());
-    expect(macosScript('https://track.acme.com', 'rddk_abc')).toContain('/Library/Application Support/RoundDigital Track');
+    expect(macosScript('https://track.acme.com', 'rddk_abc')).toContain('/Library/Application Support/Clerwork');
     const ps = windowsScript('https://track.acme.com', 'rddk_abc');
     expect(ps).toContain('"deployment_key": "rddk_abc"');
-    expect(ps).toContain("Join-Path $env:ProgramData 'RoundDigital Track'");
+    expect(ps).toContain("Join-Path $env:ProgramData 'Clerwork'");
   });
 });

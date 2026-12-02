@@ -13,7 +13,7 @@ import { RAW_KEY, i18nWarnings, seriousViolations, sql } from '../quality';
  * iPhone 14 and Pixel 7:
  *   - axe reports no serious or critical violation (AC1);
  *   - no catalogue key is missing (no "[i18n]" warning) and none is printed raw (AC2);
- *   - every request goes to Openkin's own origins, the app and the API (AC4).
+ *   - every request goes to Clearkin's own origins, the app and the API (AC4).
  * And over every family page that can show Sam (a teen), the DOM holds none of the app, site,
  * title or blocked-category strings the seed posts for him (AC3).
  */

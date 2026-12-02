@@ -92,8 +92,8 @@ describe('ProtectionList (the Protection board, AC1, AC5)', () => {
     expect(out).toMatch(/<h2[^>]*>Sam<\/h2>/);
   });
   it('a protected device reads "On", with Allow removal and Turn off naming the device', () => {
-    expect(out).toContain('Protected. Only a parent can remove Openkin from Maya’s account.');
-    expect(out).toMatch(/aria-label="Allow removal of Openkin from Maya’s MacBook"/);
+    expect(out).toContain('Protected. Only a parent can remove Clearkin from Maya’s account.');
+    expect(out).toMatch(/aria-label="Allow removal of Clearkin from Maya’s MacBook"/);
     expect(out).toMatch(/aria-label="Turn off removal protection for Maya’s MacBook"/);
   });
   it('CCb-1: a computer whose protection is on but can’t be held reads "Not supported yet", never a checked "On"', () => {
@@ -109,8 +109,8 @@ describe('ProtectionList (the Protection board, AC1, AC5)', () => {
   it('a device that is not protected has "Turn on", naming the device', () => {
     expect(out).toMatch(/<button[^>]*aria-label="Turn on removal protection for Maya’s PC"[^>]*>Turn on<\/button>/);
     expect(out).toMatch(/aria-label="Turn on removal protection for Sam’s laptop"/);
-    expect(out).toContain('Not protected yet. Maya can remove Openkin from this device.');
-    expect(out).toMatch(/Turned off [^<]+\. Sam can remove Openkin from this device\./);
+    expect(out).toContain('Not protected yet. Maya can remove Clearkin from this device.');
+    expect(out).toMatch(/Turned off [^<]+\. Sam can remove Clearkin from this device\./);
   });
   it('the parent-code section offers "Show a one-time parent code" for each protected device', () => {
     expect(out).toMatch(/<h2[^>]*>Your parent code<\/h2>/);
@@ -141,7 +141,7 @@ describe('AllowRemovalView (the AllowRemoval board, AC2, AC4)', () => {
     expect(out.indexOf('Allow for 10 minutes on this device')).toBeLessThan(out.indexOf('Show a one-time parent code'));
     expect(out).toMatch(/<button[^>]*>Allow for 10 minutes<\/button>/);
     expect(out).toContain('Don’t allow');
-    expect(out).toContain('Removing Openkin ends rules on Maya’s MacBook only.');
+    expect(out).toContain('Removing Clearkin ends rules on Maya’s MacBook only.');
     const code = html(<AllowRemovalView {...base} choice="code" phase={{ kind: 'choose' }} />);
     expect(code).toMatch(/<button[^>]*>Show a one-time parent code<\/button>/);
   });

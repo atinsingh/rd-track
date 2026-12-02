@@ -6,7 +6,7 @@ import { cardOf, childId, holdRemoval, holdRequests } from '../requests';
 
 /**
  * Batch 2b gate, code counsel CCc-6 (CC-9; PRD FR-87, FR-36): "Review, then Allow" answers the
- * child's removal request. Maya asks to remove Openkin from her MacBook; Ana opens Requests and
+ * child's removal request. Maya asks to remove Clearkin from her MacBook; Ana opens Requests and
  * taps Review, which opens Protection with the Allow sheet on that device; Allow answers the
  * request in the same transaction (`request_id`). Marc, who had the request open, then taps
  * Not now: it is refused, and his card says Ana already allowed it. The request reads Allowed
@@ -47,7 +47,7 @@ test.describe('Review, then Allow (CCc-6)', () => {
 
       // Ana: Review → Protection, the sheet on Maya's MacBook.
       await signIn(page, SEED.ana, 'en', '/family/requests');
-      await cardOf(page, id).getByRole('link', { name: 'Review Maya’s request to remove Openkin' }).click();
+      await cardOf(page, id).getByRole('link', { name: 'Review Maya’s request to remove Clearkin' }).click();
       await expect(page).toHaveURL(new RegExp(`/family/protection\\?device=${device.id}&request=${id}$`));
       const sheet = page.getByRole('dialog', { name: 'Allow removal?' });
       await expect(sheet).toBeVisible();

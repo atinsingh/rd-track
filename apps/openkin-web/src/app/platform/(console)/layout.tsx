@@ -37,7 +37,7 @@ export default function ConsoleLayout({ children }: { children: ReactNode }) {
     <div className={s.frame}>
       <header className={s.bar}>
         <Link href="/platform" className={s.brand}>
-          <Image src="/brand/openkin-logo-reversed.svg" alt="Openkin" width={112} height={24} unoptimized />
+          <Image src="/brand/openkin-logo-reversed.svg" alt="Clearkin" width={112} height={24} unoptimized />
           <span className={s.tag}>Platform</span>
         </Link>
         <nav className={s.nav} aria-label="Operator console">

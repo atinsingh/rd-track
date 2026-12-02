@@ -70,7 +70,7 @@ describe('OK-159 AC2 the sender refuses a family email not built by familyEmail(
   it('leaves business recipients and people with no account alone', async () => {
     env.email.sent.length = 0;
     await env.deps.email.send({ to: `admin@guard-biz.test`, subject: 'Your invoice', text: 'x' });
-    await env.deps.email.send({ to: 'new-person@example.test', subject: 'Confirm your Openkin account', text: 'x' });
+    await env.deps.email.send({ to: 'new-person@example.test', subject: 'Confirm your Clearkin account', text: 'x' });
     expect(env.email.sent.map((m) => m.to)).toEqual(['admin@guard-biz.test', 'new-person@example.test']);
   });
 
@@ -86,7 +86,7 @@ describe('OK-159 AC2 the sender refuses a family email not built by familyEmail(
 });
 
 describe('OK-159 AC3 the deletion certificate', () => {
-  it('for a family: "Your Openkin deletion certificate is ready", no organisation or child name, no certificate text, a link behind sign-in', async () => {
+  it('for a family: "Your Clearkin deletion certificate is ready", no organisation or child name, no certificate text, a link behind sign-in', async () => {
     const closing = await makeFamily(env.deps, { name: 'The Lachance family', parents: ['Zoé Lachance'], children: [{ name: 'Félix', birthYear: 2015, birthMonth: 2 }] });
     const zoe = await login(env.app, closing.parents[0]!.email, closing.parents[0]!.password);
     const r = await zoe.post('/v1/admin/organization/close', { confirm_name: 'The Lachance family' });
@@ -97,7 +97,7 @@ describe('OK-159 AC3 the deletion certificate', () => {
     const mail = delivered(closing.parents[0]!.email);
     expect(mail).toHaveLength(1);
     const m = mail[0]!;
-    expect(m.subject).toBe('Your Openkin deletion certificate is ready');
+    expect(m.subject).toBe('Your Clearkin deletion certificate is ready');
     expect(m.familyTemplate).toBe('deletion_certificate');
     for (const part of [m.subject, m.text, m.html ?? '']) {
       expect(part).not.toMatch(/Lachance|Félix|Zoé|SHA-256|digest/i);
@@ -150,7 +150,7 @@ describe('OK-159 AC6 registry completeness', () => {
 describe('CR2-5 an email to a new address never carries the family name', () => {
   const content = (m: EmailMessage) => `${m.subject}\n${m.text}\n${m.html ?? ''}\n${m.fromName ?? ''}`;
 
-  it('the email-change confirmation to a family parent’s new address names Openkin, not the family', async () => {
+  it('the email-change confirmation to a family parent’s new address names Clearkin, not the family', async () => {
     const ana = await login(env.app, anaEmail(), fam.parents[0]!.password);
     const r = await ana.post('/v1/me/email', { new_email: 'ana.new@moreno.test', current_password: fam.parents[0]!.password });
     expect(r.status, JSON.stringify(r.body)).toBe(202);

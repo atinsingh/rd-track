@@ -31,7 +31,7 @@ test.describe('Rules: protected resources', () => {
     expect(res.status()).toBe(422);
     expect((await res.json()).error.code).toBe('protected_resource');
 
-    await expect(save.getByRole('alert')).toContainText('This is a help line. Openkin keeps help lines open for every child.');
+    await expect(save.getByRole('alert')).toContainText('This is a help line. Clearkin keeps help lines open for every child.');
     // Nothing saved, and the parent's edit is kept so they can change it.
     await expect(save.getByRole('status')).toHaveText('Unsaved changes.');
     await expect(listed).toHaveText(['kidshelpphone.ca']);

@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { Wordmark } from '@/components/Wordmark';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
@@ -37,7 +37,7 @@ export default function ConsoleLayout({ children }: { children: ReactNode }) {
     <div className={s.frame}>
       <header className={s.bar}>
         <Link href="/platform" className={s.brand}>
-          <Image src="/brand/rd-logo-reversed.png" alt="RoundDigital" width={112} height={24} />
+          <Wordmark />
           <span className={s.tag}>Platform</span>
         </Link>
         <nav className={s.nav} aria-label="Operator console">

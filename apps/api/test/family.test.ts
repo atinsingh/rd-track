@@ -26,7 +26,7 @@ beforeAll(async () => {
   });
   expect(res.statusCode).toBe(202);
   const mail = env.email.sent.at(-1)!;
-  expect(mail.subject).toBe('Confirm your Openkin account');
+  expect(mail.subject).toBe('Confirm your Clearkin account');
   const token = /token=([A-Za-z0-9_-]+)/.exec(mail.text)![1]!;
   const verified = await env.app.inject({ method: 'POST', url: '/v1/signup/verify', payload: { token } });
   expect(verified.statusCode).toBe(201);

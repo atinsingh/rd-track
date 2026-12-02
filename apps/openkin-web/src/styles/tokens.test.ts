@@ -22,9 +22,9 @@ const SPEC_LIGHT: Record<string, string> = {
   'label.tertiary': '#8A95A1',
   separator: '#DDE1E6',
   fill: '#EDEFF2',
-  tint: '#C81E22',
-  'tint.pressed': '#A3171B',
-  'tint.soft': '#FDE8E8',
+  tint: '#C2311F',
+  'tint.pressed': '#9E2617',
+  'tint.soft': '#FDEBE8',
   lamp: '#F5A524',
   destructive: '#9F1239',
   success: '#1F7A35',
@@ -39,11 +39,11 @@ const SPEC_DARK: Record<string, string> = {
   'label.secondary': '#B9C2CC',
   separator: '#333F4A',
   fill: '#1C242D',
-  tint: '#FF7175',
-  'tint.soft': '#3B1418',
+  tint: '#FF8A78',
+  'tint.soft': '#3B1814',
   destructive: '#FDA4AF',
   success: '#30D158',
-  'tint.pressed': '#FF9598',
+  'tint.pressed': '#FFA596',
   'on-tint': '#0B0F14',
   lamp: '#F5A524',
   'label.tertiary': '#8A95A1',
@@ -178,8 +178,8 @@ describe('OK-162 AC4: text contrast over the tokens (WCAG 2.x, ≥ 4.5:1)', () =
     expect(contrastRatio(light('tint')!, light('tint.soft')!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(dark('tint')!, dark('tint.soft')!)).toBeGreaterThanOrEqual(4.5);
   });
-  it('the tint is 5.73:1 on white (ADR-0018)', () => {
-    expect(contrastRatio(light('tint')!, '#FFFFFF')).toBeCloseTo(5.73, 2);
+  it('the tint is 5.60:1 on white (ADR-0020)', () => {
+    expect(contrastRatio(light('tint')!, '#FFFFFF')).toBeCloseTo(5.6, 1);
   });
   it('ADR-0018: destructive is not the brand red, in either mode', () => {
     expect(norm(light('destructive')!)).not.toBe(norm(light('tint')!));

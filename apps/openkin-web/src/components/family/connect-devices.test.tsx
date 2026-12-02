@@ -40,14 +40,14 @@ describe('the options (AC1, AC6)', () => {
 describe('the lines (AC2)', () => {
   it('names the child, says one device belongs to one child, and that school devices can’t connect', () => {
     const s = text(renderToStaticMarkup(<ConnectLines t={en} childName="Maya" />));
-    expect(s).toContain('Openkin shows Maya a notice on every device, and they can always open it to see what you see.');
+    expect(s).toContain('Clearkin shows Maya a notice on every device, and they can always open it to see what you see.');
     expect(s).toContain('One device belongs to one child.');
     expect(s).toContain('School-managed computers and tablets can’t be connected.');
   });
 
   it('is in French', () => {
     const s = text(renderToStaticMarkup(<ConnectLines t={fr} childName="Maya" />));
-    expect(s).toContain('Openkin montre à Maya un avis sur chaque appareil');
+    expect(s).toContain('Clearkin montre à Maya un avis sur chaque appareil');
     expect(s).not.toMatch(/One device|School-managed/);
   });
 });

@@ -19,7 +19,7 @@ describe('the words per status (AC1–AC4)', () => {
   it('none: confirm you’re the parent, with the methods as beta placeholders', () => {
     expect(consentBlock(en, { status: 'none', methods }, 'Maya')).toEqual({
       heading: 'Confirm you’re Maya’s parent.',
-      body: 'Openkin needs to know a parent agrees before any of Maya’s devices can connect.',
+      body: 'Clearkin needs to know a parent agrees before any of Maya’s devices can connect.',
       methods: [
         { key: 'stripe_card', label: 'Confirm with a credit card', note: 'Available in the beta' },
         { key: 'signed_form', label: 'Sign a consent form', note: 'Available in the beta' },

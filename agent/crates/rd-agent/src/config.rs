@@ -177,20 +177,40 @@ pub struct Deployment {
 }
 
 /// Where the deployment file lives: `RD_TRACK_DEPLOYMENT_FILE`, else the system-wide
-/// folder IT tools write to.
+/// folder IT tools write to. Scripts from the admin console write to the "Clerwork" folder;
+/// a file an older script left in the "RoundDigital Track" folder is still read.
 pub fn deployment_file() -> PathBuf {
     if let Some(p) = std::env::var_os("RD_TRACK_DEPLOYMENT_FILE") {
         return PathBuf::from(p);
     }
+    let [current, legacy] = deployment_file_candidates();
+    if !current.exists() && legacy.exists() {
+        legacy
+    } else {
+        current
+    }
+}
+
+/// The system-wide deployment file under the product name, then under the old name.
+fn deployment_file_candidates() -> [PathBuf; 2] {
     if cfg!(target_os = "windows") {
         let base = std::env::var_os("ProgramData")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-        base.join("RoundDigital Track").join("deployment.json")
+        [
+            base.join("Clerwork").join("deployment.json"),
+            base.join("RoundDigital Track").join("deployment.json"),
+        ]
     } else if cfg!(target_os = "macos") {
-        PathBuf::from("/Library/Application Support/RoundDigital Track/deployment.json")
+        [
+            PathBuf::from("/Library/Application Support/Clerwork/deployment.json"),
+            PathBuf::from("/Library/Application Support/RoundDigital Track/deployment.json"),
+        ]
     } else {
-        PathBuf::from("/etc/rd-track/deployment.json")
+        [
+            PathBuf::from("/etc/clerwork/deployment.json"),
+            PathBuf::from("/etc/rd-track/deployment.json"),
+        ]
     }
 }
 

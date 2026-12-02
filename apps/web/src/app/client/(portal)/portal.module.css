@@ -20,6 +20,9 @@
   text-decoration: none;
   flex: 1;
 }
+.brand:hover {
+  color: inherit;
+}
 .tag {
   font: var(--weight-medium) var(--text-2xs)/1 var(--font-mono);
   letter-spacing: 0.14em;

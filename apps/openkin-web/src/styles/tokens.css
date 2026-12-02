@@ -1,11 +1,11 @@
 /*
- * Openkin design tokens: RoundDigital's colours and type on the Apple HIG structure
+ * Clearkin design tokens: Clearkin coral (ADR-0020) and RoundDigital's type on the Apple HIG structure
  * (docs/design/design-system.md §1, ADR-0018 revising ADR-0017's colours, OK-162).
- * Red is the brand and the action colour; destructive is a deeper crimson and always carries an icon.
+ * Coral is the brand and the action colour; destructive is a deeper crimson and always carries an icon.
  * src/styles/tokens.test.ts compares these values with the spec and checks text contrast.
  *
- * Contrast (WCAG 2.x): label.secondary #47515C is 7.60:1 on bg.grouped; tint #C81E22 is
- * 5.73:1 on white (white on a filled tint button the same); dark tint #FF7175 is 7.20:1 on
+ * Contrast (WCAG 2.x): label.secondary #47515C is 7.60:1 on bg.grouped; tint #C2311F is
+ * 5.60:1 on white (white on a filled tint button the same); dark tint #FF8A78 is 8.38:1 on
  * #0B0F14, with ink text on it. The lamp is for marks only, never text on light.
  */
 :root {
@@ -21,17 +21,17 @@
   --label-tertiary: #8a95a1; /* non-text only: chevrons, placeholder glyphs */
   --separator: #dde1e6; /* hairlines, inset to the text's leading edge */
   --fill: #edeff2; /* progress tracks, segmented-control track, unselected chips */
-  --tint: #c81e22; /* RoundDigital red (brand-solid on light) */
-  --tint-pressed: #a3171b;
-  --tint-soft: #fde8e8; /* tinted button background */
-  --brand: #fd3f42; /* the logo red: marks and fills only, never text on light */
+  --tint: #c2311f; /* Clearkin coral, deepened for text on light (ADR-0020) */
+  --tint-pressed: #9e2617;
+  --tint-soft: #fdebe8; /* tinted button background */
+  --brand: #e8402f; /* Clearkin coral, the logo: marks and fills only, never text on light */
   --lamp: #f5a524; /* brand accent, never text on light */
-  --destructive: #9f1239; /* crimson, set apart from the brand red; always with an icon */
+  --destructive: #9f1239; /* crimson, set apart from the brand coral; always with an icon */
   --success: #1f7a35;
   --ink: #0b0f14; /* full-screen lock surfaces (RoundDigital bg, dark) */
   --on-tint: #ffffff; /* text on a filled tint button */
   --dim: rgba(0, 0, 0, 0.4); /* behind sheets and alerts */
-  --badge-count: #c81e22; /* count badges, white text, in both modes */
+  --badge-count: #c2311f; /* count badges, white text, in both modes */
 
   /* ───── Type ───── */
   /* Self-hosted from @fontsource-variable (OFL), imported in app/layout.tsx: no font request leaves Openkin. */
@@ -80,7 +80,7 @@
   --action-red-hover: var(--tint-pressed);
   --link: var(--tint);
   --link-hover: var(--tint-pressed);
-  --link-on-ink: #ff7175;
+  --link-on-ink: #ff8a78;
   --danger-text: var(--destructive);
   --rail-width: var(--sidebar-width);
 
@@ -131,12 +131,12 @@
     --label-tertiary: #8a95a1;
     --separator: #333f4a;
     --fill: #1c242d;
-    --tint: #ff7175;
-    --tint-soft: #3b1418;
+    --tint: #ff8a78;
+    --tint-soft: #3b1814;
     --destructive: #fda4af;
-    --tint-pressed: #ff9598;
+    --tint-pressed: #ffa596;
     --success: #30d158;
-    --on-tint: #0b0f14; /* white on #FF7175 is below 3:1, so filled buttons use ink text */
+    --on-tint: #0b0f14; /* white on #FF8A78 is below 3:1, so filled buttons use ink text */
     --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     --data-1: #e5e5ea;
     --data-2: #8e8e93;

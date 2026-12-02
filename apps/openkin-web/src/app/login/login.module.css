@@ -231,7 +231,7 @@
   padding: 0 18px;
   border-radius: var(--radius-control);
   background: var(--action-red);
-  /* OK-162 AC8: white on the light tint, ink on the dark one (never white on the dark tint #FF7175). */
+  /* OK-162 AC8: white on the light tint, ink on the dark one (never white on the dark tint #FF8A78). */
   color: var(--on-tint);
   font-weight: 600;
   text-decoration: none;

@@ -66,7 +66,7 @@ describe('runWithStepUp (AC3: on 403 step_up_required, confirm, then retry once)
   });
 
   it('any other error is thrown as is, with no prompt', async () => {
-    const action = vi.fn().mockRejectedValue(new ApiError(409, 'device_ended', 'Openkin is already off on this device.', null));
+    const action = vi.fn().mockRejectedValue(new ApiError(409, 'device_ended', 'Clearkin is already off on this device.', null));
     const confirm = vi.fn();
     await expect(runWithStepUp(action, confirm)).rejects.toMatchObject({ code: 'device_ended' });
     expect(confirm).not.toHaveBeenCalled();
@@ -87,17 +87,17 @@ describe('device lines (AC1, FR-7b: what each platform can and cannot do)', () =
   const tz = 'America/Toronto';
   const now = Date.parse('2026-11-02T15:00:00Z');
   it('a protected computer says only a parent can remove it, and that its admin still can', () => {
-    expect(deviceDetail(en, dev(), tz, now)).toBe('Protected. Only a parent can remove Openkin from Maya’s account. A Mac admin can still remove it.');
+    expect(deviceDetail(en, dev(), tz, now)).toBe('Protected. Only a parent can remove Clearkin from Maya’s account. A Mac admin can still remove it.');
     expect(deviceDetail(en, dev({ os: 'windows', name: 'PC' }), tz, now)).toMatch(/A Windows admin can still remove it\.$/);
     expect(deviceDetail(en, dev({ os: 'linux' }), tz, now)).toMatch(/An admin of this computer can still remove it\.$/);
   });
   it('iOS is Screen Time; Android has the parity line (ADR-0016 rev 4)', () => {
-    expect(deviceDetail(en, dev({ os: 'ios' }), tz, now)).toBe('Protected by Screen Time. Deleting Openkin needs your approval.');
-    expect(deviceDetail(en, dev({ os: 'android' }), tz, now)).toBe('Protected. Only a parent can remove Openkin.');
+    expect(deviceDetail(en, dev({ os: 'ios' }), tz, now)).toBe('Protected by Screen Time. Deleting Clearkin needs your approval.');
+    expect(deviceDetail(en, dev({ os: 'android' }), tz, now)).toBe('Protected. Only a parent can remove Clearkin.');
   });
   it('not protected yet, and turned off (with when)', () => {
-    expect(deviceDetail(en, dev({ protection: 'not_protected', removal_protection: 'off' }), tz, now)).toBe('Not protected yet. Maya can remove Openkin from this device.');
-    expect(deviceDetail(en, dev({ protection: 'turned_off', removal_protection: 'off', turned_off_at: '2026-11-02T14:58:00Z' }), tz, now)).toMatch(/^Turned off .+\. Maya can remove Openkin from this device\.$/);
+    expect(deviceDetail(en, dev({ protection: 'not_protected', removal_protection: 'off' }), tz, now)).toBe('Not protected yet. Maya can remove Clearkin from this device.');
+    expect(deviceDetail(en, dev({ protection: 'turned_off', removal_protection: 'off', turned_off_at: '2026-11-02T14:58:00Z' }), tz, now)).toMatch(/^Turned off .+\. Maya can remove Clearkin from this device\.$/);
   });
   it('an open approval is named with its end time', () => {
     expect(deviceDetail(en, dev({ removal_allowed_until: '2026-11-02T15:10:00Z' }), tz, now)).toMatch(/Removal allowed until 10:10/);
@@ -105,7 +105,7 @@ describe('device lines (AC1, FR-7b: what each platform can and cannot do)', () =
     expect(deviceDetail(en, dev({ removal_allowed_until: '2026-11-02T14:10:00Z' }), tz, now)).not.toMatch(/allowed until/);
   });
   it('French too', () => {
-    expect(deviceDetail(fr, dev(), tz, now)).toMatch(/^Protégé\. Seul un parent peut retirer Openkin/);
+    expect(deviceDetail(fr, dev(), tz, now)).toMatch(/^Protégé\. Seul un parent peut retirer Clearkin/);
   });
 });
 
@@ -163,23 +163,23 @@ describe('CR1v-2: turning protection on while consent is revoked or rejected (40
 
 describe('code counsel v1.2 CC-2: the line follows the effective state', () => {
   it('"Protected" only once the device has confirmed; until then it is waiting', () => {
-    expect(deviceDetail(en, dev({ effective: 'waiting' }), 'America/Toronto')).toBe('Waiting for Maya’s MacBook to confirm protection. Maya can still remove Openkin until then.');
+    expect(deviceDetail(en, dev({ effective: 'waiting' }), 'America/Toronto')).toBe('Waiting for Maya’s MacBook to confirm protection. Maya can still remove Clearkin until then.');
     expect(deviceDetail(fr, dev({ effective: 'waiting' }), 'America/Toronto')).toMatch(/^En attente de Maya’s MacBook/);
     expect(deviceDetail(en, dev({ effective: 'waiting' }), 'America/Toronto')).not.toMatch(/Protected/);
     expect(deviceDetail(en, dev({ effective: 'on' }), 'America/Toronto')).toMatch(/^Protected\./);
   });
 
   it('a device that can’t hold protection says so', () => {
-    expect(deviceDetail(en, dev({ os: 'android', effective: 'unsupported' }), 'America/Toronto')).toBe('This device can’t hold removal protection yet. Maya can remove Openkin, and you’re told if it happens.');
+    expect(deviceDetail(en, dev({ os: 'android', effective: 'unsupported' }), 'America/Toronto')).toBe('This device can’t hold removal protection yet. Maya can remove Clearkin, and you’re told if it happens.');
   });
 
   it('code counsel Batch 2 CCb-1: a computer that can’t hold protection yet says so, in EN and FR, never "Protected"', () => {
     for (const os of ['macos', 'windows', 'linux']) {
       const line = deviceDetail(en, dev({ os, effective: 'unsupported' }), 'America/Toronto');
-      expect(line, os).toBe('Not supported on this computer yet. Openkin can’t stop Maya removing it here, and you’re told if it happens.');
+      expect(line, os).toBe('Not supported on this computer yet. Clearkin can’t stop Maya removing it here, and you’re told if it happens.');
       expect(line).not.toMatch(/Protected/);
       expect(deviceDetail(fr, dev({ os, effective: 'unsupported' }), 'America/Toronto'), os).toBe(
-        'Pas encore pris en charge sur cet ordinateur. Openkin ne peut pas empêcher Maya de le retirer ici, et vous êtes averti si cela arrive.',
+        'Pas encore pris en charge sur cet ordinateur. Clearkin ne peut pas empêcher Maya de le retirer ici, et vous êtes averti si cela arrive.',
       );
     }
     expect(en('rp.badge.unsupported')).toBe('Not supported yet');
@@ -187,8 +187,8 @@ describe('code counsel v1.2 CC-2: the line follows the effective state', () => {
   });
 
   it('Android has the parity wording (ADR-0016 rev 4), only once confirmed', () => {
-    expect(deviceDetail(en, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protected. Only a parent can remove Openkin.');
-    expect(deviceDetail(fr, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protégé. Seul un parent peut retirer Openkin.');
+    expect(deviceDetail(en, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protected. Only a parent can remove Clearkin.');
+    expect(deviceDetail(fr, dev({ os: 'android', effective: 'on' }), 'America/Toronto')).toBe('Protégé. Seul un parent peut retirer Clearkin.');
     expect(deviceDetail(en, dev({ os: 'android', effective: 'waiting' }), 'America/Toronto')).toMatch(/^Waiting for/);
     // No out-of-date Android wording left anywhere in the catalogues.
     for (const cat of [EN, FR]) for (const [k, text] of Object.entries(cat)) expect(String(text), k).not.toMatch(/can’t fully stop|ne peut pas tout à fait|ne peut pas empêcher complètement|Removal alerts are on/i);

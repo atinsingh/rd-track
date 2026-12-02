@@ -61,7 +61,7 @@ describe('Websites row (AC1; "Adult sites blocked · SafeSearch on" once the fil
     for (const label of ['Adult sites', 'Malware', 'Phishing', 'Gambling sites', 'Social media', 'Turn on SafeSearch', 'Sites that aren’t allowed', 'Sites always allowed']) expect(s).toContain(label);
     // OK-1001: neither source is in force on the child's computers yet, and the hints say so.
     expect(s).toContain('Family filter, not in use yet');
-    expect(s).toContain('Openkin’s list, not in use yet');
+    expect(s).toContain('Clearkin’s list, not in use yet');
     expect((html.match(/type="checkbox"/g) ?? []).length).toBe(6);
     // CC BY-SA 4.0: UT1 credited where its lists are used, with a link.
     expect(s).toContain('UT1, Université Toulouse Capitole (CC BY-SA 4.0)');

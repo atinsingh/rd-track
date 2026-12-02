@@ -40,7 +40,7 @@ describe('the hints (AC1–AC4)', () => {
   it('AC4: 18 or older is refused', () => {
     const h = addChildHints(en, { name: 'Léa', birthYear: 2008, birthMonth: 10, place: 'CA-QC' }, NOW);
     expect(h.adult).toBe(true);
-    expect(h.error).toBe('Openkin is for children under 18.');
+    expect(h.error).toBe('Clearkin is for children under 18.');
     // The month they turn 18 is in the future: still a child.
     expect(addChildHints(en, { name: 'Léa', birthYear: 2008, birthMonth: 12, place: 'CA-QC' }, NOW).adult).toBe(false);
   });
@@ -57,7 +57,7 @@ describe('the hints (AC1–AC4)', () => {
     expect(h.place).toBe('Au Québec, les réglages ado commencent à 14 ans.');
     expect(h.age).toBe('Maya a 12 ans. À 14 ans (l’âge au Québec), Maya aura les réglages ado : moins de détails pour vous, et la possibilité de proposer des changements de règles.');
     expect(addChildHints(fr, { name: 'Sam', birthYear: 2011, birthMonth: 3, place: 'CA-QC' }, NOW).age).toBe('Sam a 15 ans, donc Sam a les réglages ado : vous voyez le temps par catégorie seulement.');
-    expect(addChildHints(fr, { name: 'Léa', birthYear: 2008, birthMonth: 10, place: 'CA-QC' }, NOW).error).toBe('Openkin est pour les enfants de moins de 18 ans.');
+    expect(addChildHints(fr, { name: 'Léa', birthYear: 2008, birthMonth: 10, place: 'CA-QC' }, NOW).error).toBe('Clearkin est pour les enfants de moins de 18 ans.');
   });
 });
 

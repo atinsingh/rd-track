@@ -119,9 +119,9 @@ describe('OK-129 AC3 an enforcement line names its coverage', () => {
 });
 
 describe('OK-129 AC4 an admin account, and the protection line from the effective state', () => {
-  const computerOn = 'Only a parent can remove Openkin from your account. An adult with this computer’s admin password can also remove it.';
-  const told = 'Your parent is told if Openkin is removed.';
-  const adminLine = 'An adult with this computer’s admin password can remove Openkin.';
+  const computerOn = 'Only a parent can remove Clearkin from your account. An adult with this computer’s admin password can also remove it.';
+  const told = 'Your parent is told if Clearkin is removed.';
+  const adminLine = 'An adult with this computer’s admin password can remove Clearkin.';
   const lines = async (d: EnrolledDevice) => (await device(d)).body.devices.find((x: { device_id: string }) => x.device_id === d.id).lines as string[];
 
   it('an admin account: both sides say some rules can be turned off; the child is told an adult can remove it', async () => {
@@ -135,7 +135,7 @@ describe('OK-129 AC4 an admin account, and the protection line from the effectiv
 
   it('standard account, protection on and confirmed: “Only a parent …”, in English and French', async () => {
     expect(await lines(sam)).toEqual([computerOn]);
-    expect(await lines(maya)).toEqual(['Seul un parent peut retirer Openkin de ton compte. Un adulte qui a le mot de passe administrateur de cet ordinateur peut aussi le retirer.']);
+    expect(await lines(maya)).toEqual(['Seul un parent peut retirer Clearkin de ton compte. Un adulte qui a le mot de passe administrateur de cet ordinateur peut aussi le retirer.']);
   });
 
   it('a standard account reporting `unsupported` or `off` never shows “Only a parent”', async () => {
@@ -145,7 +145,7 @@ describe('OK-129 AC4 an admin account, and the protection line from the effectiv
       expect(l, String(state)).toEqual([told]);
       expect((await device(maya)).body.devices[0].lines.join(' '), 'Maya is still on').toMatch(/Seul un parent/);
       await env.sys.query(`UPDATE devices SET protection_state = $2 WHERE id = $1`, [maya.id, state]);
-      expect(await lines(maya), String(state)).toEqual(['Ton parent est averti si Openkin est retiré.']);
+      expect(await lines(maya), String(state)).toEqual(['Ton parent est averti si Clearkin est retiré.']);
       await env.sys.query(`UPDATE devices SET protection_state = 'on' WHERE id = $1`, [maya.id]);
     }
   });
@@ -157,9 +157,9 @@ describe('OK-129 AC4 an admin account, and the protection line from the effectiv
 
   it('an iPhone and an Android phone, protection on (PRD FR-7 v1.4.3)', async () => {
     await env.sys.query(`UPDATE devices SET os = 'ios' WHERE id = $1`, [sam.id]);
-    expect(await lines(sam)).toEqual(['Removing Openkin needs your parent’s approval in Family Sharing.']);
+    expect(await lines(sam)).toEqual(['Removing Clearkin needs your parent’s approval in Family Sharing.']);
     await env.sys.query(`UPDATE devices SET os = 'android' WHERE id = $1`, [sam.id]);
-    expect(await lines(sam)).toEqual(['Only a parent can remove Openkin.']);
+    expect(await lines(sam)).toEqual(['Only a parent can remove Clearkin.']);
     await env.sys.query(`UPDATE devices SET os = 'windows' WHERE id = $1`, [sam.id]);
   });
 

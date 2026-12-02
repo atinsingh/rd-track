@@ -90,7 +90,7 @@ describe('OK-159 AC5 every family email carries no child data', () => {
     const ids = [fam.orgId, ...fam.children.map((c) => c.id), ...fam.parents.map((p) => p.id)];
     for (const m of env.email.sent) {
       const envelope = [m.subject, m.text, m.html ?? '', m.fromName ?? '', m.replyTo ?? '', JSON.stringify(m.tags ?? [])];
-      expect(m.fromName).toBe('Openkin');
+      expect(m.fromName).toBe('Clearkin');
       expect(m.replyTo).toBeUndefined();
       expect(m.tags).toEqual([{ name: 'template', value: m.familyTemplate }]);
       for (const part of envelope) {

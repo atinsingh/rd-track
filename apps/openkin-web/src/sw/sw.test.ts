@@ -238,7 +238,7 @@ describe('the service worker (OK-149)', () => {
       expect(sw.caches.all().length).toBeGreaterThan(1);
     }
 
-    it('clears every Openkin cache when the page asks, and answers when done', async () => {
+    it('clears every Clearkin cache when the page asks, and answers when done', async () => {
       await fill();
       (await sw.caches.open('someone-else')).put('/x', new Response('kept'));
       expect(await sw.message({ type: 'clear' })).toEqual({ cleared: true });

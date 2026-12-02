@@ -147,11 +147,11 @@ export function childProtectionLine(effective: EffectiveProtection, os: string, 
 
 /** The EN text of each child line (the native apps carry their own catalogues; tests and docs read these). */
 export const CHILD_PROTECTION_LINES_EN: Record<ChildProtectionLine | 'child.protection.admin', string> = {
-  'child.protection.computer': 'Only a parent can remove Openkin from your account. An adult with this computer’s admin password can also remove it.',
-  'child.protection.android': 'Only a parent can remove Openkin.',
-  'child.protection.ios': 'Removing Openkin needs your parent’s approval in Family Sharing.',
-  'child.protection.told': 'Your parent is told if Openkin is removed.',
-  'child.protection.admin': 'An adult with this computer’s admin password can remove Openkin.',
+  'child.protection.computer': 'Only a parent can remove Clearkin from your account. An adult with this computer’s admin password can also remove it.',
+  'child.protection.android': 'Only a parent can remove Clearkin.',
+  'child.protection.ios': 'Removing Clearkin needs your parent’s approval in Family Sharing.',
+  'child.protection.told': 'Your parent is told if Clearkin is removed.',
+  'child.protection.admin': 'An adult with this computer’s admin password can remove Clearkin.',
 };
 
 /** One row of `GET /v1/family/devices`. Never what a child tried (OK-164 AC6). */

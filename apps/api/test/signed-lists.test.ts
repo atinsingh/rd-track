@@ -50,7 +50,7 @@ describe('OK-1001 importing a list', () => {
     expect((await env.sys.query(`SELECT 1 FROM signed_lists`)).rowCount).toBe(0);
   });
 
-  it('adds Openkin’s additions and drops anything that would block a help line (ADR-0012)', async () => {
+  it('adds Clearkin’s additions and drops anything that would block a help line (ADR-0012)', async () => {
     const many = Array.from({ length: 20 }, (_, i) => `site${i}.example.com`);
     const r = await importSocial(['facebook.com', 'kidshelpphone.ca', 'chat.988.ca', 'tiktok.com', ...many], true);
     expect(r.version).toBe(1);
@@ -99,7 +99,7 @@ describe('OK-1001 a device fetching the lists', () => {
     expect((await deviceInject(env, dev, { method: 'GET', url: '/v1/device/lists/social?version=4' })).statusCode).toBe(200);
   });
 
-  it('gets 404 for a list with no version yet and for a list Openkin doesn’t serve', async () => {
+  it('gets 404 for a list with no version yet and for a list Clearkin doesn’t serve', async () => {
     expect((await deviceInject(env, dev, { method: 'GET', url: '/v1/device/lists/gambling' })).statusCode).toBe(404);
     expect((await deviceInject(env, dev, { method: 'GET', url: '/v1/device/lists/news' })).statusCode).toBe(404);
   });

@@ -66,7 +66,7 @@ test.describe('Removal protection (OK-164)', () => {
     await ageSession(context);
     await page.goto('/family/protection');
     await expect(page.getByRole('heading', { level: 1, name: 'Removal protection' })).toBeVisible();
-    await expect(page.getByText('Only a parent can remove Openkin from a protected device.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Only a parent can remove Clearkin from a protected device.', { exact: false })).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
 
     // Turn on: a confirmation that names the device, then step-up.
@@ -94,8 +94,8 @@ test.describe('Removal protection (OK-164)', () => {
     await sql(`UPDATE devices SET protection_state = 'on' WHERE name = $1`, [device]);
     await page.reload();
     await expect(page.getByText(`Waiting for ${device} to confirm protection.`, { exact: false })).toHaveCount(0);
-    await expect(page.getByText(/^Protected\. Only a parent can remove Openkin/).first()).toBeVisible();
-    const allow = page.getByRole('button', { name: `Allow removal of Openkin from ${device}` });
+    await expect(page.getByText(/^Protected\. Only a parent can remove Clearkin/).first()).toBeVisible();
+    const allow = page.getByRole('button', { name: `Allow removal of Clearkin from ${device}` });
     await expect(allow).toBeVisible();
     await expect(page.getByRole('button', { name: `Turn off removal protection for ${device}` })).toBeVisible();
 

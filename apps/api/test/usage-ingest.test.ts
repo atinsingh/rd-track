@@ -7,7 +7,7 @@ import { TEST_DB, testEnv, type TestEnv } from './helpers';
 /**
  * OK-116a: the ingestion contract `usage.v1` (FR-42, FR-6, FR-70, architecture §5.4). One strict
  * shape for every client; a snapshot of whole local days per device (replayed = replaced);
- * nothing Openkin must never collect can be sent at all.
+ * nothing Clearkin must never collect can be sent at all.
  */
 
 let env: TestEnv;

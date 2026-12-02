@@ -82,16 +82,16 @@ describe('the preview (OK-158 AC5)', () => {
   it('never the unqualified "Adult sites blocked" without a browser (REC-5); the admin account line', () => {
     const none = { ...facts, admin_account: true, groups: facts.groups.map((g) => (g.group === 'websites' ? { ...g, browsers: [] } : g)) } as RuleFactsDTO;
     const groups = factGroups(en, none);
-    expect(groups.find((g) => g.heading === 'Websites')!.lines[0]).toBe('Adult sites aren’t blocked yet: no browser has the Openkin extension on.');
+    expect(groups.find((g) => g.heading === 'Websites')!.lines[0]).toBe('Adult sites aren’t blocked yet: no browser has the Clearkin extension on.');
     expect(groups.at(-1)!.lines).toContain('Some rules can be turned off on this computer');
   });
 
   it('each device’s protection line, in the child’s language', () => {
     const d = { device_id: 'd1', name: 'Maya’s MacBook', os: 'macos' as const, effective: 'on' as const, line: 'child.protection.computer' as const, admin: true, lines: ['x'] };
     expect(protectionLines(en, [d])).toEqual([
-      { device: 'Maya’s MacBook', lines: ['Only a parent can remove Openkin from your account. An adult with this computer’s admin password can also remove it.', 'An adult with this computer’s admin password can remove Openkin.'] },
+      { device: 'Maya’s MacBook', lines: ['Only a parent can remove Clearkin from your account. An adult with this computer’s admin password can also remove it.', 'An adult with this computer’s admin password can remove Clearkin.'] },
     ]);
-    expect(protectionLines(fr, [{ ...d, admin: false, line: 'child.protection.told' }])[0]!.lines).toEqual(['Ton parent est averti si Openkin est retiré.']);
+    expect(protectionLines(fr, [{ ...d, admin: false, line: 'child.protection.told' }])[0]!.lines).toEqual(['Ton parent est averti si Clearkin est retiré.']);
   });
 });
 
@@ -104,15 +104,15 @@ describe('OK-1001 list categories in the preview', () => {
 
   it('says a list category isn’t blocked yet, never that it is, in English and French', () => {
     const f = withWeb({ blocked_categories: ['adult'], pending_categories: ['gambling', 'social'] });
-    expect(lines(en, f)).toContain('Social media sites aren’t blocked yet: Openkin’s list isn’t in use yet.');
-    expect(lines(en, f)).toContain('Gambling sites aren’t blocked yet: Openkin’s list isn’t in use yet.');
+    expect(lines(en, f)).toContain('Social media sites aren’t blocked yet: Clearkin’s list isn’t in use yet.');
+    expect(lines(en, f)).toContain('Gambling sites aren’t blocked yet: Clearkin’s list isn’t in use yet.');
     expect(lines(en, f).join('\n')).not.toMatch(/(Social media|Gambling) sites blocked/);
-    expect(lines(fr, f)).toContain('Les réseaux sociaux ne sont pas encore bloqués : la liste d’Openkin n’est pas en service.');
+    expect(lines(fr, f)).toContain('Les réseaux sociaux ne sont pas encore bloqués : la liste de Clearkin n’est pas en service.');
   });
 
   it('has a line for every category once in force', () => {
     const f = withWeb({ blocked_categories: ['adult', 'malware', 'phishing', 'gambling', 'social'], pending_categories: [] });
-    expect(lines(en, f)).toContain('Social media sites blocked in Chrome and Edge, from Openkin’s list');
-    expect(lines(fr, f)).toContain('Les réseaux sociaux sont bloqués dans Chrome et Edge, d’après la liste d’Openkin');
+    expect(lines(en, f)).toContain('Social media sites blocked in Chrome and Edge, from Clearkin’s list');
+    expect(lines(fr, f)).toContain('Les réseaux sociaux sont bloqués dans Chrome et Edge, d’après la liste de Clearkin');
   });
 });

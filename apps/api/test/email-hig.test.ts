@@ -27,12 +27,12 @@ for (const locale of ['en-CA', 'fr-CA'] as const) {
   const l = lang(locale);
   for (const template of FAMILY_EMAIL_TEMPLATE_KEYS.filter((k) => FAMILY_EMAIL_TEMPLATES[k].sendable))
     messages.push([`familyEmail ${template} ${locale}`, familyEmail('ana@morenos.example', { template, l, webUrl, certificateId: template === 'deletion_certificate' ? 'cert_1' : undefined })]);
-  messages.push([`notificationEmail ${locale}`, notificationEmail({ to: 'a@x.example', orgName: 'Openkin', title: 'A title', body: 'A body', link: '/family', category: 'security', webUrl, l })]);
-  messages.push([`actionEmail ${locale}`, actionEmail({ to: 'a@x.example', orgName: 'Openkin', title: 'A title', body: 'A body', actionLabel: 'Open', url: `${webUrl}/reset`, expires: 'in 1 hour', ignore: 'Ignore it', l })]);
+  messages.push([`notificationEmail ${locale}`, notificationEmail({ to: 'a@x.example', orgName: 'Clearkin', title: 'A title', body: 'A body', link: '/family', category: 'security', webUrl, l })]);
+  messages.push([`actionEmail ${locale}`, actionEmail({ to: 'a@x.example', orgName: 'Clearkin', title: 'A title', body: 'A body', actionLabel: 'Open', url: `${webUrl}/reset`, expires: 'in 1 hour', ignore: 'Ignore it', l })]);
 }
 messages.push([
   'certificateEmail',
-  certificateEmail('a@x.example', { id: 'cert_1', organization_name: 'Openkin', digest: 'abc' } as Parameters<typeof certificateEmail>[1], 'Certificate text'),
+  certificateEmail('a@x.example', { id: 'cert_1', organization_name: 'Clearkin', digest: 'abc' } as Parameters<typeof certificateEmail>[1], 'Certificate text'),
 ]);
 
 describe('OK-162 AC6: family emails on the HIG tokens', () => {

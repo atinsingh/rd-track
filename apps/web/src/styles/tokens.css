@@ -1,5 +1,5 @@
-/* RoundDigital Track design tokens (UX design §5).
-   Calm, solid surfaces: strong neutrals, one action accent (red) and one data accent (blue).
+/* Clerwork design tokens (UX design §5).
+   Calm, solid surfaces: strong neutrals, one action accent (Clerwork teal) and one data accent (blue).
    Light and dark follow the system (prefers-color-scheme). Component CSS uses these names only.
    ds-allow-hardcode: this file is where raw values are defined. */
 :root {
@@ -68,7 +68,7 @@
   --text-3: #5a6069;
   --text-on-ink: #f5f6f7;
   --text-inverse: #f7f8f9; /* on a --text fill */
-  --on-accent: #fdfdfd; /* on --action-red */
+  --on-accent: #fdfdfd; /* on --action-red (teal since the rebrand; 6:1) */
   --focus: #111316;
 
   --canvas: #f3f4f6;
@@ -96,14 +96,15 @@
   --ink-control-border-hover: rgb(255 255 255 / 0.22);
   --ink-focus: #f5f6f7;
 
-  /* Brand red: chrome, eyebrow dash, active marker. Never a person's activity. */
-  --brand-red: #fd3d41;
-  /* Action red: primary buttons */
-  --action-red: #d42b2b;
-  --action-red-hover: #b52222;
-  --link: #b8221f;
-  --link-hover: #8f1a1a;
-  --link-on-ink: #ff8a8a;
+  /* Brand accent, Clerwork teal (ADR-0020): wordmark, eyebrow dash, active marker. Never a person's activity.
+     The name predates the rebrand; it is kept so nothing else has to change. 3:1 or better on --surface and --ink. */
+  --brand-red: #13997f;
+  /* Action colour, Clerwork teal (ADR-0020): primary buttons. Token names predate the rebrand. */
+  --action-red: #0e6e5c;
+  --action-red-hover: #0a5749;
+  --link: #0e6e5c;
+  --link-hover: #094c40;
+  --link-on-ink: #5ed3b8;
   --danger-text: #a12020;
   --danger-bg: #fdf1f1;
   --danger-border: #ecc3c3;
@@ -159,9 +160,11 @@
     --ink-raised: #1b1d21;
     --ink-rule: #24272c;
 
-    --action-red-hover: #b82424;
-    --link: #ff8a87;
-    --link-hover: #ffb1ae;
+    --brand-red: #3cc4a6;
+
+    --action-red-hover: #0f7a66;
+    --link: #5ed3b8;
+    --link-hover: #8ee3cf;
     --danger-text: #ff8a87;
     --danger-bg: #2a1616;
     --danger-border: #5c2a2a;

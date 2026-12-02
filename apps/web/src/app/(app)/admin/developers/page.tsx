@@ -19,7 +19,7 @@ function QuickStart() {
   const origin = useSyncExternalStore(
     () => () => undefined,
     () => window.location.origin,
-    () => 'https://[YOUR TRACK ADDRESS]',
+    () => 'https://[YOUR CLERWORK ADDRESS]',
   );
   return (
     <Card title={t('cfg.dev.quickStart')} className={s.aside}>

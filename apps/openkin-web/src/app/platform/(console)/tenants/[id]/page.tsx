@@ -62,7 +62,7 @@ function Subscription({ t, onSaved }: { t: PlatformTenantDetail; onSaved: () => 
           </SelectField>
           <TextField label="Custom price per seat (USD/month)" hint="Empty: list price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
         </div>
-        <p className="small muted">Every change is written to the organization&apos;s audit log as Openkin support.</p>
+        <p className="small muted">Every change is written to the organization&apos;s audit log as Clearkin support.</p>
         <ActionError error={action.error} />
         <div className={formActionsClass}>
           <Button type="submit" variant="primary" disabled={action.busy}>

@@ -37,9 +37,9 @@ ADR-0018 (2026-11-24) replaced ADR-0017's orange with **RoundDigital's colours**
 | `label.tertiary` | `#8A95A1` | **Non-text only:** chevrons, placeholder glyphs |
 | `separator` | `#DDE1E6` | Hairlines, inset to the text's leading edge |
 | `fill` | `#EDEFF2` | Progress tracks, the segmented-control track, unselected chips |
-| `tint` | `#C81E22` | RoundDigital red: links, filled buttons, selected tab, switch on-state, progress fill, badge dots. **5.73:1** on white, 5.39:1 on `bg.grouped`. The logo uses the brighter `#FD3F42`, for marks only. |
-| `tint.pressed` | `#A3171B` | Pressed state of tint controls |
-| `tint.soft` | `#FDE8E8` | Tinted button background; the tint on it is 4.88:1 |
+| `tint` | `#C2311F` | Clearkin coral, deepened for text (ADR-0020): links, filled buttons, selected tab, switch on-state, progress fill, badge dots. **5.60:1** on white, 5.26:1 on `bg.grouped`. The logo uses the brighter coral `#E8402F`, for marks only. |
+| `tint.pressed` | `#9E2617` | Pressed state of tint controls |
+| `tint.soft` | `#FDEBE8` | Tinted button background; the tint on it is 4.86:1 |
 | `lamp` | `#F5A524` | The lamp window in the mark, **decorative only**, never text on light |
 | `destructive` | `#9F1239` | Crimson, set apart from the brand red. A destructive button **always** shows a warning glyph too, so it never reads as a normal action (8.02:1 on white). |
 | `success` | `#1F7A35` | Success text and check glyphs (5.39:1 on white) |
@@ -58,12 +58,12 @@ Child identity colours are unchanged: Maya `#B4460C`, Leo `#0E7490`, Sam `#7C3AE
 | `label.secondary` | `#B9C2CC`: 10.66:1 on `#0B0F14` |
 | `separator` | `#333F4A` |
 | `fill` | `#1C242D` |
-| `tint` | `#FF7175`: 7.20:1 on `#0B0F14`, 6.57:1 on `#131A21` |
-| `tint.soft` | `#3B1418` |
+| `tint` | `#FF8A78`: 8.38:1 on `#0B0F14`, 7.65:1 on `#131A21` |
+| `tint.soft` | `#3B1814` |
 | `destructive` | `#FDA4AF`, with the warning glyph as in light mode |
 | `success` | `#30D158` |
-| `tint.pressed` | `#FF9598` |
-| `on-tint` | `#0B0F14`: ink text on filled tint buttons (7.20:1); white on `#FF7175` is 2.67:1, so never white. The light value is `#FFFFFF`. |
+| `tint.pressed` | `#FFA596` |
+| `on-tint` | `#0B0F14`: ink text on filled tint buttons (8.38:1); white on `#FF8A78` is 2.29:1, so never white. The light value is `#FFFFFF`. |
 | `lamp` | `#F5A524`, unchanged: decorative only |
 | `label.tertiary` | `#8A95A1`: non-text only |
 

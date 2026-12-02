@@ -6,7 +6,7 @@ import { renderFacts, ruleFactsOf, type FactsDevice } from '../src/modules/facts
 /**
  * OK-1001: the web categories in the rule facts. No database: the facts are a pure function of
  * the rules, the devices and the categories in force. A category is only called blocked once it
- * is in force on the child's computers (the family filter, or Openkin's list); until then the
+ * is in force on the child's computers (the family filter, or Clearkin's list); until then the
  * facts say it isn't blocked yet (never assume it, family-device.ts FAMILY_RULES_V1_MINOR).
  */
 const mac: FactsDevice = {
@@ -40,16 +40,16 @@ describe('OK-1001 social media in the rule facts', () => {
     const facts = ruleFactsOf(allOn, [mac]);
     for (const reader of ['parent', 'child'] as const) {
       const en = renderFacts(facts, lang('en-CA'), reader);
-      expect(en).toContain('Social media sites aren’t blocked yet: Openkin’s list isn’t in use yet.');
+      expect(en).toContain('Social media sites aren’t blocked yet: Clearkin’s list isn’t in use yet.');
       expect(en.join('\n')).not.toMatch(/Social media sites blocked/);
-      expect(renderFacts(facts, lang('fr-CA'), reader)).toContain('Les réseaux sociaux ne sont pas encore bloqués : la liste d’Openkin n’est pas en service.');
+      expect(renderFacts(facts, lang('fr-CA'), reader)).toContain('Les réseaux sociaux ne sont pas encore bloqués : la liste de Clearkin n’est pas en service.');
     }
   });
 
   it('words the blocked line once the list is in force', () => {
     const facts = ruleFactsOf(allOn, [mac], new Set(['social'] as const));
-    expect(renderFacts(facts, lang('en-CA'), 'parent')).toContain('Social media sites blocked in Chrome, from Openkin’s list');
-    expect(renderFacts(facts, lang('fr-CA'), 'child')).toContain('Les réseaux sociaux sont bloqués dans Chrome, d’après la liste d’Openkin');
+    expect(renderFacts(facts, lang('en-CA'), 'parent')).toContain('Social media sites blocked in Chrome, from Clearkin’s list');
+    expect(renderFacts(facts, lang('fr-CA'), 'child')).toContain('Les réseaux sociaux sont bloqués dans Chrome, d’après la liste de Clearkin');
   });
 
   it('leaves social media out entirely when it is off (the default)', () => {
@@ -70,6 +70,6 @@ describe('OK-1001 social media in the rule facts', () => {
     expect(renderFacts(ruleFactsOf(FAMILY_RULE_DEFAULTS, [both, mac], ALL), lang('en-CA'), 'parent')).toContain('Adult sites blocked in Chrome');
     const none = renderFacts(ruleFactsOf(FAMILY_RULE_DEFAULTS, [{ ...mac, extension_state: null }], ALL), lang('en-CA'), 'parent');
     expect(none.filter((l) => l.startsWith('Adult sites blocked'))).toEqual([]);
-    expect(none).toContain('Adult sites aren’t blocked yet: no browser has the Openkin extension on.');
+    expect(none).toContain('Adult sites aren’t blocked yet: no browser has the Clearkin extension on.');
   });
 });

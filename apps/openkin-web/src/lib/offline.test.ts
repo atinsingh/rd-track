@@ -157,7 +157,7 @@ describe('offline Today (OK-149)', () => {
     expect(readOfflineContext(undefined)).toEqual({ locale: null, timezone: null });
   });
 
-  it('forgets everything at sign-out: asks the worker, deletes every Openkin cache and the remembered language', async () => {
+  it('forgets everything at sign-out: asks the worker, deletes every Clearkin cache and the remembered language', async () => {
     const store = cacheStorage({
       [TODAY_CACHE]: { [TODAY_PATH]: new Response('{}') },
       [SHELL_CACHE]: { '/family': new Response('<html>') },

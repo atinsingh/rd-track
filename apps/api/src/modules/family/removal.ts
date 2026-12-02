@@ -143,7 +143,7 @@ async function familyDevice(q: Queryable, actor: UserActor, id: string): Promise
 
 function assertNotEnded(d: DeviceRow): void {
   if (d.lifecycle_state === 'ended' || d.lifecycle_state === 'released' || d.credential_status !== 'active') {
-    throw errors.conflict('device_ended', 'Openkin is already off on this device.');
+    throw errors.conflict('device_ended', 'Clearkin is already off on this device.');
   }
 }
 

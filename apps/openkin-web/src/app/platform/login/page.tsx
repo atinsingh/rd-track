@@ -29,7 +29,7 @@ export default function PlatformLogin() {
   return (
     <AuthFrame>
       <form className={s.form} onSubmit={submit} noValidate>
-        <span className="eyebrow">Openkin · Platform operators</span>
+        <span className="eyebrow">Clearkin · Platform operators</span>
         <h1 style={{ fontSize: 28 }}>{step === 'password' ? 'Operator sign-in' : 'Enter your code'}</h1>
         {step === 'password' ? (
           <>

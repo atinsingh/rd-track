@@ -224,7 +224,7 @@ describe('Batch 1 exit (§10.4)', () => {
       seeded.morenos.orgId, ...Object.values(seeded.morenos.children), ...Object.values(seeded.morenos.devices).map((d) => d.id),
     ];
     for (const m of env.email.sent) {
-      expect(m.fromName).toBe('Openkin');
+      expect(m.fromName).toBe('Clearkin');
       for (const part of [m.subject, m.text, m.html ?? '', m.fromName ?? '', m.replyTo ?? '', JSON.stringify(m.tags ?? [])]) {
         for (const s of never) expect(part.includes(s), `${s} in ${m.familyTemplate}`).toBe(false);
       }

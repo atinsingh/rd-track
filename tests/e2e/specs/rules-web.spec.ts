@@ -47,7 +47,7 @@ test.describe('Rules: websites (OK-128 AC1–AC4, AC7)', () => {
     await edit.click();
     await expect(edit).toHaveAttribute('aria-expanded', 'true');
 
-    // AC1: the categories (three from the family filter, gambling and social media from Openkin's lists) and SafeSearch.
+    // AC1: the categories (three from the family filter, gambling and social media from Clearkin's lists) and SafeSearch.
     for (const name of ['Adult sites', 'Malware', 'Phishing', 'Gambling sites']) await expect(web.getByRole('checkbox', { name })).toBeChecked();
     await expect(web.getByRole('checkbox', { name: 'Turn on SafeSearch' })).toBeChecked();
     // OK-1001: social media is the one category off by default.
@@ -95,7 +95,7 @@ test.describe('Rules: websites (OK-128 AC1–AC4, AC7)', () => {
     const web = websites(panel);
     await web.getByRole('button', { name: 'Edit websites' }).click();
     await addTo(web, 'Sites that aren’t allowed', 'kidshelpphone.ca/chat');
-    await expect(web.getByText('This is a help line. Openkin keeps help lines open for every child.')).toBeVisible();
+    await expect(web.getByText('This is a help line. Clearkin keeps help lines open for every child.')).toBeVisible();
     await expect(itemsOf(web, 'Sites that aren’t allowed')).toHaveCount(0);
     await expect(saveRegion(panel).getByRole('status')).toHaveText('All changes saved.');
   });

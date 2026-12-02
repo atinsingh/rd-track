@@ -11,7 +11,7 @@ export function AuthFrame({ children, about }: { children: ReactNode; about?: Re
   return (
     <div className={s.page}>
       <aside className={s.aside} aria-label={t('auth.about')}>
-        <Image src="/brand/openkin-logo-reversed.svg" alt="Openkin" width={112} height={24} className={s.reversed} unoptimized />
+        <Image src="/brand/openkin-logo-reversed.svg" alt="Clearkin" width={112} height={24} className={s.reversed} unoptimized />
         {about ?? (
           <>
             <div className={s.pitch}>
@@ -31,7 +31,7 @@ export function AuthFrame({ children, about }: { children: ReactNode; about?: Re
       </aside>
       <main className={s.panel}>
         <div className={s.card}>
-          <Image src="/brand/openkin-logo-color.svg" alt="Openkin" width={131} height={28} className={s.logo} priority unoptimized />
+          <Image src="/brand/openkin-logo-color.svg" alt="Clearkin" width={131} height={28} className={s.logo} priority unoptimized />
           {children}
         </div>
       </main>

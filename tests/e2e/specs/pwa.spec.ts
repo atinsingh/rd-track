@@ -25,7 +25,7 @@ async function workerReady(page: Page) {
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15_000 });
 }
 
-/** Every Openkin cache and what it holds, read in the page. */
+/** Every Clearkin cache and what it holds, read in the page. */
 async function cached(page: Page) {
   return page.evaluate(async () => {
     const out: Record<string, string[]> = {};
@@ -46,7 +46,7 @@ async function signInAndCacheToday(page: Page, email: string = SEED.ana) {
 }
 
 test.describe('Installable (AC3)', () => {
-  test('the manifest is valid and linked from every page, with icons from the lamp mark', async ({ page }) => {
+  test('the manifest is valid and linked from every page, with icons from the Open C mark', async ({ page }) => {
     for (const path of ['/login', '/family']) {
       await page.goto(path);
       await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', /\/manifest\.webmanifest$/);
@@ -55,7 +55,7 @@ test.describe('Installable (AC3)', () => {
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toMatch(/application\/manifest\+json/);
     const m = (await res.json()) as Record<string, unknown> & { icons: { src: string; sizes: string; type: string; purpose?: string }[] };
-    expect(m).toMatchObject({ name: 'Openkin Family', short_name: 'Openkin', start_url: '/family', scope: '/', display: 'standalone' });
+    expect(m).toMatchObject({ name: 'Clearkin Family', short_name: 'Clearkin', start_url: '/family', scope: '/', display: 'standalone' });
     expect(m.icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
     for (const icon of m.icons) {
       const r = await page.request.get(icon.src);
@@ -69,7 +69,7 @@ test.describe('Installable (AC3)', () => {
     expect(parsed.errors).toEqual([]);
     // iPhone: the home-screen icon and title.
     await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/icons/apple-touch-icon.png');
-    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'Openkin');
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', 'Clearkin');
   });
 
   test('a service worker controls the app', async ({ page }) => {

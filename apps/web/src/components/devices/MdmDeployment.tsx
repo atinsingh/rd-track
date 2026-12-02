@@ -42,10 +42,10 @@ function NewKey({ k, onDone }: { k: DeploymentKeyCreated; onDone: () => void }) 
           <Button size="sm" onClick={() => download('deployment.json', deploymentJson(k.server_url, k.key), 'application/json')}>
             deployment.json
           </Button>
-          <Button size="sm" onClick={() => download('rdtrack-deploy-macos.sh', macosScript(k.server_url, k.key))}>
+          <Button size="sm" onClick={() => download('clerwork-deploy-macos.sh', macosScript(k.server_url, k.key))}>
             {t('adm.mdm.macScript')}
           </Button>
-          <Button size="sm" onClick={() => download('Install-RDTrack.ps1', windowsScript(k.server_url, k.key))}>
+          <Button size="sm" onClick={() => download('Install-Clerwork.ps1', windowsScript(k.server_url, k.key))}>
             {t('adm.mdm.winScript')}
           </Button>
           <CopyButton text={k.key} label={t('adm.mdm.copyKey')} />

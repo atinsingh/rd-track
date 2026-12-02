@@ -60,9 +60,8 @@
   color: var(--ink-muted);
 }
 .reversed {
-  display: block;
   align-self: flex-start;
-  height: var(--space-6);
+  color: var(--text-on-ink);
 }
 .panel {
   display: flex;
@@ -84,7 +83,6 @@
 .logo {
   display: none;
   align-self: flex-start;
-  height: 28px;
 }
 .form {
   display: flex;
@@ -199,7 +197,7 @@
     padding: var(--space-6) var(--space-5);
   }
   .logo {
-    display: block;
+    display: inline-flex;
   }
 }
 

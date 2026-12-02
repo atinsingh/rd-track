@@ -10,8 +10,8 @@ export function logoProblem(file: { type: string; size: number }): string | null
 
 /** Where the desktop app looks for the deployment file on each system. */
 export const DEPLOYMENT_FILE_PATHS = {
-  macos: '/Library/Application Support/RoundDigital Track/deployment.json',
-  windows: 'C:\\ProgramData\\RoundDigital Track\\deployment.json',
+  macos: '/Library/Application Support/Clerwork/deployment.json',
+  windows: 'C:\\ProgramData\\Clerwork\\deployment.json',
 } as const;
 
 export function deploymentJson(server: string, key: string): string {
@@ -26,7 +26,7 @@ export function macosScript(server: string, key: string): string {
     '# Clerwork: tells the app which organization this Mac belongs to.',
     '# Run as root after installing the app. People still connect with their own work email.',
     'set -e',
-    `DIR="/Library/Application Support/RoundDigital Track"`,
+    `DIR="/Library/Application Support/Clerwork"`,
     'mkdir -p "$DIR"',
     `cat > "$DIR/deployment.json" <<'JSON'`,
     deploymentJson(server, key).trimEnd(),
@@ -43,9 +43,9 @@ export function windowsScript(server: string, key: string): string {
     '# Clerwork: installs the app and tells it which organization this PC belongs to.',
     '# Run as SYSTEM, with the MSI next to this script. People still connect with their own work email.',
     "$ErrorActionPreference = 'Stop'",
-    '$msi = Get-ChildItem -Path $PSScriptRoot -Filter "RoundDigital*Track_*_x64_en-US.msi" | Select-Object -First 1',
+    '$msi = Get-ChildItem -Path $PSScriptRoot -Filter "Clerwork_*_x64_en-US.msi" | Select-Object -First 1',
     'if ($msi) { Start-Process msiexec.exe -ArgumentList "/i `"$($msi.FullName)`" /qn /norestart" -Wait }',
-    "$dir = Join-Path $env:ProgramData 'RoundDigital Track'",
+    "$dir = Join-Path $env:ProgramData 'Clerwork'",
     'New-Item -ItemType Directory -Force -Path $dir | Out-Null',
     `Set-Content -Path (Join-Path $dir 'deployment.json') -Encoding UTF8 -Value '${json}'`,
     '',

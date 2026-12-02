@@ -95,12 +95,12 @@ const invalidLink = (what: string) => new AppError(400, 'link_invalid', `This ${
  * The name an email from this organization may show. A family's name is usually the
  * children's surname (child data, OK-159), and these emails can go to an address that is not
  * a user yet (an email change, an invite), which the recipient guard can't recognise: so a
- * family is always just "Openkin" (CR2-5).
+ * family is always just "Clearkin" (CR2-5).
  */
 async function orgName(q: Queryable, orgId: string): Promise<string> {
   const o = await one<{ name: string; kind: string }>(q, 'SELECT name, kind FROM organizations WHERE id = $1', [orgId]);
   if (!o) return 'Your organization';
-  return o.kind === 'family' ? 'Openkin' : o.name;
+  return o.kind === 'family' ? 'Clearkin' : o.name;
 }
 
 /**
@@ -129,7 +129,7 @@ export async function inviteUser(deps: Deps, q: Queryable, p: { orgId: string; u
   );
   if (!u) throw errors.notFound('User');
   // Children in a family never sign in (doc 08).
-  if (u.org_role === 'child') throw errors.conflict('child_no_sign_in', 'Children don’t sign in to Openkin');
+  if (u.org_role === 'child') throw errors.conflict('child_no_sign_in', 'Children don’t sign in to Clearkin');
   if (u.status !== 'active') throw errors.conflict('user_deactivated', 'Reactivate this person before inviting them');
   if (u.password_hash) throw errors.conflict('already_joined', 'This person has already joined');
   const now = deps.now();

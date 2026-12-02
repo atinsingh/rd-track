@@ -64,12 +64,12 @@ describe('OK-107 AC1 notify() for a family stores keys and a reference, never te
   it('the bell shows the generic text in the parent’s language', async () => {
     const client = await login(env.app, ana().email, ana().password);
     const list = (await client.get('/v1/me/notifications')).body.items;
-    expect(list[0]).toMatchObject({ title: 'There’s a new request in Openkin', body: expect.not.stringContaining('Maya') });
+    expect(list[0]).toMatchObject({ title: 'There’s a new request in Clearkin', body: expect.not.stringContaining('Maya') });
   });
 });
 
 describe('OK-107 AC2/AC4/AC6 the email', () => {
-  it('renders only the template, in the parent’s language, from Openkin, linking to a generic page', async () => {
+  it('renders only the template, in the parent’s language, from Clearkin, linking to a generic page', async () => {
     await env.drain();
     env.email.sent.length = 0;
     await inFamily(() =>
@@ -85,10 +85,10 @@ describe('OK-107 AC2/AC4/AC6 the email', () => {
     await env.drain();
     const en = env.email.sent.find((m) => m.to === ana().email)!;
     const fr = env.email.sent.find((m) => m.to === fam.parents[1]!.email)!;
-    expect(en.subject).toBe('Openkin needs your attention');
-    expect(fr.subject).toBe('Openkin a besoin de votre attention');
+    expect(en.subject).toBe('Clearkin needs your attention');
+    expect(fr.subject).toBe('Clearkin a besoin de votre attention');
     for (const m of [en, fr]) {
-      expect(m.fromName).toBe('Openkin');
+      expect(m.fromName).toBe('Clearkin');
       expect(m.text).toContain(`${env.deps.config.openkinWebUrl}/family/alerts`);
       expect(m.text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
       expect(m.text).not.toMatch(/Moreno|Maya|minecraft/i);
@@ -97,8 +97,8 @@ describe('OK-107 AC2/AC4/AC6 the email', () => {
     // AC6: a plain-text alternative, the language, and a descriptive link.
     expect(en.html).toMatch(/<html lang="en">/);
     expect(fr.html).toMatch(/<html lang="fr-CA">/);
-    expect(en.html).toMatch(/>Open Openkin<\/a>/);
-    expect(fr.html).toMatch(/>Ouvrir Openkin<\/a>/);
+    expect(en.html).toMatch(/>Open Clearkin<\/a>/);
+    expect(fr.html).toMatch(/>Ouvrir Clearkin<\/a>/);
     expect(en.text.length).toBeGreaterThan(20);
   });
 
@@ -109,7 +109,7 @@ describe('OK-107 AC2/AC4/AC6 the email', () => {
       notify(env.deps.pool, fam.orgId, [ana().id], { kind: 'request', category: 'my_requests', title: 'x', body: 'y', emailTemplate: 'new_request', ref: { type: 'request', id: '6f1c2b8e-0000-4000-8000-000000000003' } }),
     );
     await env.drain();
-    expect(env.email.sent[0]).toMatchObject({ subject: 'There’s a new request in Openkin' });
+    expect(env.email.sent[0]).toMatchObject({ subject: 'There’s a new request in Clearkin' });
     expect(env.email.sent[0]!.text).toContain(`${env.deps.config.openkinWebUrl}/family/requests`);
   });
 

@@ -187,7 +187,7 @@ export async function getChild(deps: Deps, q: Queryable, actor: UserActor, id: s
 }
 
 function assertMinor(birthYear: number, birthMonth: number, now: Date) {
-  if (ageOn(birthYear, birthMonth, now) >= ADULT_AGE) throw new AppError(422, 'adult', 'Openkin is for children under 18.');
+  if (ageOn(birthYear, birthMonth, now) >= ADULT_AGE) throw new AppError(422, 'adult', 'Clearkin is for children under 18.');
   if (ageOn(birthYear, birthMonth, now) < 0) throw errors.validation('That birth month is in the future.');
 }
 

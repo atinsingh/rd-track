@@ -56,7 +56,7 @@ describe('the card’s title (AC1; §5.9: a child’s own request is shown as as
   });
   it('a rule change and a removal', () => {
     expect(askTitle(en, 'Sam', req({ kind: 'rule_change', minutes: undefined }))).toBe('Sam asks to change a rule');
-    expect(askTitle(en, 'Leo', req({ kind: 'removal', minutes: undefined }))).toBe('Leo asks to remove Openkin from a device');
+    expect(askTitle(en, 'Leo', req({ kind: 'removal', minutes: undefined }))).toBe('Leo asks to remove Clearkin from a device');
   });
   it('history says it in the past: "Maya asked for 15 more minutes"', () => {
     expect(pastTitle(en, 'Maya', req())).toBe('Maya asked for 15 more minutes');

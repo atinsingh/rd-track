@@ -40,10 +40,10 @@ describe('titles and bodies per kind (AC3)', () => {
   });
   it('the extension: Maya’s names the browser; Sam’s does not (FR-81)', () => {
     expect(alertText(en, alert({ kind: 'extension_off', browser: 'chrome', device_name: 'Maya’s MacBook' } as Partial<AlertDTO> as AlertDTO), 'Maya', TZ, 'en-CA').title).toBe(
-      'The Openkin extension is off in Chrome on Maya’s MacBook',
+      'The Clearkin extension is off in Chrome on Maya’s MacBook',
     );
     expect(alertText(en, alert({ tier: 'category', kind: 'extension_off', device_name: 'Sam’s Windows laptop' }), 'Sam', TZ, 'en-CA').title).toBe(
-      'The Openkin browser extension is off on Sam’s Windows laptop',
+      'The Clearkin browser extension is off on Sam’s Windows laptop',
     );
   });
   it('an outcome the list still shows: who answered and what', () => {

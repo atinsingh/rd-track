@@ -15,8 +15,8 @@ const base: NotificationDTO = {
   id: 'n1',
   kind: 'family.request_created',
   category: 'approvals',
-  title: 'There’s a new request in Openkin',
-  body: 'Open Openkin to see it and answer.',
+  title: 'There’s a new request in Clearkin',
+  body: 'Open Clearkin to see it and answer.',
   link: '/family/requests?request=r1',
   created_at: '2026-11-02T20:58:00Z',
   read_at: null,
@@ -39,7 +39,7 @@ describe('requests (OK-134 AC1, CCb-15)', () => {
     expect(bellText(en, item({ tier: 'category', message_key: 'notify.request.unblock_site', vars: { child_name: 'Sam' } })).title).toBe('Sam asked to unblock a site');
     expect(bellText(fr, item({ tier: 'category', message_key: 'notify.request.unblock_site', vars: { child_name: 'Sam' } })).title).toBe('Sam a demandé de débloquer un site');
     expect(bellText(en, item({ tier: 'detail', message_key: 'notify.request.unblock_app', vars: { child_name: 'Leo' } })).title).toBe('Leo asked to unblock an app');
-    expect(bellText(en, item({ tier: 'detail', message_key: 'notify.request.removal', vars: { child_name: 'Leo' } })).title).toBe('Leo asked to remove Openkin from a device');
+    expect(bellText(en, item({ tier: 'detail', message_key: 'notify.request.removal', vars: { child_name: 'Leo' } })).title).toBe('Leo asked to remove Clearkin from a device');
   });
 });
 
@@ -55,7 +55,7 @@ describe('alerts (OK-134 AC1; OK-133 wording)', () => {
   });
   it('device alerts name the child, never a browser or a device', () => {
     expect(bellText(en, item({ tier: 'detail', message_key: 'notify.alert.device_silent', vars: { child_name: 'Leo' } })).title).toBe('Leo’s device stopped checking in');
-    expect(bellText(en, item({ tier: 'category', message_key: 'notify.alert.extension_off', vars: { child_name: 'Sam' } })).title).toBe('The Openkin browser extension is off on Sam’s device');
+    expect(bellText(en, item({ tier: 'category', message_key: 'notify.alert.extension_off', vars: { child_name: 'Sam' } })).title).toBe('The Clearkin browser extension is off on Sam’s device');
     expect(bellText(fr, item({ tier: 'detail', message_key: 'notify.alert.device_silent', vars: { child_name: 'Léo' } })).title).toBe('L’appareil de Léo ne donne plus de nouvelles');
   });
   it('the other parent’s outcome: "+15 min", "not now", "wasn’t answered"', () => {
