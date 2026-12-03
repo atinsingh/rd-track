@@ -158,7 +158,9 @@ impl Validate for DeviceRequestBody {
 struct LinkRequestBody {
     device_name: String,
     os: Os,
-    install_fingerprint: String,
+    /// Optional at the server since ADR-0019 (Clerwork's app sends none); a family approval
+    /// refuses a request without one (422 `fingerprint_required`).
+    install_fingerprint: Option<String>,
 }
 
 impl Validate for LinkRequestBody {
@@ -169,8 +171,7 @@ impl Validate for LinkRequestBody {
             "device_name",
             "1 to 200 characters",
         )?;
-        {
-            let f = &self.install_fingerprint;
+        if let Some(f) = &self.install_fingerprint {
             check(
                 f.len() == 64
                     && f.bytes()

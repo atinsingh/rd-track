@@ -20,8 +20,8 @@
     { "fixture": "signed-list.v1.json", "kind": "cases", "story": "OK-1001, OK-208", "zod": "signedListPayloadV1", "zod_response": null, "rust": "signed-list.v1", "rust_response": "signed-list.v1" },
     { "fixture": "family-rules.v1.json", "kind": "signed-envelope", "story": "OK-113, OK-115a", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
     { "fixture": "family-rules-ended.v1.json", "kind": "signed-envelope", "story": "OK-115a, CR2v-3", "zod": "familyRulesDocumentV1", "rust": "family-rules.v1" },
-    { "fixture": "removal-protection.v1.json", "kind": "vectors", "story": "OK-163a", "ts_test": "packages/contracts/test/removal-protection.test.ts", "rust_test": "agent/crates/rd-agent-core/tests/removal_vectors.rs" },
-    { "fixture": "removal-code.v1.json", "kind": "vectors", "story": "OK-163a", "ts_test": "packages/contracts/test/removal-counsel-v12.test.ts", "rust_test": "agent/crates/rd-agent-core/tests/removal_vectors.rs" },
-    { "fixture": "removal-scenarios.v1.json", "kind": "vectors", "story": "OK-163a, CC-5", "ts_test": null, "ts_reason": "device-side scenarios of the removal guard (trusted time, reboots, the state file); the server has no counterpart. The release table they exercise is covered on both sides by removal-protection.v1.json.", "rust_test": "agent/crates/rd-agent-core/tests/removal_scenarios.rs" }
+    { "fixture": "removal-protection.v1.json", "kind": "vectors", "story": "OK-163a", "ts_test": "packages/contracts/test/removal-protection.test.ts", "rust_test": "openkin-agent/crates/rd-agent-core/tests/removal_vectors.rs" },
+    { "fixture": "removal-code.v1.json", "kind": "vectors", "story": "OK-163a", "ts_test": "packages/contracts/test/removal-counsel-v12.test.ts", "rust_test": "openkin-agent/crates/rd-agent-core/tests/removal_vectors.rs" },
+    { "fixture": "removal-scenarios.v1.json", "kind": "vectors", "story": "OK-163a, CC-5", "ts_test": null, "ts_reason": "device-side scenarios of the removal guard (trusted time, reboots, the state file); the server has no counterpart. The release table they exercise is covered on both sides by removal-protection.v1.json.", "rust_test": "openkin-agent/crates/rd-agent-core/tests/removal_scenarios.rs" }
   ]
 }

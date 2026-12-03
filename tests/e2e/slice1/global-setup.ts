@@ -29,7 +29,7 @@ export default async function slice1Setup() {
   fs.mkdirSync(LOG_DIR, { recursive: true });
   if (!process.env.E2E_AGENT_BIN) {
     // Before the servers: a build failure fails fast. A no-op when the cache is warm.
-    run('cargo', ['build', '-p', 'rd-agent'], path.join(ROOT, 'agent'), process.env, 'agent-build');
+    run('cargo', ['build', '-p', 'rd-agent'], path.join(ROOT, 'openkin-agent'), process.env, 'agent-build');
   }
   const teardown = await globalSetup();
   if (process.env.E2E_REUSE_SERVERS === '1') return;

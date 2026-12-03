@@ -33,7 +33,7 @@ import { cardOf, todayCard } from '../requests';
  */
 const API = `http://127.0.0.1:${API_PORT}`;
 const AGENT =
-  process.env.E2E_AGENT_BIN ?? path.join(process.env.CARGO_TARGET_DIR ?? path.join(ROOT, 'agent/target'), 'debug', os.platform() === 'win32' ? 'rd-agent.exe' : 'rd-agent');
+  process.env.E2E_AGENT_BIN ?? path.join(process.env.CARGO_TARGET_DIR ?? path.join(ROOT, 'openkin-agent/target'), 'debug', os.platform() === 'win32' ? 'rd-agent.exe' : 'rd-agent');
 /** The exit criterion: a saved rule and an answer reach the agent within 60 s. */
 const BOUND_MS = 60_000;
 /** The agent counts whole minutes of the foreground app: it runs at least this long before it stops. */

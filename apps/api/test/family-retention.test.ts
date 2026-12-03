@@ -28,6 +28,10 @@ let maya: EnrolledDevice;
 let bo: EnrolledDevice;
 const dateAgo = (n: number) => new Date(NOW - n * DAY).toISOString().slice(0, 10);
 const ago = (n: number) => new Date(NOW - n * DAY).toISOString();
+// rd_audit_purge() uses the database's own now(), not the test clock, so its probe rows are
+// dated from the wall clock (a fixed NOW made the 335-day row cross a year as real time passed).
+const WALL = Date.now();
+const wallAgo = (n: number) => new Date(WALL - n * DAY).toISOString();
 
 /** Rows at N−1 and N+1 days for a family's child: the first stays, the second goes. */
 async function seed(orgId: string, child: string, dev: string, detail: boolean) {
@@ -102,7 +106,7 @@ beforeAll(async () => {
   // Tombstones (global, rd_system only).
   for (const n of [89, 91]) await owner.query(`INSERT INTO child_tombstones (install_fingerprint_hmac, tier, deleted_at) VALUES ($1, 'category', $2)`, [String(n).repeat(32).slice(0, 64), ago(n)]);
   // Audit rows 11 and 13 months old.
-  for (const n of [335, 395]) await env.sys.query(`INSERT INTO audit_logs (organization_id, actor_type, action, result, created_at) VALUES ($1, 'system', 'retention.probe', 'success', $2)`, [a.orgId, ago(n)]);
+  for (const n of [335, 395]) await env.sys.query(`INSERT INTO audit_logs (organization_id, actor_type, action, result, created_at) VALUES ($1, 'system', 'retention.probe', 'success', $2)`, [a.orgId, wallAgo(n)]);
   // Which scope each family delete ran in: a probe on view_log.
   await owner.query(`CREATE TABLE retention_probe (scope text, organization_id uuid)`);
   await owner.query(`GRANT INSERT, SELECT ON retention_probe TO rd_app, rd_system`);
@@ -209,7 +213,7 @@ describe('OK-148 AC2 the audit log after a year', () => {
   it('rd_audit_purge() deletes rows older than a year and logs its own row', async () => {
     await env.sys.query('SELECT rd_audit_purge()');
     const probes = (await env.sys.query(`SELECT created_at FROM audit_logs WHERE action = 'retention.probe'`)).rows;
-    expect(probes.map((r) => new Date(r.created_at).toISOString())).toEqual([ago(335)]);
+    expect(probes.map((r) => new Date(r.created_at).toISOString())).toEqual([wallAgo(335)]);
     const purged = (await env.sys.query(`SELECT metadata FROM audit_logs WHERE action = 'audit.purged' ORDER BY id DESC LIMIT 1`)).rows[0];
     expect(purged.metadata.rows).toBeGreaterThanOrEqual(1);
   });
