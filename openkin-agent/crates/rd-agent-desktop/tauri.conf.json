@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Openkin",
+  "productName": "Clearkin",
   "mainBinaryName": "rd-agent-desktop",
   "version": "0.1.0",
   "identifier": "app.openkin.desktop",
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Openkin",
+        "title": "Clearkin",
         "url": "index.html",
         "width": 360,
         "height": 560,
@@ -25,6 +25,20 @@
         "visible": false,
         "focus": true,
         "center": true
+      },
+      {
+        "label": "home",
+        "title": "Clearkin",
+        "url": "index.html?w=home",
+        "width": 960,
+        "height": 620,
+        "minWidth": 760,
+        "minHeight": 540,
+        "resizable": true,
+        "center": true,
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       }
     ],
     "security": {
@@ -35,12 +49,19 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["msi", "nsis", "dmg", "app", "deb", "appimage"],
-    "publisher": "Openkin",
-    "copyright": "© Openkin",
+    "targets": [
+      "msi",
+      "nsis",
+      "dmg",
+      "app",
+      "deb",
+      "appimage"
+    ],
+    "publisher": "Clearkin",
+    "copyright": "© Clearkin",
     "category": "Productivity",
-    "shortDescription": "Transparent work-session tracking",
-    "longDescription": "Openkin records work sessions you start yourself — activity counts, the app in front and (only where your organization enabled them) periodic screenshots — and shows you exactly what is collected.",
+    "shortDescription": "Screen time your child can see",
+    "longDescription": "Clearkin keeps the screen-time rules your family set on this computer and shows your child exactly what their parents can and can never see.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -80,7 +101,9 @@
     },
     "deep-link": {
       "desktop": {
-        "schemes": ["openkin"]
+        "schemes": [
+          "openkin"
+        ]
       }
     }
   }

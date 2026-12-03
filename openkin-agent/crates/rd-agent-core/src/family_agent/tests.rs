@@ -701,7 +701,7 @@ fn ac3_device_revoked_stops_the_loop_keeps_enforcing_and_says_so() {
     );
     assert_eq!(
         Lang::En.messages().family_disconnected,
-        "Openkin is no longer connected on this computer."
+        "Clearkin is no longer connected on this computer."
     );
     assert_ne!(
         Lang::Fr.messages().family_disconnected,

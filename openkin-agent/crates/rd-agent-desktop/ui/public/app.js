@@ -390,7 +390,7 @@ function mainView(v) {
     loadProjects();
     if (v.idle)
         return idleView(v, v.idle);
-    return h("section", { class: "popover", "aria-label": "Openkin" }, header(v), v.reminder && reminderCard(v.reminder), ...banners(v), v.camera && h("div", { class: "badge" }, cameraIcon(), v.camera), ...projectPickers(v), sessionButtons(v), v.tray === "idle" && startHint && h("p", { class: "hint" }, startHint), error && h("p", { class: "error", role: "alert" }, error), h("div", { class: "today" }, h("span", { class: "label" }, t("main.today")), h("span", { class: "value" }, h("span", { class: "mono" }, v.today), v.activity ? t("main.activity") : "", v.activity ? h("span", { class: "mono" }, v.activity) : "")), (v.limit_today || v.limit_week) &&
+    return h("section", { class: "popover", "aria-label": "Clearkin" }, header(v), v.reminder && reminderCard(v.reminder), ...banners(v), v.camera && h("div", { class: "badge" }, cameraIcon(), v.camera), ...projectPickers(v), sessionButtons(v), v.tray === "idle" && startHint && h("p", { class: "hint" }, startHint), error && h("p", { class: "error", role: "alert" }, error), h("div", { class: "today" }, h("span", { class: "label" }, t("main.today")), h("span", { class: "value" }, h("span", { class: "mono" }, v.today), v.activity ? t("main.activity") : "", v.activity ? h("span", { class: "mono" }, v.activity) : "")), (v.limit_today || v.limit_week) &&
         h("div", { class: "limits" }, h("span", { class: "label" }, t("main.workLimit")), h("span", { class: "value" }, ...[v.limit_today, v.limit_week].filter((l) => !!l).map((l) => h("span", { class: "mono" }, l)))), h("div", { class: "foot" }, h("span", {}, v.sync), h("button", { class: "link", type: "button", onclick: () => void run(() => invoke("open_dashboard")) }, t("main.dashboard"))), settingsOpen && remindersSection(v), h("div", { class: "small-links" }, h("span", { class: "hint" }, `v${v.version}`), h("button", {
         class: "link",
         type: "button",
@@ -503,7 +503,7 @@ function stepsBar(at) {
     return h("div", { class: "steps-bar", role: "img", "aria-label": t("signin.stepOf", { n: String(at) }) }, ...[1, 2, 3].map((n) => h("span", { class: n < at ? "done" : n === at ? "on" : "" })));
 }
 function brandHead() {
-    return h("span", { class: "brand" }, h("img", { src: "img/openkin-mark.svg", alt: "" }), "Openkin");
+    return h("span", { class: "brand" }, h("img", { src: "img/openkin-mark.svg", alt: "" }), "Clearkin");
 }
 function alertLine(text) {
     return h("p", { class: "alert", role: "alert" }, icon(ICONS.alert, 16), h("span", {}, text));
@@ -668,7 +668,7 @@ function childView(f, version) {
         : h("div", { class: "left-card" }, h("p", { class: "left-num" }, h("strong", {}, t("child.noLimit"))));
     const latest = f.requests?.latest;
     const answer = latest
-        ? h("div", { class: "answer", role: "status" }, h("span", {}, h("strong", {}, latest.message), latest.detail ?? ""))
+        ? h("div", { class: "answer", role: "status" }, h("strong", {}, latest.message))
         : null;
     const asking = f.requests_allowed
         ? [
@@ -686,9 +686,77 @@ function childView(f, version) {
             h("ul", { class: "list never" }, ...tr.never_sees.map((x) => h("li", {}, icon(ICONS.shield, 16), h("span", {}, x)))),
         ]
         : [h("p", { class: "hint" }, t("child.loading"))];
-    return h("section", { class: "popover", "aria-label": "Openkin" }, h("div", { class: "brand-row" }, brandHead(), h("span", { class: "on-pill" }, f.device_name ? t("child.onDevice", { device: f.device_name }) : t("child.on"))), f.message && h("p", { class: "alert", role: "status" }, icon(ICONS.alert, 16), h("span", {}, f.message)), timeCard, answer, ...asking, error && alertLine(error), ...seeing, device &&
+    return h("section", { class: "popover", "aria-label": "Clearkin" }, h("div", { class: "brand-row" }, brandHead(), h("span", { class: "on-pill" }, f.device_name ? t("child.onDevice", { device: f.device_name }) : t("child.on"))), f.message && h("p", { class: "alert", role: "status" }, icon(ICONS.alert, 16), h("span", {}, f.message)), timeCard, answer, ...asking, error && alertLine(error), ...seeing, device &&
         device.lines.length > 0 &&
-        h("p", { class: "protect" }, icon(ICONS.lock, 14), h("span", {}, device.lines.join(" "))), h("div", { class: "small-links" }, h("span", { class: "hint" }, `v${version}`), h("span", {})));
+        h("p", { class: "protect" }, icon(ICONS.lock, 14), h("span", {}, device.lines.join(" "))), h("div", { class: "small-links" }, h("span", { class: "hint" }, `v${version}`), h("button", { class: "link", type: "button", onclick: () => void invoke("open_home") }, t("child.openWindow"))));
+}
+// ---- Main window (label "home"): sidebar + one big status, in the style of a desktop app. ----
+const IS_HOME = new URLSearchParams(location.search).get("w") === "home";
+let tab = "home";
+let picking = false;
+const NAV = [
+    ["home", "nav.home", ["M3 11 12 4l9 7", "M5 10v10h14V10"]],
+    ["seeing", "nav.seeing", ICONS.eye],
+    ["help", "nav.help", ["M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3", "M12 17h.01", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"]],
+];
+function go(next) {
+    tab = next;
+    picking = false;
+    render();
+    document.querySelector(".pane h1")?.focus();
+}
+function sidebar(f, version) {
+    return h("nav", { class: "side", "aria-label": t("nav.label") }, h("div", { class: "side-brand" }, h("img", { src: "img/openkin-mark.svg", alt: "" }), h("span", {}, "Clearkin")), f &&
+        h("ul", { class: "side-nav" }, ...NAV.map(([id, key, paths]) => h("li", {}, h("button", { type: "button", class: tab === id ? "on" : "", "aria-current": tab === id ? "page" : null, onclick: () => go(id) }, icon(paths, 18), h("span", {}, t(key)))))), h("div", { class: "side-foot" }, f && h("span", { class: "on-pill" }, f.device_name ? t("child.onDevice", { device: f.device_name }) : t("child.on")), h("span", { class: "hint" }, `v${version}`)));
+}
+function askBlock(f) {
+    if (!f.requests_allowed)
+        return [];
+    const status = askMessage ?? f.requests?.message;
+    if (!picking) {
+        return [
+            h("button", { class: "cta", type: "button", disabled: busy, onclick: () => { picking = true; render(); } }, t("home.ask")),
+            status ? h("p", { class: "pane-note", role: "status" }, status) : null,
+        ].filter(Boolean);
+    }
+    return [
+        h("p", { class: "pane-note" }, t("home.pick")),
+        h("div", { class: "cta-row" }, ...[15, 30, 60].map((m) => h("button", { class: "cta small", type: "button", disabled: busy, onclick: () => { picking = false; ask(m); } }, `+${m} min`)), h("button", { class: "ghost", type: "button", onclick: () => { picking = false; render(); } }, t("home.cancel"))),
+    ];
+}
+function homePane(f) {
+    const b = f.budget;
+    const left = b?.time_left_minutes ?? null;
+    const total = b?.effective_budget ?? null;
+    const latest = f.requests?.latest;
+    return h("section", { class: "pane center" }, h("h1", { tabindex: "-1" }, left !== null && total ? h("span", {}, h("strong", {}, minutesText(left)), " ", t("child.leftToday")) : t("child.noLimit")), left !== null && total
+        ? h("div", { class: left < 15 ? "meter low" : "meter", role: "progressbar", "aria-label": t("child.leftToday"), "aria-valuemin": "0", "aria-valuemax": String(total), "aria-valuenow": String(left) }, h("span", { style: `width: ${Math.max(0, Math.min(100, Math.round((left / total) * 100)))}%` }))
+        : null, left !== null && total
+        ? h("p", { class: "pane-sub" }, t("child.used", { used: minutesText(b?.used_minutes ?? 0), total: minutesText(total) }))
+        : null, f.message && h("p", { class: "pane-alert", role: "status" }, icon(ICONS.alert, 16), h("span", {}, f.message)), latest && h("p", { class: "pane-answer", role: "status" }, latest.message), ...askBlock(f), error && h("p", { class: "pane-alert", role: "alert" }, icon(ICONS.alert, 16), h("span", {}, error)), h("button", { class: "link-light", type: "button", onclick: () => go("seeing") }, t("home.seeAll"), " →"));
+}
+function seeingPane(f) {
+    const tr = f.transparency;
+    const device = tr?.devices.find((d) => d.name === f.device_name) ?? (tr?.devices.length === 1 ? tr.devices[0] : undefined);
+    if (!tr)
+        return h("section", { class: "pane" }, h("h1", { tabindex: "-1" }, t("nav.seeing")), h("p", { class: "pane-sub" }, t("child.loading")));
+    return h("section", { class: "pane" }, h("h1", { tabindex: "-1" }, tr.title), h("div", { class: "cols" }, h("div", { class: "glass" }, h("h2", {}, icon(ICONS.eye, 18), t("see.can")), h("ul", {}, ...tr.can_see.map((x) => h("li", {}, x)))), h("div", { class: "glass never" }, h("h2", {}, icon(ICONS.shield, 18), t("child.neverSees")), h("ul", {}, ...tr.never_sees.map((x) => h("li", {}, x))))), device && device.lines.length > 0 && h("p", { class: "pane-note" }, icon(ICONS.lock, 14), " ", device.lines.join(" ")));
+}
+function helpPane() {
+    return h("section", { class: "pane" }, h("h1", { tabindex: "-1" }, t("help.title")), h("div", { class: "glass prose" }, ...["help.what", "help.see", "help.remove", "help.talk"].map((k) => h("p", {}, t(k)))));
+}
+function homeWindow(v, fallback) {
+    const f = v?.phase === "running" && !notice ? v.family ?? null : null;
+    let pane;
+    if (!f)
+        pane = h("section", { class: "pane center" }, h("div", { class: "card-host" }, fallback));
+    else if (tab === "seeing")
+        pane = seeingPane(f);
+    else if (tab === "help")
+        pane = helpPane();
+    else
+        pane = homePane(f);
+    return h("div", { class: "win" }, sidebar(f, v?.version ?? ""), h("main", { class: "stage" }, pane));
 }
 // The family loop rewrites its status on its own; nothing pushes it, so read it again while open.
 setInterval(() => {
@@ -736,10 +804,11 @@ function render() {
     else
         content = mainView(v);
     document.body.classList.toggle("light", notice !== null);
+    document.body.classList.toggle("home-win", IS_HOME);
     // Keep focus and the select values stable across re-renders.
     const active = document.activeElement;
     const focusKey = active?.closest("label")?.textContent ?? null;
-    root.replaceChildren(content);
+    root.replaceChildren(IS_HOME ? homeWindow(v, content) : content);
     if (focusKey) {
         for (const l of root.querySelectorAll("label")) {
             if (l.textContent === focusKey)
@@ -748,7 +817,13 @@ function render() {
     }
 }
 document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && IS_HOME) {
+        if (picking) {
+            picking = false;
+            render();
+        }
+    }
+    else if (e.key === "Escape") {
         if (notice) {
             notice = null;
             render();

@@ -11,7 +11,7 @@ fn main() {
 }
 
 /// Must match `generate_handler!` in `src/main.rs`.
-const COMMANDS: [&str; 27] = [
+const COMMANDS: [&str; 28] = [
     "get_view",
     "enroll",
     "sign_in",
@@ -32,6 +32,7 @@ const COMMANDS: [&str; 27] = [
     "open_permission_settings",
     "request_permission",
     "hide_window",
+    "open_home",
     "quit_app",
     "reenroll",
     "install_update",

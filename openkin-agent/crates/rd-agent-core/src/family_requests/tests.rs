@@ -244,7 +244,7 @@ fn ac4_ac6_the_servers_refusals_have_their_own_words_and_are_never_queued() {
             403,
             "consent_required",
             AskOutcome::ConsentRequired,
-            "Your parent needs to finish setting up Openkin first.",
+            "Your parent needs to finish setting up Clearkin first.",
         ),
     ];
     for (status, code, want, words) in cases {

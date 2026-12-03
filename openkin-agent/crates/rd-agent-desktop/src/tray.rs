@@ -99,11 +99,11 @@ pub fn relabel(app: &AppHandle, lang: Lang) {
 pub fn create(app: &AppHandle, lang: Lang) -> tauri::Result<()> {
     let menu = menu(app, lang)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Openkin")
+        .tooltip("Clearkin")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show_centered(app),
+            "open" => show_home(app),
             "pause" => {
                 let ctl = app.state::<Arc<Controller>>();
                 let cmd = if ctl.view().tray == TrayState::Paused {
@@ -160,6 +160,17 @@ pub fn update(app: &AppHandle, state: TrayState, tooltip: &str, title: Option<&s
     let _ = tray.set_tooltip(Some(tooltip));
     if cfg!(target_os = "macos") {
         let _ = tray.set_title(title);
+    }
+}
+
+/// Shows the main window (menu "Open", Start-menu shortcut).
+pub fn show_home(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("home") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    } else {
+        show_centered(app);
     }
 }
 

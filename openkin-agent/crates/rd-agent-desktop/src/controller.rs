@@ -1073,6 +1073,7 @@ impl Controller {
             crate::tray::update(app, v.tray, &tooltip, title.as_deref());
         }
         let _ = app.emit_to("main", "view", &v);
+        let _ = app.emit_to("home", "view", &v);
     }
 }
 

@@ -245,6 +245,15 @@ fn hide_window(app: AppHandle) {
     }
 }
 
+/// Opens the main window (sidebar, child's home) from the popover.
+#[tauri::command]
+fn open_home(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    tray::show_home(&app);
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     quit(app);
@@ -422,7 +431,7 @@ fn main() {
             // A plain relaunch (Start menu, desktop shortcut) has no link: show the window,
             // since the app otherwise lives only in the tray and the click would do nothing.
             if argv.len() <= 1 {
-                tray::show_centered(app);
+                tray::show_home(app);
             }
             for arg in argv.iter().skip(1) {
                 open_link(app, arg);
@@ -457,6 +466,7 @@ fn main() {
             open_permission_settings,
             request_permission,
             hide_window,
+            open_home,
             quit_app,
             reenroll,
             request_email_code,
@@ -501,8 +511,11 @@ fn main() {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            // Only the popover hides on blur; the main window stays like any app window.
             WindowEvent::Focused(false)
-                if !cfg!(target_os = "linux") && window.is_visible().unwrap_or(false) =>
+                if window.label() == "main"
+                    && !cfg!(target_os = "linux")
+                    && window.is_visible().unwrap_or(false) =>
             {
                 tray::note_blur_hide();
                 let _ = window.hide();

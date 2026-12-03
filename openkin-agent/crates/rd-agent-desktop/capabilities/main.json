@@ -1,8 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The tray popover may call only the agent's own commands and listen to its events. No filesystem, shell, HTTP or opener access is exposed to the web view; URLs are opened by Rust from a fixed allowlist.",
-  "windows": ["main"],
+  "description": "The tray popover and the main window may call only the agent's own commands and listen to its events. No filesystem, shell, HTTP or opener access is exposed to the web view; URLs are opened by Rust from a fixed allowlist.",
+  "windows": [
+    "main",
+    "home"
+  ],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
@@ -26,6 +29,7 @@
     "allow-open-permission-settings",
     "allow-request-permission",
     "allow-hide-window",
+    "allow-open-home",
     "allow-quit-app",
     "allow-reenroll",
     "allow-install-update",

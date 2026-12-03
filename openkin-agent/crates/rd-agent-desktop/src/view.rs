@@ -803,7 +803,7 @@ pub fn tray_text(
 ) -> (String, Option<String>) {
     let m = lang.messages();
     let Some(l) = live else {
-        return ("Openkin".into(), None);
+        return ("Clearkin".into(), None);
     };
     let Some(s) = &l.session else {
         let t = if l.agent.tracking_unavailable.is_some() {
@@ -969,7 +969,7 @@ mod tests {
             "You've reached this week's 40 h limit"
         );
         let (tooltip, _) = tray_text(Some(&l), None, Lang::Fr);
-        assert_eq!(tooltip, "Openkin — aucun suivi");
+        assert_eq!(tooltip, "Clearkin — aucun suivi");
         let err = parse_reminders_input(
             &RemindersInput {
                 enabled: true,
@@ -993,7 +993,7 @@ mod tests {
         assert_eq!(TrayState::of(Some(&l)), TrayState::Idle);
         assert_eq!(
             tray_text(Some(&l), None, Lang::En).0,
-            "Openkin — not tracking"
+            "Clearkin — not tracking"
         );
         l.session = Some(session("active"));
         l.settings.screenshots.enabled = true;

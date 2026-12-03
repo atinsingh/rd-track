@@ -493,7 +493,7 @@ fn ac3_device_revoked_stops_the_loop_with_the_message() {
     assert_eq!(st["connected"], false);
     assert_eq!(
         st["message"],
-        "Openkin is no longer connected on this computer."
+        "Clearkin is no longer connected on this computer."
     );
     // The rules and protection are kept (a bare 401 releases nothing).
     assert_eq!(st["applied_policy_revision"], 41);
